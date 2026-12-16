@@ -1,5 +1,5 @@
-import { page } from "fresh";
-import type { Context } from "fresh";
+import { page } from "@projective/render";
+import type { Context } from "@projective/render";
 import type { InviteMailAction } from "@server/services/mail/invite-mail-notice.ts";
 import { InviteMailLinkService } from "@server/services/comms/InviteMailLinkService.ts";
 import { define, type State } from "@web/utils/state.ts";

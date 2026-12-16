@@ -8,22 +8,22 @@ import {
 	type UrlSegment,
 } from "@features/http/core/route-table.ts";
 import {
+	apiContext,
 	type ApiEnv,
 	type ChainLayer,
-	freshContext,
 	handlerLayer,
 	runChain,
-} from "@features/http/core/fresh-context.ts";
+} from "@features/http/core/api-context.ts";
 
 /**
  * The Hono app that serves the `/api` routes (Decision #756 (C)(2), RT5): one Hono route per handler
- * file, registered in Fresh's precedence order, each running the file's `_middleware.ts` chain and
- * then its handler through the adapter (`fresh-context.ts`).
+ * file, registered in the route table's precedence order, each running the file's `_middleware.ts`
+ * chain and then its handler through the adapter (`api-context.ts`).
  *
  * Hono owns the matching and the dispatch. Three things stay as the server has them, so the answers
  * do not change:
  * - **Paths.** Hono routes on the server's normalised URL (`ApiBindings.url`), not the raw request
- *   line, so repeated slashes collapse exactly as they do for Fresh.
+ *   line, so repeated slashes collapse exactly as they do for a page.
  * - **No match.** A request no route here matches is handed back to the server
  *   (`ApiBindings.fallThrough`) before any middleware has run, and gets the answer it gets today.
  * - **Errors.** A thrown error is rethrown, never answered here, so it reaches the server's error
@@ -55,12 +55,12 @@ function chainOf(route: RouteEntry<unknown, unknown>): ChainLayer[] {
 /**
  * Register every route of the table on `app`, in table order. Hono runs the first matching handler
  * registered, which is the precedence the table already holds. Every method reaches every route, as
- * Fresh registers its lazy routes, so a method a file has no handler for answers Fresh's 404.
+ * on a page route, so a method a file has no handler for answers the server's 404.
  */
 export function registerRoutes(app: Hono<ApiEnv>, table: RouteTable<unknown, unknown>): void {
 	for (const route of table.routes) {
 		const layers = chainOf(route);
-		const handle = (c: Context<ApiEnv>) => runChain(freshContext(c, route), layers, c.env.end);
+		const handle = (c: Context<ApiEnv>) => runChain(apiContext(c, route), layers, c.env.end);
 		for (const path of honoPaths(route.segments)) app.all(path, handle);
 	}
 }

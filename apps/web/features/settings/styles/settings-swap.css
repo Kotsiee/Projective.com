@@ -1,5 +1,5 @@
 /*
- * The Settings console's in-place swap (Decision #699) — the one surface where Fresh Partials run.
+ * The Settings console's in-place swap (Decision #699) — the first surface where Partials ran.
  * `SettingsBody` wraps each `/settings*` page body in `.stg-frame`, which draws no box of its own
  * (`display: contents`), so the body lays out exactly as it did before it had a frame. The persistent
  * `SettingsSwap` island sits first in the frame; once a swap has been in flight for the skeleton's

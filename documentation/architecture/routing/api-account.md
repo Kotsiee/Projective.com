@@ -245,14 +245,14 @@ when no host claims it the bridge navigates to `/settings/:section` instead).
   (`consentReturnPath`, `core/integrations-model.ts`), so the modal reopens there; the section reports
   the outcome and strips `connect`, and closing it leaves the page as it was.
 - **The console swaps in place (Decision #699, the one exception to #52).** `/settings`,
-  `/settings/:section` and `/settings/verification` each render two Fresh Partials, `settings-header`
+  `/settings/:section` and `/settings/verification` each render two Partials, `settings-header`
   (the band) and `settings-body` (the page, `SettingsBody`). The lane, the band's breadcrumb, the
   hub's section cards and a hub search's best match navigate with `f-client-nav`, on the same
   addresses: a refresh, a shared link or no JavaScript gets the whole page from the same controller,
   which never branches on `?fresh-partial=true`. The lane stays mounted (its search and scroll
   survive) and follows the body through `pj:settings-nav` (`core/settings-nav.ts`); the lane's
   highlight and the band's trail already point at the destination from `pj:settings-nav-start`,
-  which the swap host fires once Fresh has taken the click (prevented it and pushed the address).
+  which the swap host fires once the navigation runtime has taken the click (prevented it and pushed the address).
   `SettingsSwap` runs on the shared swap engine that every in-place surface uses (`startPartialSwap`,
   `apps/web/utils/partial-swap.ts`, Decision #704). The engine hands any address off the console,
   and every click while offline, back to the browser; it shows

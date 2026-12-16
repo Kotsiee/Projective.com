@@ -333,6 +333,9 @@ rollback needs no build and touches no data. A first bring-up has no previous di
 drill needs a second release: bring the environment up with release A, deploy release B by §4, then
 roll back to A and forward to B, timing both (OPS7).
 
+The page layer has no switch of its own: one image serves one build. Going back to the pages Fresh
+served means redeploying an image built before #766, such as `4d125390`'s, like any other rollback.
+
 **Keep what a rollback needs.** A digest can be redeployed only while the registry still holds it.
 The image measured 3.9 GB unpacked at OPS6 (most of it `node_modules`), so the Basic registry's
 5 GiB holds only a few releases; the Node image, with production dependencies only, measured

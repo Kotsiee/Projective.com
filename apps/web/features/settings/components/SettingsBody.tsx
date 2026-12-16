@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 // Aliased: the bare name would shadow TypeScript's `Partial<T>`, which the props below use.
-import { Partial as FreshPartial } from "fresh/runtime";
+import { Partial as SwapPartial } from "@projective/render/runtime";
 import type { UserContext } from "@projective/types/auth";
 import type { SettingsSectionKey } from "@projective/types/settings";
 import type { AttentionTone } from "../core/attention-model.ts";
@@ -16,11 +16,11 @@ import SettingsNavSync from "../islands/SettingsNavSync.island.tsx";
  * - `.stg-frame` draws no box (`display: contents`): the body lays out exactly as it did unframed.
  * - `SettingsSwap` sits first, OUTSIDE the partial, so it persists across swaps and can hold the
  *   skeleton while one is in flight.
- * - The `settings-body` partial holds the body and its `SettingsNavSync`. Fresh reconciles a swapped
- *   partial's islands by position, so every island inside it must carry the request's `stamp` as its
- *   key (Decision #51): a new stamp forces a clean mount, never a re-used island holding the last
- *   section's signals. The page keys its own island with the bare stamp; the sync takes the stamp
- *   with a suffix, because two siblings may never share a key.
+ * - The `settings-body` partial holds the body and its `SettingsNavSync`. The runtime reconciles a
+ *   swapped partial's islands by position, so every island inside it must carry the request's
+ *   `stamp` as its key (Decision #51): a new stamp forces a clean mount, never a re-used island
+ *   holding the last section's signals. The page keys its own island with the bare stamp; the sync
+ *   takes the stamp with a suffix, because two siblings may never share a key.
  */
 
 /** A fresh key for one render of a console page; the islands inside its body carry it. */
@@ -44,7 +44,7 @@ export function SettingsBody(props: SettingsBodyProps): JSX.Element {
 	return (
 		<div class="stg-frame">
 			<SettingsSwap context={props.context} />
-			<FreshPartial name={SETTINGS_BODY_PARTIAL}>
+			<SwapPartial name={SETTINGS_BODY_PARTIAL}>
 				<SettingsNavSync
 					key={`${props.stamp}:nav`}
 					section={props.section}
@@ -52,7 +52,7 @@ export function SettingsBody(props: SettingsBodyProps): JSX.Element {
 					label={settingsViewLabel(props.section)}
 				/>
 				{props.children}
-			</FreshPartial>
+			</SwapPartial>
 		</div>
 	);
 }

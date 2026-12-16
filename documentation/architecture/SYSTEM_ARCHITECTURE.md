@@ -58,72 +58,65 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
 
 ### 2. Architecture & The "Islands" Boundary
 
-- **Islands are Dumb:** UI components in `islands/` or mapped via Fresh must **NEVER** import the
+- **Islands are Dumb:** UI components in `islands/` under `features/**/islands/` must **NEVER** import the
   Supabase client or access the database directly. They must use `fetch` to call internal API
   routes.
-- **Thin Routes, Fat Services:** Fresh API routes (`routes/api/...`) are only for HTTP parsing, Zod
+- **Thin Routes, Fat Services:** API routes (`routes/api/...`) are only for HTTP parsing, Zod
   validation, and Auth Guarding. All business logic, financial math, and database mutations MUST be
   abstracted into Services.
-- **The `/api` HTTP layer is Hono (Decision #756 (C)(2), RT5).** A Hono app
-  (`apps/web/features/http/core/`) mounted in front of Fresh's router in `main.ts` serves every
-  `/api` path (`HONO_API_PREFIXES` is `["/api/"]`; RT5 switched them over one domain per commit). A
-  path no file answers goes on to Fresh's router. The app reads the same `routes/api/**` handler
-  files and runs the same `_middleware.ts` chain. An adapter (`fresh-context.ts`) hands each file
-  the only context members the files read: `req` (the untouched Request, so webhook signatures
-  still verify), `url`, `params`, `state`, `info` and `next`, plus `route` for the root middleware.
-  A handler cannot tell which router called it, and `api-context.contract.test.ts` fails on any
-  other member. The layer adds no logic, so routes stay thin. Hono is runtime-neutral, so RT11
-  serves the same app on Node (ROUTING.md §Special files).
-- **Pages and islands: Fresh, or our own layer, picked at build time (Decision #756 (C)(3), RT9).**
-  `PAGE_RENDERER` is read once by `vite.config.ts` and handed to the bundles as a define of the
-  same name: `fresh`, the default and what production ships until RT10, or `own`. Under `own`,
-  Fresh's plugin is not in the build and its router is not in the bundle.
-  - **The layer is `packages/render` (`@projective/render`).** It uses Preact's public API only:
-    `render`, `hydrate`, `h`, `Fragment`, the documented `options` hooks and
-    `preact-render-to-string`.
-  - **Its facade (`/facade`, `/runtime`) carries Fresh's app-facing names:** `page`, `HttpError`,
-    `createDefine`, `Context`, `RouteConfig`, `Partial`, `asset` and `IS_BROWSER`. The app's
-    `fresh` and `fresh/runtime` imports resolve to it under `own`, so route files keep their shape
-    (`facade.contract.test.ts`).
-  - **The server entry is `apps/web/server.ts`.** One Hono app serves `/api` from RT5's route
-    table and the pages from the same `routes/` tree (`features/http/core/page-app.ts`). It runs
-    the `_middleware.ts` chain and renders `_app`, then the layouts, then the page, with the page
-    rendered first, as Fresh orders it. `_error` answers an `HttpError`.
+- **The HTTP layer is Hono (Decision #756 (C)(2)).** `apps/web/server.ts` is the one server entry: a
+  Hono app (`apps/web/features/http/core/`) that serves `/api` and the pages from the files under
+  `routes/`, and runs their `_middleware.ts` chain. For `/api`, an adapter (`api-context.ts`) hands
+  each file the only context members the files read: `req` (the untouched Request, so webhook
+  signatures still verify), `url`, `params`, `state`, `info` and `next`, plus `route` for the root
+  middleware. `api-context.contract.test.ts` fails on any other member. A path no `/api` file answers
+  goes on to the page routes. The layer adds no logic, so routes stay thin. Hono is runtime-neutral,
+  so `deploy/server.ts` serves the same app on Deno and `deploy/server.node.ts` on Node (ROUTING.md
+  §Special files).
+- **The page and island layer is our own (Decision #756 (C)(3)), in `packages/render`
+  (`@projective/render`).** It uses Preact's public API only: `render`, `hydrate`, `h`, `Fragment`,
+  the documented `options` hooks and `preact-render-to-string`.
+  - **A route file imports `page`, `HttpError`, `createDefine`, `Context` and `RouteConfig` from
+    `@projective/render`; an island imports `Partial`, `asset` and `IS_BROWSER` from
+    `@projective/render/runtime`.**
+  - **A page renders `_app`, then the layouts, then the page, with the page rendered first**
+    (`features/http/core/page-app.ts`), so a page can set the head's state. `_error` answers an
+    `HttpError`.
   - **An island is marked by a comment range, never a wrapper element, so no CSS changes.** The
     range is `<!--pj:island:<name>:<i>:<key>-->` … `<!--/pj:island-->`. A JSX prop is a slot,
     `<!--pj:slot:<id>:<name>-->` … `<!--/pj:slot-->`, and a slot no island rendered is a
     `<template id="pj-slot-…">`.
   - **Islands boot from one module per page.** The page's boot module lists only the islands that
-    rendered. Props travel in Fresh's serialiser format, adapted with its MIT notice
-    (`core/serialize.ts`). The boot module mounts each range with `render()` over a root fragment,
-    as Fresh does (`core/boot.ts`, Decision #760 (c)). `hydrate()` waits until the hydration walk
+    rendered. Props travel through a serialiser adapted from Fresh's, with its MIT notice
+    (`core/serialize.ts`). The boot module mounts each range with `render()` over a root fragment
+    (`core/boot.ts`, Decision #760 (c)). `hydrate()` waits until the hydration walk
     finds no server/client difference.
-  - **Client navigation is the layer's own under `own` (`core/navigation.ts`, Decision #761, RT10
-    step 1).** A `<Partial name>` writes `<!--pj:partial:<name>-->` … `<!--/pj:partial-->`, and the
+  - **Client navigation is the layer's own (`core/navigation.ts`, Decision #761).** A `<Partial name>` writes `<!--pj:partial:<name>-->` … `<!--/pj:partial-->`, and the
     page reads each range back as a `PartialHost` (`core/revive.ts`), its own root or, as on every
-    surface here, part of the `DesignSystemRoot` island's slot. The runtime takes the clicks Fresh's
-    takes (a plain primary click on a same-origin `<a>` whose nearest `f-client-nav` is not
-    `"false"`), pushes `{fClientNav, index, scrollX, scrollY}`, fetches the address with
+    surface here, part of the `DesignSystemRoot` island's slot. The runtime takes a plain
+    primary click on a same-origin `<a>` whose nearest `f-client-nav` is not `"false"`, pushes `{fClientNav, index, scrollX, scrollY}`, fetches the address with
     `?fresh-partial=true`, merges the answer's `<head>` and swaps each named partial, so a keyed
     island remounts and an unkeyed node is kept. A partial answer carries no boot script: its
     `X-Partial-Id` header names a `<script id="pj-partial-<id>">` holding the build id, the
     islands' chunks and the props. A failure, an answer from another build or one with none of the
     page's partials reloads the page; a redirect to a page without them is followed. Back and
     Forward swap and restore scroll, and reload while the first `[f-client-nav]` reads `"false"`
-    (a surface's hold). `apps/web/utils/client-nav.ts` and `partial-swap.ts` steer either runtime
-    unchanged.
+    (a surface's hold). `apps/web/utils/client-nav.ts` and `partial-swap.ts` steer it. The names
+    `fresh-partial`, `f-client-nav`, `fClientNav`, `data-frsh-key` and `__frsh_c` are the ones Fresh
+    gave them, kept as this app's own contract (Decision #766 (C)).
   - **The Vite plugin is `projectiveIslands()` (`/vite`).** It owns:
-    - island discovery: `discoverIslands`, `isDevToolsIsland` and `normalizeModuleIds` moved in,
-      and Fresh's build reads the same list;
+    - island discovery (`discoverIslands`, `isDevToolsIsland`): one list, which the client and the
+      server build both read;
     - one client entry per island plus the boot module, with `preserveEntrySignatures: "strict"`;
     - `virtual:pj-assets`, the per-island CSS;
     - dev SSR through Vite inside the Hono app;
-    - static files with the `Cache-Control`, `ETag` and content types Fresh's `staticFiles()` gives.
-  - **Two dev-only scripts check the layer against Fresh.** `deno task page:parity` builds both
-    renderers side by side (`PAGE_BUILD_OUT_DIR`, under `apps/web/_fresh/parity/`). It asks every
-    page route of each, guest and signed in, and diffs the answers. `deno task hydration:walk`
-    loads routes in Chromium. It checks that every island mounts, that the listeners and console
-    errors match Fresh's, and where the DOM after `hydrate()` differs from the DOM after
+    - static files, with their `Cache-Control`, `ETag` and content types (`/middlewares`).
+  - **Two dev-only scripts check a change to the layer, or a Preact upgrade.** `deno task
+    page:parity` compares a build saved before the change (`--save-base`) with one of the tree after
+    it, both under `apps/web/_fresh/parity/` (`PAGE_BUILD_OUT_DIR`). It asks every page route of each,
+    guest and signed in, and diffs the answers. `deno task hydration:walk` loads routes in Chromium.
+    It checks that every island mounts, that the listeners and console errors match the saved
+    build's (`--against`), and where the DOM after `hydrate()` differs from the DOM after
     `render()` (three kinds today, Decision #760 (c)); `--hydrate-gate` makes any of them fail it.
 - **Deno 2.x Workspaces:** Strictly use defined path aliases. The UI layer is consolidated under
   `@projective/ui` with multi-export sub-paths grouped into **seven professional taxonomies**:
@@ -135,8 +128,7 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
   shims** pending consumer migration. App-side use `@server/services`, `@features/*`. Never use
   relative path traversal (`../../../`) across workspace boundaries.
 - **Node mirrors of the workspace (Decision #756, RT4):** `deno.json` stays the source of the
-  aliases and the members. Node tooling (tsc, Vite without Fresh's resolver, Vitest) reads mirrors
-  of them:
+  aliases and the members. Node tooling (tsc, Vite, Vitest) reads mirrors of them:
   - each member's `package.json` (`name`, `version`, `exports`) and the root `workspaces`;
   - the root and per-member `tsconfig.json` `paths`;
   - the root `vitest.config.ts`, whose `resolve.alias` is generated from `deno.json` at load by
@@ -150,14 +142,13 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
   `deno test` gives it (RT8): a `fetch` that reads `file:` URLs, `globalThis` as an EventTarget,
   in-memory Web Storage, and `import.meta.resolve` of the workspace aliases. `--mode e2e` runs the
   browser specs under `apps/web/tests/e2e` instead, one file at a time and with no timeout. What
-  still fails on Node waits on RT10 (Fresh in a file's import graph) or RT11, as their status lines
-  in `build-prompts/platform-migration.md` record.
+  still fails on Node waits on RT11, as its status line in `build-prompts/platform-migration.md`
+  records.
 
   npm dependencies live only in `package.json`, at exact versions, in the root and in each member
   whose code imports them; Deno 2 reads them natively. Their `$comment` lines stay in the root
   `deno.json`. `jsr:` imports stay in `deno.json` and are mirrored as `npm:@jsr/…` aliases
-  (`.npmrc` maps `@jsr` to npm.jsr.io), except `fresh` and `@fresh/*`, which stay Deno-only until
-  RT10. `deno.lock` and `package-lock.json` resolve every package to the same version. The root
+  (`.npmrc` maps `@jsr` to npm.jsr.io). `deno.lock` and `package-lock.json` resolve every package to the same version. The root
   `deno.json` sets `compilerOptions`, so Deno never type-checks from a `tsconfig.json`: those files
   belong to Node tooling alone.
 
@@ -167,8 +158,9 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
   `node:` built-ins for the entry-point test, `.env` loading by `@std/dotenv`'s rules, file reads
   with Deno's error names, and child processes. Its `runCommand` still calls `Deno.Command` on Deno,
   until RT11 (Decision #756 (E)(g)): Deno's `node:child_process` reads the whole environment, which
-  the narrow `--allow-env` grants refuse. `dev`, `dev:mock`, `build` and `preview` hand over to
-  their deno task until RT10, and `serve`, `check`, `lint` and `fmt:check` until RT11. `test:unit`
+  the narrow `--allow-env` grants refuse. `dev`, `dev:mock`, `build` and `preview` are
+  Vite itself on either runtime; `vite.config.ts` sets what the two dev modes mean. `serve`, `check`,
+  `lint` and `fmt:check` hand over to their deno task until RT11. `test:unit`
   and `test:node` are `vitest run`, and the `test:e2e` scripts `vitest run --mode e2e` over their
   specs. Node enforces no `--allow-*` flag, so each script's header states the reach its deno task
   grants. A script that loads the backend's cache needs Node 24 or later (`Promise.try`).
@@ -327,7 +319,7 @@ them out are [architecture/deployment-runbook.md](deployment-runbook.md); OPS7 e
   receives the env file `deno task deploy:check` passed, through `deno task deploy:spec`. Deno is
   pinned by tag and digest and re-pinned monthly (its security releases end around October 2027,
   #512 (j)). Until RT11 cuts over, `Dockerfile.node` builds a second image for RT11's parity run on
-  staging only: the `PAGE_RENDERER=own` build, served by `deploy/server.node.ts` on Node.js 26 with
+  staging only: the same build, served by `deploy/server.node.ts` on Node.js 26 with
   production dependencies only, pinned the same way. Production never runs it before the owner's word.
 - **Liveness is not health.** The platform polls `GET /api/healthz` (`deploy/liveness.ts`,
   answered before the app, touching nothing); the uptime monitor polls OPS5's heartbeat

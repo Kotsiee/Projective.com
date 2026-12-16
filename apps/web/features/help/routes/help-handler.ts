@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import {
 	type HelpCentreArticle,
 	type HelpCentreCategory,

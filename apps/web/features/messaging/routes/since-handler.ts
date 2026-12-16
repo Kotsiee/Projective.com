@@ -1,4 +1,4 @@
-import type { Context } from "fresh";
+import type { Context } from "@projective/render";
 import {
 	ChatSinceQuerySchema,
 	parseSinceEtag,

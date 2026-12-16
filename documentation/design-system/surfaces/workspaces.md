@@ -346,7 +346,7 @@ _`features/workspaces` · `features/home` · `features/profile`. Decision #715, 
   Activity · Profile · Settings (`BANDLESS_MODULES` in `workspace-header-slot.tsx`; row 1 of the
   frame collapses).
 - **ConsoleHomeTab** draws `ConsoleHero` and **`HomeDockTabs`** (new `label` and `clientNav` props —
-  the console opts out of Fresh client nav, having no `home-body` partial) in the canvas over
+  the console opts out of client navigation, having no `home-body` partial) in the canvas over
   Overview · Analytics · Activity.
 - **ReadinessScoreStrip** (island; carries `readiness-score.css`) — a business's Readiness Score as
   `ProgressStrip` `layout="split"`: the left segment (`onOpen`, `aria-haspopup="dialog"`; amended by #719:

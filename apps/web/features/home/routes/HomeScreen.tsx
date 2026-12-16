@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { type HomeTab, type HomeViewModel, HomeViewModelSchema } from "@projective/types/home";
 import { define } from "@web/utils/state.ts";
 import { isDevelopmentEnv } from "@web/utils/app-env.ts";

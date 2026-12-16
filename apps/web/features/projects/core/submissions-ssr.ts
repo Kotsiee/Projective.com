@@ -1,4 +1,4 @@
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 import type { SubmissionListPage } from "../types/projects-types.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";

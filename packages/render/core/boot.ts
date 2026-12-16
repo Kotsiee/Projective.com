@@ -1,9 +1,9 @@
 /**
- * The client boot module of the page and island layer (Decision #756 (C)(3), (E)(a); RT9, RT10). The
+ * The client boot module of the page and island layer (Decision #756 (C)(3), (E)(a); (G)(6)). The
  * boot script the server writes at the end of `<body>` imports `boot` from here and every island the
  * page rendered, then calls `boot(islands, props)`. `boot` starts the client navigation runtime
  * (`navigation.ts`), finds each root in the server HTML (`revive.ts`) and mounts it with Preact's
- * public `render()`, as Fresh's reviver does, so a first render in the browser repairs whatever its
+ * public `render()`, so a first render in the browser repairs whatever its
  * server HTML differs in (Decision #760 (c)):
  *
  * - An island is the range between `<!--pj:island:<name>:<index>:<key>-->` and `<!--/pj:island-->`.
@@ -19,15 +19,15 @@
  *   partial again. A partial no island encloses mounts as a root of its own; one inside an island's
  *   slot (on this app, every one: the slot of `DesignSystemRoot`) is part of that island's tree. An
  *   island inside a partial is part of the partial's tree, not a root of its own.
- * - Each root mounts in its own task, as Fresh's reviver defers its mounts.
+ * - Each root mounts in its own task.
  *
  * `globalThis.__pjMount = "hydrate"`, set before the page's scripts run, mounts with `hydrate()`
  * instead, for the hydration walk to measure what `hydrate()` would keep over the same URL. It
  * becomes the default once the walk finds no difference (#760 (c));
  * `globalThis.__pjBoot` counts the roots found (`islands`, partials included) and mounted.
  *
- * The module also installs the client half of the rules Fresh applies to every vnode: `<img>` and
- * `<source>` URLs pinned to the build, and a boolean `f-client-nav` written as a string.
+ * The module also installs the client half of the rules `island.ts` applies to every vnode: `<img>`
+ * and `<source>` URLs pinned to the build, and a boolean `f-client-nav` written as a string.
  */
 
 import { type ComponentChild, type ComponentType, h, hydrate, options, render } from "preact";

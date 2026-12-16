@@ -29,7 +29,7 @@ Event (RPC / trigger / cron)
 
 The dispatch hook hangs off `comms.notifications`, not `notification_deliveries` (#339 (i)). It is
 off by default (`security.feature_flags` `comms.dispatch_webhook`) and posts with a Vault-held bearer
-(#339 ruling N3 (c) = #335 (e)) to the Fresh dispatcher (Decision #344 (a)); see §The dispatch
+(#339 ruling N3 (c) = #335 (e)) to the app's dispatcher (Decision #344 (a)); see §The dispatch
 webhook.
 
 Time-based flows go the other way round: a scheduler calls `comms.fn_enqueue`, and
@@ -360,7 +360,7 @@ the same trigger, since `public.create_enterprise` gives them a profile row
 
 ### The dispatch webhook
 
-The dispatcher is a Fresh route, `POST /api/comms/dispatch`, thin over
+The dispatcher is an app route, `POST /api/comms/dispatch`, thin over
 `@server/services/comms/NotificationDispatchService` (Decision #344 (a); ruling C4 (a) of #343 for
 the runtime), and `supabase/functions/` stays empty. Two doors reach it, and both end in
 `fn_claim_deliveries`, so the one flag governs both:

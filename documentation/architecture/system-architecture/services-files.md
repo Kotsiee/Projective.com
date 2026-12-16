@@ -100,16 +100,15 @@ server doors feed it, and they keep the two halves of the rule above apart:
 The page's canvases are islands that `fetch` the proxy (or point `<img>` / `<video>` / `<audio>` at
 it) and load their engines — `three`, `pdfjs-dist` (legacy build), `highlight.js`, `dompurify`,
 `docx-preview`, plus the existing `marked` — only by a memoised dynamic `import()` inside an effect,
-never at module scope (Fresh's server snapshot evaluates every island module). Their decoder and
+never at module scope (the server evaluates the module of every island a page renders). Their decoder and
 font trees (pdf.js wasm / cmaps / standard fonts / ICC profiles, three's Draco and Basis
 transcoders) are served same-origin under **`/vendor/<lib>/<version>/…`** by the `vendorAssets()`
 plugin in `vite.config.ts` (streamed from `node_modules` in dev, emitted into the client build for
-`serve`); the paths come from `features/inspector/core/vendor-paths.ts`, versioned because Fresh marks
+`serve`); the paths come from `features/inspector/core/vendor-paths.ts`, versioned because the server marks
 client-build files immutable. Engines only, never their CSS — every surface is reskinned with tokens
-(Decision #161(E)). Fresh's Deno resolver ignores a package's `browser` field, so the client build
-resolves `jszip` (docx-preview's dependency) to its self-contained browser bundle through the
-`browserEntries()` plugin in `vite.config.ts`; bundled from its CommonJS `lib/`, the converted module
-throws on load and the `.docx` canvas fails in production only.
+(Decision #161(E)). `jszip` (docx-preview's dependency) must reach the client build as the self-contained
+browser bundle its `browser` field names, which Vite resolves: bundled from its CommonJS `lib/`, the
+converted module throws on load and the `.docx` canvas fails in production only.
 
 ### Asset addresses and the preview modal (Decision #162)
 

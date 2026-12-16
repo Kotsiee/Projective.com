@@ -8,15 +8,15 @@ import { readdir, readFile } from "node:fs/promises";
  * write is origin-checked by the root middleware's page write guard. It lists every such route module
  * from the tree (following each route file's `handler` re-export into its feature), and for each one
  * asserts that the guard refuses a cross-site write and passes the page's own form, under the pattern
- * Fresh matches it by. It also pins the wiring: the root middleware runs the guard first, with the
- * matched route, and no page route sits under `/api/`, where the guard stands aside.
+ * the router matches it by. It also pins the wiring: the root middleware runs the guard first, with
+ * the matched route, and no page route sits under `/api/`, where the guard stands aside.
  *
  * A new page write handler is already guarded; adding it to {@link PAGE_WRITE_ROUTES} keeps the list
  * of pages a cross-site form could reach reviewed.
  */
 
 // #region Inventory
-/** Every page route that accepts a write, by Fresh pattern, with the methods it handles. */
+/** Every page route that accepts a write, by route pattern, with the methods it handles. */
 const PAGE_WRITE_ROUTES: Record<string, string[]> = {
 	"/rsvp/:token": ["POST"],
 	// The audit pack request form (LEGAL LG5, Decision #646): one same-origin field, every rule the
@@ -52,7 +52,7 @@ async function routeFiles(dir: URL = ROUTES, rel = ""): Promise<string[]> {
 	return files;
 }
 
-/** The pattern Fresh registers a route file under: groups dropped, `[x]` → `:x`, `index` → its folder. */
+/** The pattern the router registers a route file under: groups dropped, `[x]` → `:x`, `index` → its folder. */
 function patternOf(rel: string): string {
 	const segments = rel.replace(/\.tsx?$/, "").split("/")
 		.filter((segment) => !/^\(.*\)$/.test(segment))
@@ -129,7 +129,7 @@ function write(path: string, method: string, headers: Record<string, string>): R
 	});
 }
 
-test("the route patterns are derived the way Fresh registers them", () => {
+test("the route patterns are derived the way the router registers them", () => {
 	assertEquals(patternOf("(standalone)/rsvp/[token].tsx"), "/rsvp/:token");
 	assertEquals(patternOf("[handle]/index.tsx"), "/:handle");
 	assertEquals(patternOf("(public)/(auth)/verify/confirm.tsx"), "/verify/confirm");

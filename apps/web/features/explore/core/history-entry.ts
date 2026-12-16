@@ -1,13 +1,13 @@
 /**
  * history-entry — how Explore writes a same-document history entry that Back can return to in place.
  *
- * Fresh's client runtime stamps the document's first entry `fClientNav: true` when it boots, and on
- * `popstate` it reloads the page for any entry carrying `true`, because client navigation is off
- * (Decision #52). An island that pushes its own entries on top of that first one therefore turns the
- * reader's last Back into a full reload of the page they never left. The fix is to re-stamp the
- * current entry `false` before pushing, and to push entries that carry `false` too. Fresh returns
- * early for those, and the island's own `popstate` handler answers. `TicketDeepLinkHost` and
- * `useDetailRoute` keep the same contract for `?tkv=` and `?item=`.
+ * The client navigation runtime stamps the document's first entry `fClientNav: true` when it boots,
+ * and on `popstate` it reloads the page for any entry carrying `true`, because client navigation is
+ * off (Decision #52). An island that pushes its own entries on top of that first one therefore
+ * turns the reader's last Back into a full reload of the page they never left. The fix is to
+ * re-stamp the current entry `false` before pushing, and to push entries that carry `false` too.
+ * The runtime returns early for those, and the island's own `popstate` handler answers.
+ * `TicketDeepLinkHost` and `useDetailRoute` keep the same contract for `?tkv=` and `?item=`.
  */
 
 // #region Types

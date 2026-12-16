@@ -1,4 +1,4 @@
-import { HttpError, page } from "fresh";
+import { HttpError, page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { DisputeBackendService } from "@server/services/finance/DisputeBackendService.ts";

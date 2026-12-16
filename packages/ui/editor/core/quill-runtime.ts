@@ -3,8 +3,8 @@
  *
  * **Never import this module statically.** Quill reads `document` while it EVALUATES
  * (`core/emitter.js` builds its DOM event table at module scope), so a static import anywhere in a
- * module the SSR pass can reach throws `ReferenceError: document is not defined` and, because Fresh's
- * server snapshot does `import * as` over every island, takes the whole app down rather than one page.
+ * module the SSR pass can reach throws `ReferenceError: document is not defined` and fails every
+ * page that renders an island importing it.
  * {@link ../core/quill-loader.ts | `quill-loader`} is the only permitted entry, and it is a dynamic
  * import. This file is what that import resolves to, which is also why it is a MODULE rather than a
  * function: one dynamic import of one module gives Rollup exactly one chunk to emit, where eight

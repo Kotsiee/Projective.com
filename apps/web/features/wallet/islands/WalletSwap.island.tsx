@@ -34,8 +34,9 @@ export interface WalletSwapProps {
 
 /**
  * WalletSwap — the Wallet's swap host (Decision #704). It sits first in `.wlt-frame`, OUTSIDE the
- * `wallet-body` partial, so it persists across every swap. Fresh's runtime does the swap itself and the
- * shared engine (`startPartialSwap`) runs everything around it; this island gives it the Wallet's parts:
+ * `wallet-body` partial, so it persists across every swap. The client navigation runtime does the
+ * swap itself and the shared engine (`startPartialSwap`) runs everything around it; this island
+ * gives it the Wallet's parts:
  *
  * - **Owns** a wallet page on the same wallet and currency wallet (`walletSwapOwns`). Anything refused
  *   is the browser's ordinary navigation.

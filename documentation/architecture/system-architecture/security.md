@@ -10,7 +10,7 @@ ensure that security is not an afterthought but a core architectural constraint.
 
 ## Authentication & Authorization
 
-The platform utilizes Supabase Auth for identity management, integrated directly into the Fresh
+The platform utilizes Supabase Auth for identity management, integrated directly into the app's
 request lifecycle.
 
 - **Auth Guards:** The global `routes/_middleware.ts` verifies the session JWT (signature, expiry,
@@ -160,7 +160,7 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   still meets either code answers 422 (`isUnstorableInputError`, `packages/backend/core/text.ts`) —
   Decision #296 (A).
 - **Per-IP rate-limit keys:** one helper, `apps/web/utils/client-key.ts` `clientKey(remoteAddr,
-  headers)`. The key is the socket's peer. Under the Vite dev server Fresh passes no connection info
+  headers)`. The key is the socket's peer. The Vite dev server passes no connection info
   (its placeholder `localhost:1234` for every caller), so the serve-only
   `projective:dev-client-address` plugin overwrites `x-projective-dev-remote` with the TCP peer and
   the helper reads it only for that placeholder — never in production, where `deno serve` passes the
@@ -203,7 +203,7 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   grows a write handler is covered by construction, with nothing to register — today that is
   `/rsvp/:token`, a capability URL a form on another site could otherwise press. There is no
   exemption: the webhook and scheduler doors exist only on `/api`. Which guard a write meets is
-  decided by the route Fresh matched (`ctx.route`), not the path: the page guard stands aside only
+  decided by the route the router matched (`ctx.route`), not the path: the page guard stands aside only
   when the path **and** the matched route are under `/api/`, exactly when the `/api` guard runs, so
   an `/api/…` URL that falls through to a page pattern (`/:handle/:tab`) is still guarded.
   `apps/web/utils/page-write-routes.test.ts` lists every page route that answers a write and pins
@@ -231,7 +231,7 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   `upgrade-insecure-requests` outside development. The policy is built on the FIRST request, not at
   import — the Supabase origin comes from `.env`, which is loaded after the module graph (built at
   import it silently blocked every local storage image). **`'unsafe-inline'` remains on `script-src`
-  and `style-src`** (Fresh 2's inline bootstrap and the theme pre-paint carry no nonce; the design
+  and `style-src`** (the inline boot module and the theme pre-paint carry no nonce; the design
   system writes custom properties through `style`); a nonce-based policy is a separate change
   (§8 Decision #126). There is **no `'unsafe-eval'`**: the client entry's first import
   (`utils/zod-jitless.ts`) puts Zod 4 in `jitless` mode, because its `new Function` eval probe — run

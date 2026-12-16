@@ -14,27 +14,28 @@ import {
 } from "@web/utils/client-nav.ts";
 
 /**
- * partial-swap — the one engine behind every surface that swaps its page in place with Fresh Partials
- * (Decisions #699, #704). Fresh's runtime does the swap itself; a surface's swap host (an island that
- * sits OUTSIDE its partials, so it persists across every swap) starts this engine once on mount, and
- * the engine owns everything around the swap:
+ * partial-swap — the one engine behind every surface that swaps its page in place with Partials
+ * (Decisions #699, #704). The client navigation runtime does the swap itself; a surface's swap host
+ * (an island that sits OUTSIDE its partials, so it persists across every swap) starts this engine
+ * once on mount, and the engine owns everything around the swap:
  *
- * - **Start.** A click Fresh took (classified in the capture phase, before Fresh's own listener, and
- *   confirmed as it bubbles past `window`: Fresh prevented the default and pushed the address), or a
- *   `popstate` onto an entry Fresh pushed, starts a swap toward an address the surface owns. The frame turns
- *   `aria-busy`, the top progress line runs, and the host's `onStart` names the destination (its
- *   status sentence, and the start event its persistent navigation points ahead on).
+ * - **Start.** A click the runtime took (classified in the capture phase, before the runtime's own
+ *   listener, and confirmed as it bubbles past `window`: the runtime prevented the default and
+ *   pushed the address), or a `popstate` onto an entry the runtime pushed, starts a swap toward an
+ *   address the surface owns. The frame turns `aria-busy`, the top progress line runs, and the
+ *   host's `onStart` names the destination (its status sentence, and the start event its persistent
+ *   navigation points ahead on).
  * - **Skeleton.** Once the swap has run for {@link PARTIAL_SKELETON_DELAY_MS}, the frame takes
  *   `data-swap="skeleton"` (the surface's CSS takes the old body out of the flow) and `onSkeleton`
  *   draws the destination's placeholder. Not when the answer has already arrived (resource timing
- *   reports the partial fetch complete): Fresh is then only importing the answer's islands and
- *   rendering it, and a placeholder shown for those few milliseconds is a blink.
+ *   reports the partial fetch complete): the runtime is then only importing the answer's islands
+ *   and rendering it, and a placeholder shown for those few milliseconds is a blink.
  * - **End.** The new body's sync island announces itself on mount and the host calls
  *   {@link PartialSwap.arrive}: the swap settles, and focus that lived in the old body moves to the
  *   arriving page's heading.
  * - **Fallback.** A swap that rejects (a failed fetch, a response without the partials) or has not
- *   landed within {@link PARTIAL_SWAP_TIMEOUT_MS} loads the address Fresh already pushed the ordinary
- *   way.
+ *   landed within {@link PARTIAL_SWAP_TIMEOUT_MS} loads the address the runtime already pushed the
+ *   ordinary way.
  * - **Guard.** A client-nav click to an address the surface does not own, or any while the browser is
  *   offline, is declined for that one event, so the browser (or the offline guard) owns it as before.
  * - **Hold.** While the surface's `hold` answers `true` (an open money dialog, unsaved edits), its own
@@ -46,11 +47,9 @@ import {
  * {@link partialNavChannel} gives a surface its two window events: arrival (`pj:<scope>-nav`, sent by
  * the body's sync island) and start (`pj:<scope>-nav-start`, sent by the host's `onStart`).
  *
- * Under `PAGE_RENDERER=own` the runtime that swaps is our own (`@projective/render/navigation`,
- * Decision #761), not Fresh's. It keeps what this engine relies on: the click prevented and pushed
- * before its first await, the `fClientNav` entries, the reload while the first `[f-client-nav]` reads
- * `"false"`, and the resource timing of the `fresh-partial` fetch. Where Fresh would reject, it reloads
- * the page itself, as {@link startPartialSwap}'s fallback does.
+ * The runtime is `@projective/render/navigation` (Decision #761). What this engine relies on: the
+ * click prevented and pushed before its first await, the `fClientNav` entries, the reload while the
+ * first `[f-client-nav]` reads `"false"`, and the resource timing of the `fresh-partial` fetch.
  */
 
 // #region Timing
@@ -65,15 +64,15 @@ export const PARTIAL_SWAP_TIMEOUT_MS = 10_000;
 
 // #region Rules
 /**
- * Whether Fresh took a client-nav click, read once its listener has run: Fresh prevents the default
- * and pushes the address (a click on the page already shown is refetched with no push, so the address
- * already matches). A click a later handler kept fails this, and starts nothing.
+ * Whether the runtime took a client-nav click, read once its listener has run: the runtime prevents
+ * the default and pushes the address (a click on the page already shown is refetched with no push,
+ * so the address already matches). A click a later handler kept fails this, and starts nothing.
  */
 export function clientNavTaken(defaultPrevented: boolean, currentHref: string, dest: URL): boolean {
 	return defaultPrevented && currentHref === dest.href;
 }
 
-/** Whether a history entry's state is one Fresh's client navigation pushed. */
+/** Whether a history entry's state is one client navigation pushed. */
 export function isClientNavState(state: unknown): boolean {
 	return typeof state === "object" && state !== null &&
 		(state as { fClientNav?: unknown }).fClientNav === true;
@@ -106,13 +105,14 @@ export function untrackedUnmount(
 /**
  * Run every component's unmount work outside signal tracking, once per page (Decision #707 (G)).
  *
- * Fresh applies a partial by mutating its `Partial` component's children in place and calling
- * `setState({})`, and Preact unmounts the departing children inside that render. A cleanup there that
- * read `signal.value` subscribed the `Partial` itself, and @preact/signals' `shouldComponentUpdate`
- * then skipped the next swap's render: the answer arrived and never showed, until the fallback
- * reloaded the page. With this guard no cleanup can subscribe anything, wherever it lives, so a
- * surface no longer depends on every cleanup in its body reading with `peek()`. Called by
- * {@link startPartialSwap}, which every Partials surface runs before its first swap.
+ * The runtime applies a partial by giving its `PartialHost` new children and calling
+ * `setState({})`, and Preact unmounts the departing children inside that render. A cleanup there
+ * that read `signal.value` would subscribe the host itself, and @preact/signals'
+ * `shouldComponentUpdate` would then skip the next swap's render: the answer arrives and never
+ * shows, until the fallback reloads the page. With this guard no cleanup can subscribe anything,
+ * wherever it lives, so a surface no longer depends on every cleanup in its body reading with
+ * `peek()`. Called by {@link startPartialSwap}, which every Partials surface runs before its first
+ * swap.
  *
  * Unmount work under this guard must never start a Preact render synchronously. The unmount runs
  * inside the parent's diff, while @preact/signals still tracks the component that is rendering, and
@@ -143,11 +143,11 @@ export interface PartialSwapOptions {
 	 * Whether the surface must not swap right now: a money dialog is open, or an editor holds unsaved
 	 * edits (Decision #704 (d)). While it reads `true`, a click the surface owns is declined (the
 	 * browser loads the address the ordinary way, so a `beforeunload` guard runs), and Back or Forward
-	 * onto an entry Fresh pushed is a full load of that entry, not a swap. `owns` cannot do the second:
-	 * Fresh's own `popstate` listener runs before any island's and swaps every entry it pushed, unless
-	 * the document's first `[f-client-nav]` element reads `"false"` (it then reloads). So the engine
-	 * keeps `f-client-nav="false"` on `<html>`, the first element there is, for as long as the hold
-	 * lasts.
+	 * onto an entry the runtime pushed is a full load of that entry, not a swap. `owns` cannot do
+	 * the second: the runtime's own `popstate` listener runs before any island's and swaps every
+	 * entry it pushed, unless the document's first `[f-client-nav]` element reads `"false"` (it
+	 * then reloads). So the engine keeps `f-client-nav="false"` on `<html>`, the first element
+	 * there is, for as long as the hold lasts.
 	 */
 	hold?: ReadonlySignal<boolean>;
 	/** A swap toward `dest` has started: name it (status, the start event). */
@@ -180,7 +180,7 @@ export function startPartialSwap(options: PartialSwapOptions): PartialSwap {
 	installUntrackedUnmount();
 	const { frame } = options;
 	let swapping = false;
-	/** The running swap's answer has fully arrived; only Fresh's render is left. */
+	/** The running swap's answer has fully arrived; only the runtime's render is left. */
 	let answered = false;
 	/** When the event that began the running swap fired (`event.timeStamp`). */
 	let began = 0;
@@ -238,11 +238,12 @@ export function startPartialSwap(options: PartialSwapOptions): PartialSwap {
 			declineClientNav(hit.anchor);
 			return;
 		}
-		// Fresh decides in its own listener on `document`, after this one: start only once it has taken
-		// the click, so a click a later handler kept never points the surface anywhere or reloads at the
-		// fallback. The check runs on `window` as the same click bubbles past (Fresh has prevented it and
-		// pushed the address by then, before its first await), so a fetch that fails at once rejects into
-		// a running swap; one task later as well, for a click whose propagation a handler stopped.
+		// The runtime decides in its own listener on `document`, after this one: start only once it
+		// has taken the click, so a click a later handler kept never points the surface anywhere or
+		// reloads at the fallback. The check runs on `window` as the same click bubbles past (the
+		// runtime has prevented it and pushed the address by then, before its first await), so a
+		// fetch that fails at once rejects into a running swap; one task later as well, for a click
+		// whose propagation a handler stopped.
 		pending = { event, dest, at: event.timeStamp };
 		setTimeout(() => confirm(event), 0);
 	};
@@ -259,7 +260,7 @@ export function startPartialSwap(options: PartialSwapOptions): PartialSwap {
 	const onPopState = (event: PopStateEvent) => {
 		const here = new URL(globalThis.location.href);
 		if (!isClientNavState(event.state) || !options.owns(here)) return;
-		// Held: Fresh's listener, which ran first, is already reloading the entry.
+		// Held: the runtime's listener, which ran first, is already reloading the entry.
 		if (options.hold?.peek() === true) return;
 		begin(here, event.timeStamp);
 	};

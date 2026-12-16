@@ -29,7 +29,7 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   server-rendered on every section address (all but the addressed one `hidden`), and the tab bar
   shows a section by toggling its panel and `pushState`-ing that section's own address. The
   address the bar writes is exactly the one the server answers, so a refresh, a shared link or no
-  JavaScript lands on the same section; `popstate` walks the sections in place. No Fresh Partials
+  JavaScript lands on the same section; `popstate` walks the sections in place. No Partials
   (Decision #52). The exceptions are the Settings console (Decision #699), and Wallet, Home and a
   catalogue listing's sub-pages (Decision #704).
 - **`/pricing` query (Decision #252; built by SBP S6).** `?plane=individual|team|business` picks the
@@ -220,7 +220,7 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   #681 retires #331's `walletFooterFor` band and the overview's pinned range ruler. Below 767px the
   shell removes the lane, and its page links and gate move to the top of the sheet.
   **The pages swap in place (Decision #708, refining #704).** All four render `WalletBody`: the hero
-  and the swap host outside one Fresh Partial, `wallet-body`, which holds the sheet; the lane sits
+  and the swap host outside one Partial, `wallet-body`, which holds the sheet; the lane sits
   outside it too. The lane's page links (its rows, the collapsed rail and the phone's strip), the
   overview's "View all" and the cash-flow card's "Analytics" carry `f-client-nav` on the same
   addresses: a refresh, a shared link or no JavaScript gets the whole page from the same controller,

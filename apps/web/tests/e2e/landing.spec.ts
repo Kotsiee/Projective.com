@@ -235,7 +235,7 @@ function observe(page: Page, javaScriptEnabled = true): Observed {
 	return seen;
 }
 
-/** Fresh revives islands on a later task; give them a moment, bounded by a quiet network. */
+/** Islands mount on a later task; give them a moment, bounded by a quiet network. */
 async function settle(page: Page, ms = 1_000): Promise<void> {
 	await page.waitForLoadState("load");
 	await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
@@ -575,9 +575,10 @@ test({
 						const page = await context.newPage();
 						await page.goto(head.path, { waitUntil: "load", timeout: 120_000 });
 						// A crawler reads the canonical, robots, description and social tags only from <head>.
-						// Fresh writes the document's own <head> only when it sees `head` and `body` as
-						// elements; precompiled into a JSX template they are invisible to it, and it wraps the
-						// page in a second document whose body swallows every tag below (`apps/web/deno.json`
+						// The page layer writes the document's own <head> only when it sees `head`
+						// and `body` as elements; precompiled into a JSX template they are
+						// invisible to it, and it wraps the page in a second document whose body
+						// swallows every tag below (`apps/web/deno.json`
 						// `jsxPrecompileSkipElements` keeps them elements).
 						const outside = await page.evaluate(() =>
 							[

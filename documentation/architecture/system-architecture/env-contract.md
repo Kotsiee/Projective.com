@@ -18,11 +18,10 @@ The application relies on a strict set of environment variables. The canonical s
 > secret would make the local GoTrue refuse every sign-in; the app refuses test keys outside
 > development, so a copied file fails closed (Decision #447).
 
-> **Where real values go.** `apps/web/main.ts` loads exactly two files from the repo root —
-> `.env.local` first, then `.env` (`@std/dotenv` `export: true` never overwrites, so the first file
-> and the process environment win). The `own` entry, `apps/web/server.ts`, loads the same two by the
-> same rules through `exportEnvFiles` (`packages/backend/core/env.ts`), which also runs on Node.js,
-> where `@std/dotenv`'s `load` cannot: it calls `Deno`. `.env.development` / `.env.production` are
+> **Where real values go.** `apps/web/server.ts` loads exactly two files from the repo root —
+> `.env.local` first, then `.env` — through `exportEnvFiles` (`packages/backend/core/env.ts`). It never
+> overwrites a name already set, so the first file and the process environment win, on Deno and on
+> Node.js alike. `.env.development` / `.env.production` are
 > **not** loaded by the app. Secrets belong in `.env.local`. **`.env.example` is the only committed env file**: `.env`,
 > `.env.local`, `.env.development` and `.env.production` are git-ignored and untracked
 > (Decision #125(i)), so a fresh clone starts by copying `.env.example` to `.env.local`. No
@@ -117,7 +116,7 @@ The application relies on a strict set of environment variables. The canonical s
 > a test of production behaviour sets `DENO_ENV` itself, and a bare `deno test` of a fixture test
 > without `DENO_ENV=development` is refused.
 >
-> **The boot report.** In production `apps/web/main.ts` calls `reportDataSourcesAtBoot()`
+> **The boot report.** In production `apps/web/server.ts` calls `reportDataSourcesAtBoot()`
 > (`core/data-source.ts`). It prints `describeDataSources()`'s table, one loud `[data] WARNING`
 > per gate that is off (which domains then answer 503 and which still serve an honest answer), and
 > a warning when `USE_MOCKS` is on or Supabase is not configured. It never refuses to boot: a gate
@@ -289,7 +288,7 @@ AUTH_SSO_ENABLED=false
 # Stripe (Finance) — read only by packages/backend/core/stripe.ts; a value not shaped like its key
 # (sk_/rk_, whsec_, pk_) counts as absent, so the placeholder degrades to "not connected here".
 # A LIVE key (sk_live_/rk_live_) with DENO_ENV other than "production" stops the server at boot
-# (assertStripeKeyAllowed, called from apps/web/main.ts). Locally, put test keys in .env.local only.
+# (assertStripeKeyAllowed, called from apps/web/server.ts). Locally, put test keys in .env.local only.
 STRIPE_SECRET_KEY=XXXX-XXXX
 STRIPE_WEBHOOK_SECRET=XXXX-XXXX
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=XXXX-XXXX

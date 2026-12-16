@@ -791,7 +791,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	useEffect(() => {
 		return () => {
 			// `peek`: a cleanup must subscribe nothing; a tracked read here lands on whatever component
-			// is rendering, e.g. a Fresh Partial mid-swap.
+			// is rendering, e.g. a Partial mid-swap.
 			if (pickerOpen.peek() && pickerRequest.peek()?.requesterId === requesterId) closePicker();
 		};
 	}, [requesterId]);

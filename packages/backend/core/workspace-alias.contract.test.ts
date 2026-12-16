@@ -69,9 +69,6 @@ interface NpmLock {
 	packages: Record<string, NpmLockEntry>;
 }
 
-/** Fresh stays Deno-resolved until RT10 removes it, so these jsr: imports have no Node mirror. */
-const DENO_ONLY_IMPORTS = new Set(["fresh", "fresh/", "fresh/runtime", "@fresh/plugin-vite"]);
-
 const members = workspaceMembers(ROOT);
 const rootDeno = readRepoJson<DenoManifest>(ROOT, "deno.json");
 const rootPackage = readRepoJson<PackageManifest>(ROOT, "package.json");
@@ -173,7 +170,7 @@ test("every package.json dependency is an exact version, the same in every membe
 
 test("each jsr: import is mirrored for Node at the version deno.lock resolves", () => {
 	for (const [name, target] of Object.entries(rootDeno.imports ?? {})) {
-		if (!target.startsWith("jsr:") || DENO_ONLY_IMPORTS.has(name)) continue;
+		if (!target.startsWith("jsr:")) continue;
 		const [, scope, pkgName] = target.match(/^jsr:@([^/]+)\/([^@]+)@/) ?? [];
 		// deno.lock records the import's range in its own normal form (`^0.225.6` as `~0.225.6`).
 		const locked = (denoLock.workspace?.dependencies ?? []).find((spec) =>

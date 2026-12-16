@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 #
-# The Node.js image (RT11 step 2; Decision #756). It builds the page and island layer of our own
-# (`PAGE_RENDERER=own`, RT9) and serves it on Node.js through deploy/server.node.ts. It stands beside
-# the repo's Dockerfile, the Deno image production runs until the runtime cutover (RT11 step 4), so
-# RT11's parity step can run both on staging (documentation/architecture/deployment-runbook.md).
+# The Node.js image (RT11 step 2; Decision #756). It builds the app as the repo's Dockerfile does and
+# serves it on Node.js through deploy/server.node.ts. It stands beside that Dockerfile, the Deno image
+# production runs until the runtime cutover (RT11 step 4), so RT11's parity step can run both on
+# staging (documentation/architecture/deployment-runbook.md).
 #
 #   docker build --platform linux/amd64 -f Dockerfile.node -t projective-web:<git sha>-node .
 #
@@ -19,14 +19,13 @@ ARG DENO_IMAGE=denoland/deno:debian-2.9.6@sha256:2014dc167ece617ef7e7ba40631ac22
 ARG NODE_IMAGE=node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
 
 # #region Build
-# The build still runs on Deno: package.json's `build` hands over to `deno task build` until RT10
-# removes Fresh from the tree. Under `own`, Fresh's plugin is not in the build.
+# The build runs on Deno, as the Deno image's does, so both images serve the same bytes. RT11 step 5
+# moves it to the Node image (`npm ci`, `npm run build`).
 FROM ${DENO_IMAGE} AS build
 WORKDIR /app
 COPY . .
 # The lockfile is the contract: a dependency that is not in deno.lock fails the build.
 RUN deno install --frozen
-ENV PAGE_RENDERER=own
 RUN deno task build
 # #endregion
 

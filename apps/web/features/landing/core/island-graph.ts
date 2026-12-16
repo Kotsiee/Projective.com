@@ -1,8 +1,8 @@
 /**
  * island-graph — the islands a server-rendered module puts on a page, read from source.
  *
- * Fresh ships an island only when the server render meets it (`FreshRuntimeScript` imports exactly
- * the islands a render encountered), so a page's islands are the island modules reachable from its
+ * A page ships an island only when the server render meets it (the boot script imports exactly the
+ * islands a render encountered), so a page's islands are the island modules reachable from its
  * server components through static imports, without entering an island: an island's own imports
  * are bundled into its chunk, and the client manifest already describes those. The initial-JS
  * budget (`js-budget.ts`) declares a page's islands by hand; this walk is the test that keeps that
@@ -13,12 +13,14 @@
  * a barrel is traced through its `export { … } from` and `export * from` lines to the module that
  * defines it; and a module is walked whole once anything it defines is used. Specifiers that are not
  * workspace paths (npm, jsr) are outside the app and never render an island. The developer tools are
- * skipped: a production build strips their islands (`vite.config.ts` `isDevToolsIsland`).
+ * skipped: a production build strips their islands (`isDevToolsIsland`,
+ * `packages/render/core/vite-plugin.ts`).
  *
- * Fresh registers an island by the IDENTITY of its default export, so an island module that only
- * re-exports a component (`export default MoneyView;`) makes every server render of that component
- * an island, wherever it is imported from. {@link islandBindingsOf} maps each such component to its
- * island, and the walk counts a named import of it as that island ({@link WalkOptions.islandBindings}).
+ * The build marks the component an island module exports where it is DEFINED, so an island module
+ * that only re-exports a component (`export default MoneyView;`) makes every server render of that
+ * component an island, wherever it is imported from. {@link islandBindingsOf} maps each such
+ * component to its island, and the walk counts a named import of it as that island ({@link
+ * WalkOptions.islandBindings}).
  */
 
 // #region Types
@@ -346,10 +348,10 @@ const DECLARATION_KEYWORDS = new Set(["function", "class", "async", "abstract", 
 /**
  * The components island modules default-export BY BINDING — `import { MoneyView } from …;
  * export default MoneyView;`, or `export { MoneyView as default } from …` — keyed
- * `"<defining file>#<name>"` (followed through barrels), each mapped to its island. Fresh registers
- * an island by its default export's identity, so rendering that component anywhere renders the
- * island. An island that declares its own component maps nothing here: importing it is already an
- * island import.
+ * `"<defining file>#<name>"` (followed through barrels), each mapped to its island. The build
+ * marks a re-exported component where it is defined, so rendering it anywhere renders the island.
+ * An island that declares its own component maps nothing here: importing it is already an island
+ * import.
  *
  * @param islands Repository-relative island modules to read (every island the app can register).
  */

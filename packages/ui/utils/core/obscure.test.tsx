@@ -13,7 +13,7 @@ function shared(children: ComponentChildren, active: boolean): string {
 	);
 }
 
-/** Stands in for an island: Fresh serializes an island's props only when it renders. */
+/** Stands in for an island: the page layer serialises an island's props only when it renders. */
 function spyIsland(rendered: string[]) {
 	return function SecretReveal(props: { secret: string }) {
 		rendered.push(props.secret);

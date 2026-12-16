@@ -1,8 +1,7 @@
 /**
- * The page pipeline of the page and island layer, in Fresh 2.3.3's order (Decision #756 (C)(3),
- * (G)(6); RT9). Fresh is not imported: this is our implementation of the order its `segments.ts`,
- * `commands.ts`, `middlewares/mod.ts`, `render.ts` and `context.ts` define, so a route file cannot
- * tell which layer ran it.
+ * The page pipeline of the page and island layer (Decision #756 (C)(3), (G)(6)). The order is the
+ * one Fresh 2.3.3 ran the app in, which the route files are written against;
+ * `page-routing.contract.test.ts` holds it to Fresh's recorded answers.
  *
  * 1. Per directory, root to leaf, a **segment step** and then that directory's `_middleware.ts`
  *    functions. A segment step records the directory's `_app` and `_layout` for what runs below it,
@@ -41,7 +40,7 @@ import type {
 	PageResponse,
 	RouteConfig,
 	RouteHandler,
-} from "./facade.ts";
+} from "./handlers.ts";
 import { HttpError } from "./http-error.ts";
 import { type ClientAssets, installServerHooks, RenderState, withRenderState } from "./island.ts";
 import { PARTIAL_ID_HEADER } from "./markers.ts";
@@ -90,7 +89,7 @@ export interface DocumentEnv {
 	basePath: string;
 }
 
-/** The options `renderDocument` takes, as `ctx.render`'s third argument in Fresh. */
+/** What `renderDocument` may skip. */
 export interface DocumentConfig {
 	skipInheritedLayouts?: boolean;
 	skipAppWrapper?: boolean;
@@ -113,7 +112,7 @@ function isByMethod<D, S>(handler: unknown): handler is Partial<Record<Method, H
 }
 
 /**
- * A route module as the pipeline runs it, normalised as Fresh normalises one: `handlers` or
+ * A route module as the pipeline runs it, normalised: `handlers` or
  * `handler`, a page without a handler (or without a `GET`) gets one that renders it, and a module
  * with neither answers 404.
  */
@@ -241,7 +240,7 @@ export function routeLayer<State>(
 
 // #region Route
 
-/** Whether `fn` is an `async function`, which Fresh awaits instead of rendering as a component. */
+/** Whether `fn` is an `async function`, which is awaited instead of rendered as a component. */
 function isAsyncComponent(fn: unknown): boolean {
 	return typeof fn === "function" && fn.constructor.name === "AsyncFunction";
 }
@@ -439,7 +438,7 @@ export function uncaughtError(error: unknown, statusText: (status: number) => st
 	return new Response("Internal server error", { status: 500 });
 }
 
-/** A middleware as a layer: the type Fresh's `Middleware` has is already one. */
+/** A middleware as a layer: its type is already one. */
 export function middlewareLayer<State>(middleware: Middleware<State>): Layer<State> {
 	return middleware as Layer<State>;
 }

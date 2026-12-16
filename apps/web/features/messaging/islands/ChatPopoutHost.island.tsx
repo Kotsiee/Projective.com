@@ -23,7 +23,7 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  * branch), so a window opened on a profile survives a navigation to Explore, the inbox or a
  * project: it reconciles with `sessionStorage` on every mount ({@link syncPopoutRoute}) and, when an
  * active pop-out state exists, renders a {@link DraggablePopover} carrying the {@link PopoutChat}
- * (feed + composer + whole-panel file drop zone). Fresh navigations are full-page, so "persists
+ * (feed + composer + whole-panel file drop zone). Navigations are full-page, so "persists
  * across route transitions" here means "persists across documents" — the store is the state, the
  * window is a projection of it, and both are rebuilt identically on the next page.
  *

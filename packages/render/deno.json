@@ -1,10 +1,10 @@
 {
 	"name": "@projective/render",
 	"version": "0.1.0",
-	"description": "The page and island layer of our own (Decision #756 (C)(3), RT9): the Fresh facade the app's routes import under PAGE_RENDERER=own, the renderer that runs _middleware, _layout, _app and _error in Fresh's order, comment-range island markers, Fresh's props serialiser (adapted, MIT), the boot module, the client navigation runtime that swaps <Partial> ranges in place (RT10 step 1, Decision #761), static file serving and the projective:islands Vite plugin. Built behind the build-time PAGE_RENDERER switch, which defaults to fresh until RT10. See documentation/architecture/SYSTEM_ARCHITECTURE.md §2.",
+	"description": "The page and island layer (Decision #756 (C)(3)): the types and helpers a route file imports (mod.ts) and an island imports (runtime.ts), the renderer that runs _middleware, _layout, _app and _error, comment-range island markers, the props serialiser (adapted from Fresh, MIT), the boot module, the client navigation runtime that swaps <Partial> ranges in place (Decision #761), static file serving and the projective:islands Vite plugin. See documentation/architecture/SYSTEM_ARCHITECTURE.md §2.",
 	"exports": {
+		".": "./mod.ts",
 		"./assets": "./core/assets.ts",
-		"./facade": "./core/facade.ts",
 		"./runtime": "./core/runtime.ts",
 		"./context": "./core/context.ts",
 		"./render": "./core/render.ts",

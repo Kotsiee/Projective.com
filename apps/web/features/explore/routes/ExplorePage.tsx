@@ -1,4 +1,4 @@
-import { type Context, page } from "fresh";
+import { type Context, page } from "@projective/render";
 import { define, type State } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { readCookies } from "@web/utils/auth-cookies.ts";

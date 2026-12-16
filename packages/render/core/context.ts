@@ -1,12 +1,11 @@
 /**
- * The request context every route, layout, middleware and error page is handed under
- * `PAGE_RENDERER=own` (Decision #756 (C)(3), RT9). It carries the members Fresh 2's `Context` gives
- * a handler, with the same names, types and behaviour, so a route file cannot tell which layer
- * called it: `req`, `url`, `params`, `state`, `info`, `route`, `config`, `data`, `error`,
- * `isPartial`, `next`, `Component`, and the helpers `redirect`, `text`, `html` and `json`.
+ * The request context every route, layout, middleware and error page is handed (Decision #756
+ * (C)(3)), with the names, types and behaviour Fresh 2's `Context` had: `req`, `url`, `params`,
+ * `state`, `info`, `route`, `config`, `data`, `error`, `isPartial`, `next`, `Component`, and the
+ * helpers `redirect`, `text`, `html` and `json`.
  *
  * The renderer's own bookkeeping (the `_app` and layouts in force, a route's extra stylesheets) is
- * kept in private fields, reachable only through {@link compositionOf}, as Fresh keeps its own.
+ * kept in private fields, reachable only through {@link compositionOf}.
  * Nothing here calls `Deno.*`: `info` is typed by its shape, not by `Deno.ServeHandlerInfo`.
  */
 
@@ -39,7 +38,7 @@ export interface VsockAddr {
 
 /**
  * The connection a request arrived on, with the shape of `Deno.ServeHandlerInfo` and no Deno type,
- * so a route that reads `ctx.info` type-checks the same against either layer.
+ * so a route that reads `ctx.info` type-checks on Deno and on Node.
  */
 export interface ServeInfo {
 	remoteAddr: NetAddr | UnixAddr | VsockAddr;
@@ -47,8 +46,8 @@ export interface ServeInfo {
 }
 
 /**
- * Fresh's resolved configuration, the members a route can read. `mode` reads `"production"` in
- * every build, as Fresh's Vite plugin leaves it (`compression.ts` relies on `IS_DEV` instead).
+ * The server's configuration, as a route reads it. `mode` reads `"production"` in every build
+ * (`compression.ts` relies on `IS_DEV` instead).
  */
 export interface RenderConfig {
 	root: string;
@@ -57,7 +56,7 @@ export interface RenderConfig {
 	trustProxy: boolean;
 }
 
-/** Fresh's `LayoutConfig`: what a `_layout` or `_app` file may export as `config`. */
+/** What a `_layout` or `_app` file may export as `config`. */
 export interface LayoutConfig {
 	skipInheritedLayouts?: boolean;
 	skipAppWrapper?: boolean;
@@ -76,7 +75,7 @@ export interface Composition<State> {
 	styles: string[] | null;
 }
 
-/** What a page, layout or `_app` component receives: Fresh's `PageProps`. */
+/** What a page, layout or `_app` component receives. */
 export type PageProps<Data = unknown, State = unknown> =
 	& Pick<
 		Context<State>,
@@ -120,7 +119,7 @@ export function headersFromInit(init?: ResponseInit): Headers {
 export let compositionOf: <S>(ctx: Context<S>) => Composition<S>;
 
 /**
- * The request context, Fresh 2's `Context` member for member. See the module header for what it
+ * The request context. See the module header for what it
  * holds; the render pipeline that drives it lives in `render.ts`.
  */
 export class Context<State = unknown> {
@@ -144,7 +143,7 @@ export class Context<State = unknown> {
 	error: unknown | null = null;
 	/** The connection the request arrived on. */
 	readonly info: ServeInfo;
-	/** Whether Fresh's client navigation asked for partials only. */
+	/** Whether client navigation asked for partials only. */
 	readonly isPartial: boolean;
 	/** Runs the rest of the chain. */
 	next: () => Promise<Response>;
@@ -169,7 +168,7 @@ export class Context<State = unknown> {
 
 	/**
 	 * A redirect to `pathOrUrl`. A local path has its runs of slashes collapsed (no protocol-relative
-	 * open redirect); a partial request keeps its partial parameter, as Fresh's does.
+	 * open redirect); a partial request keeps its partial parameter.
 	 */
 	redirect(pathOrUrl: string, status = 302): Response {
 		let location = pathOrUrl;

@@ -2,11 +2,11 @@
  * DesignSystemProvider — mounts the theming engine.
  *
  *  - `root`: shares the global `dsConfig` store and binds it to `<html>` (the app-wide theme). Mount
- *    once, high in the tree (in Fresh, inside an island so it hydrates — see
+ *    once, high in the tree (inside an island so it hydrates — see
  *    apps/web/features/theme/islands/DesignSystemRoot.island.tsx).
  *  - nested: pass `config` overrides to scope a subtree to its own theme (e.g. an always-dark
  *    preview pane). Writes the scoped tokens onto a wrapper element; context crosses freely for
- *    non-Fresh consumers.
+ *    consumers without islands.
  *
  * See DESIGN_SYSTEM.md §C.6.
  */

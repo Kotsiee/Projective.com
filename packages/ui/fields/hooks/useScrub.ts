@@ -122,7 +122,7 @@ export function useScrub(options: ScrubOptions): Scrub {
 		heldLockRef.current = false;
 		handleRef.current = null;
 		// `peek`: this also runs as the unmount cleanup, which must subscribe nothing. A tracked read
-		// there lands on whatever component is rendering, e.g. a Fresh Partial mid-swap.
+		// there lands on whatever component is rendering, e.g. a Partial mid-swap.
 		if (active.peek()) {
 			active.value = false;
 			endRef.current?.();

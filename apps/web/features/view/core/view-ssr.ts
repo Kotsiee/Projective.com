@@ -12,10 +12,10 @@ import type { ReadActor } from "@server/services/read-actor.ts";
  *
  * The page is resolved by the ROUTE HANDLER, asynchronously — the listing is read from Postgres. The
  * shell's lane and header-band slots are resolved by the LAYOUTS, which are synchronous by design
- * (every slot resolver on the platform is a pure function of the URL). Fresh runs a route's handler
- * before it renders the layouts around it, so the handler's resolution is recorded here and the slot
- * resolvers read it back with {@link peekViewPage} — one database read per request, and a page and a
- * lane that cannot disagree about which listing they are showing.
+ * (every slot resolver on the platform is a pure function of the URL). The page layer runs a
+ * route's handler before it renders the layouts around it, so the handler's resolution is recorded
+ * here and the slot resolvers read it back with {@link peekViewPage} — one database read per
+ * request, and a page and a lane that cannot disagree about which listing they are showing.
  *
  * The record is a small bounded memo keyed by id, not a cache the page is ever SERVED from: every
  * request resolves afresh in its handler first; the memo only carries that answer the few frames to

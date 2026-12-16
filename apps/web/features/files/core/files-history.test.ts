@@ -57,9 +57,9 @@ test("pushing after a back drops what lay ahead", () => {
 });
 
 test("every entry stays in this document, the first included", () => {
-	const browser = fakeHistory({ fClientNav: true, fromFresh: 1 });
+	const browser = fakeHistory({ fClientNav: true, other: 1 });
 	pinFilesEntry();
-	assertEquals(browser.state, { fClientNav: false, fromFresh: 1, fhIndex: 0 });
+	assertEquals(browser.state, { fClientNav: false, other: 1, fhIndex: 0 });
 	pushFilesEntry("/files/a");
 	assertEquals(browser.state, { fClientNav: false, fhIndex: 1 });
 });

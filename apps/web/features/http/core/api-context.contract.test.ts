@@ -1,16 +1,16 @@
 import { assert, assertEquals } from "@std/assert";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { FRESH_CONTEXT_MEMBERS, type FreshApiContext } from "@features/http/core/fresh-context.ts";
+import { API_CONTEXT_MEMBERS, type ApiContext } from "@features/http/core/api-context.ts";
 import { test } from "@projective/testing";
 
 /**
  * RT5's context contract: a file the Hono layer serves reads only the context members the adapter
- * builds (`FRESH_CONTEXT_MEMBERS`), so a handler cannot tell which router called it.
+ * builds (`API_CONTEXT_MEMBERS`), so a handler cannot tell which router called it.
  *
- * The route files are typed by Fresh's `define`, so the type checker would let a handler read
- * `ctx.render` or `ctx.config` and only fail at request time under Hono. This test reads the source
- * instead:
+ * The route files are typed by `@projective/render`'s `define`, so the type checker would let a
+ * handler read `ctx.config` or `ctx.redirect` and only fail at request time under Hono. This test
+ * reads the source instead:
  * - every `ctx.<member>` in `routes/api/**` is one of the six a route reads, and in
  *   `routes/_middleware.ts` one of the seven (`route` too);
  * - every handler and middleware names its context `ctx`, so the scan sees all of it;
@@ -18,14 +18,14 @@ import { test } from "@projective/testing";
  * - a call that hands `ctx` on goes to a function in the same file whose first parameter is `ctx`,
  *   or to one of {@link CTX_READERS}, each checked here by the compiler to accept the adapter's
  *   context;
- * - no `/api` file opts out of lazy routing (`routeOverride`) or adds a special file Fresh would
- *   render around it (`_app`, `_layout`, `_error`, `_404`, `_500`).
+ * - no `/api` file opts out of lazy routing (`routeOverride`) or adds a special file the page
+ *   pipeline would render around it (`_app`, `_layout`, `_error`, `_404`, `_500`).
  */
 
 // #region Readers
 
 type FirstParam<F> = F extends (first: infer P, ...rest: never[]) => unknown ? P : never;
-type Accepts<F> = FreshApiContext extends FirstParam<F> ? true : false;
+type Accepts<F> = ApiContext extends FirstParam<F> ? true : false;
 
 type Readers = {
 	readActor: typeof import("@web/utils/api-session.ts").readActor;
@@ -64,8 +64,8 @@ const ROUTE_EXT = /\.(?:tsx?|jsx?)$/;
 const TEST_FILE = /[._]test\.(?:[tj]sx?|[mc][tj]s)$/;
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 
-const ROUTE_MEMBERS = new Set<string>(FRESH_CONTEXT_MEMBERS.filter((m) => m !== "route"));
-const ROOT_MEMBERS = new Set<string>(FRESH_CONTEXT_MEMBERS);
+const ROUTE_MEMBERS = new Set<string>(API_CONTEXT_MEMBERS.filter((m) => m !== "route"));
+const ROOT_MEMBERS = new Set<string>(API_CONTEXT_MEMBERS);
 
 const MEMBER_READ = /\bctx\??\.([A-Za-z_$][\w$]*)/g;
 const CTX_ARGUMENT = /([A-Za-z_$][\w$.]*)\s*\(\s*(?:[^()]*?,\s*)?ctx\s*[,)]/g;

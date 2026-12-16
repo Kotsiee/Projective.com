@@ -5,8 +5,8 @@ import { normalisePath, shouldDismissPopout } from "./popout-route.ts";
 /**
  * popout-state — the cross-island, cross-navigation store for the floating "Pop Out Chat" popover
  * (task §1). A channel/conversation popped out into a `DraggablePopover` must SURVIVE a full-page
- * navigation (Fresh does MPA navigations), so its state lives in `sessionStorage` and is mirrored to a
- * module-level signal:
+ * navigation (the app does MPA navigations), so its state lives in `sessionStorage` and is mirrored
+ * to a module-level signal:
  *
  *  - The pop-out button (in the channel/conversation header island) calls {@link openPopout} — same-page
  *    islands (the global {@link ChatPopoutHost}) react instantly via the shared signal.

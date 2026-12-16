@@ -3,7 +3,7 @@
  * domain's data comes from (`describeDataSources()`, `packages/backend/core/data-source.ts`).
  *
  * Answers "am I on the database or on fixtures right now?" without starting the app. It loads
- * `.env.local` then `.env` the way `apps/web/main.ts` does (neither overwrites a variable already set),
+ * `.env.local` then `.env` the way `apps/web/server.ts` does (neither overwrites a variable already set),
  * so it reports what the server would actually resolve rather than what one file says in isolation.
  *
  * Node.js enforces no `--allow-*` flag; the deno task's grant is its whole reach: it reads the two

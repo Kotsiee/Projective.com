@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { asAuthenticatedContext } from "@projective/types/auth";
 import { canSkipDetails } from "@projective/types/finance";
 import { CheckoutBackendService } from "@server/services/finance/CheckoutBackendService.ts";

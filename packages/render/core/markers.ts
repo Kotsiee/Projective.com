@@ -1,9 +1,13 @@
 /**
  * The strings the page and island layer writes into a page and reads back from it (Decision #756
- * (E)(a), RT9; RT10 step 1): its comment ranges, the attribute a link opts into client navigation
- * with, and the names a partial request and its answer carry. The server (`island.ts`,
- * `runtime.ts`) and the browser (`revive.ts`, `navigation.ts`) import them from here, so both sides
- * spell them the same way. This module imports nothing.
+ * (E)(a), #761): its comment ranges, the attribute a link opts into client navigation with, and the
+ * names a partial request and its answer carry. The server (`island.ts`, `runtime.ts`) and the
+ * browser (`revive.ts`, `navigation.ts`) import them from here, so both sides spell them the same
+ * way. This module imports nothing.
+ *
+ * Several names are the ones Fresh gave them: `f-client-nav`, `?fresh-partial`, `data-frsh-key`, and
+ * `fClientNav` in a history entry. They are part of the app's own contract now: the swap
+ * engine (`apps/web/utils/partial-swap.ts`) and the stores that write history read them too.
  */
 
 // #region Comment ranges
@@ -27,14 +31,14 @@ export const PARTIAL_CLOSE = "/pj:partial";
 
 /**
  * The attribute a link, or an element around it, opts into client navigation with; `"false"` opts
- * out. Fresh's name, kept so the app's links work under either renderer.
+ * out.
  */
 export const CLIENT_NAV_ATTR = "f-client-nav";
 
 /**
- * The query parameter a partial request carries (`?fresh-partial=true`). Fresh's name, kept so
- * `ctx.isPartial`, the redirect that preserves it and the app's resource-timing check
- * (`apps/web/utils/client-nav.ts`) are the same under either renderer.
+ * The query parameter a partial request carries (`?fresh-partial=true`). `ctx.isPartial` and the
+ * redirect that preserves it read it here; the app's resource-timing check
+ * (`apps/web/utils/client-nav.ts`) spells it out too.
  */
 export const PARTIAL_SEARCH_PARAM = "fresh-partial";
 

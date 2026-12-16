@@ -12,10 +12,10 @@ export interface SchemaInjectorProps {
  * SchemaInjector — guarantees a page's schema.org graph is present in the *live* (post-hydration) DOM.
  *
  * The SSR pass already ships the JSON-LD in the raw HTML response (read by non-JS crawlers), but
- * Fresh's client runtime strips inline `<script>` bodies after hydration. This island re-appends a
- * populated, persistent `application/ld+json` node into `<head>` — a node created dynamically, so it
- * is never patched away. Renders only a hidden hydration anchor (an island that returns `null` is
- * never mounted, so it needs a DOM root to attach its effect to).
+ * the client navigation runtime strips inline `<script>` bodies after hydration. This island
+ * re-appends a populated, persistent `application/ld+json` node into `<head>` — a node created
+ * dynamically, so it is never patched away. Renders only a hidden hydration anchor (an island that
+ * returns `null` is never mounted, so it needs a DOM root to attach its effect to).
  *
  * Its one caller is the `JsonLd` component, which every page that emits structured data renders: it
  * passes the serialised graph and the id its server copy carries. If that copy survived hydration

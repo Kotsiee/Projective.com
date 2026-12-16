@@ -73,12 +73,12 @@ import {
  *
  * Connecting needs `INTEGRATIONS_BACKEND_LIVE`, an enabled provider with a seeded `auth_config`, and
  * its OAuth client in the environment; without one, {@link startConnection} refuses in words. The
- * runtime is Fresh routes plus pg_cron http jobs, never Edge Functions (Decision #343, ruling C4 (a)),
- * and each transaction is a service-role definer in `00001500`. What a connected calendar syncs is
- * `CalendarSyncBackendService`; this service only marks one due and closes it. Browsing and mounting
- * carry the connection's stored credential to its provider for one call, through `./adapters`; a
- * mount is a reference the service role files into a library. A refusal in words is the honest
- * state; a simulated drive is not.
+ * runtime is the app's own routes plus pg_cron http jobs, never Edge Functions (Decision #343,
+ * ruling C4 (a)), and each transaction is a service-role definer in `00001500`. What a connected
+ * calendar syncs is `CalendarSyncBackendService`; this service only marks one due and closes it.
+ * Browsing and mounting carry the connection's stored credential to its provider for one call,
+ * through `./adapters`; a mount is a reference the service role files into a library. A refusal in
+ * words is the honest state; a simulated drive is not.
  *
  * ### Rules this service holds
  *

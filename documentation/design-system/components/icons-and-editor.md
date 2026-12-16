@@ -85,7 +85,7 @@ The base every feature-owned glyph module renders through.
   **271 KB → 225 KB** on the shipped chunk.
 - Adding a button is therefore two edits, deliberately — a format registered but not offered is dead
   weight, and one offered but not registered is a control that does nothing (§3 gate 11).
-- **WHEN it loads is a separate decision from HOW.** Fresh boots a page by statically importing
+- **WHEN it loads is a separate decision from HOW.** A page boots by statically importing
   every island from one inline module script, so a fetch started in a mount effect begins only after
   that whole graph has downloaded AND executed;
 - `warmQuill()` is called during RENDER instead, which overlaps the download with the rest of

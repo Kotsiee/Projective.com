@@ -80,7 +80,7 @@ export function linkReputationBootWarning(appEnv: string, key: string | null): s
 		"so every external link reads unscannable (not checked) and opens through /exit.";
 }
 
-/** Print {@link linkReputationBootWarning} once; `apps/web/main.ts` calls it at boot. */
+/** Print {@link linkReputationBootWarning} once; `apps/web/server.ts` calls it at boot. */
 export function warnIfLinkReputationOff(): void {
 	const line = linkReputationBootWarning(serverEnv().appEnv, linkSafetyKey());
 	if (line) console.warn(line);

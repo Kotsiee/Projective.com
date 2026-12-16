@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import process from "node:process";
-import type { Context } from "fresh";
+import type { Context } from "@projective/render";
 import { test } from "@projective/testing";
 import { appUrlEnv } from "@projective/backend/core/env.ts";
 import apiGuard from "../routes/api/_middleware.ts";
@@ -49,7 +49,7 @@ function crossSiteWrite(path: string): Request {
 	});
 }
 
-/** The slice of a Fresh context the two guards read on a refused write. */
+/** The slice of a request context the two guards read on a refused write. */
 function contextFor(req: Request, route: string): Context<State> {
 	return {
 		req,

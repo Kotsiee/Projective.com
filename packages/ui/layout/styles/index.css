@@ -1,7 +1,7 @@
 /*
  * @projective/ui/layout — aggregate stylesheet. Import once from a client entry so every layout
- * component's BEM styles are delivered (server-only components can't inject their own CSS under
- * Fresh SSR). Per-component `import "./x.css"` remains for client/SPA use + intent.
+ * component's BEM styles are delivered (server-only components can't inject their own CSS).
+ * Per-component `import "./x.css"` remains for client/SPA use + intent.
  */
 @import "./box.css";
 @import "./container.css";

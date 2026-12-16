@@ -29,7 +29,7 @@ async function get(id: string): Promise<{ status: number; headers: Headers }> {
 		state: {},
 	});
 	if (res instanceof Response) return { status: res.status, headers: res.headers };
-	// A Fresh `page()` answer: the status and headers the page will be sent with.
+	// A `page()` answer: the status and headers the page will be sent with.
 	const answer = res as unknown as { status?: number; headers?: HeadersInit };
 	return { status: answer.status ?? 200, headers: new Headers(answer.headers) };
 }

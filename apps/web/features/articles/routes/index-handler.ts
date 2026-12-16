@@ -1,4 +1,4 @@
-import { HttpError, page } from "fresh";
+import { HttpError, page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { applyPageMeta } from "@features/marketing/core/seo.ts";
 import { siteOrigin } from "@features/marketing/core/site-origin.ts";

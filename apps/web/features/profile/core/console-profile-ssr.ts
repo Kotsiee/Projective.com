@@ -53,7 +53,7 @@ export interface ConsoleProfile {
  * edit model could not be read at all (an unknown handle, or the database is down); the caller renders
  * its own fallback.
  *
- * `ctx` is the Fresh context (`req` + `state`); the `(dashboard)` guard has already renewed the
+ * `ctx` is the request context (`req` + `state`); the `(dashboard)` guard has already renewed the
  * session, and the reads run under it (`readActor`).
  */
 export async function resolveConsoleProfile(

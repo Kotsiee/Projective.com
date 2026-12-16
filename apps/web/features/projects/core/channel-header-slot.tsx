@@ -16,10 +16,11 @@ import type { ReadActor } from "@server/services/read-actor.ts";
  * channel-header-slot — the SSR-idiomatic resolver for the middle-nav content pane's configurable
  * header slot. It is the server equivalent of a page "registering" a header with the shell: rather
  * than a client React context (which cannot paint the slot on the first SSR byte and does not persist
- * across Fresh's per-navigation renders), the `(dashboard)` layout calls {@link channelHeaderFor} with
- * the request URL and the acting context, and threads the result into `UserShell`'s `middleNavHeader`
- * → the frame's header band. So the correct header (or none) ships in the first byte with no
- * client-context flash, exactly as the lane itself is resolved by `laneFor`.
+ * across the server's per-navigation renders), the `(dashboard)` layout calls {@link
+ * channelHeaderFor} with the request URL and the acting context, and threads the result into
+ * `UserShell`'s `middleNavHeader` → the frame's header band. So the correct header (or none) ships
+ * in the first byte with no client-context flash, exactly as the lane itself is resolved by
+ * `laneFor`.
  *
  * Server-only (it reaches `@server/services` via {@link resolveProjectDetail}); never imported by an
  * island.

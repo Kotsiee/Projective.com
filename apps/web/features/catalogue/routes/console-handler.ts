@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { asAuthenticatedContext } from "@projective/types/auth";
 import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { define } from "@web/utils/state.ts";

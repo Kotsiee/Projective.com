@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import { fail, ok } from "@server/services/ServiceResult.ts";
 import { EditorialArticlesBackendService } from "@server/services/editorial/EditorialArticlesBackendService.ts";
 import type { PageMeta } from "@features/marketing/core/seo.ts";

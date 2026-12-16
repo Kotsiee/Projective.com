@@ -19,7 +19,7 @@ is the fees and losses collector.
 
 | Concern | File |
 | :-- | :-- |
-| Lazy client, key-shape validation, live-key boot guard, signature check | `packages/backend/core/stripe.ts` (`STRIPE_API_VERSION = "2026-08-26.dahlia"`, `npm:stripe@22`, `assertStripeKeyAllowed` called from `apps/web/main.ts`) |
+| Lazy client, key-shape validation, live-key boot guard, signature check | `packages/backend/core/stripe.ts` (`STRIPE_API_VERSION = "2026-08-26.dahlia"`, `npm:stripe@22`, `assertStripeKeyAllowed` called from `apps/web/server.ts`) |
 | Object builders (PaymentIntent, Transfer, v2 Account, AccountLink, Identity session) | `packages/backend/services/finance/stripe-rails.ts` |
 | Orchestration | `services/finance/PaymentBackendService.ts` · `live-payments.ts` |
 | Webhooks | `services/finance/stripe-webhook.ts` ← `apps/web/routes/api/finance/webhooks/{stripe,stripe-v2}.ts` |

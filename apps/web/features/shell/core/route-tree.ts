@@ -12,7 +12,7 @@ import { hrefPath } from "./restricted-surfaces.ts";
  */
 
 // #region Route tree
-/** The Fresh route root, `apps/web/routes/`. */
+/** The route root, `apps/web/routes/`. */
 export const ROUTES_ROOT: URL = new URL("../../../routes/", import.meta.url);
 
 /**

@@ -5,7 +5,7 @@ import { entryByAnchor, sectionMeta, sectionOfPath } from "./settings-registry.t
 
 /**
  * settings-nav — the Settings console's in-place navigation (Decision #699): the names of its two
- * Fresh Partials, the addresses it swaps, and the event that tells the persistent parts of the page
+ * Partials, the addresses it swaps, and the event that tells the persistent parts of the page
  * (the lane, the swap host) which section a swap brought in. The swap itself runs on the shared engine
  * (`@web/utils/partial-swap.ts`, Decision #704), as every surface's does, and these are the console's
  * channel on it (`pj:settings-nav`, `pj:settings-nav-start`).

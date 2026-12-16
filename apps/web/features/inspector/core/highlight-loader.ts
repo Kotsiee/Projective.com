@@ -1,6 +1,6 @@
 /**
  * highlight-loader — the one entry to `highlight-runtime.ts`, which must stay behind a dynamic
- * import (Fresh's server snapshot evaluates every island module, and the grammars are per-file
+ * import (the server evaluates every island module a page renders, and the grammars are per-file
  * chunks). The promise is memoised and cleared on failure, so a transient network error can be
  * retried by the next canvas instead of poisoning the page.
  */

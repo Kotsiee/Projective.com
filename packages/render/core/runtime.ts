@@ -1,11 +1,10 @@
 /**
- * The module the specifier `fresh/runtime` resolves to under `PAGE_RENDERER=own` (Decision #756
- * (G)(6), RT9): `Partial`, `IS_BROWSER`, `asset` and `assetSrcSet`, plus `HttpError`, as Fresh's
- * own `fresh/runtime` exports them. It loads in the browser as well as on the server, so it imports
- * nothing server-only.
+ * What an island, a component or a client module imports from the page and island layer: `Partial`,
+ * `IS_BROWSER`, `asset` and `assetSrcSet`, plus `HttpError`. It loads in the browser as well as on
+ * the server, so it imports nothing server-only.
  *
  * `Partial` writes its children between `<!--pj:partial:<name>-->` and `<!--/pj:partial-->`, the
- * range the boot module mounts and the client navigation runtime (`navigation.ts`, RT10) swaps,
+ * range the boot module mounts and the client navigation runtime (`navigation.ts`) swaps,
  * and tells the server renderer that its children sit in a partial, so a keyed element there
  * carries `data-frsh-key` for the swap's diff.
  */
@@ -28,7 +27,7 @@ export const IS_BROWSER: boolean = typeof document !== "undefined";
 
 // #region Assets
 
-/** Pins a local path to this build (`?__frsh_c=<build id>`), as Fresh's `asset()` does. */
+/** Pins a local path to this build (`?__frsh_c=<build id>`), when it is one of the app's own files. */
 export function assetFor(path: string, buildId: string): string {
 	if (!path.startsWith("/") || path.startsWith("//")) return path;
 	try {
@@ -75,7 +74,7 @@ export function assetSrcSet(srcset: string): string {
 
 /**
  * Pins an `<img>`'s or `<source>`'s `src` and `srcset` to the build unless it opts out with
- * `data-fresh-disable-lock`: the rewrite Fresh applies to every such element, server and client.
+ * `data-fresh-disable-lock`. Applied to every such element, on the server and in the browser.
  */
 export function pinImageAssets(
 	type: unknown,
@@ -95,16 +94,11 @@ export function pinImageAssets(
 /** True inside a {@link Partial}: the server renderer reads it to stamp `data-frsh-key`. */
 export const InsidePartial = createContext(false);
 
-/** A `<Partial>`'s props, as Fresh types them. */
+/** A `<Partial>`'s props. */
 export interface PartialProps {
 	children?: ComponentChildren;
 	/** The partial's name, unique on the page. */
 	name: string;
-	/**
-	 * How Fresh's runtime would apply it. This layer's runtime always replaces: the app uses no other
-	 * mode, so `prepend` and `append` are not ported.
-	 */
-	mode?: "replace" | "prepend" | "append";
 }
 
 /** A Fragment preact-render-to-string writes as `<!--text-->` (its `UNSTABLE_comment` prop). */

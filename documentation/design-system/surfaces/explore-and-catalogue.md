@@ -13,7 +13,7 @@ behaviour.
 
 - **`ListingBody`** (component) is the page body's frame on the workspace and on each Edit
   sub-page (`/plan`, `/questions`). It holds the persistent `ListingSwap` island and the
-  `catalogue-listing-body` Fresh Partial. It keys the body's islands by a per-request stamp
+  `catalogue-listing-body` Partial. It keys the body's islands by a per-request stamp
   (`listingStamp`), so a swap always remounts them (#51). The header band, footer rig, lane and
   panel sit outside it and stay mounted.
 - **`ListingSwap`** (island, outside the partial) owns the swap on the shared engine

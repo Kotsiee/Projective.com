@@ -13,8 +13,8 @@ import { resolveConversationList } from "@web/features/messaging/core/conversati
  * desktop — pick a thread, or start one — and, below the shell's 767px breakpoint where the lane is
  * removed, the inbox list itself ({@link MessagesRoot}).
  *
- * `async` because the inbox read reaches Postgres once `MESSAGING_BACKEND_LIVE` is on; Fresh renders
- * an async component natively, so the phone's list still ships in the first byte.
+ * `async` because the inbox read reaches Postgres once `MESSAGING_BACKEND_LIVE` is on; the page
+ * layer renders an async component natively, so the phone's list still ships in the first byte.
  */
 export default define.page(async function MessagesIndex(ctx) {
 	const { page, role } = await resolveConversationList(

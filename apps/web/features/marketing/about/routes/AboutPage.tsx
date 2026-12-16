@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { PublicMetricsService } from "@server/services/marketing/PublicMetricsService.ts";
 import { siteOrigin } from "@features/marketing/core/site-origin.ts";

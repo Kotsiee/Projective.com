@@ -1453,7 +1453,7 @@ Terms whatever a custom contract says.
   `industry_categories` table is defined in any migration.
 - **JSONB Consistency**: `description` in `projects.projects` and `project_stages` uses `jsonb`. We
   should define a standardized schema (e.g., Tiptap JSON or Markdown) to avoid rendering issues in
-  the Fresh frontend.
+  the frontend.
 - **Circular Dependencies** (resolved, Decision #593): `project_stages.start_dependency_stage_id`
   references its own table. The setup form offers no choice that closes a loop (`wouldCycle`,
   `packages/types/projects/setup.ts`), and the database refuses one on every path

@@ -1,4 +1,4 @@
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 
 /**

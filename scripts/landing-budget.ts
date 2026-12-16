@@ -9,7 +9,7 @@
  * weight of each island, and the budget lines. No server is started. Development builds are
  * meaningless here: the dev server serves modules unbundled.
  *
- * The client entry is gzipped with the build id Fresh embeds in it (the commit that was built)
+ * The client entry is gzipped with the build id embedded in it
  * replaced by a fixed stand-in (`BUILD_ID_STANDIN`, Decision #302 (E)), so a reading never moves with
  * the commit's hash.
  *

@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { AuthShell } from "@features/auth/components/AuthShell.tsx";
 import { SceneAside } from "@features/auth/components/SceneAside.tsx";

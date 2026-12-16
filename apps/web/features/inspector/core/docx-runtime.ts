@@ -1,7 +1,7 @@
 /**
  * docx-runtime — docx-preview, statically imported. **Never import this module statically**: it is
  * reached only through {@link ./docx-loader.ts | `docx-loader`}'s dynamic import, so the engine and
- * JSZip stay out of every island's module graph and out of Fresh's server snapshot.
+ * JSZip stay out of every island's module graph and out of the server's module graph.
  *
  * A document is parsed once and may be drawn many times (toggling headers, notes or tracked
  * changes re-renders the same parse). Every parse is hardened before it is drawn, and every draw is

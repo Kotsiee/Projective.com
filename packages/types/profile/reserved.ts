@@ -1,7 +1,7 @@
 /**
  * profile.reserved — the reserved-handle denylist safeguard for the `/[handle]` wildcard namespace.
  *
- * Fresh file-based routing already resolves static routes (`/explore`, `/login`, `/help/*`) BEFORE the
+ * File-based routing already resolves static routes (`/explore`, `/login`, `/help/*`) BEFORE the
  * top-level `[handle]` dynamic segment, so a real static route can never be shadowed. This denylist is
  * the second line of defence (ROUTING.md §Reserved-handle precedence): it stops a BARE word that has
  * no static route (`/availability`, `/files`) from being fabricated into a profile, and it is the rule

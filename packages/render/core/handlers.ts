@@ -1,27 +1,15 @@
 /**
- * The module the bare specifier `fresh` resolves to when the app is built with
- * `PAGE_RENDERER=own` (Decision #756 (C)(3), (G)(6); RT9). It exports every name a route, layout,
- * middleware or feature file imports from `fresh` today, with the type Fresh 2 gives it, so the app
- * builds under either renderer without a source change: `page`, `HttpError`, `createDefine` and
- * the types `Context`, `Middleware`, `RouteConfig`, `LayoutConfig`, `PageProps`, `PageResponse`,
- * `Define`. `fresh/runtime`'s names live in `runtime.ts`; `IS_BROWSER` and `asset` are re-exported
- * here as well, as Fresh's own `fresh` module does.
- *
- * `App`, `staticFiles` and `trailingSlashes` are not here: only `main.ts` (Fresh's server entry)
- * and tests import them, and neither is part of an own build. `facade.contract.test.ts` holds the
- * list equal to what the app imports.
+ * What a route file exports, and the helpers that type it: handlers and the data they hand their
+ * page, middlewares, the route config, and `createDefine` (Decision #756 (C)(3)). The names and the
+ * types are Fresh 2's, so a route file reads as it did there.
  */
 
 import type { AnyComponent } from "preact";
 import type { Context, PageProps } from "./context.ts";
 
-export type { Context, LayoutConfig, PageProps } from "./context.ts";
-export { asset, IS_BROWSER } from "./runtime.ts";
-export { type ErrorStatus, HttpError } from "./http-error.ts";
-
 // #region Handlers
 
-/** The HTTP methods a route may answer (Fresh's `Method`). */
+/** The HTTP methods a route may answer. */
 export type Method = "HEAD" | "GET" | "POST" | "PATCH" | "PUT" | "DELETE" | "OPTIONS";
 
 /** What a handler hands its page: data, and the status and headers the page answers with. */
@@ -63,10 +51,10 @@ export type HandlerByMethod<Data, State> = { [M in Method]?: HandlerFn<Data, Sta
 /** A route's `handler` / `handlers` export. */
 export type RouteHandler<Data, State> = HandlerFn<Data, State> | HandlerByMethod<Data, State>;
 
-/** A middleware: Fresh's `Middleware<State>`. */
+/** A middleware: it answers, or runs the rest of the chain with `ctx.next()`. */
 export type Middleware<State> = (ctx: Context<State>) => Response | Promise<Response>;
 
-/** What a route file may export as `config` (Fresh's `RouteConfig`). */
+/** What a route file may export as `config`. */
 export interface RouteConfig {
 	routeOverride?: string;
 	csp?: boolean;
@@ -79,7 +67,7 @@ export interface RouteConfig {
 
 // #region createDefine
 
-/** The typed identity helpers `createDefine` returns (Fresh's `Define`). */
+/** The typed identity helpers `createDefine` returns. */
 export interface Define<State> {
 	handlers<
 		Data,

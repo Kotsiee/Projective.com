@@ -56,7 +56,7 @@ async function call(handlers: unknown, method: string, req: Request): Promise<Re
 	return await (handlers as Record<string, Handler>)[method](context(req)) as Response;
 }
 
-/** POST through the real `/api` write guard, then the route, as Fresh chains them. */
+/** POST through the real `/api` write guard, then the route, as the router chains them. */
 async function guarded(handlers: unknown, req: Request): Promise<Response> {
 	const post = (handlers as Record<string, Handler>).POST;
 	const ctx = context(req, () => post(ctx));

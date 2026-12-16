@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from "preact";
-import { Partial } from "fresh/runtime";
+import { Partial } from "@projective/render/runtime";
 import type { HomeTab } from "@projective/types/home";
 import {
 	HOME_BODY_PARTIAL,
@@ -18,10 +18,10 @@ import HomeNavSync from "../islands/HomeNavSync.island.tsx";
  *   as it did unframed.
  * - `HomeSwap` sits first, OUTSIDE the partial, so it persists across swaps and can hold the skeleton
  *   while one is in flight.
- * - The `home-body` partial holds the tab's view and its `HomeNavSync`. Fresh reconciles a swapped
- *   partial's islands by position, so every island inside it carries a key built from the request's
- *   `stamp` (Decision #51), read through `HomeStampContext` (`homeIslandKey`): a new stamp forces a
- *   clean mount, never a re-used island holding the last tab's signals.
+ * - The `home-body` partial holds the tab's view and its `HomeNavSync`. The runtime reconciles a
+ *   swapped partial's islands by position, so every island inside it carries a key built from the
+ *   request's `stamp` (Decision #51), read through `HomeStampContext` (`homeIslandKey`): a new
+ *   stamp forces a clean mount, never a re-used island holding the last tab's signals.
  *
  * The band and the page tabs are not here: they are the same on every tab and persist.
  */

@@ -4,11 +4,11 @@
  *
  * A page is resolved by its route handler AND by the lane, header, panel and footer slot resolvers,
  * which the layout starts together; without a memo each region reads the same rows again. The memo is
- * keyed on the request's own `URL` (or `Request`) OBJECT, not its href: Fresh hands the handler and
- * every slot resolver of one request the same instance and the next request a new one, so an entry
- * can never outlive the request that made it — the read after a mutation must see the mutation — and
- * the `WeakMap` lets it be collected with the request. The stored value is the PROMISE, so resolvers
- * started together share one read in flight.
+ * keyed on the request's own `URL` (or `Request`) OBJECT, not its href: the router hands the
+ * handler and every slot resolver of one request the same instance and the next request a new one,
+ * so an entry can never outlive the request that made it — the read after a mutation must see the
+ * mutation — and the `WeakMap` lets it be collected with the request. The stored value is the
+ * PROMISE, so resolvers started together share one read in flight.
  *
  * Server-only.
  */

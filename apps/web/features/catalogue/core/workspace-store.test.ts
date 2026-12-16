@@ -660,13 +660,13 @@ test("a traversal onto a workspace entry while a sub-page shows swaps the worksp
 		startWorkspaceSync();
 		const history = globalThis.history as unknown as { state: unknown };
 
-		// An entry Fresh pushed: Fresh swaps it itself.
+		// An entry the runtime pushed: the runtime swaps it itself.
 		port.href = "http://localhost/catalogue/svc-23456789ab";
 		history.state = { fClientNav: true, index: 0 };
 		globalThis.dispatchEvent(new Event("popstate"));
 		assertEquals(swapped, []);
 
-		// An entry the workspace wrote: Fresh leaves it, so the store swaps it in.
+		// An entry the workspace wrote: the runtime leaves it, so the store swaps it in.
 		port.href = "http://localhost/catalogue/svc-23456789ab?section=seo";
 		history.state = { fClientNav: false, index: 0 };
 		globalThis.dispatchEvent(new Event("popstate"));

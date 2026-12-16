@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 /**
  * pdf-loader — the one door to pdf.js. The engine reads `document`/`window` while it evaluates, and
- * Fresh's server snapshot evaluates every island module, so it is only ever reached through this
+ * the server evaluates every island module a page renders, so it is only ever reached through this
  * memoised dynamic import, from a browser effect or {@link warmPdfRuntime} during render.
  */
 

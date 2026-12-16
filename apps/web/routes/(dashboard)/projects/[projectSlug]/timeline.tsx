@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { resolveTimelinePage } from "@web/features/projects/core/timeline-ssr.ts";
 import { taskAbsentViewRedirect } from "@web/features/projects/core/task-view-guard.ts";

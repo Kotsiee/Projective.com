@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { ConfirmLinkSchema } from "../core/schema.ts";
 import {

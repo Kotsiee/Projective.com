@@ -4,7 +4,7 @@ import type { MiddlewareModule, RouteLoader } from "@features/http/core/route-ta
  * The `/api` route files and the `_middleware.ts` files on their path, as Vite's `import.meta.glob`
  * finds them at build time (dev and production alike), so the route table is read from the files
  * with nothing generated into git. Every entry is a loader: nothing is evaluated until the first
- * request the Hono layer serves, by which time Fresh's own snapshot has loaded the same modules.
+ * request the Hono layer serves.
  *
  * This module only works inside Vite, which rewrites the glob calls; nothing outside the app's
  * server build imports it (the tests hand the route table a directory walk instead).
@@ -16,8 +16,14 @@ import type { MiddlewareModule, RouteLoader } from "@features/http/core/route-ta
 // does not run the transform) still type-checks the calls (the same pattern as `utils/dev.ts`).
 declare global {
 	interface ImportMeta {
-		/** Vite: the modules matching `patterns`, keyed by root-relative path, each behind a loader. */
-		glob<M = unknown>(patterns: string | string[]): Record<string, () => Promise<M>>;
+		/**
+		 * Vite: the modules matching `patterns`, keyed by root-relative path, each behind a loader.
+		 * `exhaustive` also enters dot folders.
+		 */
+		glob<M = unknown>(
+			patterns: string | string[],
+			options?: { exhaustive?: boolean },
+		): Record<string, () => Promise<M>>;
 	}
 }
 

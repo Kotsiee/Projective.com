@@ -85,12 +85,12 @@ interface Standalone {
  * The history entry marker: `pjTkv` names the slug the entry was pushed for.
  *
  * `fClientNav` is FRESH's flag, and it is the whole reason Back used to reload the document. The
- * Fresh client runtime stamps every entry it sees with `fClientNav: true` and, on `popstate`, treats
- * any entry carrying it as a partial navigation — which on this app, where partials were removed
- * (Decision #52), ends in `location.reload()`. Spreading the page's state into a pushed entry
- * inherited the flag, so traversing back to the page reloaded it. Every entry this host writes
- * carries `fClientNav: false`, and the page's OWN entry is re-stamped `false` the moment a ticket
- * is pushed on top of it, so the pair traverse as plain same-document `popstate`s.
+ * client navigation runtime stamps every entry it sees with `fClientNav: true` and, on `popstate`,
+ * treats any entry carrying it as a partial navigation — which on this app, where partials were
+ * removed (Decision #52), ends in `location.reload()`. Spreading the page's state into a pushed
+ * entry inherited the flag, so traversing back to the page reloaded it. Every entry this host
+ * writes carries `fClientNav: false`, and the page's OWN entry is re-stamped `false` the moment a
+ * ticket is pushed on top of it, so the pair traverse as plain same-document `popstate`s.
  */
 interface TicketHistoryState {
 	pjTkv?: string;
@@ -144,8 +144,8 @@ export default function TicketDeepLinkHost(props: TicketDeepLinkHostProps): JSX.
 			history.replaceState(state, "", next);
 			return;
 		}
-		// Pin the page's own entry first — see {@link TicketHistoryState} for why Fresh's flag has to
-		// come off it before anything is pushed on top.
+		// Pin the page's own entry first — see {@link TicketHistoryState} for why the runtime's
+		// flag has to come off it before anything is pushed on top.
 		history.replaceState({ ...current, fClientNav: false }, "", currentHref());
 		history.pushState(state, "", next);
 	}

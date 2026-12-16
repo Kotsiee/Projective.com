@@ -1,11 +1,10 @@
 /**
- * The two Fresh middlewares the app's `main.ts` uses besides its own, as the page and island layer
- * runs them under `PAGE_RENDERER=own` (Decision #756 (C)(3), RT9): `trailingSlashes` and
- * `staticFiles`. Both answer exactly as Fresh 2.3.3's do, statuses, headers and bodies, and read
- * files through `node:` built-ins, so they run unchanged on Deno and on Node.
+ * The two middlewares the page and island layer gives the app's server entry (Decision #756
+ * (C)(3)): `trailingSlashes` and `staticFiles`. They read files through `node:` built-ins, so they
+ * run unchanged on Deno and on Node.
  *
  * Static files are served from the table the `projective:islands` plugin writes at build time, the
- * same table Fresh's plugin writes: every file of the client build and of `static/`, with its
+ * server bundle carries: every file of the client build and of `static/`, with its
  * SHA-256, content type and whether it is immutable (a hashed chunk or its stylesheet). A file is
  * answered with `Content-Type`, `Vary: If-None-Match`, a weak `ETag` (a matching `If-None-Match`
  * answers 304), `Cache-Control` (a year and `immutable` for an immutable file or a URL pinned to
@@ -18,12 +17,12 @@ import { stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { Readable } from "node:stream";
 import type { Context } from "./context.ts";
-import type { Middleware } from "./facade.ts";
+import type { Middleware } from "./handlers.ts";
 import { ASSET_CACHE_BUST_KEY, BUILD_ID } from "./build-id.ts";
 
 // #region Trailing slashes
 
-/** Redirects a path with (`"never"`) or without (`"always"`) a trailing slash, as Fresh's does. */
+/** Redirects a path with (`"never"`) or without (`"always"`) a trailing slash. */
 export function trailingSlashes<State>(mode: "always" | "never"): Middleware<State> {
 	return function trailingSlashesMiddleware(ctx: Context<State>) {
 		const url = ctx.url;

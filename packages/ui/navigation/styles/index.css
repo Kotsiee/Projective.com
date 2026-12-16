@@ -1,7 +1,7 @@
 /*
  * @projective/ui/navigation — aggregate stylesheet. Import once from a client entry so the shell
- * layout engine's BEM styles are delivered (server-only components can't inject their own CSS under
- * Fresh SSR). Per-component `import "./x.css"` remains for client/SPA use + intent.
+ * layout engine's BEM styles are delivered (server-only components can't inject their own CSS).
+ * Per-component `import "./x.css"` remains for client/SPA use + intent.
  */
 @import "./shell-frame.css";
 @import "./app-shell.css";

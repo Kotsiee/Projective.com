@@ -1,8 +1,8 @@
 /**
- * The client navigation runtime's pure parts (RT10 step 1, Decision #761): the click rule, which
- * must take exactly the clicks Fresh 2.3's runtime takes (`apps/web/utils/client-nav.test.ts` holds
- * it equal to the app's restatement of that rule), and the lookup of a partial answer's state.
- * What needs a document (the swap, the head merge, history) is walked in a browser, per surface.
+ * The client navigation runtime's pure parts (Decision #761): the click rule
+ * (`apps/web/utils/client-nav.test.ts` holds it equal to the app's restatement of it), and the
+ * lookup of a partial answer's state. What needs a document (the swap, the head merge, history) is
+ * walked in a browser, per surface.
  */
 
 import { assertEquals } from "@std/assert";

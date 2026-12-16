@@ -1,15 +1,16 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
-import { App, HttpError, type Middleware } from "fresh";
+import { HttpError, type Middleware } from "@projective/render";
+import type { Layer } from "@projective/render/render";
 import type { State } from "@web/utils/state.ts";
-import { DEV_API_ROUTER_HEADER, servedByHono } from "@features/http/core/api-prefixes.ts";
-import type { FreshApiContext } from "@features/http/core/fresh-context.ts";
-import { honoApiMount } from "@features/http/core/fresh-mount.ts";
+import type { ApiContext } from "@features/http/core/api-context.ts";
+import { apiMount, isApiPath } from "@features/http/core/api-mount.ts";
 import { honoPaths, loadApiApp } from "@features/http/core/hono-app.ts";
+import { loadPageApp } from "@features/http/core/page-app.ts";
 import { test } from "@projective/testing";
 
 /**
- * The mount inside a real Fresh `App`, in `main.ts`'s position: what reaches Fresh's error route,
- * what falls through, what a handler is handed, and which router a request goes to.
+ * The mount inside the page app, in `server.ts`'s position: what reaches the error route, what
+ * falls through, and what a handler is handed.
  */
 
 // #region Fixture
@@ -26,13 +27,38 @@ function marks(state: State): Marks {
 interface Harness {
 	serve: (req: Request) => Promise<Response>;
 	loads: () => number;
-	received: { ctx: FreshApiContext | null; req: Request | null };
+	received: { ctx: ApiContext | null; req: Request | null };
 	errors: unknown[];
 }
 
 const thrown = new Error("handler threw");
 
-function harness(prefixes: readonly string[], development = false): Harness {
+const INFO = {
+	remoteAddr: { transport: "tcp" as const, hostname: "127.0.0.1", port: 40000 },
+	completed: Promise.resolve(),
+};
+
+/** The page app around the mount, as `server.ts` builds it: `use` layers, then pages and `_error`. */
+function host(
+	use: Middleware<State>[],
+	errorRoute: Middleware<State>,
+): Promise<(req: Request) => Promise<Response>> {
+	return loadPageApp({
+		files: {
+			routes: {
+				"/routes/elsewhere.ts": () => Promise.resolve({ handler: () => new Response("page") }),
+			},
+			middlewares: {},
+			layouts: {},
+			apps: {},
+			errors: { "/routes/_error.ts": () => Promise.resolve({ handler: errorRoute }) },
+		},
+		env: { assets: { boot: "", entryAssets: [], islands: {} }, basePath: "" },
+		use: use as Layer<State>[],
+	}).then((handler) => (req) => handler(req, INFO));
+}
+
+async function harness(): Promise<Harness> {
 	let loads = 0;
 	const received: Harness["received"] = { ctx: null, req: null };
 	const errors: unknown[] = [];
@@ -45,7 +71,7 @@ function harness(prefixes: readonly string[], development = false): Harness {
 			"/routes/api/items/[id].ts": () =>
 				Promise.resolve({
 					handlers: {
-						GET: (ctx: FreshApiContext) => {
+						GET: (ctx: ApiContext) => {
 							received.ctx = ctx;
 							return Response.json({
 								id: ctx.params.id,
@@ -70,7 +96,7 @@ function harness(prefixes: readonly string[], development = false): Harness {
 		middlewares: {
 			"/routes/_middleware.ts": () =>
 				Promise.resolve({
-					default: (ctx: FreshApiContext) => {
+					default: (ctx: ApiContext) => {
 						marks(ctx.state).marker = "root";
 						(marks(ctx.state).seen ??= []).push("root");
 						return ctx.next();
@@ -78,7 +104,7 @@ function harness(prefixes: readonly string[], development = false): Harness {
 				}),
 			"/routes/api/items/_middleware.ts": () =>
 				Promise.resolve({
-					default: async (ctx: FreshApiContext) => {
+					default: async (ctx: ApiContext) => {
 						(marks(ctx.state).seen ??= []).push("items");
 						const res = await ctx.next();
 						res.headers.set("x-items", "after");
@@ -100,31 +126,19 @@ function harness(prefixes: readonly string[], development = false): Harness {
 		});
 	};
 
-	const app = new App<State>()
-		.use((ctx) => {
+	const serve = await host([
+		(ctx) => {
 			received.req = ctx.req;
 			return ctx.next();
-		})
-		.use(
-			honoApiMount({
-				load: () => {
-					loads++;
-					return loadApiApp(files);
-				},
-				prefixes,
-				development,
-			}),
-		)
-		.onError("*", errorRoute)
-		.get("/api/items/fresh-only", () => new Response("fresh route"))
-		.get("/api/other/ping", () => new Response("fresh pong"))
-		.get("/elsewhere", () => new Response("page"));
-	const handler = app.handler();
-	const info = {
-		remoteAddr: { transport: "tcp" as const, hostname: "127.0.0.1", port: 40000 },
-		completed: Promise.resolve(),
-	};
-	return { serve: (req) => handler(req, info), loads: () => loads, received, errors };
+		},
+		apiMount({
+			load: () => {
+				loads++;
+				return loadApiApp(files);
+			},
+		}),
+	], errorRoute);
+	return { serve, loads: () => loads, received, errors };
 }
 
 const get = (path: string, init?: RequestInit) => new Request(`http://localhost${path}`, init);
@@ -133,8 +147,8 @@ const get = (path: string, init?: RequestInit) => new Request(`http://localhost$
 
 // #region Routing
 
-test("hono-app: a switched-over route runs its middleware chain, then its handler", async () => {
-	const h = harness(["/api/items"]);
+test("hono-app: an /api route runs its middleware chain, then its handler", async () => {
+	const h = await harness();
 	const res = await h.serve(get("/api/items/a%20b"));
 	assertEquals(await res.json(), { id: "a b", route: "/api/items/:id", marker: "root" });
 	assertEquals(res.headers.get("x-items"), "after");
@@ -142,8 +156,8 @@ test("hono-app: a switched-over route runs its middleware chain, then its handle
 	assertEquals(await (await h.serve(get("/api/items", { method: "POST" }))).text(), "made");
 });
 
-test("hono-app: the handler gets the Request, URL, state and connection Fresh received", async () => {
-	const h = harness(["/api/items"]);
+test("hono-app: the handler gets the Request, URL, state and connection the server received", async () => {
+	const h = await harness();
 	await h.serve(get("/api//items///x"));
 	const ctx = h.received.ctx!;
 	assertStrictEquals(ctx.req, h.received.req);
@@ -153,30 +167,27 @@ test("hono-app: the handler gets the Request, URL, state and connection Fresh re
 	assertEquals(Object.getPrototypeOf(ctx.params), null);
 });
 
-test("hono-app: a path no route matches falls through to Fresh before any middleware runs", async () => {
-	const h = harness(["/api/items"]);
-	const res = await h.serve(get("/api/items/fresh-only/deeper"));
+test("hono-app: a path no route matches falls through to the page app before any middleware runs", async () => {
+	const h = await harness();
+	const res = await h.serve(get("/api/items/a/deeper"));
 	assertEquals(res.status, 404);
 	assertEquals(await res.json(), { status: 404, marker: null, seen: [] });
 	assertEquals(await (await h.serve(get("/elsewhere"))).text(), "page");
 });
 
-test("hono-app: only listed prefixes are served, a whole segment at a time", async () => {
-	const h = harness(["/api/items"]);
-	assertEquals(await (await h.serve(get("/api/other/ping"))).text(), "fresh pong");
-	assertEquals(servedByHono("/api/items", ["/api/items"]), true);
-	assertEquals(servedByHono("/api/items/x", ["/api/items/"]), true);
-	assertEquals(servedByHono("/api/itemsx", ["/api/items"]), false);
-	assertEquals(servedByHono("/api/anything", ["/api/"]), true);
-	assertEquals(servedByHono("/apix", ["/api/"]), false);
-	const all = harness(["/api/"]);
-	assertEquals(await (await all.serve(get("/api/other/ping"))).text(), "pong");
+test("hono-app: /api is served as a whole segment, and nothing beside it", async () => {
+	const h = await harness();
+	assertEquals(await (await h.serve(get("/api/other/ping"))).text(), "pong");
+	assertEquals(isApiPath("/api"), true);
+	assertEquals(isApiPath("/api/items/x"), true);
+	assertEquals(isApiPath("/apix"), false);
+	assertEquals(isApiPath("/"), false);
 });
 
 test("hono-app: the app is built on the first request it serves, once", async () => {
-	const h = harness(["/api/items"]);
+	const h = await harness();
 	await h.serve(get("/elsewhere"));
-	await h.serve(get("/api/other/ping"));
+	await h.serve(get("/apix"));
 	assertEquals(h.loads(), 0);
 	await Promise.all([h.serve(get("/api/items")), h.serve(get("/api/items/1"))]);
 	await h.serve(get("/api/items/2"));
@@ -186,29 +197,24 @@ test("hono-app: the app is built on the first request it serves, once", async ()
 test("hono-app: a build that fails is that request's error answer and is tried again", async () => {
 	let attempts = 0;
 	const errors: unknown[] = [];
-	const app = new App<State>()
-		.use(
-			honoApiMount({
-				load: () => {
-					attempts++;
-					return attempts === 1
-						? Promise.reject(new Error("a middleware failed to load"))
-						: loadApiApp({
-							routes: {
-								"/routes/api/ok.ts": () => Promise.resolve({ handler: () => new Response("ok") }),
-							},
-							middlewares: {},
-						});
-				},
-				prefixes: ["/api/"],
-				development: false,
-			}),
-		)
-		.onError("*", (ctx) => {
-			errors.push(ctx.error);
-			return new Response("error route", { status: 500 });
-		});
-	const handler = app.handler();
+	const handler = await host([
+		apiMount({
+			load: () => {
+				attempts++;
+				return attempts === 1
+					? Promise.reject(new Error("a middleware failed to load"))
+					: loadApiApp({
+						routes: {
+							"/routes/api/ok.ts": () => Promise.resolve({ handler: () => new Response("ok") }),
+						},
+						middlewares: {},
+					});
+			},
+		}),
+	], (ctx) => {
+		errors.push(ctx.error);
+		return new Response("error route", { status: 500 });
+	});
 	const first = await handler(get("/api/ok"));
 	assertEquals([first.status, await first.text()], [500, "error route"]);
 	const second = await handler(get("/api/ok"));
@@ -222,7 +228,7 @@ test("hono-app: a build that fails is that request's error answer and is tried a
 // #region Methods
 
 test("hono-app: HEAD answers with GET's status and headers and no body", async () => {
-	const h = harness(["/api/items"]);
+	const h = await harness();
 	const res = await h.serve(get("/api/items", { method: "HEAD" }));
 	assertEquals(res.status, 200);
 	assertEquals(res.headers.get("x-from"), "hono");
@@ -230,8 +236,8 @@ test("hono-app: HEAD answers with GET's status and headers and no body", async (
 	assertEquals(await res.text(), "");
 });
 
-test("hono-app: a method the file has no handler for is Fresh's 404, after the chain ran", async () => {
-	const h = harness(["/api/items"]);
+test("hono-app: a method the file has no handler for is a 404, after the chain ran", async () => {
+	const h = await harness();
 	for (const method of ["DELETE", "OPTIONS", "PATCH"]) {
 		const res = await h.serve(get("/api/items", { method }));
 		assertEquals(res.status, 404, method);
@@ -244,8 +250,8 @@ test("hono-app: a method the file has no handler for is Fresh's 404, after the c
 
 // #region Errors
 
-test("hono-app: a thrown error reaches Fresh's error route with the state the chain built", async () => {
-	const h = harness(["/api/items"]);
+test("hono-app: a thrown error reaches the error route with the state the chain built", async () => {
+	const h = await harness();
 	const res = await h.serve(get("/api/items/boom"));
 	assertEquals(res.status, 500);
 	assertEquals(await res.json(), { status: 500, marker: "root", seen: ["root", "items"] });
@@ -253,50 +259,10 @@ test("hono-app: a thrown error reaches Fresh's error route with the state the ch
 });
 
 test("hono-app: a handler that answers no Response is a 500 through the error route", async () => {
-	const h = harness(["/api/items"]);
+	const h = await harness();
 	const res = await h.serve(get("/api/items/odd"));
 	assertEquals(res.status, 500);
 	assert(h.errors[0] instanceof TypeError);
-});
-
-// #endregion
-
-// #region Dev header
-
-test("hono-app: in development the dev header picks the router for an /api path", async () => {
-	const dev = harness(["/api/items"], true);
-	const asFresh = await dev.serve(
-		get("/api/items", { headers: { [DEV_API_ROUTER_HEADER]: "fresh" } }),
-	);
-	assertEquals(asFresh.status, 404);
-	const asHono = await dev.serve(
-		get("/api/other/ping", { headers: { [DEV_API_ROUTER_HEADER]: "hono" } }),
-	);
-	assertEquals(await asHono.text(), "pong");
-	assertEquals(asHono.headers.get(DEV_API_ROUTER_HEADER), "hono");
-	const viaFresh = await dev.serve(
-		get("/api/other/ping", { headers: { [DEV_API_ROUTER_HEADER]: "fresh" } }),
-	);
-	assertEquals(await viaFresh.text(), "fresh pong");
-	assertEquals(viaFresh.headers.get(DEV_API_ROUTER_HEADER), "fresh");
-	const unasked = await dev.serve(get("/api/items"));
-	assertEquals(unasked.headers.get(DEV_API_ROUTER_HEADER), null);
-	const page = await dev.serve(get("/elsewhere", { headers: { [DEV_API_ROUTER_HEADER]: "hono" } }));
-	assertEquals(await page.text(), "page");
-	assertEquals(page.headers.get(DEV_API_ROUTER_HEADER), null);
-});
-
-test("hono-app: outside development the dev header is ignored", async () => {
-	const prod = harness(["/api/items"], false);
-	const res = await prod.serve(
-		get("/api/other/ping", { headers: { [DEV_API_ROUTER_HEADER]: "hono" } }),
-	);
-	assertEquals(await res.text(), "fresh pong");
-	assertEquals(res.headers.get(DEV_API_ROUTER_HEADER), null);
-	const listed = await prod.serve(
-		get("/api/items", { headers: { [DEV_API_ROUTER_HEADER]: "fresh" } }),
-	);
-	assertEquals(await listed.text(), "list");
 });
 
 // #endregion

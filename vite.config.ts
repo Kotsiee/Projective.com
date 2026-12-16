@@ -1,33 +1,29 @@
-import { defineConfig, normalizePath, type Plugin } from "npm:vite@7.2.2";
-import { fresh } from "@fresh/plugin-vite";
-import { walkSync } from "jsr:@std/fs@^1/walk";
-import { loadSync } from "jsr:@std/dotenv@^0.225.6";
+import { parse } from "@std/dotenv";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import process from "node:process";
 import { VENDOR_TREES, type VendorTree } from "./apps/web/features/inspector/core/vendor-paths.ts";
 import { EMOJI_VENDOR_TREES } from "./packages/ui/fields/core/emoji-vendor.ts";
-import {
-	discoverIslands,
-	isDevToolsIsland,
-	normalizeModuleIds,
-	projectiveIslands,
-} from "./packages/render/core/vite-plugin.ts";
+import { projectiveIslands } from "./packages/render/core/vite-plugin.ts";
 
 // #region Helper Functions
 const ROOT = process.cwd();
 
+/** An env file's values, or none when the file is not there. Nothing is exported. */
+function readEnvFile(name: string): Record<string, string> {
+	const file = path.join(ROOT, name);
+	return fs.existsSync(file) ? parse(fs.readFileSync(file, "utf8")) : {};
+}
+
 /**
  * The dev server's port: the shell's `PORT`, else `.env.local` (untracked, per machine), else
  * `.env` (untracked), else 3000. Read without exporting, so the app's own `.env` loading in
- * `apps/web/main.ts` is unaffected. `APP_URL` defaults from the same `PORT`, which keeps auth and
+ * `apps/web/server.ts` is unaffected. `APP_URL` defaults from the same `PORT`, which keeps auth and
  * email links on the origin the browser actually reaches.
  */
 function devServerPort(): number {
-	const raw = process.env.PORT ??
-		loadSync({ envPath: path.join(ROOT, ".env.local") }).PORT ??
-		loadSync({ envPath: path.join(ROOT, ".env") }).PORT;
+	const raw = process.env.PORT ?? readEnvFile(".env.local").PORT ?? readEnvFile(".env").PORT;
 	if (raw === undefined) return 3000;
 	const port = Number(raw);
 	if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -39,120 +35,15 @@ function devServerPort(): number {
 /**
  * Every root that may contain an `islands/` directory.
  *
- * `packages/ui` is NOT optional. A component only hydrates if Fresh knows it is an island, and the
- * SSR renderer decides that by looking the component function up in the island registry this list
- * builds. An unregistered island still renders — it just renders as a plain server component and
+ * `packages/ui` is NOT optional. A component only mounts in the browser if the build marked its
+ * module as an island, and `projectiveIslands()` marks the modules it finds under this list. An
+ * unregistered island still renders — it just renders as a plain server component and
  * never receives its client bundle, so it is inert with no error anywhere. That is invisible for a
- * package component used INSIDE an app island (it hydrates as part of that island's subtree), and
+ * package component used INSIDE an app island (it mounts as part of that island's subtree), and
  * fatal for one a server component or route renders directly, which is why the failure looks
  * page-dependent rather than component-dependent.
  */
 const ISLAND_ROOTS = ["apps/web/features", "packages/ui"] as const;
-
-/**
- * Dynamically discovers all Island components across {@link ISLAND_ROOTS}.
- *
- * Formats discovered paths as explicit file:// URLs so the Deno module loader
- * can resolve them correctly without looking for them in the import map.
- *
- * On Windows those URLs resolve to a forward-slashed id while the import-map alias an app module
- * uses for the same file resolves to a backslashed one — which built each island twice and broke
- * hydration in production until `normalizeModuleIds()` below collapsed the two. Keep that plugin
- * ahead of `fresh()` if this discovery ever changes shape.
- *
- * NOTE the coupling this creates: Fresh's server snapshot does `import * as` over EVERY specifier
- * returned here, so a single island module that throws while evaluating — a missing stylesheet, a
- * top-level `document` reference — takes down the whole app rather than one page.
- *
- * The walk itself is `discoverIslands()` in `@projective/render/vite`, which the `own` renderer's
- * plugin reads too, so both renderers see the same islands in the same order. A test colocated
- * beside its island (`islands/…/*.test.ts`) is never an island: as an entry it drags `@std/assert`
- * into the client graph and fails the build. A production build drops the developer-tools islands
- * (`isDevToolsIsland()`), so the dev-only tools never enter the shipped client bundle.
- *
- * @returns {string[]} An array of file:// URL strings for island components.
- */
-function discoverFeatureIslands(): string[] {
-	return discoverIslands(ISLAND_ROOTS.map((root) => path.resolve(ROOT, root)))
-		.map((file) => pathToFileURL(file).href);
-}
-
-/**
- * Flattens each manifest entry's `css` to the transitive closure of its static imports.
- *
- * Fresh links an island's stylesheets from the client manifest entry's OWN `css` array, and does not
- * walk `imports`. Vite only lists CSS on the chunk that actually contains the importing module, so
- * the moment a component is shared by several islands and Rollup hoists it into its own chunk, its
- * stylesheet moves onto THAT chunk and Fresh stops linking it — the component renders with no rules.
- *
- * This is latent until chunking gets finer. With {@link uiModuleSideEffects} off, every island
- * carried one fat chunk that happened to contain the CSS directly; switching it on split shared
- * components (`Avatar`, `RatingStars`, `Icon`) into their own chunks and `ui-avatar` lost its rules
- * on nearly every page. Precise chunking and non-recursive CSS collection are individually fine and
- * fatal together, so the two must land as a pair.
- *
- * Order is dependencies-first, matching ES module evaluation order — an imported module's CSS side
- * effect runs before its importer's — so the cascade a component relies on is preserved.
- */
-function flattenManifestCss(): Plugin {
-	return {
-		name: "projective:flatten-manifest-css",
-		enforce: "post",
-		applyToEnvironment(env) {
-			return env.config.consumer === "client";
-		},
-		// `writeBundle`, not `generateBundle`: Vite's own manifest plugin emits the asset during
-		// `generateBundle`, so an earlier hook may not see it at all. The rewrite must also reach
-		// DISK — the SSR build is a separate Rollup run that reads the client manifest as a file.
-		writeBundle(options, bundle) {
-			const entry = bundle[".vite/manifest.json"];
-			if (
-				!entry || entry.type !== "asset" || typeof entry.source !== "string"
-			) {
-				return;
-			}
-
-			const manifest = JSON.parse(entry.source) as Record<
-				string,
-				{ css?: string[]; imports?: string[] }
-			>;
-
-			const cssFor = (key: string, seen: Set<string>): string[] => {
-				if (seen.has(key)) return [];
-				seen.add(key);
-
-				const chunk = manifest[key];
-				if (!chunk) return [];
-
-				const collected: string[] = [];
-				// Dependencies first: their CSS side effects evaluate before the importer's.
-				for (const imported of chunk.imports ?? []) {
-					collected.push(...cssFor(imported, seen));
-				}
-				collected.push(...(chunk.css ?? []));
-				return collected;
-			};
-
-			let widened = 0;
-			for (const [key, chunk] of Object.entries(manifest)) {
-				const flattened = [...new Set(cssFor(key, new Set()))];
-				if (flattened.length > (chunk.css?.length ?? 0)) widened++;
-				if (flattened.length > 0) chunk.css = flattened;
-			}
-
-			if (widened === 0) return;
-
-			const serialised = JSON.stringify(manifest);
-			entry.source = serialised;
-			if (options.dir) {
-				fs.writeFileSync(
-					path.join(options.dir, ".vite", "manifest.json"),
-					serialised,
-				);
-			}
-		},
-	};
-}
 
 /**
  * Declares `@projective/ui` component modules side-effect free, so a barrel import only drags in
@@ -183,110 +74,6 @@ function uiModuleSideEffects(id: string): boolean {
 	if (/\.(css|scss|sass)$/.test(normalised)) return true;
 
 	return false;
-}
-
-/**
- * Collects every bare specifier the Deno import maps point at a REGISTRY (`jsr:` / `https:`),
- * across the root `deno.json` and each workspace member's.
- *
- * Derived rather than hard-coded so a version bump in `deno.json` never has to be mirrored here.
- * A specifier mapped to two different targets by two files is skipped — the correct answer then
- * depends on the importer, which is the Deno resolver's job, not ours.
- *
- * `npm:` targets are deliberately excluded: those DO legitimately live in `node_modules`, and
- * Vite's own resolution of them is correct.
- */
-function collectDenoRegistrySpecifiers(): Map<string, string> {
-	const collected = new Map<string, string>();
-	const ambiguous = new Set<string>();
-
-	const rootManifest = JSON.parse(
-		fs.readFileSync(path.resolve(ROOT, "deno.json"), "utf8"),
-	) as { workspace?: string[]; imports?: Record<string, string> };
-
-	const manifests = [
-		"deno.json",
-		...(rootManifest.workspace ?? []).map(
-			(member) => path.join(member, "deno.json"),
-		),
-	];
-
-	for (const relative of manifests) {
-		let imports: Record<string, string>;
-		try {
-			const raw = fs.readFileSync(path.resolve(ROOT, relative), "utf8");
-			imports = (JSON.parse(raw) as { imports?: Record<string, string> }).imports ?? {};
-		} catch {
-			continue;
-		}
-
-		for (const [specifier, target] of Object.entries(imports)) {
-			if (!/^(jsr|https):/.test(target)) continue;
-
-			const existing = collected.get(specifier);
-			if (existing !== undefined && existing !== target) {
-				ambiguous.add(specifier);
-				continue;
-			}
-			collected.set(specifier, target);
-		}
-	}
-
-	for (const specifier of ambiguous) collected.delete(specifier);
-	return collected;
-}
-
-/**
- * Pins the import map's registry-backed bare specifiers to their `jsr:`/`https:` target, so Node
- * resolution can never answer for one.
- *
- * `@fresh/plugin-vite`'s `deno` plugin already tries to be first (`enforce: "pre"`) and to discard
- * anything `vite:resolve` hands back — but its guard is `tmp.resolvedBy !== "vite:resolve"`, and
- * Vite's DEV plugin container returns a resolution with **no `resolvedBy` field at all**. The guard
- * therefore never fires in `vite dev`: the deno plugin adopts Vite's answer as its own input and
- * re-resolves that, so whatever Node resolution found wins.
- *
- * That is harmless for a specifier whose npm copy is the intended one (`preact`, `zod` — the repo's
- * own `node_modules` answers first and answers correctly), and fatal for a JSR-ONLY name that also
- * exists on npm. `fresh` is exactly that: the framework lives only on JSR, while npm's `fresh` is
- * jshttp's CommonJS HTTP-freshness helper. With no copy inside the repo, Node resolution walks the
- * ancestor chain PAST the project root and will happily bind to one in a parent directory or the
- * user's home — `C:\Users\<user>\node_modules\fresh` on the machine this was diagnosed on. The
- * module then loads as CJS interop exporting `{ default, __require }`, and `apps/web/utils/state.ts`
- * dies on `createDefine is not a function` before a single route renders.
- *
- * Rewriting to the explicit registry target closes it by construction: `jsr:@fresh/core@^2.2.2` is
- * not a package name, so Vite's resolver cannot claim it and the deno plugin is the only thing left
- * that can answer.
- *
- * Keep this ahead of `fresh()` in the plugin list — it only works while it runs before the `deno`
- * plugin it is protecting.
- */
-function pinDenoRegistrySpecifiers(): Plugin {
-	const pinned = collectDenoRegistrySpecifiers();
-	// Longest first, so `fresh/` is tested before `fresh` can prefix-match the same specifier.
-	const prefixes = [...pinned.entries()]
-		.filter(([specifier]) => specifier.endsWith("/"))
-		.sort(([a], [b]) => b.length - a.length);
-
-	return {
-		name: "projective:pin-deno-registry-specifiers",
-		enforce: "pre",
-		async resolveId(source, importer, options) {
-			let target = pinned.get(source);
-
-			if (target === undefined) {
-				const prefix = prefixes.find(([specifier]) => source.startsWith(specifier));
-				if (prefix === undefined) return null;
-				target = prefix[1] + source.slice(prefix[0].length);
-			}
-
-			return await this.resolve(target, importer, {
-				...options,
-				skipSelf: true,
-			});
-		},
-	};
 }
 
 /** A `//# sourceMappingURL=…` (or legacy `//@`) comment on a line of its own. */
@@ -339,79 +126,6 @@ function stripVendorSourcemaps(): Plugin {
 }
 
 /**
- * Works around a duplicate-rename crash in `@fresh/plugin-vite` (1.1.2,
- * `src/plugins/server_entry.ts` → `writeBundle`).
- *
- * That hook walks the SSR build's `.vite/manifest.json`, collects **every** `item.css[]` /
- * `item.assets[]` reference, and `Deno.rename`s each one from `_fresh/server/` into
- * `_fresh/client/` under a `Promise.all`. It never dedupes. A stylesheet imported by more than one
- * SSR entry is listed once per entry, so the first rename moves the file and the rest reject with
- * `NotFound`, failing the whole build after ~40s of work. Here `explore-results.css` is shared by
- * `/explore`, `/view/[entity]`, `/[handle]/view/[item]` and the `EntityViewScreen` chunk — 4
- * references, 1 file, 3 guaranteed failures.
- *
- * The fix is to hand that hook a manifest in which each physical asset appears exactly once.
- * Dropping the surplus references cannot lose a stylesheet: Vite bakes the href into the route
- * chunk itself (`const routeCss = ["/assets/…css"]`), and the built server never reads the manifest
- * at runtime — it is consumed only to move and register the files.
- *
- * Deliberately **synchronous** and `enforce: "pre"`: Rollup invokes `writeBundle` hooks in plugin
- * order but awaits them together, so the rewrite must complete during the call rather than after an
- * `await`. Scoped to the server environment so the client manifest — which *does* drive asset
- * injection — is left untouched.
- */
-function dedupeFreshStaticAssets(): Plugin {
-	interface ManifestChunk {
-		css?: string[];
-		assets?: string[];
-	}
-
-	return {
-		name: "projective:dedupe-fresh-static-assets",
-		enforce: "pre",
-		applyToEnvironment(env) {
-			return env.config.consumer === "server";
-		},
-		writeBundle(_options, bundle) {
-			const entry = bundle[".vite/manifest.json"];
-			if (
-				!entry || entry.type !== "asset" || typeof entry.source !== "string"
-			) {
-				return;
-			}
-
-			const manifest = JSON.parse(entry.source) as Record<
-				string,
-				ManifestChunk
-			>;
-			const seen = new Set<string>();
-			let dropped = 0;
-
-			for (const chunk of Object.values(manifest)) {
-				for (const key of ["assets", "css"] as const) {
-					const ids = chunk[key];
-					if (!Array.isArray(ids)) continue;
-
-					const unique = ids.filter((id) => {
-						if (seen.has(id)) {
-							dropped++;
-							return false;
-						}
-						seen.add(id);
-						return true;
-					});
-
-					if (unique.length > 0) chunk[key] = unique;
-					else delete chunk[key];
-				}
-			}
-
-			if (dropped > 0) entry.source = JSON.stringify(manifest);
-		},
-	};
-}
-
-/**
  * Content type per vendored file extension. A file whose extension is not listed (a README) is not
  * published; licence files are, as plain text.
  */
@@ -442,6 +156,14 @@ function vendorContentType(name: string): string | null {
 
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+/** Every file under `dir`, at any depth. A package's own tree holds no directory links. */
+function filesUnder(dir: string): string[] {
+	return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const full = path.join(dir, entry.name);
+		return entry.isDirectory() ? filesUnder(full) : [full];
+	});
 }
 
 /**
@@ -496,11 +218,11 @@ function collectVendorFiles(): { files: VendorFile[]; problems: string[] } {
 				listed++;
 			}
 		} else {
-			for (const entry of walkSync(sourceDir, { includeDirs: false, followSymlinks: true })) {
-				const contentType = vendorContentType(entry.name);
+			for (const filePath of filesUnder(sourceDir)) {
+				const contentType = vendorContentType(path.basename(filePath));
 				if (contentType === null) continue;
-				const relative = path.relative(sourceDir, entry.path).split(path.sep).join("/");
-				files.push({ publicPath: tree.publicPath + relative, filePath: entry.path, contentType });
+				const relative = path.relative(sourceDir, filePath).split(path.sep).join("/");
+				files.push({ publicPath: tree.publicPath + relative, filePath, contentType });
 				listed++;
 			}
 		}
@@ -520,14 +242,13 @@ function collectVendorFiles(): { files: VendorFile[]; problems: string[] } {
  * `${decoderPath}draco_decoder.wasm`), not imports, so no module graph ever reaches them and Vite
  * would otherwise ship none of them.
  *  - **dev** (`configureServer`): streams the exact listed files from `node_modules`. The map is
- *    the allowlist, so there is no path traversal to guard. It must run before `fresh()`'s dev
- *    middleware, which would otherwise hand `/vendor/*` to the router and 404.
+ *    the allowlist, so there is no path traversal to guard. The app answers after every middleware
+ *    here (`projectiveIslands()`), so `/vendor/*` never reaches its router.
  *  - **build**: emits each file into the CLIENT environment only (`_fresh/client/vendor/…`), named
- *    and with an `originalFileName`, so Vite lists it in the client manifest. Fresh's server
- *    snapshot registers every client-manifest file as an `immutable` static file — one year of
- *    cache, which the version in the path makes safe — and `staticFiles()` serves it under
- *    `deno task serve`. Production content types are Fresh's (by extension; `.bcmap` falls back to
- *    `text/plain`, harmless since pdf.js reads it as an ArrayBuffer).
+ *    and with an `originalFileName`, so Vite lists it in the client manifest. Every file the
+ *    client manifest lists is served by `staticFiles()` as `immutable`: one year of cache, which
+ *    the version in the path makes safe. Production content types go by extension; `.bcmap` falls
+ *    back to `text/plain`, harmless since pdf.js reads it as an ArrayBuffer.
  *
  * A missing package or a version that disagrees with `vendor-paths.ts` fails the build and warns in
  * dev.
@@ -616,67 +337,17 @@ function vendorAssets(): Plugin[] {
 }
 // #endregion
 
-// #region Browser CommonJS
-/** npm packages whose `browser` field swaps a CommonJS entry for a self-contained browser bundle. */
-const BROWSER_ENTRY_PACKAGES: ReadonlySet<string> = new Set(["jszip"]);
-
-/** The `browser`-field replacement for a resolved package file, or `null` when it has none. */
-function browserEntryFor(file: string): string | null {
-	let dir = path.dirname(file);
-	while (!fs.existsSync(path.join(dir, "package.json"))) {
-		const parent = path.dirname(dir);
-		if (parent === dir) return null;
-		dir = parent;
-	}
-	const manifest: unknown = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-	if (typeof manifest !== "object" || manifest === null || !("browser" in manifest)) return null;
-	const browser = manifest.browser;
-	if (typeof browser !== "object" || browser === null) return null;
-	const relative = `./${path.relative(dir, file).replaceAll("\\", "/")}`;
-	const target = Reflect.get(browser, relative) ??
-		Reflect.get(browser, relative.replace(/\.js$/, ""));
-	return typeof target === "string" ? path.join(dir, target).replaceAll("\\", "/") : null;
-}
-
-/**
- * Client environment only: resolves the packages in {@link BROWSER_ENTRY_PACKAGES} to the file their
- * `browser` field names, which Fresh's Deno resolver does not read.
- *
- * Without it the client build bundles jszip (docx-preview's dependency, the file inspector's `.docx`
- * canvas) from its CommonJS `lib/`, and the CommonJS-to-ESM conversion breaks it: `JSZip.prototype =
- * require("./object")` becomes a frozen ES namespace, so `JSZip.prototype.loadAsync = …` throws
- * "object is not extensible" the moment the chunk loads. The dev server is unaffected; only a
- * production build failed. The browser bundle is self-contained.
- */
-function browserEntries(): Plugin {
-	return {
-		name: "projective:browser-entries",
-		enforce: "pre",
-		applyToEnvironment(env) {
-			return env.config.consumer === "client";
-		},
-		async resolveId(source, importer, options) {
-			if (!BROWSER_ENTRY_PACKAGES.has(source)) return null;
-			const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
-			if (resolved === null || resolved.external || resolved.id.startsWith("\0")) return resolved;
-			const entry = browserEntryFor(resolved.id);
-			return entry === null ? resolved : { ...resolved, id: entry };
-		},
-	};
-}
-// #endregion
-
 // #region Dev client address
 /**
- * Hands each dev request's TCP peer address to the app. Fresh's dev middleware calls the app's
- * `fetch(req)` without connection info, so `ctx.info.remoteAddr` is Fresh's placeholder
- * (`localhost:1234`) for every caller and every per-IP limiter shares one bucket. This middleware
- * (serve only, listed ahead of `fresh()`) OVERWRITES `x-projective-dev-remote` with the socket's
- * peer — a client's own copy never survives — and `clientKey` (`apps/web/utils/client-key.ts`)
- * reads it only while the address is that placeholder, which `deno serve` never reports.
+ * Hands each dev request's TCP peer address to the app. The dev server calls the app's `fetch(req)`
+ * without connection info, so `ctx.info.remoteAddr` is the placeholder (`localhost:1234`) for every
+ * caller and every per-IP limiter would share one bucket. This middleware (serve only) OVERWRITES
+ * `x-projective-dev-remote` with the socket's peer — a client's own copy never survives — and
+ * `clientKey` (`apps/web/utils/client-key.ts`) reads it only while the address is that placeholder,
+ * which `deno serve` never reports.
  *
- * Fresh builds its `Request` from `rawHeaders` (node-fetch-server), not `headers`, so both are
- * rewritten: every incoming copy is removed from `rawHeaders` before the peer is appended.
+ * The dev server builds its `Request` from `rawHeaders`, not `headers`, so both are rewritten:
+ * every incoming copy is removed from `rawHeaders` before the peer is appended.
  */
 function devClientAddress(): Plugin {
 	const header = "x-projective-dev-remote";
@@ -703,58 +374,35 @@ function devClientAddress(): Plugin {
 }
 // #endregion
 
-// #region Dev worker entries
-/**
- * Serve a module worker's entry in dev. Vite addresses one as `…/x.ts?worker_file&type=module`, but
- * Fresh's dev middleware sends anything not yet in Vite's module graph to the app, which is every
- * worker on its first request, so the worker gets the app's 404 page. `/@fs/` is the prefix Fresh
- * leaves to Vite, so the entry is re-addressed under it. Build is unaffected: Rollup bundles workers.
- */
-function devWorkerEntries(): Plugin {
-	return {
-		name: "projective:dev-worker-entries",
-		apply: "serve",
-		configureServer(server) {
-			server.middlewares.use((req, _res, next) => {
-				if (req.url?.includes("worker_file") && !req.url.startsWith("/@")) {
-					req.url = `/@fs/${encodeURI(normalizePath(server.config.root))}${req.url}`;
-				}
-				next();
-			});
-		},
-	};
-}
-// #endregion
-
 // #region Dev SSR recovery
 /**
  * Lets `vite dev` recover from a failed server-entry load on the next request, instead of serving
  * the same error until it is restarted.
  *
- * The first request after start-up evaluates `fresh:server_entry`, whose snapshot imports every
- * island (see {@link discoverFeatureIslands}) — about 3,600 modules, fetched one at a time over the
- * module runner's transport, and each fetch has a fixed 60s timeout that Vite exposes no option
- * for. On a loaded machine one fetch can miss that window ("transport invoke timed out after
- * 60000ms"). The timer counts wall-clock time, so a machine that sleeps mid-load fails this way the
- * moment it wakes. The transform itself still finishes and is cached; what does not recover is the
- * import chain above it. Vite records the error as `ssrError` on every module in that chain,
- * `ssrLoadModule` rethrows the entry's `ssrError` before importing anything, and the runner keeps
- * each module's rejected promise. Every later request then fails with the original error — the
- * same `send:<id>` — until a restart, or until an edit happens to invalidate the right file.
+ * The first request after start-up evaluates `apps/web/server.ts` and the page's own graph —
+ * hundreds of modules, fetched one at a time over the module runner's transport, and each fetch has
+ * a fixed 60s timeout that Vite exposes no option for. On a loaded machine one fetch can miss that
+ * window ("transport invoke timed out after 60000ms"). The timer counts wall-clock time, so a
+ * machine that sleeps mid-load fails this way the moment it wakes. The transform itself still
+ * finishes and is cached; what does not recover is the import chain above it. Vite records the
+ * error as `ssrError` on every module in that chain, `ssrLoadModule` rethrows the entry's
+ * `ssrError` before importing anything, and the runner keeps each module's rejected promise. Every
+ * later request then fails with the original error — the same `send:<id>` — until a restart, or
+ * until an edit happens to invalidate the right file.
  *
  * The runner drops a module's promise only when a fetch answers `invalidate: true`, which Vite
  * sends when it had to transform the module afresh. So after a failed load, every SSR module that
  * was transformed but never evaluated — the failed chain, plus any module whose re-fetch was itself
  * the one that timed out — is invalidated: Vite drops the error and the transform, the next fetch
  * tells the runner to drop its promise, and the import re-runs. What already evaluated stays
- * cached, so the retry resumes where the failed load stopped; a deterministic failure (an island
+ * cached, so the retry resumes where the failed load stopped; a deterministic failure (a module
  * that throws on import) just fails again with the same error.
  *
- * The reset runs inside `server.ssrLoadModule` — the call Fresh's dev middleware makes for every
- * page — immediately before the retry, not when the failure is reported: a transform still in
- * flight when the fetch timed out may land in between, and resetting first would miss it. Doing it
- * only after a failure matters too, because while a load is evaluating, its modules look exactly
- * like this (transformed, not yet evaluated) and must not be reset.
+ * The reset runs inside `server.ssrLoadModule` — the call the dev server makes for every request —
+ * immediately before the retry, not when the failure is reported: a transform still in flight when
+ * the fetch timed out may land in between, and resetting first would miss it. Doing it only after a
+ * failure matters too, because while a load is evaluating, its modules look exactly like this
+ * (transformed, not yet evaluated) and must not be reset.
  */
 function recoverFailedSsrLoad(): Plugin {
 	return {
@@ -785,29 +433,11 @@ function recoverFailedSsrLoad(): Plugin {
 }
 // #endregion
 
-// #region Page renderer switch
+// #region Path aliases
 /**
- * Which page and island layer builds the app (Decision #756 (C)(3), RT9): `fresh` (the default, and
- * what production runs until RT10) or `own` (`@projective/render`). Read once, at build time, from
- * `PAGE_RENDERER`, and handed to the bundles as the `PAGE_RENDERER` define. Under `own`, Fresh's
- * plugin is not in the build and its router is not in the bundle: the app's `fresh` and
- * `fresh/runtime` imports resolve to the layer's facade, and `apps/web/server.ts` is the server entry.
- */
-type PageRenderer = "fresh" | "own";
-
-function pageRenderer(): PageRenderer {
-	const value = process.env.PAGE_RENDERER ?? "fresh";
-	if (value !== "fresh" && value !== "own") {
-		throw new Error(`PAGE_RENDERER must be "fresh" or "own", got "${value}".`);
-	}
-	return value;
-}
-
-/**
- * The workspace's path aliases as Vite aliases, read from the root `tsconfig.json` (RT4 keeps it
- * equal to the deno.json workspace). Fresh's plugin resolves these through Deno's import map; the
- * `own` build has no Deno resolver, so it reads the mirror. Exact keys first, then prefixes, longest
- * first.
+ * The workspace's path aliases as Vite aliases, read from the root `tsconfig.json`
+ * (`workspace-alias.contract.test.ts` keeps it equal to the deno.json workspace), so the build
+ * resolves them the same way on Deno and on Node. Exact keys first, then prefixes, longest first.
  */
 function tsconfigAliases(): { find: RegExp; replacement: string }[] {
 	const tsconfig = JSON.parse(fs.readFileSync(path.join(ROOT, "tsconfig.json"), "utf8")) as {
@@ -830,59 +460,46 @@ function tsconfigAliases(): { find: RegExp; replacement: string }[] {
 }
 // #endregion
 
-// #region Vite Configuration
-export default defineConfig(({ command, mode }) => {
-	const isProduction = mode === "production";
-	const renderer = pageRenderer();
-	// Where a build is written: `apps/web/_fresh` unless `PAGE_BUILD_OUT_DIR` names another directory
-	// (the parity harness builds both renderers side by side). Unset, Fresh's config is untouched.
-	const outDir = process.env.PAGE_BUILD_OUT_DIR
-		? path.resolve(ROOT, process.env.PAGE_BUILD_OUT_DIR)
-		: null;
+// #region Dev modes
+/**
+ * The two dev modes: `vite` (`dev`) serves the database, as far as each `*_BACKEND_LIVE` gate
+ * allows, and `vite --mode mock` (`dev:mock`) serves no database at all. Set here, over whatever
+ * the shell holds, so the script's name is a guarantee, and before the app loads its env files,
+ * which never overwrite a name already set.
+ */
+function setDevEnvironment(mode: string): void {
+	process.env.DENO_ENV = "development";
+	process.env.USE_MOCKS = mode === "mock" ? "true" : "false";
+}
+// #endregion
 
-	const plugins = renderer === "own"
-		? [
-			browserEntries(),
-			...projectiveIslands({
-				roots: ISLAND_ROOTS.map((root) => path.resolve(ROOT, root)),
-				clientEntry: path.resolve(ROOT, "apps/web/client.ts"),
-				serverEntry: path.resolve(ROOT, "apps/web/server.ts"),
-				outDir: outDir ?? path.resolve(ROOT, "apps/web/_fresh"),
-				production: isProduction,
-			}),
-			stripVendorSourcemaps(),
-			vendorAssets(),
-			devClientAddress(),
-			devWorkerEntries(),
-			recoverFailedSsrLoad(),
-		]
-		: [
-			pinDenoRegistrySpecifiers(),
-			browserEntries(),
-			normalizeModuleIds(),
-			stripVendorSourcemaps(),
-			dedupeFreshStaticAssets(),
-			flattenManifestCss(),
-			vendorAssets(),
-			devClientAddress(),
-			devWorkerEntries(),
-			recoverFailedSsrLoad(),
-			fresh({
-				// Drop the developer-tools islands from production builds entirely (see isDevToolsIsland).
-				islandSpecifiers: discoverFeatureIslands().filter(
-					(url) => !isProduction || !isDevToolsIsland(url),
-				),
-			}),
-		];
+// #region Vite Configuration
+export default defineConfig(({ command, mode, isPreview }) => {
+	if (command === "serve" && !isPreview) setDevEnvironment(mode);
+
+	// Where a build is written: `apps/web/_fresh` unless `PAGE_BUILD_OUT_DIR` names another directory
+	// (the parity harness keeps two builds side by side).
+	const outDir = path.resolve(ROOT, process.env.PAGE_BUILD_OUT_DIR || "apps/web/_fresh");
 
 	return {
 		root: "apps/web",
 
-		plugins,
+		plugins: [
+			...projectiveIslands({
+				roots: ISLAND_ROOTS.map((root) => path.resolve(ROOT, root)),
+				clientEntry: path.resolve(ROOT, "apps/web/client.ts"),
+				serverEntry: path.resolve(ROOT, "apps/web/server.ts"),
+				outDir,
+				// The developer-tools islands never enter a production bundle.
+				production: mode === "production",
+			}),
+			stripVendorSourcemaps(),
+			vendorAssets(),
+			devClientAddress(),
+			recoverFailedSsrLoad(),
+		],
 
-		define: { PAGE_RENDERER: JSON.stringify(renderer) },
-
-		...(renderer === "own" ? { resolve: { alias: tsconfigAliases() } } : {}),
+		resolve: { alias: tsconfigAliases() },
 
 		server: {
 			port: devServerPort(),
@@ -904,35 +521,19 @@ export default defineConfig(({ command, mode }) => {
 		},
 
 		/*
-		 * Every dependency is bundled into the server. Under `own` in development there is no Fresh
-		 * loader to turn a CommonJS package into ESM, so Vite's dev runner cannot inline one: there a
-		 * package under node_modules is left to the runtime's own import, as Node will load it.
+		 * A build bundles every dependency into the server. The dev server does not: Vite's module
+		 * runner cannot inline a CommonJS package, so one under node_modules is left to the
+		 * runtime's own import.
 		 */
-		ssr: renderer === "own" && command === "serve" ? {} : { noExternal: true },
+		ssr: command === "serve" ? {} : { noExternal: true },
 
 		/*
-		 * There is deliberately no `optimizeDeps` here, and it is not an oversight — Vite's dependency
-		 * pre-bundler CANNOT be enabled in this repo.
-		 *
-		 * Turning it on (even pinned with `noDiscovery` and an explicit `include`) makes Vite append a
-		 * `?v=<hash>` cache key to every bare dependency URL it rewrites. Those specifiers are resolved
-		 * by @fresh/plugin-vite's Deno loader, which hands the path straight to the file system — so it
-		 * tries to open `…/preact/hooks/dist/hooks.module.js?v=1b4765e3` literally and dies with ENOENT.
-		 * Verified by execution: every route 500s, on preact, @preact/signals, zod, @material and
-		 * @prefresh alike, i.e. the failure is not specific to whatever was named in `include`.
-		 *
-		 * The consequence is worth stating plainly, because it is invisible until someone profiles a
-		 * page: in DEVELOPMENT every npm dependency is served unbundled, one HTTP request per module.
-		 * The project setup surface measured ~3,400 requests, of which ~700 are Quill and its
-		 * `lodash-es` tail (640 of those are lodash alone). That cost is a property of this Deno/Vite
-		 * pairing rather than of any one library, it does not exist in production (Rollup emits one
-		 * chunk per dynamic import), and the fix is not a per-library workaround — it is either an
-		 * upstream loader that tolerates the cache key, or a decision to pre-bundle deliberately.
-		 * Until then, do not reach for `optimizeDeps`: it has been tried and it breaks the app.
+		 * No `optimizeDeps`: Vite's defaults are right here. It scans from the client entry, which
+		 * reaches every island, and pre-bundles the npm packages it finds on the first start, so a page
+		 * in development asks for one file per package and not one per module of it.
 		 */
 
 		build: {
-			...(outDir !== null && renderer === "fresh" ? { outDir } : {}),
 			sourcemap: false,
 			commonjsOptions: {
 				include: [/packages\//, /node_modules/],

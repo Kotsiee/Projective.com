@@ -102,10 +102,10 @@ schema.
   a user who connected nothing is still bookable (falls back to a manual link; there is no platform
   room, Decision #383, ruling R2).
 
-### 3.3 The connector runtime: Fresh routes plus pg_cron `http` jobs
+### 3.3 The connector runtime: app routes plus pg_cron `http` jobs
 
 The schema is the durable half. The runtime runs in the app, not in Edge Functions (Decision #343,
-ruling C4 (a)): `IntegrationsBackendService` behind Fresh routes, `http` jobs in
+ruling C4 (a)): `IntegrationsBackendService` behind app routes, `http` jobs in
 `ops.scheduled_jobs`, and one definer in `00001500` per transaction, because each of these has a
 network call in it that no database transaction can hold open.
 

@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import JoinExperience from "@features/auth/islands/JoinExperience.island.tsx";
 import { readRedirect } from "@features/auth/core/redirect.ts";

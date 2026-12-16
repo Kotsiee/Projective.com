@@ -6,12 +6,12 @@ Part of [`SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md). Section names nev
 
 ## State Hydration (Server to Island)
 
-Fresh utilizes the "Islands Architecture." The boundary between server-rendered HTML and client-side
+The app uses the "Islands Architecture." The boundary between server-rendered HTML and client-side
 interactivity must be strictly maintained.
 
 - **Data Fetching:** Data is **never** fetched directly inside an Island component via Supabase
   client.
-- **The Pipeline:** 1. The Fresh Route (`/routes/projects/[id].tsx`) executes a Server-Side call to
+- **The Pipeline:** 1. The route (`/routes/projects/[id].tsx`) executes a Server-Side call to
   a backend Service (e.g., `ProjectService.getById()`). 2. The Route passes the resolved data down
   to the Island as standard props (e.g., `<ProjectBoardIsland initialData={project} />`). 3. The
   Island receives `initialData` and instantly hydrates it into a local `@preact/signals` state or
@@ -117,7 +117,7 @@ chord or another tab moves the rest.
 
 ### First paint without jitter — lane width, shell identity, client cache, link prefetch (Decision #697)
 
-Every navigation is a full server render (Decision #672), and the Fresh reviver patches the server
+Every navigation is a full server render (Decision #672), and the boot module patches the server
 markup with `render()`. Anything the server could not draw in the first byte therefore pops in, or
 animates, at revive. Four mechanisms close that gap. None of them relaxes "islands are dumb": the
 client caches hold `/api/*` answers only, and every one is inert on the server, where Deno's

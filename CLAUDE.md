@@ -2,11 +2,11 @@
 
 **Projective** is a stage-based, escrow-backed collaborative freelancing platform (projects → stages
 → tickets, wallets/escrow, messaging, profiles, explore/marketplace, calendar). Deno 2.x workspace
-monorepo: `apps/web` (Fresh 2.x + Vite + Preact + `@preact/signals`), `packages/ui` (pure-CSS BEM
-design system, `@projective/ui`), `packages/types` (Zod SSOT, `@projective/types`),
-`packages/i18n` (interface language, `@projective/i18n`), `packages/backend` (fat services,
-`@server/services/*`), Supabase Postgres (RLS everywhere) under
-`supabase/`, Stripe for fiat rails. Every rule below is a merge gate; the full text lives in
+monorepo: `apps/web` (Hono + our own page and island layer on Preact, `packages/render`, +
+`@preact/signals`, built by Vite), `packages/ui` (pure-CSS BEM design system, `@projective/ui`),
+`packages/types` (Zod SSOT, `@projective/types`), `packages/i18n` (interface language,
+`@projective/i18n`), `packages/backend` (fat services, `@server/services/*`), Supabase Postgres (RLS
+everywhere) under `supabase/`, Stripe for fiat rails. Every rule below is a merge gate; the full text lives in
 `documentation/reference/guardrails.md`. Sub-directory `CLAUDE.md` files add rules, never relax
 them.
 
@@ -65,7 +65,7 @@ surface gets all of it.
 **B. Proactive routing & architecture gap detection**
 
 - Cross-examine every proposal against `ROUTING.md` and `SYSTEM_ARCHITECTURE.md` §2:
-  - Fresh 2.x conventions: canonical link shapes, the `[handle]` namespace, prefixed opaque slugs
+  - Our conventions: canonical link shapes, the `[handle]` namespace, prefixed opaque slugs
     (`prj-…`, Decision #88) and route-group placement (§4 below).
   - Flag a URL or query state missing from `ROUTING.md`, a redirect contradiction, or state held in
     a client signal where it should be an addressable, server-guarded URL.
@@ -85,7 +85,7 @@ surface gets all of it.
 
 | Task | Deno (until RT11) | Node.js (`npm run`, RT8) |
 | :-- | :-- | :-- |
-| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `deno task dev` / `deno task dev:mock` | `npm run dev` / `npm run dev:mock` (on Deno, RT10) |
+| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `deno task dev` / `deno task dev:mock` | `npm run dev` / `npm run dev:mock` |
 | Build / production serve | `deno task build` / `deno task start` (build + `deno task serve`) | `npm run build` / `npm run start` (on Deno) |
 | Type-check (incl. all route files) | `deno task check` | `npm run check` (on Deno, RT11) |
 | Lint / format check | `deno task lint` / `deno task fmt:check` (never `deno fmt` the whole tree) | `npm run lint` / `npm run fmt:check` (on Deno) |
@@ -182,7 +182,7 @@ old name.
     pairs ≥ 4.5:1 in all four mode/contrast states (mode-adaptive ≥ 7:1 dark); `--primary`/
     `--on-primary` are mode-invariant; hover/active never lowers label contrast.
 
-### §4 Routing & folders (Fresh 2.x)
+### §4 Routing & folders
 
 - `routes/(public)/`, `routes/(dashboard)/`; profiles at `routes/[handle]/`; signup `/join`.
 - Page controllers in `apps/web/features/[group]/[sub]/`; routes re-export.

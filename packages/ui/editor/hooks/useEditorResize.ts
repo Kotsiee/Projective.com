@@ -182,7 +182,7 @@ export function useEditorResize(options: EditorResizeOptions): EditorResize {
 		root?.classList.remove(DRAGGING_CLASS, ...Object.values(AXIS_CLASS));
 		dragRef.current = null;
 		// `peek`: this also runs as the unmount cleanup, which must subscribe nothing. A tracked read
-		// there lands on whatever component is rendering, e.g. a Fresh Partial mid-swap.
+		// there lands on whatever component is rendering, e.g. a Partial mid-swap.
 		if (dragging.peek()) dragging.value = false;
 	};
 	stopRef.current = stop;

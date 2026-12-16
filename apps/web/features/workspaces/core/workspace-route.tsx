@@ -37,7 +37,7 @@ import WorkspaceRoster from "../islands/WorkspaceRoster.island.tsx";
  * `/teams/[teamHandle]/members` and `/businesses/[businessHandle]/members` differ by a single argument,
  * so there is no second copy to keep in step.
  *
- * **Console resolution returns DATA, not markup.** In Fresh a page component renders JSX, so a
+ * **Console resolution returns DATA, not markup.** Here a page component renders JSX, so a
  * `Response` returned from one is dead code — a redirect has to be issued from the route's `handler`.
  * Keeping this a data resolver means the handler can redirect and the component can render, each doing
  * the one thing it is able to do.

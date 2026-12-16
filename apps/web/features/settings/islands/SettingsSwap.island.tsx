@@ -26,11 +26,12 @@ import "../styles/settings-swap.css";
 
 /**
  * SettingsSwap — the Settings console's swap host (Decision #699). It sits first in `.stg-frame`,
- * OUTSIDE the `settings-body` partial, so it persists across every swap. Fresh's runtime does the swap
- * itself and the shared engine (`startPartialSwap`, Decision #704) runs everything around it: starting
- * only on a click Fresh took or a `popstate` onto its entry, `aria-busy` and the progress line, the
- * skeleton gate with the answered-skip, the full-load fallback, the off-console and offline decline,
- * and focus to the arriving heading. This island gives it the console's parts:
+ * OUTSIDE the `settings-body` partial, so it persists across every swap. The client navigation
+ * runtime does the swap itself and the shared engine (`startPartialSwap`, Decision #704) runs
+ * everything around it: starting only on a click the runtime took or a `popstate` onto its entry,
+ * `aria-busy` and the progress line, the skeleton gate with the answered-skip, the full-load
+ * fallback, the off-console and offline decline, and focus to the arriving heading. This island
+ * gives it the console's parts:
  *
  * - **Start.** A polite status says what is loading, and `pj:settings-nav-start` tells the lane and the
  *   band's trail where the swap is going, so they point there at once.

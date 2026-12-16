@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { Partial as FreshPartial } from "fresh/runtime";
+import { Partial as SwapPartial } from "@projective/render/runtime";
 import type { WalletHomeData, WalletRead } from "../core/wallet-ssr.ts";
 import type { WalletView } from "../core/wallet-model.ts";
 import { WALLET_BODY_PARTIAL, walletNavLabel } from "../core/wallet-nav.ts";
@@ -18,11 +18,11 @@ import WalletHome from "../islands/WalletHome.island.tsx";
  * - `WalletHeroHost` sits first, OUTSIDE the partial, so the hero and its aurora persist across swaps.
  * - `.wlt-frame` draws no box (`display: contents`). `WalletSwap` sits first in it, outside the partial,
  *   so it persists and can hold the sheet's placeholder while a swap is in flight.
- * - The `wallet-body` partial holds the sheet (`WalletHome`) and its `WalletNavSync`. Fresh reconciles a
- *   swapped partial's islands by position, so every island inside it carries the request's `stamp` as
- *   its key (Decision #51): a new stamp forces a clean mount, never a re-used island holding the last
- *   page's signals. `WalletHome` takes the bare stamp; the sync takes it with a suffix, because two
- *   siblings may never share a key.
+ * - The `wallet-body` partial holds the sheet (`WalletHome`) and its `WalletNavSync`. The runtime
+ *   reconciles a swapped partial's islands by position, so every island inside it carries the
+ *   request's `stamp` as its key (Decision #51): a new stamp forces a clean mount, never a re-used
+ *   island holding the last page's signals. `WalletHome` takes the bare stamp; the sync takes it
+ *   with a suffix, because two siblings may never share a key.
  *
  * One partial only, never a second band: the Wallet registers no header or footer band.
  */
@@ -63,7 +63,7 @@ export function WalletBody(props: WalletBodyProps): JSX.Element {
 					display={data?.display ?? ""}
 					flow={data?.period ?? null}
 				/>
-				<FreshPartial name={WALLET_BODY_PARTIAL}>
+				<SwapPartial name={WALLET_BODY_PARTIAL}>
 					<WalletNavSync
 						key={`${props.stamp}:nav`}
 						view={view}
@@ -71,7 +71,7 @@ export function WalletBody(props: WalletBodyProps): JSX.Element {
 						flow={data?.period ?? null}
 					/>
 					<WalletHome key={props.stamp} home={props.home} />
-				</FreshPartial>
+				</SwapPartial>
 			</div>
 		</section>
 	);

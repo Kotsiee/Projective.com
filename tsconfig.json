@@ -141,6 +141,9 @@
 			"@projective/i18n/hooks": [
 				"./packages/i18n/hooks/useT.ts"
 			],
+			"@projective/render": [
+				"./packages/render/mod.ts"
+			],
 			"@projective/render/assets": [
 				"./packages/render/core/assets.ts"
 			],
@@ -149,9 +152,6 @@
 			],
 			"@projective/render/context": [
 				"./packages/render/core/context.ts"
-			],
-			"@projective/render/facade": [
-				"./packages/render/core/facade.ts"
 			],
 			"@projective/render/island": [
 				"./packages/render/core/island.ts"
@@ -382,7 +382,7 @@
 				"./packages/ui/utils/screen-share.ts"
 			],
 			"@projective/web": [
-				"./apps/web/main.ts"
+				"./apps/web/server.ts"
 			],
 			"@server/services/*": [
 				"./packages/backend/services/*"

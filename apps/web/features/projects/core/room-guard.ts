@@ -1,4 +1,4 @@
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import { asAuthenticatedContext } from "@projective/types/auth";
 import { isSlug } from "@projective/types/slugs";
 import { readActor, type SessionContext } from "@web/utils/api-session.ts";

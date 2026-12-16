@@ -99,10 +99,10 @@ test(".dockerignore keeps every env file, agent state and development data out (
 // #endregion
 
 // #region Liveness (#512 (g))
-test("the serve entry imports the Fresh build and the liveness answer, nothing else", () => {
+test("the serve entry imports the build and the liveness answer, nothing else", () => {
 	const imports = [...SERVER_ENTRY.matchAll(/^import\s.*?from\s+"([^"]+)";$/gm)].map((m) => m[1]);
 	assertEquals(imports.sort(), ["../apps/web/_fresh/server.js", "./liveness.ts"]);
-	assertMatch(SERVER_ENTRY, /answerLiveness\(request\) \?\? fresh\.fetch\(request, info\)/);
+	assertMatch(SERVER_ENTRY, /answerLiveness\(request\) \?\? site\.fetch\(request, info\)/);
 });
 
 test("GET /api/healthz answers 200 {ok:true}, uncached, whatever the query", async () => {
@@ -161,7 +161,7 @@ test("the Node image runs Node 26 or later, an even (LTS) line, and builds on th
 		3,
 		"a build, a dependency and a runtime stage",
 	);
-	assertMatch(NODE_DOCKERFILE, /^ENV PAGE_RENDERER=own\nRUN deno task build$/m);
+	assertMatch(NODE_DOCKERFILE, /^RUN deno task build$/m);
 	assertMatch(NODE_DOCKERFILE, /^RUN npm ci --omit=dev --ignore-scripts$/m);
 	assertMatch(NODE_DOCKERFILE, /^USER node$/m);
 	assertMatch(NODE_DOCKERFILE, /^WORKDIR \/app$/m);

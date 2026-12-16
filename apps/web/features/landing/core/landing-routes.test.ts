@@ -41,7 +41,7 @@ function landingPaths(): string[] {
 	return [...LANDING_ROUTES];
 }
 
-/** The route files a path may be served from, in Fresh's order. */
+/** The route files a path may be served from, in the router's order. */
 function routeFilesFor(path: string): string[] {
 	if (path === "/") return [`${PUBLIC_ROUTES}index.tsx`];
 	const segment = path.replace(/^\/+|\/+$/g, "");

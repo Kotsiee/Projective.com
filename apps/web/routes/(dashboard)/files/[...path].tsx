@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import type { AssetListParams } from "@projective/types/files";
 import { readActor } from "@web/utils/api-session.ts";
@@ -46,7 +46,7 @@ import { readCookies } from "@web/utils/auth-cookies.ts";
  * independent, and awaiting the tree behind the page would add its latency to every navigation), so
  * the lane, the header band and the body all ship resolved in the first byte.
  *
- * No redirect lives in the page component: a `Response` returned from a Fresh `define.page` is DEAD
+ * No redirect lives in the page component: a `Response` returned from a `define.page` is DEAD
  * CODE — the exact bug that left every gated workspace module rendering a blank body (Decision #61).
  * Anything conditional belongs in `define.handlers`, which is where this route's whole resolution is.
  *

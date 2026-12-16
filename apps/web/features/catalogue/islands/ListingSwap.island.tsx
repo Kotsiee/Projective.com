@@ -32,12 +32,12 @@ import "../styles/listing-swap.css";
 
 /**
  * ListingSwap — the listing editor's swap host (Decision #704). It sits first in `.cat-swap-frame`,
- * OUTSIDE the `catalogue-listing-body` partial, so it persists across every swap. Fresh's runtime does
- * the swap itself and the shared engine (`startPartialSwap`) runs everything around it: starting only
- * on a click Fresh took or a `popstate` onto its entry, `aria-busy` and the progress line, the skeleton
- * gate with the answered-skip, the full-load fallback, the decline of any address this frame does not
- * own and of every click while offline, and focus to the arriving heading. This island gives it the
- * editor's parts:
+ * OUTSIDE the `catalogue-listing-body` partial, so it persists across every swap. The client
+ * navigation runtime does the swap itself and the shared engine (`startPartialSwap`) runs
+ * everything around it: starting only on a click the runtime took or a `popstate` onto its entry,
+ * `aria-busy` and the progress line, the skeleton gate with the answered-skip, the full-load
+ * fallback, the decline of any address this frame does not own and of every click while offline,
+ * and focus to the arriving heading. This island gives it the editor's parts:
  *
  * - **Ownership.** {@link listingSwapOwns}: the same listing's workspace Edit tab and sub-pages in the
  *   same catalogue, in a frame that carries the live card. Another listing, the other catalogue, the
@@ -83,8 +83,8 @@ export default function ListingSwap(props: ListingSwapProps): JSX.Element {
 			onSkeleton: (dest) => {
 				skeleton.value = pageOf(dest);
 				// The departing body's scroll offset would otherwise hide the placeholder's head, or the whole
-				// placeholder when that body ran longer. Fresh puts a click's arrival at the top anyway, and a
-				// traversal's arrival back at its saved offset.
+				// placeholder when that body ran longer. The runtime puts a click's arrival at the
+				// top anyway, and a traversal's arrival back at its saved offset.
 				globalThis.scrollTo({ top: 0, left: 0, behavior: "instant" });
 			},
 			onSettle: () => {

@@ -15,24 +15,22 @@
  * stylesheets are linked. A slot no island rendered is written as `<template id="pj-slot-<id>-<name>">`
  * at the end of `<body>`, before the boot script.
  *
- * Everything else here reproduces what Fresh 2.3.3 writes into a page, so the HTML is the same
- * whichever layer rendered it, through the one documented hook this layer installs,
- * `options.vnode`, and contexts. No mangled Preact field is read or written:
+ * Everything else goes through the one documented hook this layer installs, `options.vnode`, and
+ * contexts. No mangled Preact field is read or written:
  * - `<head>` gains the entry stylesheets, then each island's stylesheets in first-rendered order,
  *   then those of nested islands; `<body>` gains the stylesheets of islands met later, the slot
  *   templates and the boot script, at its end;
  * - an inline `<script>` or `<style>` without a nonce gets the request's nonce;
  * - `<img>` and `<source>` URLs are pinned to the build (`?__frsh_c=`);
  * - a boolean `f-client-nav` is written as a string;
- * - a keyed element inside an island or a `<Partial>` carries `data-frsh-key`, and a keyed `title`,
- *   `meta`, `link`, `script`, `style`, `base`, `noscript` or `template` carries `data-key`;
+ * - a keyed element inside an island or a `<Partial>` carries `data-frsh-key`;
  * - a `<Partial>` inside an island, or a second one of the same name, fails the render.
  *
- * A partial request (`?fresh-partial=true`, RT10) is answered with the whole page, as Fresh answers
- * it, but where the boot script would go the body ends with a JSON state script,
- * `<script type="application/json" id="pj-partial-<id>">`, which `X-Partial-Id` names: the build,
- * each root island's chunk and export, and the props table. The client navigation runtime
- * (`navigation.ts`) reads it to mount the answer's partials; nothing runs it.
+ * A partial request (`?fresh-partial=true`) is answered with the whole page, but where the boot
+ * script would go the body ends with a JSON state script, `<script type="application/json"
+ * id="pj-partial-<id>">`, which `X-Partial-Id` names: the build, each root island's chunk and
+ * export, and the props table. The client navigation runtime (`navigation.ts`) reads it to mount
+ * the answer's partials; nothing runs it.
  */
 
 import {
@@ -183,8 +181,8 @@ export function isMarkedIsland(component: unknown): boolean {
 }
 
 /**
- * Wraps one island export. A value that is not a function passes through, as Fresh registers only
- * functions; a function already wrapped is returned as it is.
+ * Wraps one island export. A value that is not a function passes through, and a function
+ * already wrapped is returned as it is.
  */
 export function markIsland<T>(component: T, name: string): T {
 	if (typeof component !== "function" || isMarkedIsland(component)) return component;
@@ -264,17 +262,6 @@ export const ISLAND_STRINGIFIERS: Stringifiers = {
 
 // #region Element rules
 
-const HEAD_TYPES = new Set([
-	"title",
-	"meta",
-	"link",
-	"script",
-	"style",
-	"base",
-	"noscript",
-	"template",
-]);
-
 interface PatchedProps {
 	type: string;
 	elementKey: unknown;
@@ -284,7 +271,7 @@ interface PatchedProps {
 /** True while {@link Patched} creates its element, so the hook leaves that vnode alone. */
 let creatingPatched = false;
 
-/** Appends the `<head>` extras: after an array of children or one vnode child, as Fresh does. */
+/** Appends the `<head>` extras: after an array of children or one vnode child. */
 function withHeadItems(children: unknown, items: AnyVNode[]): unknown {
 	if (Array.isArray(children)) return [...children, ...items];
 	if (children !== null && typeof children === "object") return [children, ...items];
@@ -292,9 +279,9 @@ function withHeadItems(children: unknown, items: AnyVNode[]): unknown {
 }
 
 /**
- * An `html`, `head` or `body` element, or a keyed one, decided at render time as Fresh decides it:
- * the document records that it rendered its frame, `<head>` gains its extras, and a keyed element
- * gains `data-frsh-key` inside an island or a partial and `data-key` when it is a head element.
+ * An `html`, `head` or `body` element, or a keyed one, decided at render time: the document
+ * records that it rendered its frame, `<head>` gains its extras, and a keyed element inside an
+ * island or a partial gains `data-frsh-key`.
  * Outside a page render it is the plain element.
  */
 function Patched({ type, elementKey, props }: PatchedProps): AnyVNode {
@@ -309,10 +296,8 @@ function Patched({ type, elementKey, props }: PatchedProps): AnyVNode {
 			state.renderedHtmlHead = true;
 			out = { ...props, children: withHeadItems(props.children, headItems(state)) };
 		}
-		if (elementKey !== undefined) {
-			out = { ...out };
-			if (inIsland || inPartial) out[DATA_KEY_ATTR] = String(elementKey);
-			if (HEAD_TYPES.has(type) && elementKey) out["data-key"] = elementKey;
+		if (elementKey !== undefined && (inIsland || inPartial)) {
+			out = { ...out, [DATA_KEY_ATTR]: String(elementKey) };
 		}
 	}
 	creatingPatched = true;
@@ -323,7 +308,7 @@ function Patched({ type, elementKey, props }: PatchedProps): AnyVNode {
 	}
 }
 
-/** Appends `child` to an element vnode’s children, as Fresh appends its scripts to `<body>`. */
+/** Appends `child` to an element vnode’s children. */
 function appendChild(vnode: AnyVNode, child: AnyVNode): void {
 	const props = vnode.props as { children?: unknown };
 	if (props.children == null) props.children = child;
@@ -336,7 +321,7 @@ let creatingPartial = false;
 
 /**
  * A `<Partial>` as a page render meets it: it fails the render inside an island or under a name
- * already rendered, as Fresh's does, because the browser could never swap either.
+ * already rendered, because the browser could never swap either.
  */
 function PartialFrame(props: PartialProps): AnyVNode {
 	const state = STATE;
@@ -357,18 +342,33 @@ function PartialFrame(props: PartialProps): AnyVNode {
 	}
 }
 
-let installed = false;
+/** Where the installed hook keeps the rules it runs: on Preact's `options`, under a registry key. */
+const RULES_KEY = Symbol.for("projective.render.vnodeRules");
+
+/** This module's creation-time rules, which {@link Patched}'s own element skips. */
+function applyRules(vnode: VNode): void {
+	if (!creatingPatched) patchVNode(vnode);
+}
 
 /**
- * Installs this layer’s one server hook, `options.vnode`, chained to whatever hook was there. It is
- * idempotent; the renderer calls it before its first render.
+ * Installs this layer’s one server hook, `options.vnode`, chained to whatever hook was there, and
+ * makes it run this module's rules. The renderer calls it before each render.
+ *
+ * The hook is installed once per Preact, not once per module: the dev server loads this module anew
+ * when it restarts or the file changes, and keeps Preact loaded. Two hooks would each wrap the
+ * element the other just made, without end, so a newer module takes over the hook that is there.
  */
 export function installServerHooks(): void {
-	if (installed) return;
-	installed = true;
+	const held = options as unknown as Record<symbol, { apply(vnode: VNode): void } | undefined>;
+	const rules = held[RULES_KEY];
+	if (rules !== undefined) {
+		rules.apply = applyRules;
+		return;
+	}
+	const installed = held[RULES_KEY] = { apply: applyRules };
 	const previous = options.vnode;
 	options.vnode = (vnode) => {
-		if (!creatingPatched) patchVNode(vnode);
+		installed.apply(vnode);
 		previous?.(vnode);
 	};
 }

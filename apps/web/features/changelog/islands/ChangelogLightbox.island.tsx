@@ -26,7 +26,7 @@ export interface ChangelogLightboxProps {
 
 // #region History
 /**
- * The history entry marker. `fClientNav` is Fresh's flag: its client runtime treats an entry carrying
+ * The history entry marker. `fClientNav` is the runtime's flag: it treats an entry carrying
  * `true` as a partial navigation and reloads on traversal (partials are off, Decision #52), so every
  * entry written here — and the page's own entry, before anything is pushed on top — carries `false`
  * (the `TicketDeepLinkHost` / `useDetailRoute` contract).

@@ -62,7 +62,7 @@ These live in `apps/web/features/wallet/` and are not roster entries; §D.13 des
 
 - **`WalletBody`** (component) is the frame all four `/wallet` pages render in. It holds the
   persistent `WalletHeroHost`, then `.wlt-frame` (no box: `display: contents`) with the persistent
-  `WalletSwap` island and the `wallet-body` Fresh Partial. It keys the body's islands by a
+  `WalletSwap` island and the `wallet-body` Partial. It keys the body's islands by a
   per-request stamp (`walletStamp`; the sync island takes it with a suffix), so a swap always
   remounts them (#51).
 - **`WalletHeroHost`** (island, outside the partial) draws `WalletHero`, so the hero and its aurora

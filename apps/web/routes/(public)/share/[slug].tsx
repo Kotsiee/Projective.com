@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { resolveShare } from "@web/features/files/core/files-ssr.ts";
 import SharedAsset from "@web/features/files/islands/SharedAsset.island.tsx";
@@ -49,7 +49,7 @@ import SharedAsset from "@web/features/files/islands/SharedAsset.island.tsx";
  * not travel in a query string (root CLAUDE.md §Privacy).
  *
  * Thin controller: parse, resolve, hand the result to the island. No redirect and no branch lives in
- * the page component — a `Response` returned from a Fresh `define.page` is dead code (Decision #61).
+ * the page component — a `Response` returned from a `define.page` is dead code (Decision #61).
  */
 
 // #region Response headers

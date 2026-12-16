@@ -1,0 +1,1360 @@
+{
+	"recorded": "Fresh 2.3.3's router, 2026-12-15 (RT10). Paths ending in a slash are left out: `trailingSlashes` redirects them before any route.",
+	"files": {
+		"/_app": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/_error": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/_middleware": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/index": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/form": {
+			"methods": [
+				"GET",
+				"POST"
+			],
+			"hasHandler": true
+		},
+		"/write-only": {
+			"methods": [
+				"POST"
+			],
+			"hasHandler": true
+		},
+		"/files/[...path]": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		},
+		"/(public)/_layout": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/(public)/about": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/(public)/explore/index": {
+			"methods": [],
+			"hasHandler": true
+		},
+		"/(public)/explore/[slug]": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		},
+		"/(public)/bare": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true,
+			"config": {
+				"skipInheritedLayouts": true
+			}
+		},
+		"/(public)/raw": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true,
+			"config": {
+				"skipAppWrapper": true
+			}
+		},
+		"/(dash)/_layout": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/(dash)/_middleware": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/(dash)/_error": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/(dash)/home": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		},
+		"/(dash)/projects/index": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		},
+		"/(dash)/projects/new": {
+			"methods": [
+				"GET",
+				"POST"
+			],
+			"hasHandler": true
+		},
+		"/(dash)/projects/[id]/_middleware": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/(dash)/projects/[id]/index": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		},
+		"/(dash)/projects/[id]/[tab]/_middleware": {
+			"methods": [],
+			"hasHandler": false
+		},
+		"/(dash)/projects/[id]/[tab]/_layout": {
+			"methods": [],
+			"hasHandler": false,
+			"config": {
+				"skipInheritedLayouts": true
+			}
+		},
+		"/(dash)/projects/[id]/[tab]/board": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		},
+		"/(dash)/projects/[id]/[tab]/files/[name]": {
+			"methods": [],
+			"hasHandler": true
+		},
+		"/[handle]/index": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		},
+		"/[handle]/view/[item]": {
+			"methods": [
+				"GET"
+			],
+			"hasHandler": true
+		}
+	},
+	"answers": [
+		{
+			"method": "GET",
+			"path": "/",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/index</title></head><body data-chain=\"mw:/_middleware page:/index app\"><main data-route=\"/index\" data-pattern=\"/\" data-params=\"{}\" data-data=\"{}\"></main></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/index</title></head><body data-chain=\"mw:/_middleware page:/index app\"><main data-route=\"/index\" data-pattern=\"/\" data-params=\"{}\" data-data=\"{}\"></main></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/index</title></head><body data-chain=\"mw:/_middleware page:/index app\"><main data-route=\"/index\" data-pattern=\"/\" data-params=\"{}\" data-data=\"{}\"></main></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/index</title></head><body data-chain=\"mw:/_middleware page:/index app\"><main data-route=\"/index\" data-pattern=\"/\" data-params=\"{}\" data-data=\"{}\"></main></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/form",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/form</title></head><body data-chain=\"mw:/_middleware handler:/form page:/form app\"><main data-route=\"/form\" data-pattern=\"/form\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/form&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/form",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/form?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/form</title></head><body data-chain=\"mw:/_middleware handler:/form page:/form app\"><main data-route=\"/form\" data-pattern=\"/form\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/form&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/form",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/form</title></head><body data-chain=\"mw:/_middleware handler:/form page:/form app\"><main data-route=\"/form\" data-pattern=\"/form\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/form&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/form",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/write-only",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/write-only</title></head><body data-chain=\"mw:/_middleware page:/write-only app\"><main data-route=\"/write-only\" data-pattern=\"/write-only\" data-params=\"{}\" data-data=\"{}\"></main></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/write-only",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/write-only?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/write-only</title></head><body data-chain=\"mw:/_middleware page:/write-only app\"><main data-route=\"/write-only\" data-pattern=\"/write-only\" data-params=\"{}\" data-data=\"{}\"></main></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/write-only",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/write-only</title></head><body data-chain=\"mw:/_middleware handler:/write-only page:/write-only app\"><main data-route=\"/write-only\" data-pattern=\"/write-only\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/write-only&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/write-only",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/files/a/b",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/files/[...path]</title></head><body data-chain=\"mw:/_middleware handler:/files/[...path] page:/files/[...path] app\"><main data-route=\"/files/[...path]\" data-pattern=\"/files/:path*\" data-params=\"{&quot;path&quot;:&quot;a/b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/files/[...path]&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/files/a/b",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/files/a/b?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/files/[...path]</title></head><body data-chain=\"mw:/_middleware handler:/files/[...path] page:/files/[...path] app\"><main data-route=\"/files/[...path]\" data-pattern=\"/files/:path*\" data-params=\"{&quot;path&quot;:&quot;a/b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/files/[...path]&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/files/a/b",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/files/a/b",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/about",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/about</title></head><body data-chain=\"mw:/_middleware layout:/(public)/_layout page:/(public)/about app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/about\" data-pattern=\"/about\" data-params=\"{}\" data-data=\"{}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/about",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/about?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/about</title></head><body data-chain=\"mw:/_middleware layout:/(public)/_layout page:/(public)/about app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/about\" data-pattern=\"/about\" data-params=\"{}\" data-data=\"{}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/about",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/about</title></head><body data-chain=\"mw:/_middleware layout:/(public)/_layout page:/(public)/about app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/about\" data-pattern=\"/about\" data-params=\"{}\" data-data=\"{}\"></main></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/about",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/about</title></head><body data-chain=\"mw:/_middleware layout:/(public)/_layout page:/(public)/about app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/about\" data-pattern=\"/about\" data-params=\"{}\" data-data=\"{}\"></main></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/explore",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/index</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/index layout:/(public)/_layout page:/(public)/explore/index app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/index\" data-pattern=\"/explore\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/explore",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/explore?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/index</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/index layout:/(public)/_layout page:/(public)/explore/index app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/index\" data-pattern=\"/explore\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/explore",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/index</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/index layout:/(public)/_layout page:/(public)/explore/index app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/index\" data-pattern=\"/explore\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/explore",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/index</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/index layout:/(public)/_layout page:/(public)/explore/index app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/index\" data-pattern=\"/explore\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/explore/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/[slug]</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/[slug] layout:/(public)/_layout page:/(public)/explore/[slug] app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/[slug]\" data-pattern=\"/explore/:slug\" data-params=\"{&quot;slug&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/[slug]&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/explore/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/explore/a%20b?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/[slug]</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/[slug] layout:/(public)/_layout page:/(public)/explore/[slug] app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/[slug]\" data-pattern=\"/explore/:slug\" data-params=\"{&quot;slug&quot;:&quot;a b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/[slug]&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/explore/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/explore/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/bare",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/bare</title></head><body data-chain=\"mw:/_middleware handler:/(public)/bare page:/(public)/bare app\"><main data-route=\"/(public)/bare\" data-pattern=\"/bare\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/bare&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/bare",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/bare?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/bare</title></head><body data-chain=\"mw:/_middleware handler:/(public)/bare page:/(public)/bare app\"><main data-route=\"/(public)/bare\" data-pattern=\"/bare\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/bare&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/bare",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/bare",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/raw",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"/></head><body><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/raw\" data-pattern=\"/raw\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/raw&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/raw",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/raw?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"/></head><body><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/raw\" data-pattern=\"/raw\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/raw&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/raw",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/raw",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/home",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/home</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/home layout:/(dash)/_layout page:/(dash)/home app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/home\" data-pattern=\"/home\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/home&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/home",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/home?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/home</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/home layout:/(dash)/_layout page:/(dash)/home app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/home\" data-pattern=\"/home\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/home&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/home",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/home",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/index</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/projects/index layout:/(dash)/_layout page:/(dash)/projects/index app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/projects/index\" data-pattern=\"/projects\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/projects",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/projects?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/index</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/projects/index layout:/(dash)/_layout page:/(dash)/projects/index app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/projects/index\" data-pattern=\"/projects\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/projects",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/projects",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/new",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/new</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/projects/new layout:/(dash)/_layout page:/(dash)/projects/new app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/projects/new\" data-pattern=\"/projects/new\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/new&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/projects/new",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/projects/new?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/new</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/projects/new layout:/(dash)/_layout page:/(dash)/projects/new app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/projects/new\" data-pattern=\"/projects/new\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/new&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/projects/new",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/new</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/projects/new layout:/(dash)/_layout page:/(dash)/projects/new app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/projects/new\" data-pattern=\"/projects/new\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/new&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/projects/new",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/index</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware handler:/(dash)/projects/[id]/index layout:/(dash)/_layout page:/(dash)/projects/[id]/index app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/projects/[id]/index\" data-pattern=\"/projects/:id\" data-params=\"{&quot;id&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/projects/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/projects/a%20b?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/index</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware handler:/(dash)/projects/[id]/index layout:/(dash)/_layout page:/(dash)/projects/[id]/index app\"><div data-layout=\"/(dash)/_layout\"><main data-route=\"/(dash)/projects/[id]/index\" data-pattern=\"/projects/:id\" data-params=\"{&quot;id&quot;:&quot;a b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/projects/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/projects/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/[tab]/board</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/board layout:/(dash)/projects/[id]/[tab]/_layout page:/(dash)/projects/[id]/[tab]/board app\"><div data-layout=\"/(dash)/projects/[id]/[tab]/_layout\"><main data-route=\"/(dash)/projects/[id]/[tab]/board\" data-pattern=\"/projects/:id/:tab/board\" data-params=\"{&quot;id&quot;:&quot;prj-abc&quot;,&quot;tab&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/[tab]/board&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/projects/prj-abc/prj-abc/board",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/projects/a%20b/a%20b/board?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/[tab]/board</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/board layout:/(dash)/projects/[id]/[tab]/_layout page:/(dash)/projects/[id]/[tab]/board app\"><div data-layout=\"/(dash)/projects/[id]/[tab]/_layout\"><main data-route=\"/(dash)/projects/[id]/[tab]/board\" data-pattern=\"/projects/:id/:tab/board\" data-params=\"{&quot;id&quot;:&quot;a b&quot;,&quot;tab&quot;:&quot;a b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/[tab]/board&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/projects/prj-abc/prj-abc/board",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/projects/prj-abc/prj-abc/board",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/files/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/[tab]/files/[name]</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/files/[name] layout:/(dash)/projects/[id]/[tab]/_layout page:/(dash)/projects/[id]/[tab]/files/[name] app\"><div data-layout=\"/(dash)/projects/[id]/[tab]/_layout\"><main data-route=\"/(dash)/projects/[id]/[tab]/files/[name]\" data-pattern=\"/projects/:id/:tab/files/:name\" data-params=\"{&quot;id&quot;:&quot;prj-abc&quot;,&quot;tab&quot;:&quot;prj-abc&quot;,&quot;name&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/[tab]/files/[name]&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/projects/prj-abc/prj-abc/files/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/projects/a%20b/a%20b/files/a%20b?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/[tab]/files/[name]</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/files/[name] layout:/(dash)/projects/[id]/[tab]/_layout page:/(dash)/projects/[id]/[tab]/files/[name] app\"><div data-layout=\"/(dash)/projects/[id]/[tab]/_layout\"><main data-route=\"/(dash)/projects/[id]/[tab]/files/[name]\" data-pattern=\"/projects/:id/:tab/files/:name\" data-params=\"{&quot;id&quot;:&quot;a b&quot;,&quot;tab&quot;:&quot;a b&quot;,&quot;name&quot;:&quot;a b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/[tab]/files/[name]&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/projects/prj-abc/prj-abc/files/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/[tab]/files/[name]</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/files/[name] layout:/(dash)/projects/[id]/[tab]/_layout page:/(dash)/projects/[id]/[tab]/files/[name] app\"><div data-layout=\"/(dash)/projects/[id]/[tab]/_layout\"><main data-route=\"/(dash)/projects/[id]/[tab]/files/[name]\" data-pattern=\"/projects/:id/:tab/files/:name\" data-params=\"{&quot;id&quot;:&quot;prj-abc&quot;,&quot;tab&quot;:&quot;prj-abc&quot;,&quot;name&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/[tab]/files/[name]&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/projects/prj-abc/prj-abc/files/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(dash)/projects/[id]/[tab]/files/[name]</title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/files/[name] layout:/(dash)/projects/[id]/[tab]/_layout page:/(dash)/projects/[id]/[tab]/files/[name] app\"><div data-layout=\"/(dash)/projects/[id]/[tab]/_layout\"><main data-route=\"/(dash)/projects/[id]/[tab]/files/[name]\" data-pattern=\"/projects/:id/:tab/files/:name\" data-params=\"{&quot;id&quot;:&quot;prj-abc&quot;,&quot;tab&quot;:&quot;prj-abc&quot;,&quot;name&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(dash)/projects/[id]/[tab]/files/[name]&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/[handle]/index</title></head><body data-chain=\"mw:/_middleware handler:/[handle]/index page:/[handle]/index app\"><main data-route=\"/[handle]/index\" data-pattern=\"/:handle\" data-params=\"{&quot;handle&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/[handle]/index&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/a%20b?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/[handle]/index</title></head><body data-chain=\"mw:/_middleware handler:/[handle]/index page:/[handle]/index app\"><main data-route=\"/[handle]/index\" data-pattern=\"/:handle\" data-params=\"{&quot;handle&quot;:&quot;a b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/[handle]/index&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc/view/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/[handle]/view/[item]</title></head><body data-chain=\"mw:/_middleware handler:/[handle]/view/[item] page:/[handle]/view/[item] app\"><main data-route=\"/[handle]/view/[item]\" data-pattern=\"/:handle/view/:item\" data-params=\"{&quot;handle&quot;:&quot;prj-abc&quot;,&quot;item&quot;:&quot;prj-abc&quot;}\" data-data=\"{&quot;id&quot;:&quot;/[handle]/view/[item]&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/prj-abc/view/prj-abc",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "GET",
+			"path": "/a%20b/view/a%20b?q=1",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/[handle]/view/[item]</title></head><body data-chain=\"mw:/_middleware handler:/[handle]/view/[item] page:/[handle]/view/[item] app\"><main data-route=\"/[handle]/view/[item]\" data-pattern=\"/:handle/view/:item\" data-params=\"{&quot;handle&quot;:&quot;a b&quot;,&quot;item&quot;:&quot;a b&quot;}\" data-data=\"{&quot;id&quot;:&quot;/[handle]/view/[item]&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "POST",
+			"path": "/prj-abc/view/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "DELETE",
+			"path": "/prj-abc/view/prj-abc",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/form?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/form?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/form?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/form?throw=handler%3A%2Fform&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/form error app\"><section data-error=\"404\" data-message=\"trap handler:/form\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/form?throw=handler%3A%2Fform&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/form error app\"><section data-error=\"500\" data-message=\"trap handler:/form\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/form?answer=handler%3A%2Fform&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by handler:/form"
+		},
+		{
+			"method": "GET",
+			"path": "/explore?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/explore?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/explore?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/explore?throw=handler%3A%2F(public)%2Fexplore%2Findex&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/index error app\"><section data-error=\"404\" data-message=\"trap handler:/(public)/explore/index\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/explore?throw=handler%3A%2F(public)%2Fexplore%2Findex&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/index error app\"><section data-error=\"500\" data-message=\"trap handler:/(public)/explore/index\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/explore?answer=handler%3A%2F(public)%2Fexplore%2Findex&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by handler:/(public)/explore/index"
+		},
+		{
+			"method": "GET",
+			"path": "/bare?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/bare?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/bare?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/bare?throw=handler%3A%2F(public)%2Fbare&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/(public)/bare error app\"><section data-error=\"404\" data-message=\"trap handler:/(public)/bare\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/bare?throw=handler%3A%2F(public)%2Fbare&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/(public)/bare error app\"><section data-error=\"500\" data-message=\"trap handler:/(public)/bare\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/bare?answer=handler%3A%2F(public)%2Fbare&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by handler:/(public)/bare"
+		},
+		{
+			"method": "GET",
+			"path": "/raw?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/raw?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/raw?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/raw?throw=handler%3A%2F(public)%2Fraw&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/(public)/raw error app\"><section data-error=\"404\" data-message=\"trap handler:/(public)/raw\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/raw?throw=handler%3A%2F(public)%2Fraw&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/(public)/raw error app\"><section data-error=\"500\" data-message=\"trap handler:/(public)/raw\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/raw?answer=handler%3A%2F(public)%2Fraw&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by handler:/(public)/raw"
+		},
+		{
+			"method": "GET",
+			"path": "/home?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/home?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/home?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/home?throw=mw%3A%2F(dash)%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message=\"trap mw:/(dash)/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/home?throw=mw%3A%2F(dash)%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"500\" data-message=\"trap mw:/(dash)/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/home?answer=mw%3A%2F(dash)%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/(dash)/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/home?throw=handler%3A%2F(dash)%2Fhome&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/home layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message=\"trap handler:/(dash)/home\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/home?throw=handler%3A%2F(dash)%2Fhome&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware handler:/(dash)/home layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"500\" data-message=\"trap handler:/(dash)/home\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/home?answer=handler%3A%2F(dash)%2Fhome&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by handler:/(dash)/home"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F(dash)%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message=\"trap mw:/(dash)/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F(dash)%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"500\" data-message=\"trap mw:/(dash)/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?answer=mw%3A%2F(dash)%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/(dash)/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message=\"trap mw:/(dash)/projects/[id]/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"500\" data-message=\"trap mw:/(dash)/projects/[id]/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?answer=mw%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/(dash)/projects/[id]/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F%5Btab%5D%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message=\"trap mw:/(dash)/projects/[id]/[tab]/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=mw%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F%5Btab%5D%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"500\" data-message=\"trap mw:/(dash)/projects/[id]/[tab]/_middleware\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?answer=mw%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F%5Btab%5D%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/(dash)/projects/[id]/[tab]/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=handler%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F%5Btab%5D%2Fboard&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/board layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"404\" data-message=\"trap handler:/(dash)/projects/[id]/[tab]/board\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?throw=handler%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F%5Btab%5D%2Fboard&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware mw:/(dash)/_middleware mw:/(dash)/projects/[id]/_middleware mw:/(dash)/projects/[id]/[tab]/_middleware handler:/(dash)/projects/[id]/[tab]/board layout:/(dash)/_layout error app\"><div data-layout=\"/(dash)/_layout\"><section data-error=\"500\" data-message=\"trap handler:/(dash)/projects/[id]/[tab]/board\"></section></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/projects/prj-abc/prj-abc/board?answer=handler%3A%2F(dash)%2Fprojects%2F%5Bid%5D%2F%5Btab%5D%2Fboard&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by handler:/(dash)/projects/[id]/[tab]/board"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc?throw=mw%3A%2F_middleware&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc?throw=mw%3A%2F_middleware&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"500\" data-message=\"trap mw:/_middleware\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc?answer=mw%3A%2F_middleware&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by mw:/_middleware"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc?throw=handler%3A%2F%5Bhandle%5D%2Findex&status=404",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/[handle]/index error app\"><section data-error=\"404\" data-message=\"trap handler:/[handle]/index\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc?throw=handler%3A%2F%5Bhandle%5D%2Findex&status=500",
+			"status": 500,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware handler:/[handle]/index error app\"><section data-error=\"500\" data-message=\"trap handler:/[handle]/index\"></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/prj-abc?answer=handler%3A%2F%5Bhandle%5D%2Findex&status=",
+			"status": 202,
+			"type": "text/plain;charset=UTF-8",
+			"location": null,
+			"body": "answered by handler:/[handle]/index"
+		},
+		{
+			"method": "GET",
+			"path": "/no/such/page/anywhere",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/%E2%9C%93/x/y/z/w",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "HEAD",
+			"path": "/no-such/page/x",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": ""
+		},
+		{
+			"method": "POST",
+			"path": "/no-such/page/x",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "//explore",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/index</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/index layout:/(public)/_layout page:/(public)/explore/index app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/index\" data-pattern=\"/explore\" data-params=\"{}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/index&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/explore//x",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/(public)/explore/[slug]</title></head><body data-chain=\"mw:/_middleware handler:/(public)/explore/[slug] layout:/(public)/_layout page:/(public)/explore/[slug] app\"><div data-layout=\"/(public)/_layout\"><main data-route=\"/(public)/explore/[slug]\" data-pattern=\"/explore/:slug\" data-params=\"{&quot;slug&quot;:&quot;x&quot;}\" data-data=\"{&quot;id&quot;:&quot;/(public)/explore/[slug]&quot;}\"></main></div></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/files",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/files/[...path]</title></head><body data-chain=\"mw:/_middleware handler:/files/[...path] page:/files/[...path] app\"><main data-route=\"/files/[...path]\" data-pattern=\"/files/:path*\" data-params=\"{&quot;path&quot;:&quot;&quot;}\" data-data=\"{&quot;id&quot;:&quot;/files/[...path]&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/files/a%2Fb/%E2%9C%93",
+			"status": 200,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title>/files/[...path]</title></head><body data-chain=\"mw:/_middleware handler:/files/[...path] page:/files/[...path] app\"><main data-route=\"/files/[...path]\" data-pattern=\"/files/:path*\" data-params=\"{&quot;path&quot;:&quot;a%2Fb/✓&quot;}\" data-data=\"{&quot;id&quot;:&quot;/files/[...path]&quot;}\"></main></body></html>"
+		},
+		{
+			"method": "GET",
+			"path": "/(dash)/home",
+			"status": 404,
+			"type": "text/html; charset=utf-8",
+			"location": null,
+			"body": "<!DOCTYPE html><html><head><title></title></head><body data-chain=\"mw:/_middleware error app\"><section data-error=\"404\" data-message></section></body></html>"
+		}
+	]
+}

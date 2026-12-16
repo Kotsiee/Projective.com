@@ -7,7 +7,7 @@ import type { HashRequest, HashResponse } from "./fingerprint.ts";
  * **This file lives in `core/`, NOT `islands/`, and that is not a filing preference.**
  * `vite.config.ts` `discoverFeatureIslands()` walks `apps/web/features` and registers EVERY `.ts` /
  * `.tsx` / `.jsx` whose path contains an `islands` segment as an island specifier. A worker filed
- * there would be handed to Fresh as a component to revive, which it is not — the build would carry a
+ * there would be built as an island to mount, which it is not — the build would carry a
  * broken island and the worker would never run as one. Verified against the walker rather than
  * assumed.
  *

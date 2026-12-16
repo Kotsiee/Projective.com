@@ -1,4 +1,4 @@
-import { createDefine } from "fresh";
+import { createDefine } from "@projective/render";
 import type { UserContext } from "@projective/types/auth";
 import type { FxRateTable } from "@projective/types/finance";
 import type { ProfileEditModel, ProfileView } from "@projective/types/profile";

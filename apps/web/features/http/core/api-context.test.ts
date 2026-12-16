@@ -1,16 +1,16 @@
 import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
 import type { State } from "@web/utils/state.ts";
 import {
+	type ApiContext,
 	type ChainLayer,
-	type FreshApiContext,
 	handlerLayer,
 	runChain,
-} from "@features/http/core/fresh-context.ts";
+} from "@features/http/core/api-context.ts";
 import { test } from "@projective/testing";
 
 // #region Helpers
 
-function contextFor(method: string, end: () => Promise<Response>): FreshApiContext {
+function contextFor(method: string, end: () => Promise<Response>): ApiContext {
 	const url = new URL("http://localhost/api/x");
 	return {
 		req: new Request(url, { method }),
@@ -30,7 +30,7 @@ const text = (body: string) => () => Promise.resolve(new Response(body));
 
 // #region runChain
 
-test("fresh-context: each layer's ctx.next runs the rest, and the last one's runs end", async () => {
+test("api-context: each layer's ctx.next runs the rest, and the last one's runs end", async () => {
 	const seen: string[] = [];
 	const layer = (name: string): ChainLayer => async (ctx) => {
 		seen.push(`${name}:in`);
@@ -44,7 +44,7 @@ test("fresh-context: each layer's ctx.next runs the rest, and the last one's run
 	assertEquals(seen, ["a:in", "b:in", "b:out", "a:out"]);
 });
 
-test("fresh-context: a layer that answers stops the chain; one that returns a function hands over", async () => {
+test("api-context: a layer that answers stops the chain; one that returns a function hands over", async () => {
 	const ctx = contextFor("GET", notFound);
 	const never: ChainLayer = () => {
 		throw new Error("ran past an answer");
@@ -61,7 +61,7 @@ test("fresh-context: a layer that answers stops the chain; one that returns a fu
 
 // #region handlerLayer
 
-test("fresh-context: a handler object answers its own methods, and HEAD with GET", async () => {
+test("api-context: a handler object answers its own methods, and HEAD with GET", async () => {
 	const mod = { handlers: { GET: text("get"), POST: text("post") } };
 	const routed = handlerLayer(() => Promise.resolve(mod), "/routes/api/x.ts");
 	const answer = async (method: string) => {
@@ -75,7 +75,7 @@ test("fresh-context: a handler object answers its own methods, and HEAD with GET
 	assertEquals(await answer("OPTIONS"), "404 end");
 });
 
-test("fresh-context: a handler function answers every method; `handler` stands in for `handlers`", async () => {
+test("api-context: a handler function answers every method; `handler` stands in for `handlers`", async () => {
 	for (
 		const mod of [{ handlers: text("fn") }, { handler: text("fn") }, {
 			handler: { PUT: text("fn") },
@@ -89,7 +89,7 @@ test("fresh-context: a handler function answers every method; `handler` stands i
 	assertEquals((await runChain(contextFor("GET", notFound), [none], notFound)).status, 404);
 });
 
-test("fresh-context: a handler that answers something other than a Response throws", async () => {
+test("api-context: a handler that answers something other than a Response throws", async () => {
 	const routed = handlerLayer(
 		() => Promise.resolve({ handlers: { GET: () => ({ ok: true }) } }),
 		"/routes/api/x.ts",
@@ -101,14 +101,14 @@ test("fresh-context: a handler that answers something other than a Response thro
 	);
 });
 
-test("fresh-context: the handler receives the chain's own context object", async () => {
+test("api-context: the handler receives the chain's own context object", async () => {
 	const ctx = contextFor("GET", notFound);
-	let received: FreshApiContext | null = null;
+	let received: ApiContext | null = null;
 	const routed = handlerLayer(
 		() =>
 			Promise.resolve({
 				handlers: {
-					GET: (c: FreshApiContext) => {
+					GET: (c: ApiContext) => {
 						received = c;
 						return new Response("ok");
 					},

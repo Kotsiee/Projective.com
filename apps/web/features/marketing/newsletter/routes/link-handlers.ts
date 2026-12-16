@@ -1,5 +1,5 @@
-import { page } from "fresh";
-import type { Context } from "fresh";
+import { page } from "@projective/render";
+import type { Context } from "@projective/render";
 import { NewsletterBackendService } from "@server/services/newsletter/NewsletterBackendService.ts";
 import { define, type State } from "@web/utils/state.ts";
 import {

@@ -175,14 +175,15 @@ never by appending new timestamped migrations that patch earlier ones.
       two-fill exception is retired (Decision #424); the profile rig's Hire + Add to project is the
       one owner-directed exception; `accent` and `neutral` are Button-only.
 
-## 4. Routing & Folder Conventions (Fresh 2.x)
+## 4. Routing & Folder Conventions
 
 - **Route groups:** public pages under `routes/(public)/`, authed app under `routes/(dashboard)/`.
 - **Profiles:** individual users, teams, and corporations resolve under the wildcard handle
   namespace `routes/[handle]/` — **canonical** (resolved 2026-07-12; `PRODUCT_SPEC.md`'s sitemap was
   updated from `/[profile]` to `/[handle]` to match the pervasive `@handle` entity identifier).
 - **Feature folders:** page controllers live in `apps/web/features/[group]/[sub]/` (routes stay thin
-  and re-export); islands are discovered via the Vite `islandSpecifiers` config.
+  and re-export); islands are discovered by the build
+  (`ISLAND_ROOTS` in `vite.config.ts`).
 - **Unified internal structure:** every feature, package, and sub-package organizes files into the
   same seven folders — `components/`, `islands/`, `styles/`, `hooks/`, `wrappers/`, `types/`,
   `core/` — populated as needed (no empty-dir mandate). **No `src/` wrapper.** Package-wide shared

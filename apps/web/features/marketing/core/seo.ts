@@ -4,7 +4,7 @@
  * Two layers:
  *  - **Page meta** — {@link pageMeta} builds a route's `<head>` facts (document title, description,
  *    canonical URL, robots, Open Graph, Twitter card) and {@link applyPageMeta} puts them on request
- *    state, which the root `_app` renders. That is the one mechanism this Fresh 2 app has for the
+ *    state, which the root `_app` renders. That is the one mechanism this app has for the
  *    head: handlers set `ctx.state`, `_app` writes it.
  *  - **Structured data** — typed schema.org JSON-LD builders (Organization, WebSite, WebPage and its
  *    About / Contact / Collection kinds, BreadcrumbList, Article / TechArticle, FAQPage) composed

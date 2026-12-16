@@ -29,10 +29,10 @@ import type { SettingsModalBodyProps } from "../components/SettingsModalBody.tsx
  *   it (same-document — see below); a modal that arrived in the URL is closed by a replace.
  *
  * ## Why Back never reloads the page
- * Fresh's client runtime stamps history entries `fClientNav: true` and reloads the document on a
- * `popstate` into one (partials are gone, Decision #52). Every entry this host writes carries
- * `fClientNav: false`, and the page's own entry is re-stamped before anything is pushed on top — the
- * `?tkv=` ticket host's proven recipe (Decision #95).
+ * the client navigation runtime stamps history entries `fClientNav: true` and reloads the document
+ * on a `popstate` into one (partials are gone, Decision #52). Every entry this host writes carries
+ * `fClientNav: false`, and the page's own entry is re-stamped before anything is pushed on top —
+ * the `?tkv=` ticket host's proven recipe (Decision #95).
  *
  * The modal's contents are imported on first open, so a page that only renders a gear never pays for
  * the eleven sections or their stylesheets.

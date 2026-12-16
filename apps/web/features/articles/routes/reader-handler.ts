@@ -1,4 +1,4 @@
-import { HttpError, page } from "fresh";
+import { HttpError, page } from "@projective/render";
 import type { EditorialArticlePage } from "@projective/types/editorial";
 import { define } from "@web/utils/state.ts";
 import { applyPageMeta, type JsonLdGraph } from "@features/marketing/core/seo.ts";

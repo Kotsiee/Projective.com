@@ -14,10 +14,10 @@
 import app from "../apps/web/_fresh/server.js";
 import { answerLiveness } from "./liveness.ts";
 
-const fresh = app as Deno.ServeDefaultExport;
+const site = app as Deno.ServeDefaultExport;
 
 export default {
 	fetch(request, info) {
-		return answerLiveness(request) ?? fresh.fetch(request, info);
+		return answerLiveness(request) ?? site.fetch(request, info);
 	},
 } satisfies Deno.ServeDefaultExport;

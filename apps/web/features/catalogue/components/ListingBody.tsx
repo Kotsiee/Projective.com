@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 // Aliased: the bare name would shadow TypeScript's `Partial<T>`.
-import { Partial as FreshPartial } from "fresh/runtime";
+import { Partial as SwapPartial } from "@projective/render/runtime";
 import {
 	LISTING_BODY_PARTIAL,
 	type ListingFrame,
@@ -18,11 +18,11 @@ import ListingNavSync from "../islands/ListingNavSync.island.tsx";
  * - `.cat-swap-frame` draws no box (`display: contents`): the body lays out exactly as it did unframed.
  * - `ListingSwap` sits first, OUTSIDE the partial, so it persists across swaps and holds the skeleton
  *   while one is in flight.
- * - The `catalogue-listing-body` partial holds the body and its `ListingNavSync`. Fresh reconciles a
- *   swapped partial's islands by position, so every island inside it carries the request's `stamp` as
- *   its key (Decision #51): a new stamp forces a clean mount, never an island holding the last page's
- *   signals. The page keys its own island with the bare stamp; the sync takes the stamp with a suffix,
- *   because two siblings may never share a key.
+ * - The `catalogue-listing-body` partial holds the body and its `ListingNavSync`. The runtime
+ *   reconciles a swapped partial's islands by position, so every island inside it carries the
+ *   request's `stamp` as its key (Decision #51): a new stamp forces a clean mount, never an island
+ *   holding the last page's signals. The page keys its own island with the bare stamp; the sync
+ *   takes the stamp with a suffix, because two siblings may never share a key.
  *
  * The lane, the header band, the footer rig and the panel are the frame's and never swap: they are
  * the same listing's on every page here, and read its live copy from the workspace store.
@@ -49,14 +49,14 @@ export function ListingBody(props: ListingBodyProps): JSX.Element {
 	return (
 		<div class="cat-swap-frame">
 			<ListingSwap frame={props.frame} />
-			<FreshPartial name={LISTING_BODY_PARTIAL}>
+			<SwapPartial name={LISTING_BODY_PARTIAL}>
 				<ListingNavSync
 					key={`${props.stamp}:nav`}
 					page={props.page}
 					label={listingPageLabel(props.page)}
 				/>
 				{props.children}
-			</FreshPartial>
+			</SwapPartial>
 		</div>
 	);
 }

@@ -158,7 +158,7 @@ const DEFAULT_METADATA_TIMEOUT_MS = 8_000;
  * Whether this ticket names somewhere bytes can actually go.
  *
  * With `FILES_BACKEND_LIVE` off the fat service mints `signedUrl: "#stub-upload"` — a FRAGMENT, which
- * resolves against the current page, so a PUT at it would reach a Fresh route that does not answer
+ * resolves against the current page, so a PUT at it would reach a page route that does not answer
  * `PUT` and every stubbed attachment would fail. The surface is stub-first and meant to be exercisable
  * with the gate off, so a fragment ticket skips the transfer and goes straight to finalising. Checked
  * structurally rather than by string: an address with no origin and no path is not a destination.

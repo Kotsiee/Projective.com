@@ -5,7 +5,7 @@
  * stay behind a dynamic import that only ever runs in a browser (see
  * {@link ./quill-runtime.ts | `quill-runtime`}). That constraint is not negotiable, but WHEN the
  * dynamic import fires is, and it used to fire in the editor's mount effect — the latest possible
- * instant. Fresh boots a page by having one inline module script statically import every island on
+ * instant. A page boots by having one inline module script statically import every island on
  * it, so the browser resolves that whole graph before `boot()` runs; a fetch started inside an effect
  * therefore begins only after every island chunk has downloaded AND executed, and the editor is a
  * dead box for a whole round trip that nothing was overlapping.

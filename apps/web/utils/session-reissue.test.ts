@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import type { UserContext } from "@projective/types/auth";
 import type { AccountLifecycle } from "@projective/types/org";
 import { fail, ok, type ServiceResult } from "@server/services/ServiceResult.ts";

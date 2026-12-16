@@ -2,11 +2,11 @@
  * feedback-history — the board's writes to the address bar (Decision #272), stamped the way every
  * in-page host on this app stamps them.
  *
- * Fresh's client runtime marks history entries `fClientNav: true` and, on a `popstate` into one,
- * reloads the document (partials are gone, Decision #52). So every entry written here carries
- * `fClientNav: false`, and before anything is pushed the page's OWN entry is re-stamped — the `?tkv=`
- * ticket host's recipe (Decision #95), which `SettingsModalHost` follows too. `pjFeedback` marks an
- * entry this module pushed, so a close knows whether there is an entry of ours to leave.
+ * The client navigation runtime marks history entries `fClientNav: true` and, on a `popstate` into
+ * one, reloads the document (partials are gone, Decision #52). So every entry written here carries
+ * `fClientNav: false`, and before anything is pushed the page's OWN entry is re-stamped — the
+ * `?tkv=` ticket host's recipe (Decision #95), which `SettingsModalHost` follows too. `pjFeedback`
+ * marks an entry this module pushed, so a close knows whether there is an entry of ours to leave.
  */
 
 /** The marker this module writes on its entries. */

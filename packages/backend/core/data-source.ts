@@ -241,7 +241,7 @@ export function dataSourceBootReport(
 	return { table: describeDataSources(), warnings };
 }
 
-/** Print {@link dataSourceBootReport} once at startup; `apps/web/main.ts` calls it. Never throws. */
+/** Print {@link dataSourceBootReport} once at startup; `apps/web/server.ts` calls it. Never throws. */
 export function reportDataSourcesAtBoot(): void {
 	try {
 		const report = dataSourceBootReport();

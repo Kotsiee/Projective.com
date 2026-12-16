@@ -53,11 +53,11 @@ import type { State } from "./state.ts";
 // #region Context
 
 /**
- * The slice of a Fresh route context these handlers need.
+ * The slice of a route context these handlers need.
  *
- * Structural rather than an import of Fresh's `Context`, so the factory can be exercised in a unit
- * test with a plain object — a helper whose correctness depends on HTTP semantics should be testable
- * without booting a server. Fresh's real context is assignable to this.
+ * Structural rather than an import of `@projective/render`'s `Context`, so the factory can be
+ * exercised in a unit test with a plain object — a helper whose correctness depends on HTTP
+ * semantics should be testable without booting a server. The real context is assignable to this.
  */
 export interface ReadContext {
 	req: Request;

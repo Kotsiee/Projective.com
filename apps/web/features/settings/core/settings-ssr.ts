@@ -371,8 +371,8 @@ const factsMemo = new WeakMap<object, Promise<SettingsAttentionFacts>>();
 
 /**
  * The attention facts for the request, read once per request no matter how many callers ask (the
- * lane and the dashboard page both do). Memoised on the request's `ctx.state` object, which Fresh
- * shares between a page's handler and its layout.
+ * lane and the dashboard page both do). Memoised on the request's `ctx.state` object, which the
+ * server shares between a page's handler and its layout.
  */
 export function attentionFactsFor(
 	state: object,

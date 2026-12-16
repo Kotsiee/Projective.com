@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { TransferCheckQuerySchema } from "@projective/types/legal";
 import { define } from "@web/utils/state.ts";
 import { IpTransferDeedBackendService } from "@server/services/legal/IpTransferDeedBackendService.ts";

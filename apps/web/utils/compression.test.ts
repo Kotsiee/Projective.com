@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
-import { App } from "fresh";
+import { loadPageApp } from "@features/http/core/page-app.ts";
+import type { Layer } from "@projective/render/render";
 import { parseSinceEtag } from "@projective/types/messaging";
 import {
 	acceptsGzip,
@@ -11,6 +12,7 @@ import {
 	MIN_COMPRESS_BYTES,
 	planCompression,
 } from "./compression.ts";
+import type { State } from "./state.ts";
 import { test } from "@projective/testing";
 
 // #region [Helpers]
@@ -295,28 +297,46 @@ test("compression: a streamed body is forwarded chunk by chunk, not held until i
 // #endregion
 
 // #region [Middleware]
+/** The routes the middleware tests ask, by file name under `routes/`. */
+const ROUTES: Record<string, () => Response | Promise<Response>> = {
+	page: () => html(),
+	since: async () => {
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		return Response.json(
+			{
+				messages: Array.from({ length: 60 }, (_, i) => ({ id: `msg-${i}`, body: "hello there" })),
+			},
+			{ headers: { etag: '"msg-59~2026-12-11T09:30:00.123456Z"', "cache-control": "no-store" } },
+		);
+	},
+	"since-quiet": () => new Response(null, { status: 304, headers: { etag: '"msg-59"' } }),
+	"logo.png": () =>
+		new Response(new Uint8Array(4096), { headers: { "content-type": "image/png" } }),
+};
+
+/** The page app over {@link ROUTES}, with `compression` as its one layer, as `server.ts` puts it first. */
 function appWith(
 	mode: "production" | "development",
 	options: CompressionOptions = {},
 ): (req: Request) => Promise<Response> {
-	return new App({ mode })
-		.use(compression(options))
-		.get("/page", () => html())
-		.get("/since", async () => {
-			await new Promise((resolve) => setTimeout(resolve, 50));
-			return Response.json(
-				{
-					messages: Array.from({ length: 60 }, (_, i) => ({ id: `msg-${i}`, body: "hello there" })),
-				},
-				{ headers: { etag: '"msg-59~2026-12-11T09:30:00.123456Z"', "cache-control": "no-store" } },
-			);
-		})
-		.get("/since-quiet", () => new Response(null, { status: 304, headers: { etag: '"msg-59"' } }))
-		.get(
-			"/logo.png",
-			() => new Response(new Uint8Array(4096), { headers: { "content-type": "image/png" } }),
-		)
-		.handler();
+	const app = loadPageApp({
+		files: {
+			routes: Object.fromEntries(
+				Object.entries(ROUTES).map(([name, GET]) => [
+					`/routes/${name}.ts`,
+					() => Promise.resolve({ handler: { GET } }),
+				]),
+			),
+			middlewares: {},
+			layouts: {},
+			apps: {},
+			errors: {},
+		},
+		env: { assets: { boot: "", entryAssets: [], islands: {} }, basePath: "" },
+		use: [compression(options) as unknown as Layer<State>],
+		config: { root: ".", basePath: "", mode, trustProxy: false },
+	});
+	return async (req) => await (await app)(req);
 }
 
 test("compression middleware: production pages are gzipped; HEAD and binaries are not", async () => {
@@ -351,16 +371,15 @@ test("compression middleware: the long-poll's answer is compressed and its tag s
 	assertEquals(quiet.headers.get("etag"), '"msg-59"');
 });
 
-test("compression middleware: development answers pass through for Vite's HTML rewrite", async () => {
+test("compression middleware: development answers pass through", async () => {
 	const page = await appWith("development")(get("/page"));
 	assertEquals(page.headers.get("content-encoding"), null);
 	assertEquals(page.headers.get("vary"), null);
 	assertEquals(await page.text(), BIG);
 });
 
-test("compression middleware: `development: true` passes through even where Fresh's mode reads production (the Vite dev server)", async () => {
-	// Fresh's Vite plugin never sets the app's mode, so under `deno task dev` it stays at App's
-	// default; main.ts passes IS_DEV instead, and the dev server's `res.text()` must get plain HTML.
+test("compression middleware: `development: true` passes through even where the mode reads production (the Vite dev server)", async () => {
+	// `ctx.config.mode` reads "production" under `deno task dev` too, so server.ts passes IS_DEV.
 	const page = await appWith("production", { development: true })(get("/page"));
 	assertEquals(page.headers.get("content-encoding"), null);
 	assertEquals(page.headers.get("vary"), null);

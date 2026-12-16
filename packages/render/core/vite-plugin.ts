@@ -1,12 +1,11 @@
 /**
- * `projective:islands`, the Vite plugin of the page and island layer (Decision #756 (C)(3), (G)(6);
- * RT9). It builds the app without Fresh's plugin when `PAGE_RENDERER=own`:
+ * `projective:islands`, the Vite plugin of the page and island layer (Decision #756 (C)(3),
+ * (G)(6)). It builds the app and serves it in development:
  *
  * - Discovery: every `.tsx`, `.ts` or `.jsx` file under an `islands/` directory of the roots, tests
  *   excluded, in the order a depth-first directory walk meets them; developer-tools islands are
- *   dropped from a production build. `discoverIslands` and `isDevToolsIsland` are also what Fresh's
- *   build reads, so both renderers see the same islands in the same order.
- * - Names: Fresh's scheme. Each island module gets a unique name from its file name, in discovery
+ *   dropped from a production build.
+ * - Names: each island module gets a unique name from its file name, in discovery
  *   order; each export it marks is named by its export name (a default export by its module's
  *   name), made unique the same way.
  * - Client build: one entry per island module, exports kept (`preserveEntrySignatures: "strict"`),
@@ -14,14 +13,14 @@
  * - Server build: each island module's capitalised, non-class exports are rebound through
  *   `markIsland()` inside the module, so the module's own references and every importer see the same
  *   marked component; a component an island module re-exports from another module is marked where
- *   it is defined, as Fresh marks by function identity.
+ *   it is defined.
  * - `@projective/render/assets`: what the renderer needs from the client build: the boot module, the entry's
- *   stylesheets, each island's chunk, export and stylesheet closure (dependencies first, as
- *   `flattenManifestCss` computed it), and the static-file table Fresh's build wrote.
+ *   stylesheets, each island's chunk, export and stylesheet closure (dependencies first, so a
+ *   component's rules come before its importer's), and the static-file table.
  * - Dev: the server entry runs through Vite's SSR module loader inside the dev server, so routes and
  *   islands load from source; Vite serves the client modules and `static/`.
  *
- * `normalizeModuleIds` lives here too: one module id per file on Windows, for both renderers.
+ * `normalizeModuleIds` lives here too: one module id per file on Windows.
  */
 
 import fs from "node:fs";
@@ -87,14 +86,14 @@ type AstNode = { type: string; start: number; end: number; [key: string]: unknow
 
 // #region Discovery
 
-/** The extensions Fresh's island walk keeps. */
+/** The extensions an island file may have. */
 const ISLAND_EXTS = [".tsx", ".ts", ".jsx"];
 const TEST_FILE = /\.test\.[jt]sx?$/;
 
 /**
  * Every file a depth-first walk of `dir` meets, in the order the file system lists it; symlinks are
- * not followed. `opendirSync` reads entries in that order on Deno and on Node, as `Deno.readDirSync`
- * (what Fresh's walk reads) does; `readdirSync` would not, as Deno's sorts its result.
+ * not followed. `opendirSync` reads entries in that order on Deno and on Node; `readdirSync`
+ * would not, as Deno's sorts its result.
  */
 function* walkFiles(dir: string): Generator<string> {
 	const handle = fs.opendirSync(dir);
@@ -266,7 +265,7 @@ async function parseSource(file: string): Promise<{ body: AstNode[] }> {
 }
 
 /**
- * Names every island module and the exports it marks, Fresh's way: a module name per module, then
+ * Names every island module and the exports it marks: a module name per module, then
  * an island name per export, both made unique in discovery order.
  */
 async function buildNameTable(
@@ -568,8 +567,6 @@ const CLIENT_ENTRY = "pj:client-entry";
 const MARKER_MODULE = posix(fileURLToPath(new URL("./island.ts", import.meta.url)));
 const BOOT_MODULE = posix(fileURLToPath(new URL("./boot.ts", import.meta.url)));
 const ASSETS_MODULE = posix(fileURLToPath(new URL("./assets.ts", import.meta.url)));
-const FACADE_MODULE = posix(fileURLToPath(new URL("./facade.ts", import.meta.url)));
-const RUNTIME_MODULE = posix(fileURLToPath(new URL("./runtime.ts", import.meta.url)));
 
 /**
  * Collapses Windows path separators in resolved module ids, so one source file is never built as
@@ -612,7 +609,7 @@ const DEFINED_BUILD_ID_KEY = Symbol.for("projective.render.definedBuildId");
 const held = globalThis as unknown as Record<symbol, string | undefined>;
 
 /**
- * The build's id: 40 hex characters, as Fresh's are. Each resolution runs {@link projectiveIslands}
+ * The build's id: 40 hex characters. Each resolution runs {@link projectiveIslands}
  * anew, so the first one keeps its id on `globalThis` and every later one reads it back: both
  * bundles carry the same id, which the partial answer's state script and the static file server
  * compare.
@@ -665,12 +662,6 @@ export function projectiveIslands(options: IslandsPluginOptions): Plugin[] {
 			return {
 				appType: "custom",
 				publicDir: "static",
-				resolve: {
-					alias: [
-						{ find: /^fresh$/, replacement: FACADE_MODULE },
-						{ find: /^fresh\/runtime$/, replacement: RUNTIME_MODULE },
-					],
-				},
 				esbuild: { jsx: "automatic", jsxImportSource: "preact" },
 				define: { [BUILD_ID_DEFINE]: JSON.stringify(buildId) },
 				builder: {

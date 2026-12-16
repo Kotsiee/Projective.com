@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { Partial as FreshPartial } from "fresh/runtime";
+import { Partial as SwapPartial } from "@projective/render/runtime";
 import type { UserContext } from "@projective/types/auth";
 import type { ReadActor } from "@server/services/read-actor.ts";
 import SettingsLane from "../islands/SettingsLane.island.tsx";
@@ -65,8 +65,8 @@ export async function settingsHeaderFor(
 		}
 	}
 	return (
-		<FreshPartial name={SETTINGS_HEADER_PARTIAL}>
+		<SwapPartial name={SETTINGS_HEADER_PARTIAL}>
 			<SettingsHeaderBand section={where === "index" ? null : where} discovery={discovery} />
-		</FreshPartial>
+		</SwapPartial>
 	);
 }

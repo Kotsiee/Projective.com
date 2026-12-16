@@ -179,7 +179,7 @@ AND (api_secret_cipher    IS NULL OR api_secret_nonce    IS NOT NULL))
    `ENCRYPTION_KEY_PREVIOUS`), and refuse any other row before any decryption. Unwrap the DEK and open
    with the nonce and AAD. A tag failure is a tamper signal and fails loudly.
 
-**Boot.** `assertVaultKeyAllowed()` (called from `apps/web/main.ts`, the same pattern as
+**Boot.** `assertVaultKeyAllowed()` (called from `apps/web/server.ts`, the same pattern as
 `assertStripeKeyAllowed`) refuses to start with a missing, placeholder or short key whenever
 `INTEGRATIONS_BACKEND_LIVE` is on, in production too. It also refuses a malformed
 `ENCRYPTION_KEY_PREVIOUS`, one equal to the active key, and two keys whose `key_id`s collide.
@@ -199,7 +199,7 @@ runbook in SYSTEM_ARCHITECTURE.md §The token vault.
 | Function | Status | `verify_jwt` | Secrets | Invoked by |
 | :-- | :-- | :-- | :-- | :-- |
 | `scan-file` | **Legacy mock; a defect (flag (d))** | `false` | `VIRUSTOTAL_API_KEY` (read, unused) | Nothing in the codebase |
-| ~~`comms-dispatch`~~ (SSOT: `dispatch-push` + `send-email`) | **Not an Edge Function** (Decision #344 (a)): the Fresh route `POST /api/comms/dispatch` (§8.1) | n/a | app env | pg_net from the comms trigger |
+| ~~`comms-dispatch`~~ (SSOT: `dispatch-push` + `send-email`) | **Not an Edge Function** (Decision #344 (a)): the app route `POST /api/comms/dispatch` (§8.1) | n/a | app env | pg_net from the comms trigger |
 
 **The `scan-file` defect.** `supabase/functions/scan-file/index.ts`:
 

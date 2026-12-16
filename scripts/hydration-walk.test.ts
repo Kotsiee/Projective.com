@@ -4,33 +4,33 @@ import { type IslandSnapshot, judge, mismatches, parseFlags } from "./hydration-
 
 // #region Flags
 
-test("hydration-walk: --own is required and the default walk is ten routes, five signed in", () => {
-	assertThrows(() => parseFlags([]), Error, "--own is required");
-	const flags = parseFlags(["--own", "http://127.0.0.1:13912"]);
+test("hydration-walk: --url is required and the default walk is ten routes, five signed in", () => {
+	assertThrows(() => parseFlags([]), Error, "--url is required");
+	const flags = parseFlags(["--url", "http://127.0.0.1:13912"]);
 	assertEquals(flags.guest.length + flags.signedIn.length, 10);
 	assertEquals(flags.signedIn.length, 5);
 	assertEquals(flags.persona, "marisdelacroix");
-	assertEquals(flags.fresh, null);
+	assertEquals(flags.against, null);
 	assertEquals(flags.hydrateGate, false);
-	assertEquals(parseFlags(["--own", "http://127.0.0.1:13912", "--hydrate-gate"]).hydrateGate, true);
+	assertEquals(parseFlags(["--url", "http://127.0.0.1:13912", "--hydrate-gate"]).hydrateGate, true);
 });
 
 test("hydration-walk: a named route replaces the default ten, and a bad flag is refused", () => {
-	const flags = parseFlags(["--own", "http://parity.localhost:13912", "--route", "/explore"]);
+	const flags = parseFlags(["--url", "http://parity.localhost:13912", "--route", "/explore"]);
 	assertEquals(flags.guest, ["/explore"]);
 	assertEquals(flags.signedIn, []);
-	assertThrows(() => parseFlags(["--own", "https://example.com"]), Error, "local server");
+	assertThrows(() => parseFlags(["--url", "https://example.com"]), Error, "local server");
 	assertThrows(
-		() => parseFlags(["--own", "http://127.0.0.1:1", "--route", "explore"]),
+		() => parseFlags(["--url", "http://127.0.0.1:1", "--route", "explore"]),
 		Error,
 		"path from /",
 	);
 	assertThrows(
-		() => parseFlags(["--own", "http://127.0.0.1:1", "--as", "../x"]),
+		() => parseFlags(["--url", "http://127.0.0.1:1", "--as", "../x"]),
 		Error,
 		"seed handle",
 	);
-	assertThrows(() => parseFlags(["--own", "http://127.0.0.1:1", "--nope"]), Error, "unknown flag");
+	assertThrows(() => parseFlags(["--url", "http://127.0.0.1:1", "--nope"]), Error, "unknown flag");
 });
 
 // #endregion
@@ -75,18 +75,15 @@ const snapshot = (islands: IslandSnapshot[], errors: string[] = [], mounted = is
 	errors,
 });
 
-test("hydration-walk: equal mounts, Fresh's listeners and no new console error pass", () => {
+test("hydration-walk: equal mounts, the other build's listeners and no new console error pass", () => {
 	const page = snapshot([island("Nav", "<nav>a</nav>")]);
-	const fresh = {
-		...snapshot([island("Nav", "<nav>a</nav>")], ["Failed to load resource: 404"]),
-		boot: null,
-	};
+	const against = snapshot([island("Nav", "<nav>a</nav>")], ["Failed to load resource: 404"]);
 	const result = judge(
 		"/",
 		"guest",
 		{ ...page, errors: ["Failed to load resource: 404"] },
 		page,
-		fresh,
+		against,
 	);
 	assertEquals(result.failures, []);
 	assertEquals(result.mismatches, []);
@@ -94,15 +91,21 @@ test("hydration-walk: equal mounts, Fresh's listeners and no new console error p
 
 test("hydration-walk: an unmounted island, a lost listener and a new console error each fail", () => {
 	const served = snapshot([island("Nav", "<nav>a</nav>", {})], ["TypeError: x is undefined"], 0);
-	const fresh = { ...snapshot([island("Nav", "<nav>a</nav>")]), boot: null };
-	const result = judge("/", "guest", served, snapshot([island("Nav", "<nav>a</nav>")]), fresh);
+	const against = snapshot([island("Nav", "<nav>a</nav>")]);
+	const result = judge("/", "guest", served, snapshot([island("Nav", "<nav>a</nav>")]), against);
 	assertEquals(result.failures.length, 3);
 	assert(result.failures[0].includes("never mounted"));
 	assert(result.failures[1].includes("click 1 → 0"));
 	assert(result.failures[2].startsWith("console: TypeError"));
 });
 
-test("hydration-walk: a server page with no boot module fails, and mismatches are listed apart", () => {
+test("hydration-walk: a page with another island count fails, named as such", () => {
+	const page = snapshot([island("Nav", "<nav>a</nav>")]);
+	const result = judge("/", "guest", page, page, snapshot([]));
+	assertEquals(result.failures, ["0 islands there, 1 here"]);
+});
+
+test("hydration-walk: a page with no boot module fails, and mismatches are listed apart", () => {
 	const page = { ...snapshot([island("Nav", `<i id="ui-9"></i>`)]), boot: null };
 	const result = judge("/", "guest", page, snapshot([island("Nav", `<i id="ui-2"></i>`)]), null);
 	assert(result.failures[0].includes("no boot module ran"));

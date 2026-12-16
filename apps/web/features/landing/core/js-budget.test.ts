@@ -40,7 +40,7 @@ import { test } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
 // #region Fixture
-const ENTRY = "../../fresh:client-entry";
+const ENTRY = "../../pj:client-entry";
 const HEADER = "features/site/islands/Header.island.tsx";
 const BACKGROUND = "features/landing/islands/Background.island.tsx";
 const CHAT = "features/chat/islands/Chat.island.tsx";
@@ -179,12 +179,12 @@ test("manifestKeyOf keys app modules from the Vite root and packages through ../
 	assertEquals(manifestKeyOf("packages/ui/feedback/islands/Toast.tsx"), TOAST);
 });
 
-test("clientEntryKey finds Fresh's virtual entry, and refuses a manifest without one", () => {
+test("clientEntryKey finds the virtual entry, and refuses a manifest without one", () => {
 	assertEquals(clientEntryKey(MANIFEST), ENTRY);
-	assertThrows(() => clientEntryKey({ [HEADER]: MANIFEST[HEADER] }), Error, "fresh:client-entry");
+	assertThrows(() => clientEntryKey({ [HEADER]: MANIFEST[HEADER] }), Error, "pj:client-entry");
 });
 
-test("normalizeBuildId: any commit's embedded build id reads as the one stand-in", () => {
+test("normalizeBuildId: any build's embedded id reads as the one stand-in", () => {
 	const built = (sha: string) => `let a=1;let Me="${sha}";var mt="diffed";`;
 	const head = built("48304ff2f358a37896af081ff9e31b13d34a65d5");
 	const other = built("20c36095d519a73103f468b47d03e0e94330bac8");

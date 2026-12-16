@@ -3,7 +3,7 @@
  *
  * `GET /api/healthz` answers 200 `{"ok":true}` while the process can answer at all, and touches
  * nothing: no database, no KV, no session, no currency. `deploy/server.ts` answers it before the
- * request reaches the Fresh app, because the app's root middleware resolves the viewer and the money
+ * request reaches the app, because the app's root middleware resolves the viewer and the money
  * context (`FxService.rates`) for every request, `/api` included.
  *
  * It is not OPS5's `GET /api/ops/health`. That one is the scheduler heartbeat: it answers 503 while

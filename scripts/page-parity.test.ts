@@ -6,13 +6,11 @@ import {
 	bootedIslands,
 	canonicalProps,
 	diffHunks,
-	knownDeltas,
 	linksIn,
 	matches,
 	normaliseHtml,
 	parseFlags,
 	renumberIds,
-	unstamp,
 } from "./page-parity.ts";
 
 // #region Flags
@@ -21,7 +19,10 @@ test("page-parity: flags default to both personas, two in flight and the two par
 	const flags = parseFlags([]);
 	assertEquals(flags.personas, ["noor", "marisdelacroix"]);
 	assertEquals(flags.concurrency, 2);
-	assertEquals(flags.ports, { fresh: 13911, own: 13912 });
+	assertEquals(flags.ports, { base: 13911, head: 13912 });
+	assertEquals([flags.saveBase, flags.skipBuild, flags.jsGate], [false, false, false]);
+	assertEquals(parseFlags(["--save-base"]).saveBase, true);
+	assertEquals(parseFlags(["--js-gate"]).jsGate, true);
 	assertEquals(parseFlags(["--guest-only", "--as", "juno"]).personas, []);
 	assertEquals(parseFlags(["--as", "juno", "--route", "explore"]).routes, ["explore"]);
 });
@@ -33,6 +34,7 @@ test("page-parity: a bad flag is refused", () => {
 	assertThrows(() => parseFlags(["--concurrency", "0"]), Error, "positive integer");
 	assertThrows(() => parseFlags(["--as", "Not A Handle"]), Error, "seed handle");
 	assertThrows(() => parseFlags(["--route"]), Error, "needs a value");
+	assertThrows(() => parseFlags(["--save-base", "--skip-build"]), Error, "--save-base builds");
 });
 
 // #endregion
@@ -70,112 +72,76 @@ test("page-parity: only same-site page links are followed", () => {
 
 // #region Normalisation
 
-const FRESH_ASSETS = new Map([
+const TOOLTIP = "js:../../packages/ui/feedback/islands/Tooltip.tsx";
+const BASE_ASSETS = new Map([
 	["/assets/site-AbCdEf12.css", "css:0a1b2c3d4e5f"],
-	[
-		"/assets/fresh-island__Tooltip_3-AbCdEf12.js",
-		"js:../../packages/ui/feedback/islands/Tooltip.tsx",
-	],
+	["/assets/island__Tooltip-AbCdEf12.js", TOOLTIP],
 ]);
-const OWN_ASSETS = new Map([
+const HEAD_ASSETS = new Map([
 	["/assets/site-ZyXwVu98.css", "css:0a1b2c3d4e5f"],
-	["/assets/island__Tooltip-ZyXwVu98.js", "js:../../packages/ui/feedback/islands/Tooltip.tsx"],
+	["/assets/island__Tooltip-ZyXwVu98.js", TOOLTIP],
 ]);
 
-/** Each side's boot payload: Fresh's entries carry a `slots` list, own's only `props`. */
-const FRESH_PROPS = JSON.stringify(
-	stringify([{ slots: [], props: { id: "select-button-473", n: undefined } }]),
-);
-const OWN_PROPS = JSON.stringify(stringify([{ props: { id: "select-button-240", n: undefined } }]));
+/** One page as a build writes it: its own hashes, nonce and `useId` counter. */
+function page(hash: string, nonce: string, id: number): string {
+	const props = JSON.stringify(stringify([{ props: { id: `select-button-${id}`, n: undefined } }]));
+	return `<!DOCTYPE html><html><head><link rel="stylesheet" href="/assets/site-${hash}.css"/></head><body>` +
+		`<div data-frsh-key="row" class="c"><a href="/pricing" class="nav">Pricing</a>` +
+		`<!--pj:island:Tip:0:--><button aria-busy="true" aria-hidden="false" class="x">Don't</button>` +
+		`<!--/pj:island--><input id="select-button-${id}" value/><label for="select-button-${id}">L</label><br/></div>` +
+		`<script type="module" nonce="${nonce}">import { boot } from "/assets/client-entry-${hash}.js";` +
+		`import { default as i0 } from "/assets/island__Tooltip-${hash}.js";boot({"Tip":i0},${props});</script>` +
+		`</body></html>`;
+}
 
-/** The same page as Fresh 2.3.3 writes it: precompiled booleans, its key range, its stamping. */
-const FRESH_PAGE =
-	`<!DOCTYPE html><html><head><link rel="stylesheet" href="/assets/site-AbCdEf12.css"></head><body>` +
-	`<!--frsh:key:a_b--><div data-frsh-key="row" class="c">` +
-	`<a href="/pricing" class="nav" data-current="true" aria-current="page">Pricing</a>` +
-	`<!--frsh:island:Tip:0:--><button aria-busy data-on class="x">Don&#39;t</button><!--/frsh:island-->` +
-	`<input id="select-button-473" value=""><label for="select-button-473">L</label><br></div><!--/frsh:key-->` +
-	`<script type="module" nonce="abc">import { boot } from "/assets/fresh-runtime-AbCdEf12.js";` +
-	`import Tip from "/assets/fresh-island__Tooltip_3-AbCdEf12.js";boot({Tip},${FRESH_PROPS});</script>` +
-	`</body></html>`;
+const BASE_PAGE = page("AbCdEf12", "abc", 473);
+const HEAD_PAGE = page("ZyXwVu98", "def", 240);
 
-/** The same page as own writes it on the automatic runtime. */
-const OWN_PAGE =
-	`<!DOCTYPE html><html><head><link rel="stylesheet" href="/assets/site-ZyXwVu98.css"/></head><body>` +
-	`<div class="c"><a href="/pricing" class="nav">Pricing</a>` +
-	`<!--pj:island:Tip:0:--><button aria-busy data-on="true" aria-hidden="false" class="x">Don't</button>` +
-	`<!--/pj:island--><input id="select-button-240" value/><label for="select-button-240">L</label><br/></div>` +
-	`<script type="module" nonce="def">import { boot } from "/assets/client-entry-ZyXwVu98.js";` +
-	`import { default as i0 } from "/assets/island__Tooltip-ZyXwVu98.js";boot({"Tip":i0},${OWN_PROPS});</script>` +
-	`</body></html>`;
-
-test("page-parity: both boot scripts name the same island by its module and export", () => {
-	const fresh = bootedIslands(FRESH_PAGE, FRESH_ASSETS);
-	const own = bootedIslands(OWN_PAGE, OWN_ASSETS);
-	assertEquals(fresh.islands.map((i) => i.canon), [
-		"js:../../packages/ui/feedback/islands/Tooltip.tsx#default",
-	]);
-	assertEquals(own.islands.map((i) => i.canon), fresh.islands.map((i) => i.canon));
-	assertEquals(fresh.boot, "/assets/fresh-runtime-AbCdEf12.js");
-	assertEquals(own.boot, "/assets/client-entry-ZyXwVu98.js");
+test("page-parity: both builds' boot scripts name the same island by its module and export", () => {
+	const base = bootedIslands(BASE_PAGE, BASE_ASSETS);
+	const head = bootedIslands(HEAD_PAGE, HEAD_ASSETS);
+	assertEquals(base.islands.map((i) => i.canon), [`${TOOLTIP}#default`]);
+	assertEquals(head.islands.map((i) => i.canon), base.islands.map((i) => i.canon));
+	assertEquals(base.boot, "/assets/client-entry-AbCdEf12.js");
 });
 
-test("page-parity: Fresh's stamping comes off its anchors and is kept for the audit", () => {
-	const { html, stamped } = unstamp(FRESH_PAGE);
-	assertEquals(stamped, [{ href: "/pricing", class: "nav", current: "page" }]);
-	assert(html.includes(`<a href="/pricing" class="nav">`));
-	const ancestor = unstamp(
-		`<a class="o" aria-current="true" data-ancestor="true" href="/pricing?plane=individual">x</a>`,
-	);
-	assertEquals(ancestor.stamped, [{
-		href: "/pricing?plane=individual",
-		class: "o",
-		current: "true",
-	}]);
-	assertEquals(ancestor.html, `<a class="o" href="/pricing?plane=individual">x</a>`);
-	const source =
-		`<li data-current="true" aria-current="true">x</li><a href="/x" aria-current="page">y</a>`;
-	assertEquals(unstamp(source), { html: source, stamped: [] });
+test("page-parity: one page from two builds normalises to the same lines", () => {
+	const base = normaliseHtml(BASE_PAGE, BASE_ASSETS);
+	assertEquals(base, normaliseHtml(HEAD_PAGE, HEAD_ASSETS));
+	assert(base.includes(`<input id="select-button-#1" value>`), base);
+	assert(base.includes(`<!--pj:island:${TOOLTIP}#default:0:-->`), base);
+	assert(base.includes(`<div data-frsh-key="row" class="c">`), base);
 });
 
-test("page-parity: the two renderers' writing of one page normalises to the same lines", () => {
-	const fresh = normaliseHtml(unstamp(FRESH_PAGE).html, FRESH_ASSETS);
-	const own = normaliseHtml(OWN_PAGE, OWN_ASSETS);
-	assertEquals(fresh, own);
-	assert(!fresh.includes("frsh"), fresh);
-	assert(fresh.includes(`<input id="select-button-#1" value>`), fresh);
-	assert(
-		fresh.includes(`<!--island:js:../../packages/ui/feedback/islands/Tooltip.tsx#default:0:-->`),
-		fresh,
+test("page-parity: what HTML parses the same compares equal", () => {
+	assertEquals(
+		normaliseHtml(`<INPUT tabIndex="0" value=""><p>Don&#39;t</p><br>`),
+		normaliseHtml(`<input tabindex="0" value/><p>Don't</p><br/>`),
 	);
-});
-
-test("page-parity: a partial range compares in one form, and a missing one survives", () => {
-	const fresh = normaliseHtml(
-		`<main><!--frsh:partial:wallet-body:0:--><p>x</p><!--/frsh:partial--></main>`,
-	);
-	const own = normaliseHtml(`<main><!--pj:partial:wallet-body--><p>x</p><!--/pj:partial--></main>`);
-	assertEquals(fresh, own);
-	assert(own.includes("<!--partial:wallet-body-->"), own);
-	assertNotEquals(fresh, normaliseHtml(`<main><p>x</p></main>`));
 });
 
 test("page-parity: a real difference survives normalisation", () => {
-	const own = OWN_PAGE.replace(`class="x"`, `class="y"`);
-	assertNotEquals(
-		normaliseHtml(unstamp(FRESH_PAGE).html, FRESH_ASSETS),
-		normaliseHtml(own, OWN_ASSETS),
-	);
-	const moved = OWN_PAGE.replace(`<br/>`, "").replace(`<div class="c">`, `<div class="c"><br/>`);
-	assertNotEquals(
-		normaliseHtml(unstamp(FRESH_PAGE).html, FRESH_ASSETS),
-		normaliseHtml(moved, OWN_ASSETS),
-	);
+	const base = normaliseHtml(BASE_PAGE, BASE_ASSETS);
+	const changes: [string, string][] = [
+		[`class="x"`, `class="y"`],
+		[` aria-hidden="false"`, ""],
+		[`aria-busy="true"`, "aria-busy"],
+		[` data-frsh-key="row"`, ""],
+		["<!--pj:island:Tip:0:-->", "<!--pj:island:Tip:0:k-->"],
+	];
+	for (const [from, to] of changes) {
+		assertNotEquals(base, normaliseHtml(HEAD_PAGE.replace(from, to), HEAD_ASSETS), from);
+	}
+	const moved = HEAD_PAGE.replace("<br/>", "").replace(`class="c">`, `class="c"><br/>`);
+	assertNotEquals(base, normaliseHtml(moved, HEAD_ASSETS));
+	const partial = `<main><!--pj:partial:wallet-body--><p>x</p><!--/pj:partial--></main>`;
+	assertNotEquals(normaliseHtml(partial), normaliseHtml(`<main><p>x</p></main>`));
 });
 
+const PROPS = JSON.stringify(stringify([{ props: { id: "select-button-240", n: undefined } }]));
+
 test("page-parity: boot payloads are compared as the props the islands receive", () => {
-	assertEquals(canonicalProps(FRESH_PROPS).replace("473", "240"), canonicalProps(OWN_PROPS));
-	assertEquals(canonicalProps(OWN_PROPS), `[{"id":"select-button-240","n":@undefined}]`);
+	assertEquals(canonicalProps(PROPS), `[{"id":"select-button-240","n":@undefined}]`);
 	const typed = JSON.stringify(
 		stringify([{ props: { at: new Date(0), tags: new Set([1n]), big: -0 } }]),
 	);
@@ -185,34 +151,6 @@ test("page-parity: boot payloads are compared as the props the islands receive",
 	);
 	assertEquals(canonicalProps(null), "");
 	assertEquals(canonicalProps('"not a payload"'), '"not a payload"');
-});
-
-test("page-parity: a delta no ruling covers is named, never passed as equal", () => {
-	const fresh = normaliseHtml(
-		`<body><img src="/a.png" alt><input placeholder="" value=""><button aria-pressed>x</button></body>`,
-	).split("\n");
-	const own = normaliseHtml(
-		`<body><img src="/a.png?__frsh_c=0123abcd" alt/><input spellcheck="false" placeholder=" " value/><button aria-pressed="true">x</button></body>`,
-	).split("\n");
-	assertNotEquals(fresh, own);
-	assertEquals(knownDeltas(fresh, own)?.sort(), [
-		"aria-true",
-		"blank-string",
-		"false-attribute",
-		"image-pinning",
-	]);
-	assertEquals(
-		knownDeltas([`<link rel="alternate" href="/rss.xml">`], [
-			`<link rel="alternate" href="/rss.xml" data-key="/rss.xml">`,
-		]),
-		["head-data-key"],
-	);
-	assertEquals(knownDeltas([`<svg style aria-hidden>`], [`<svg aria-hidden>`]), ["empty-style"]);
-	assertEquals(knownDeltas([`<span aria-hidden>`], [`<span data-done="false" aria-hidden>`]), [
-		"false-attribute",
-	]);
-	assertEquals(knownDeltas([`<p class="a">`], [`<p class="b">`]), null);
-	assertEquals(knownDeltas([`<p>`], [`<p>`, `<p>`]), null);
 });
 
 test("page-parity: counter ids are numbered in document order, in references too", () => {

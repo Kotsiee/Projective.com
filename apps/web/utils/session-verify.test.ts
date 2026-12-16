@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import { create } from "djwt";
 import { fail, ok, type ServiceResult } from "@server/services/ServiceResult.ts";
 import { AuthBackendService, type AuthPayload } from "@server/services/auth/AuthBackendService.ts";

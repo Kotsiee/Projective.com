@@ -302,8 +302,9 @@ function locationPort(): LocationPort | null {
 }
 
 /**
- * Fresh's history marker: an entry flagged `fClientNav: true` is replayed as a partial navigation on
- * traversal (partials are off, Decision #52), so every entry the console writes says `false`.
+ * The runtime's history marker: an entry flagged `fClientNav: true` is replayed as a partial
+ * navigation on traversal (partials are off, Decision #52), so every entry the console writes says
+ * `false`.
  */
 function entryState(history: HistoryPort): Record<string, unknown> {
 	const current = history.state;

@@ -1,8 +1,8 @@
 /**
- * The server half of client navigation under `PAGE_RENDERER=own` (RT10 step 1, Decision #761): a
+ * The server half of client navigation (Decision #761): a
  * `<Partial>` writes the range the boot module mounts and the runtime swaps, a partial request is
- * answered with a state script the runtime reads in place of the boot script, and the two mistakes
- * Fresh refuses (a partial inside an island, two partials of one name) fail the render here too.
+ * answered with a state script the runtime reads in place of the boot script, and two mistakes (a
+ * partial inside an island, two partials of one name) fail the render.
  */
 
 import {
@@ -118,7 +118,7 @@ test("partial: a partial request is answered with its state script, named by X-P
 	assertEquals(parse<{ props: unknown }[]>(state.props), [{ props: { label: "Go" } }]);
 });
 
-test("partial: two partials of one name fail the render, as Fresh's does", async () => {
+test("partial: two partials of one name fail the render", async () => {
 	await assertRejects(
 		() =>
 			renderPage(
@@ -130,7 +130,7 @@ test("partial: two partials of one name fail the render, as Fresh's does", async
 	);
 });
 
-test("partial: a partial inside an island fails the render, as Fresh's does", async () => {
+test("partial: a partial inside an island fails the render", async () => {
 	const Holder = markIsland(
 		(_props: Record<string, never>) => h(Partial, { name: "inner" }, "x"),
 		"Tip",

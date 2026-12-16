@@ -19,7 +19,7 @@ import { Icon } from "../../icons/mod.ts";
 
 /**
  * TumblerColumn — one drum reel, shared by {@link TimeTumbler}'s hour and minute columns and
- * {@link MonthPicker}'s year column. It lives outside `islands/` because Fresh registers every
+ * {@link MonthPicker}'s year column. It lives outside `islands/` because the build registers every
  * function an island module exports as an island of its own.
  */
 

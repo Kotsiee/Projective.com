@@ -1,10 +1,10 @@
-import type { Middleware } from "fresh";
+import type { Middleware } from "@projective/render";
 
 /**
  * Transport compression for every response the app serves (Decision #303 FLAG (a), ruled
  * 2026-12-11: "compress in the app"; SYSTEM_ARCHITECTURE §Transport compression).
  *
- * {@link compression} is the FIRST middleware in `apps/web/main.ts`, ahead of `staticFiles()`, so it
+ * {@link compression} is the FIRST layer in `apps/web/server.ts`, ahead of `staticFiles()`, so it
  * wraps the built client assets as well as every page and `/api` answer. It gzips with the web
  * `CompressionStream("gzip")`, which Deno flushes chunk by chunk, so a streamed or held body (the chat
  * long-poll `/api/messaging/since`) reaches the client when it is written, not when it closes.
@@ -23,12 +23,11 @@ import type { Middleware } from "fresh";
  * - a compressed answer drops `Content-Length` and weakens a strong `ETag` (the gzip bytes are not
  *   the identity bytes; every app `If-None-Match` check already compares weakly).
  *
- * Development is left alone: there Vite's dev server reads each HTML answer's text to inject the
- * stylesheets, so a gzip body would reach the browser as mangled bytes. `main.ts` passes
- * `development: IS_DEV` (`utils/dev.ts`, Vite's `import.meta.env.DEV`) because Fresh's Vite plugin
- * leaves `ctx.config.mode` at `"production"` under `deno task dev`; the mode is honoured as well.
- * An edge or CDN in front of the app passes the gzip answer through (or re-encodes it); nothing here
- * needs to change when one is added.
+ * Development is left alone: over loopback there is nothing to gain. `server.ts` passes
+ * `development: IS_DEV` (`utils/dev.ts`, Vite's `import.meta.env.DEV`) because `ctx.config.mode`
+ * reads `"production"` under `deno task dev` too; the mode is honoured as well. An edge or CDN in
+ * front of the app passes the gzip answer through (or re-encodes it); nothing here needs to change
+ * when one is added.
  */
 
 // #region [Rules]
@@ -164,19 +163,17 @@ export function applyCompression(req: Request, res: Response): Response {
 /** Options for {@link compression}. */
 export interface CompressionOptions {
 	/**
-	 * Pass every answer through untouched. `main.ts` sets it from `IS_DEV` (`utils/dev.ts`): under
-	 * `deno task dev` Fresh's Vite plugin leaves `ctx.config.mode` at `"production"`, and its dev
-	 * server reads each HTML answer's text to add the stylesheets, which a gzip body would corrupt.
-	 * This module never reads `import.meta.env` itself, so it still loads under `deno test`.
+	 * Pass every answer through untouched. `server.ts` sets it from `IS_DEV` (`utils/dev.ts`),
+	 * because `ctx.config.mode` reads `"production"` under `deno task dev` too. This module never
+	 * reads `import.meta.env` itself, so it still loads under `deno test`.
 	 */
 	readonly development?: boolean;
 }
 
 /**
- * The app's first middleware (`apps/web/main.ts`): gzips every eligible answer of the production
+ * The app's first layer (`apps/web/server.ts`): gzips every eligible answer of the production
  * server, static assets included, by {@link applyCompression}. In development (`development`, or a
- * Fresh `ctx.config.mode` of `"development"`) it passes every answer through, because Vite's dev
- * server rewrites the HTML it is handed.
+ * `ctx.config.mode` of `"development"`) it passes every answer through.
  */
 export function compression<State>(options: CompressionOptions = {}): Middleware<State> {
 	const passThrough = options.development === true;

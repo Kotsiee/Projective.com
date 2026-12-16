@@ -104,7 +104,7 @@ the shared baseline chunks, so uncommitted work would be pinned as main's; #298 
 than HEAD, the baseline's sources or any watched landing source, or a checkout without main.
 `deno task budget:landing --help` prints the same procedure.
 
-**The build id is measured as a constant (Decision #302 (E), FLAG for the owner).** Fresh writes the
+**The build id is measured as a constant (Decision #302 (E), FLAG for the owner).** The build writes the
 commit checked out at build time into the client entry as a 40-hex string, and gzip of 40 random hex
 characters varies by up to about 11 bytes from one commit to the next (9,671–9,682 over 200 random
 ids on the L5 client entry), so a held pin with no headroom passed or failed on the commit's hash:
@@ -124,7 +124,7 @@ held) with no re-pin, landing-owned 24.9 / 60 kB, DemoHost 7.3 / 8 kB own weight
 
 **L4, 2026-10-19 (#301 (J)).** The build that holds L4 and its review reads landing-owned 29.2 / 60
 kB — 1.1 kB of it `@projective/ui`'s MoneyView island, now counted on `/`: its island module
-default-exports the same function How it works and the demo posters render, Fresh registers an
+default-exports the same function How it works and the demo posters render, the build registers an
 island by that identity, and `island-graph.ts` follows the binding (`islandBindingsOf`), so the
 page's declared islands match what it ships — PricingCalculator 2.5 / 6 kB own weight, RailScroll
 1.3 / 4 kB, HeroSearch 19.3 / 20 kB, DemoHost 7.3 / 8 kB; the app baseline 110.8 kB held at the pin
@@ -163,7 +163,7 @@ and `/features` 2,688 ms; behind gzip 1,864 ms and 1,760 ms. INP (112 / 120 ms) 
 
 **Compression in the app, 2026-12-11 (#735, PRD-A8).** #303 FLAG (a) is fixed: the owner ruled
 "compress in the app", and `compression()` (`apps/web/utils/compression.ts`, the first middleware in
-`apps/web/main.ts`; `SYSTEM_ARCHITECTURE.md` §Transport compression) gzips every page and every
+`apps/web/server.ts`; `SYSTEM_ARCHITECTURE.md` §Transport compression) gzips every page and every
 built asset. Measured by the method below on a production build of main `462650a8` plus #735, served
 by `deno serve -A --unstable-kv` of `_fresh/server.js` on a local port, five runs of each page with
 the two codings alternated run by run: as served (gzip) the throttled phone reads `/` 4,648 ms

@@ -51,7 +51,7 @@ function confirmPost(
 	});
 }
 
-/** POST through the real `/api` write guard, then the route, as Fresh chains them. */
+/** POST through the real `/api` write guard, then the route, as the router chains them. */
 async function press(req: Request, host = "127.0.0.1"): Promise<Response> {
 	const post = (confirmApi as Record<string, Handler>).POST;
 	const ctx = context(req, host, () => post(ctx));

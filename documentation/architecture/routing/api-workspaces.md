@@ -53,7 +53,7 @@ turns the stored context into claims.
 The reserved-word denylist is **implemented** as the SSOT const + guard
 **`RESERVED_HANDLES`/`isReservedHandle`** in
 [`@projective/types/profile`](../../../packages/types/profile/reserved.ts) (root `CLAUDE.md` §8
-Decision #36). It is the second line of defence beyond Fresh's static-route precedence: it stops a
+Decision #36). It is the second line of defence beyond the router's static-route precedence: it stops a
 **bare** word with no static route (`/availability`, `/files`) from being fabricated into a profile,
 and it is the rule a future "claim your handle" flow must validate against. The fat
 `ProfileBackendService` refuses a reserved word before it asks the database (404), and

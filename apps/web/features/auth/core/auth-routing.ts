@@ -2,9 +2,10 @@
  * auth-routing.ts — the two post-authentication routing decisions, as pure functions.
  *
  * Both were previously inlined in a route handler, where they could only be exercised by driving a
- * real request through Fresh. They are the exact logic that decides whether a user lands on the page
- * they came from or on `/join`, so they are the logic most worth pinning by test — hence a module
- * that takes a `URL` and returns a destination, with the handlers reduced to HTTP plumbing around it.
+ * real request through a server. They are the exact logic that decides whether a user lands on the
+ * page they came from or on `/join`, so they are the logic most worth pinning by test — hence a
+ * module that takes a `URL` and returns a destination, with the handlers reduced to HTTP plumbing
+ * around it.
  */
 
 import { readRedirect, safeRedirect } from "./redirect.ts";

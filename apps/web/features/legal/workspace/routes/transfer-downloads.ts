@@ -1,4 +1,4 @@
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import { TransferRecordSlugSchema } from "@projective/types/legal";
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";

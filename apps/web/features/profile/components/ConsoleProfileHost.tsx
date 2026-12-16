@@ -30,7 +30,7 @@ import type { ConsoleProfile, ConsoleProfilePage } from "../core/console-profile
  *
  * The public `/@handle` stays the visitor's route, with its member notice for a member who opens it.
  * The profile sheets arrive through the islands' barrel; {@link ProfileStyleAnchor} carries them for the
- * server-rendered parts too (server-component CSS imports are dropped in Fresh 2, Decision #39).
+ * server-rendered parts too (server-component CSS imports are dropped, Decision #39).
  */
 export interface ConsoleProfileHostProps {
 	/** The owner context, from `resolveConsoleProfile` — render this host only when it is non-null. */

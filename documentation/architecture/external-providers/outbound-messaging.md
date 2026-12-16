@@ -11,9 +11,9 @@ Part of [`external-providers.md`](../external-providers.md). Section numbers nev
 
 ### 8.1 The dispatch pipeline
 
-**Built (COMMS NT2, Decision #344 (a)).** The dispatcher is a Fresh route, `POST /api/comms/dispatch`,
+**Built (COMMS NT2, Decision #344 (a)).** The dispatcher is an app route, `POST /api/comms/dispatch`,
 thin over `@server/services/comms/NotificationDispatchService`, not an Edge Function. Ruling C4 (a)
-(#343) put integration work on Fresh routes plus pg_cron `http` jobs, and #344 (a) applies it here,
+(#343) put integration work on app routes plus pg_cron `http` jobs, and #344 (a) applies it here,
 so `supabase/functions/` gets no dispatcher and the transports run under `deno task test:unit`.
 
 ```text
@@ -89,7 +89,7 @@ Notifications → This device.
 
 1. Generate a P-256 keypair, for example with `npx web-push generate-vapid-keys` or a Web Crypto
    script that exports the raw public key and the PKCS#8 private key as base64url.
-2. All three are app env (`packages/backend/core/env.ts`; the dispatcher is a Fresh route, #344
+2. All three are app env (`packages/backend/core/env.ts`; the dispatcher is an app route, #344
    (a)). `VAPID_PRIVATE_KEY` is the base64url private scalar (`d`, 32 bytes) and stays on the
    server. `VAPID_PUBLIC_KEY` is the base64url raw uncompressed point (65 bytes), served to the
    browser by `GET /api/notifications/push/config` (404 while push is unconfigured).

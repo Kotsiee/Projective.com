@@ -7,8 +7,8 @@ import { computed, signal } from "@preact/signals";
  * than walking out of `/files`, and Forward exists only after a Back.
  *
  * Each entry carries its index, so a `popstate` can say where it landed. Every entry is stamped
- * `fClientNav: false` and the hub's first one is re-stamped on mount: Fresh's runtime reloads the
- * document on a `popstate` into any other (the recipe `feedback-history.ts` documents).
+ * `fClientNav: false` and the hub's first one is re-stamped on mount: the client navigation runtime
+ * reloads the document on a `popstate` into any other (the recipe `feedback-history.ts` documents).
  */
 
 /** The folder in view, and the furthest entry still ahead of it. */

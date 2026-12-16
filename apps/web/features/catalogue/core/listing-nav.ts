@@ -10,7 +10,7 @@ import { type WorkspacePanel, workspacePanelOf } from "./workspace-model.ts";
 
 /**
  * listing-nav — a catalogue listing's in-place navigation (Decision #704): the name of its one
- * Fresh Partial, the addresses it swaps, and its channel on the shared swap engine
+ * Partial, the addresses it swaps, and its channel on the shared swap engine
  * (`@web/utils/partial-swap.ts`).
  *
  * The listing editor is one listing's workspace (`/catalogue/[id]`) and its Edit sub-pages (`/plan`,

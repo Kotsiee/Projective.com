@@ -1,27 +1,32 @@
 import { assert, assertEquals } from "@std/assert";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { App, HttpError, trailingSlashes } from "fresh";
-import { crawlFsItem, TEST_FILE_PATTERN } from "jsr:@fresh/core@^2.2.2/internal-dev";
-import { ProdBuildCache, setBuildCache } from "jsr:@fresh/core@^2.2.2/internal";
+import { HttpError } from "@projective/render";
+import type { Layer } from "@projective/render/render";
+import { trailingSlashes } from "@projective/render/middlewares";
 import type { State } from "@web/utils/state.ts";
-import { honoApiMount } from "@features/http/core/fresh-mount.ts";
+import { apiMount } from "@features/http/core/api-mount.ts";
 import { type ApiRouteFiles, loadApiApp } from "@features/http/core/hono-app.ts";
+import { loadPageApp } from "@features/http/core/page-app.ts";
 import type { MiddlewareModule } from "@features/http/core/route-table.ts";
 import { test } from "@projective/testing";
 
 /**
- * RT5's routing contract: every file under `routes/api` answers the same sample URLs whichever router
- * dispatches it. Fresh's side is Fresh itself, not a model of it: its own crawler reads the real
- * `routes/` tree and its own router serves it from a build snapshot, exactly as the built app does.
- * Hono's side is the same app with the mount in front (`main.ts`'s order), every `/api` prefix
- * switched over, its table built from its own walk of the same files.
+ * The `/api` routing contract (RT5, Decision #756 (C)(2)): every file under `routes/api` answers
+ * the URLs its name says, with the pattern, params and `_middleware.ts` chain its place in the tree
+ * says. The app is `server.ts`'s: the API app mounted in front of the page app, its table built
+ * from a walk of the real `routes/` tree.
+ *
+ * The expected answers are computed here from the file names alone, without the route table, so the
+ * test catches a table that routes a file anywhere else: to a shadowing file, under another
+ * pattern, with other params or a shorter chain. Fresh's own router answered the same samples
+ * alike when it left the repo (Decision #766).
  *
  * Every module is replaced by a recorder, so the test needs no database and evaluates no route code:
  * a route answers which file it is, the pattern and params it was handed and the middleware that ran
  * before it; a middleware adds its own name to that list; the error route answers its status. The
  * recorder keeps each file's real method set (read from its source), so a method a file has no handler
- * for is compared too.
+ * for is asked too.
  */
 
 // #region Recorders
@@ -29,13 +34,10 @@ import { test } from "@projective/testing";
 const ROUTES_DIR = fileURLToPath(new URL("../../../routes", import.meta.url));
 const METHOD_KEY = /\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b\s*[:(]/g;
 const ROUTE_EXT = /\.(?:tsx?|jsx?)$/;
+const TEST_FILE = /[._]test\.(?:[tj]sx?|[mc][tj]s)$/;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*).*$/gm;
-/** Which file answered, and which router handed it the context (Fresh's has `render`; the adapter's does not). */
-const FILE_HEADER = "x-rt5-file";
-const VIA_HEADER = "x-rt5-via";
 
 interface RecorderContext {
-	url: URL;
 	route: string | null;
 	params: Record<string, string>;
 	state: State;
@@ -58,7 +60,7 @@ function routeRecorder(id: string, methods: readonly string[]): Record<string, u
 			route: ctx.route,
 			params: { ...ctx.params },
 			chain: chainOf(ctx.state),
-		}, { headers: { [FILE_HEADER]: id, [VIA_HEADER]: "render" in ctx ? "fresh" : "hono" } });
+		}, { headers: { "x-file": id } });
 	if (methods.length === 0) return { handler: answer };
 	return { handlers: Object.fromEntries(methods.map((m) => [m, answer])) };
 }
@@ -89,100 +91,64 @@ function methodsIn(source: string): string[] {
 
 // #endregion
 
-// #region Apps
+// #region App
 
 interface Fixture {
 	/** Route id → its recorder's method set (empty: one function for every method). */
 	methods: Map<string, string[]>;
-	fresh: (req: Request) => Promise<Response>;
-	hono: (req: Request) => Promise<Response>;
+	/** Every `_middleware` file's directory (`""` for the root). */
+	middlewareDirs: Set<string>;
+	serve: (path: string, method: string) => Promise<Response>;
 }
 
-const INFO = {
-	remoteAddr: { transport: "tcp" as const, hostname: "127.0.0.1", port: 40000 },
-	completed: Promise.resolve(),
-};
-
-/** Fresh's own crawl of `routes/`, turned into the snapshot a production build serves. */
-async function freshApp(mount: boolean, files: ApiRouteFiles, methods: Map<string, string[]>) {
-	const crawl = await crawlFsItem({
-		islandDir: `${ROUTES_DIR}/../(_no-islands)`,
-		routeDir: ROUTES_DIR,
-		ignore: [TEST_FILE_PATTERN],
-	});
-	const fsRoutes = [];
-	for (const item of crawl.routes) {
-		const { lazy: _lazy, ...file } = item;
-		if (item.type === "route") {
-			const recorder = routeRecorder(item.id, methods.get(item.id) ?? []);
-			fsRoutes.push({ ...file, mod: () => Promise.resolve(recorder) });
-		} else if (item.type === "middleware") {
-			fsRoutes.push({ ...file, mod: middlewareRecorder(item.id) });
-		} else if (item.type === "error") {
-			fsRoutes.push({ ...file, mod: errorRecorder });
-		}
-	}
-
-	const app = new App<State>().use(trailingSlashes("never"));
-	if (mount) {
-		app.use(
-			honoApiMount({ load: () => loadApiApp(files), prefixes: ["/api/"], development: false }),
-		);
-	}
-	app.fsRoutes();
-	setBuildCache(
-		app,
-		new ProdBuildCache(ROUTES_DIR, {
-			version: "rt5-contract",
-			clientEntry: "/client.js",
-			fsRoutes: fsRoutes as never,
-			staticFiles: new Map(),
-			islands: new Map(),
-			entryAssets: [],
-		}),
-		"production",
-	);
-	const handler = app.handler();
-	return (req: Request) => handler(req, INFO);
-}
-
-/** The Hono side's own view of the files, as `api-route-files.ts`'s globs select them. */
-async function honoFiles(): Promise<{ files: ApiRouteFiles; methods: Map<string, string[]> }> {
+async function buildFixture(): Promise<Fixture> {
 	const entries = (await readdir(ROUTES_DIR, { recursive: true }))
 		.map((rel) => `/${rel.replaceAll("\\", "/")}`)
-		.filter((rel) => ROUTE_EXT.test(rel) && !TEST_FILE_PATTERN.test(rel));
+		.filter((rel) => ROUTE_EXT.test(rel) && !TEST_FILE.test(rel));
 
 	const routes: ApiRouteFiles["routes"] = {};
 	const middlewares: ApiRouteFiles["middlewares"] = {};
 	const methods = new Map<string, string[]>();
+	const middlewareDirs = new Set<string>();
 	for (const rel of entries) {
 		const id = rel.replace(ROUTE_EXT, "");
 		const key = `/routes${rel}`;
 		if (id === "/_middleware" || (id.startsWith("/api/") && id.endsWith("/_middleware"))) {
 			const recorder = middlewareRecorder(id);
 			middlewares[key] = () => Promise.resolve(recorder);
+			middlewareDirs.add(id.slice(0, -"/_middleware".length));
 		} else if (id.startsWith("/api/")) {
 			const source = await readFile(`${ROUTES_DIR}${rel}`, "utf8");
 			methods.set(id, methodsIn(source));
 			routes[key] = () => Promise.resolve(routeRecorder(id, methods.get(id)!));
 		}
 	}
-	return { files: { routes, middlewares }, methods };
+
+	const handler = await loadPageApp({
+		files: {
+			routes: {},
+			middlewares: {
+				"/routes/_middleware.ts": () => Promise.resolve(middlewareRecorder("/_middleware")),
+			},
+			layouts: {},
+			apps: {},
+			errors: { "/routes/_error.ts": () => Promise.resolve(errorRecorder) },
+		},
+		env: { assets: { boot: "", entryAssets: [], islands: {} }, basePath: "" },
+		use: [
+			trailingSlashes<State>("never") as Layer<State>,
+			apiMount({ load: () => loadApiApp({ routes, middlewares }) }) as Layer<State>,
+		],
+	});
+	return {
+		methods,
+		middlewareDirs,
+		serve: (path, method) => handler(new Request(`http://localhost${path}`, { method })),
+	};
 }
 
 let fixture: Promise<Fixture> | null = null;
-
-function loadFixture(): Promise<Fixture> {
-	fixture ??= (async () => {
-		const { files, methods } = await honoFiles();
-		const [fresh, hono] = await Promise.all([
-			freshApp(false, files, methods),
-			freshApp(true, files, methods),
-		]);
-		return { methods, fresh, hono };
-	})();
-	return fixture;
-}
+const loadFixture = () => fixture ??= buildFixture();
 
 // #endregion
 
@@ -191,10 +157,17 @@ function loadFixture(): Promise<Fixture> {
 interface Sample {
 	method: string;
 	path: string;
+	params: Record<string, string>;
 }
 
-const PARAM_VALUES = ["sample", "a%20b", "prj-abc.d_9~"];
-const CATCH_ALL_VALUES = [["one"], ["a%20b", "c%2Fd"], []];
+/** Each sample's value for a `[param]`, as it is written in the URL and as the handler reads it. */
+const PARAM_VALUES = [["sample", "sample"], ["a%20b", "a b"], ["prj-abc.d_9~", "prj-abc.d_9~"]];
+/** Each sample's segments for a `[...rest]`, and the one value they bind (`%2F` stays encoded). */
+const CATCH_ALL_VALUES: [string[], string][] = [
+	[["one"], "one"],
+	[["a%20b", "c%2Fd"], "a b/c%2Fd"],
+	[[], ""],
+];
 
 /** The visible segments of a route id, read here independently of the route table. */
 function visible(id: string): string[] {
@@ -203,27 +176,51 @@ function visible(id: string): string[] {
 	return parts;
 }
 
-/** Three URLs one route file answers: plain, percent-encoded with a query, and a third shape. */
+/** The pattern a route id reports as `ctx.route`. */
+function patternOf(id: string): string {
+	return "/" +
+		visible(id).map((p) =>
+			p.startsWith("[...") ? `:${p.slice(4, -1)}*` : p.startsWith("[") ? `:${p.slice(1, -1)}` : p
+		).join("/");
+}
+
+/** The `_middleware` files from the routes root down to a route's own directory. */
+function expectedChain(f: Fixture, id: string): string[] {
+	const dirs = id.slice(1).split("/").slice(0, -1);
+	return ["", ...dirs.map((_, i) => `/${dirs.slice(0, i + 1).join("/")}`)]
+		.filter((dir) => f.middlewareDirs.has(dir))
+		.map((dir) => `${dir}/_middleware`);
+}
+
+/**
+ * Three URLs one route file answers: plain, percent-encoded with a query, and a third shape. A HEAD
+ * answer has no body to read back, so HEAD is asked in a test of its own.
+ */
 function samplesFor(id: string, methods: readonly string[]): Sample[] {
 	const parts = visible(id);
-	const all = methods.length === 0 ? ["GET", "POST", "DELETE"] : methods;
-	const pick = (i: number) => {
-		const method = all[i % all.length];
-		return i === 2 && method === "GET" ? "HEAD" : method;
-	};
+	const all = methods.length === 0
+		? ["GET", "POST", "DELETE"]
+		: methods.filter((method) => method !== "HEAD");
 	const isStatic = parts.every((p) => !p.startsWith("["));
 	return [0, 1, 2].map((i) => {
+		const params: Record<string, string> = {};
 		const path = parts.flatMap((p, j) => {
-			if (p.startsWith("[...")) return CATCH_ALL_VALUES[i];
-			if (p.startsWith("[")) return [i === 1 && j % 2 === 0 ? "%E2%9C%93" : PARAM_VALUES[i]];
-			return [p];
+			if (p.startsWith("[...")) {
+				const [written, bound] = CATCH_ALL_VALUES[i];
+				params[p.slice(4, -1)] = bound;
+				return written;
+			}
+			if (!p.startsWith("[")) return [p];
+			const [written, bound] = i === 1 && j % 2 === 0 ? ["%E2%9C%93", "✓"] : PARAM_VALUES[i];
+			params[p.slice(1, -1)] = bound;
+			return [written];
 		}).join("/");
 		const shaped = i === 1
 			? `/${path}?q=1&r=%2F`
 			: i === 2 && isStatic
 			? `//${path.replaceAll("/", "//")}`
 			: `/${path}`;
-		return { method: pick(i), path: shaped };
+		return { method: all[i % all.length], path: shaped, params };
 	});
 }
 
@@ -234,104 +231,91 @@ function missingMethod(methods: readonly string[]): string | null {
 		null;
 }
 
-/** Ask both apps the same thing; the answers must match field for field, but for who served it. */
-async function both(f: Fixture, sample: Sample) {
-	const url = `http://localhost${sample.path}`;
-	const [a, b] = await Promise.all([
-		f.fresh(new Request(url, { method: sample.method })),
-		f.hono(new Request(url, { method: sample.method })),
-	]);
-	const read = async (res: Response) => ({
-		status: res.status,
-		location: res.headers.get("location"),
-		file: res.headers.get(FILE_HEADER),
-		via: res.headers.get(VIA_HEADER),
-		body: sample.method === "HEAD" ? await res.text() : await res.json().catch(() => null),
-	});
-	return { fresh: await read(a), hono: await read(b) };
-}
-
 // #endregion
 
 // #region Tests
 
-test("api-routing: three sample URLs per /api file reach the same file, pattern, params and chain", async () => {
+test("api-routing: three sample URLs per /api file reach that file, with its pattern, params and chain", async () => {
 	const f = await loadFixture();
 	assert(f.methods.size > 400, `expected the whole /api tree, found ${f.methods.size} files`);
 	const mismatches: string[] = [];
-	let viaHono = 0;
-	let samples = 0;
 	for (const [id, methods] of f.methods) {
+		const want = { file: id, route: patternOf(id), chain: expectedChain(f, id) };
 		for (const sample of samplesFor(id, methods)) {
-			samples++;
-			const { fresh, hono } = await both(f, sample);
-			const where = `${sample.method} ${sample.path}`;
-			if (
-				fresh.status !== hono.status || JSON.stringify(fresh.body) !== JSON.stringify(hono.body)
-			) {
-				mismatches.push(`${where}: fresh ${JSON.stringify(fresh)} hono ${JSON.stringify(hono)}`);
-			}
-			if (fresh.file !== id || hono.file !== id) {
+			const res = await f.serve(sample.path, sample.method);
+			const got = await res.json();
+			const expected = { ...want, params: sample.params };
+			try {
+				assertEquals([res.status, got], [200, expected]);
+			} catch {
 				mismatches.push(
-					`${where}: reached ${fresh.file} (fresh) and ${hono.file} (hono), not ${id}`,
+					`${sample.method} ${sample.path}: ${res.status} ${JSON.stringify(got)}, not ${
+						JSON.stringify(expected)
+					}`,
 				);
 			}
-			if (fresh.via !== "fresh") {
-				mismatches.push(`${where}: the Fresh app answered via ${fresh.via}`);
-			}
-			if (hono.via === "hono") viaHono++;
-			else mismatches.push(`${where}: the mounted app answered via ${hono.via}`);
 		}
 	}
 	assertEquals(mismatches, []);
-	assertEquals(viaHono, samples);
 });
 
-test("api-routing: HEAD, and a method a file has no handler for, answer as Fresh answers", async () => {
+test("api-routing: HEAD answers as GET without a body; a method a file lacks is a 404 after its chain", async () => {
 	const f = await loadFixture();
 	const mismatches: string[] = [];
 	let refused = 0;
 	for (const [id, methods] of f.methods) {
 		const [plain] = samplesFor(id, methods);
-		const probes = [{ ...plain, method: "HEAD" }];
-		const missing = missingMethod(methods);
-		if (missing !== null) probes.push({ ...plain, method: missing });
-		for (const probe of probes) {
-			const { fresh, hono } = await both(f, probe);
-			const same = fresh.status === hono.status && fresh.file === hono.file &&
-				JSON.stringify(fresh.body) === JSON.stringify(hono.body);
-			if (!same) {
-				mismatches.push(
-					`${probe.method} ${probe.path}: fresh ${JSON.stringify(fresh)} hono ${
-						JSON.stringify(hono)
-					}`,
-				);
-			}
-			if (probe.method === missing && hono.status === 404) refused++;
+		const readable = methods.length === 0 || methods.includes("GET") || methods.includes("HEAD");
+		const head = await f.serve(plain.path, "HEAD");
+		const headBody = await head.text();
+		if (
+			head.status !== (readable ? 200 : 404) || headBody !== "" ||
+			head.headers.get("x-file") !== (readable ? id : null)
+		) {
+			mismatches.push(`HEAD ${plain.path}: ${head.status} "${headBody}"`);
 		}
+		const missing = missingMethod(methods);
+		if (missing === null) continue;
+		const res = await f.serve(plain.path, missing);
+		const got = JSON.stringify(await res.json());
+		const want = JSON.stringify({ error: 404, chain: expectedChain(f, id) });
+		if (res.status !== 404 || got !== want) {
+			mismatches.push(`${missing} ${plain.path}: ${res.status} ${got}, not 404 ${want}`);
+		} else refused++;
 	}
 	assertEquals(mismatches, []);
 	assert(refused > 0, "no file was asked for a method it lacks");
 });
 
-test("api-routing: paths no /api file answers fall through to the same answer", async () => {
+test("api-routing: a path no /api file answers is the page app's 404, after the root middleware alone", async () => {
 	const f = await loadFixture();
 	const paths = [
 		"/api",
-		"/api/",
 		"/api/does-not-exist",
 		"/api/help/nope/deeper/still",
 		"/apix",
-		"/api//",
 		"/api/projects/x/y/z/w/v",
-		"/api/registry/",
 		"/api/%E2%9C%93",
 	];
 	for (const path of paths) {
-		for (const method of ["GET", "POST", "HEAD"]) {
-			const { fresh, hono } = await both(f, { method, path });
-			assertEquals(hono, fresh, `${method} ${path}`);
+		for (const method of ["GET", "POST"]) {
+			const res = await f.serve(path, method);
+			assertEquals(res.status, 404, `${method} ${path}`);
+			assertEquals(await res.json(), { error: 404, chain: ["/_middleware"] }, `${method} ${path}`);
 		}
+	}
+});
+
+test("api-routing: a trailing slash is redirected away before the API app sees it", async () => {
+	const f = await loadFixture();
+	for (
+		const [path, to] of [["/api/", "/api"], ["/api//", "/api"], [
+			"/api/registry/?q=1",
+			"/api/registry?q=1",
+		]]
+	) {
+		const res = await f.serve(path, "GET");
+		assertEquals([res.status, res.headers.get("location")], [302, to], path);
 	}
 });
 

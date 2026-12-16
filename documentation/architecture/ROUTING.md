@@ -40,25 +40,22 @@ Parenthesized folders group routes **without** adding a URL segment:
   Twitter card. Structured data is not head state: a page renders `<JsonLd graph={…} />`
   (`features/marketing/components/JsonLd.tsx`).
 - `routes/_middleware.ts` — global security headers (no auth).
-- `/api/*` — **served by the Hono layer** (`apps/web/features/http/core/`, Decision #756 (C)(2),
-  RT5) over the same handler files and the same `_middleware.ts` chain. The layer is mounted in
-  `main.ts` after `trailingSlashes()` and before Fresh's file router, and `HONO_API_PREFIXES`
-  (`api-prefixes.ts`) is `["/api/"]`, so Fresh's router serves no `routes/api` file. The chain is
-  `routes/_middleware.ts`, then each `routes/api/**/_middleware.ts` from the outside in. Every answer
-  stays as Fresh gave it. A path no file answers goes on to Fresh's router untouched, so it gets
-  today's answer. A method a file has no handler for is Fresh's 404. A thrown error reaches
-  `routes/_error.tsx`. `route-table.ts` reads the file names as Fresh does: statics first, then a
-  literal before a `[param]` before a `[...rest]`. `api-routing.contract.test.ts` holds that to
-  Fresh's own router for every file, and `deno task api:parity` compares the two routers' answers on
-  a dev server (the `x-projective-dev-api-router` header, honoured in development only). The handler
-  files stay where they are.
-- **Pages under a `PAGE_RENDERER=own` build** (Decision #756 (C)(3), RT9; the default build keeps
-  Fresh's router): `apps/web/server.ts` serves them from the same `routes/` files through
-  `@projective/render`, on the Hono app that serves `/api`. Each page runs the same `_middleware.ts`
+- `/api/*` — **served by the Hono layer** (`apps/web/features/http/core/`, Decision #756 (C)(2)) over
+  the handler files under `routes/api/` and their `_middleware.ts` chain. `apps/web/server.ts` mounts
+  it (`api-mount.ts`) after `trailingSlashes()` and before the page routes. The chain is
+  `routes/_middleware.ts`, then each `routes/api/**/_middleware.ts` from the outside in. A path no
+  file answers goes on to the page routes, so it gets the page 404. A method a file has no handler for
+  is a 404 too. A thrown error reaches `routes/_error.tsx`. `route-table.ts` reads the file names:
+  statics first, then a literal before a `[param]` before a `[...rest]`. `api-routing.contract.test.ts`
+  asks every file for three sample URLs.
+- **Pages** (Decision #756 (C)(3)): `apps/web/server.ts` serves the other `routes/` files through
+  `@projective/render`, on the same Hono app (`page-app.ts`). Each page runs the `_middleware.ts`
   chain from the outside in, renders inside its layouts and `_app`, and `_error.tsx` answers an
   `HttpError`. The page table reads the file names as `route-table.ts` does, dot folders
-  (`/.well-known/`) included. `page-routing.contract.test.ts` holds it to Fresh's own router, and
-  `deno task page:parity` compares every page's answer from both builds. No URL changes.
+  (`/.well-known/`) included. `page-routing.contract.test.ts` asks every page file for its URL, and
+  holds the order of handlers, middlewares and layouts to 151 recorded answers
+  (`page-routing.fixture.json`). `deno task page:parity` compares every page's answer before and after
+  a change.
 - `routes/_error.tsx` — the root error route for every uncaught `HttpError` or exception. A 404
   renders "This page doesn’t exist", a 5xx renders "Something went wrong" and is recorded through
   `LogBackendService.recordServerError` (the console with its stack, plus an `ops.log_entries` row
@@ -330,7 +327,7 @@ shown in `projects/[projectSlug]/index.tsx`. Islands never fetch — data is hyd
 
 Route controllers may grow into `apps/web/features/[group]/[sub]/` (per PRODUCT_SPEC §Directory
 Structure); `routes/` then re-exports them. Islands live in a `features/**/islands/` folder and are
-auto-discovered by `vite.config.ts` (`discoverFeatureIslands` → `islandSpecifiers`). Example:
+auto-discovered by `vite.config.ts` (`ISLAND_ROOTS` → `projectiveIslands()`). Example:
 `features/projects/islands/WorkloadGauge.island.tsx`. Path aliases: `@web/*`, `@features/*`,
 `@ui/*`, `@projective/ui`, `@server/services/*` — never `../../../` across boundaries.
 

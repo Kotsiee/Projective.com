@@ -2,7 +2,7 @@ import { partialNavChannel } from "@web/utils/partial-swap.ts";
 import { type FlowPeriod, viewLabel, viewOfPath, type WalletView } from "./wallet-model.ts";
 
 /**
- * wallet-nav — the Wallet's in-place navigation (Decision #704): the name of its one Fresh
+ * wallet-nav — the Wallet's in-place navigation (Decision #704): the name of its one
  * Partial, which addresses it swaps, and its channel on the shared swap engine
  * (`@web/utils/partial-swap.ts`): arrival `pj:wallet-nav`, start `pj:wallet-nav-start`.
  *

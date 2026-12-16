@@ -119,7 +119,7 @@ until its rulings are made.
 
 Edge Functions act as the serverless orchestration layer for the platform, handling event-driven
 logic. The connector runtime is not one of them: consent, token refresh, channel renewal and provider
-webhooks are Fresh routes plus pg_cron `http` jobs (Decision #343, ruling C4 (a); §3.3 below).
+webhooks are app routes plus pg_cron `http` jobs (Decision #343, ruling C4 (a); §3.3 below).
 
 ### Core Functions
 
@@ -127,7 +127,7 @@ webhooks are Fresh routes plus pg_cron `http` jobs (Decision #343, ruling C4 (a)
 - **Notifications:** Triggering push notifications, emails, or internal alerts based on database
   webhooks (e.g., a new project bid).
 - **Background Tasks:** Handling heavy processing that exceeds the standard request-response timeout
-  of Fresh routes.
+  of an app route.
 
 ### Webhook Standards
 
@@ -220,8 +220,8 @@ are derived (`comms.fn_auto_reply_status`): away = notifications paused, busy = 
 blackout, out of hours = outside published working hours, holiday = the rule's own dates. A failure is a
 `WARNING`, never the loss of the person's message.
 
-**The dispatcher is a Fresh route, not an Edge Function (Decision #344 (a)).** This follows ruling C4
-(a) of #343: Fresh routes plus pg_cron `http` jobs carry integration work, so `supabase/functions/`
+**The dispatcher is an app route, not an Edge Function (Decision #344 (a)).** This follows ruling C4
+(a) of #343: app routes plus pg_cron `http` jobs carry integration work, so `supabase/functions/`
 stays empty. `POST /api/comms/dispatch` is thin over `@server/services/comms/NotificationDispatchService`:
 
 - **Two doors.** The trigger above posts `{notification_id}` to it through pg_net with

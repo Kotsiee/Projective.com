@@ -190,7 +190,7 @@ async function loadKeyRing(): Promise<KeyRing> {
 /**
  * Refuse to boot with the integrations gate on and a ring that cannot load: no usable active key, a
  * malformed previous key, a previous key equal to the active one, or two colliding `key_id`s. Called
- * once by `apps/web/main.ts` after the env files load, in production too; throws, so the server never
+ * once by `apps/web/server.ts` after the env files load, in production too; throws, so the server never
  * starts listening.
  */
 export function assertVaultKeyAllowed(): void {

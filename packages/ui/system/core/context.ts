@@ -2,10 +2,10 @@
  * DesignSystemContext — the active layout-configuration tokens, exposed two ways:
  *
  *  1. A module-singleton signal store (`dsConfig`) shared across every island — this is the
- *     reliable cross-island channel in Fresh, where a Preact Context does NOT propagate between
+ *     reliable cross-island channel, because a Preact Context does NOT propagate between
  *     independently-hydrated islands. Components style themselves from the emitted `--*` CSS
  *     variables (which live on :root), so they are themed regardless of island boundaries.
- *  2. A Preact Context (`DesignSystemContext`) for nested/scoped overrides and for non-Fresh SPA
+ *  2. A Preact Context (`DesignSystemContext`) for nested/scoped overrides and for SPA
  *     consumers where context crosses freely. Read it with `useDesignSystem()`.
  *
  * See DESIGN_SYSTEM.md §C.6.

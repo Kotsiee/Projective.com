@@ -1,10 +1,9 @@
 /// <reference lib="dom" />
 /**
- * The client navigation runtime of the page and island layer (RT10 step 1, Decision #761). Under
- * `PAGE_RENDERER=own` it takes the clicks and history traversals that Fresh 2.3's client runtime
- * takes, and answers them the same way, so the five Partials surfaces (Decisions #699, #704, #707)
- * and `apps/web/utils/partial-swap.ts`, which runs everything around their swaps, behave as they do
- * under Fresh. The boot module starts it before any island mounts.
+ * The client navigation runtime of the page and island layer (Decision #761). It takes the clicks
+ * and history traversals the five Partials surfaces (Decisions #699, #704, #707) navigate with, and
+ * swaps their partials in place; `apps/web/utils/partial-swap.ts` runs everything around a swap.
+ * The boot module starts it before any island mounts.
  *
  * - **Click.** A primary click with no modifier, not already prevented, on a same-origin `<a>` whose
  *   nearest `[f-client-nav]` (the anchor itself included) is not `"false"`, whose `href` is not a
@@ -25,18 +24,17 @@
  *   partial range it carries swapped into the partial of that name on screen (a `PartialHost`,
  *   `revive.ts`, wherever it sits: its own root or an island's slot). The new content is read back
  *   into vnodes, so Preact diffs it against what is on screen: an island with the same key keeps its
- *   instance, and one whose key changed mounts anew, as under Fresh.
+ *   instance, and one whose key changed mounts anew.
  * - **Full load.** An answer that is not HTML, comes from another build, applies to no partial on
- *   screen, or fails in any way reloads the address the click pushed, as the swap engine does when
- *   Fresh's navigation rejects. One exception, also Fresh's: a redirect to a page without those
- *   partials is followed as a new entry.
+ *   screen, or fails in any way reloads the address the click pushed. One
+ *   exception: a redirect to a page without those partials is followed as a new entry.
  * - **Superseded.** A navigation that starts while another is in flight wins; the earlier answer is
  *   dropped.
  * - **Links.** No `aria-current` is stamped after a swap, as none is on the server (Decision #760
  *   (b)): a component that marks its current link does so itself.
  *
- * Fresh's client navigation does more, and none of it is used here, so none of it is ported:
- * `f-partial` on links, forms and buttons, the append and prepend modes, and `f-view-transition`.
+ * There is no `f-partial` on links, forms or buttons, no append or prepend mode and no
+ * `f-view-transition`: the app uses none of them.
  */
 
 import type { ComponentType } from "preact";
@@ -121,13 +119,12 @@ function clickFacts(event: MouseEvent): NavClickFacts | null {
 
 /**
  * A history entry the runtime wrote. `fClientNav` marks it as one a traversal swaps in place; the
- * swap engine (`isClientNavState`) and the catalogue's stores read it, and Fresh writes the same
- * shape, so the app reads one contract under either renderer.
+ * swap engine (`isClientNavState`) and the catalogue's stores read it.
  */
 export interface NavEntryState {
 	fClientNav: true;
 	/**
-	 * A count of the runtime's pushes. As in Fresh, a pushed entry carries the count from before its
+	 * A count of the runtime's pushes. A pushed entry carries the count from before its
 	 * push, so it reads the same as the entry it was pushed from.
 	 */
 	index: number;
@@ -156,7 +153,7 @@ function pushEntry(next: URL): void {
 // #region Head
 
 /**
- * Merges a fetched page's `<head>` into the document's, as Fresh's runtime does, so a swap leaves the
+ * Merges a fetched page's `<head>` into the document's, so a swap leaves the
  * head what a full load of the address would mostly have written:
  *
  * - a `<meta>` by its `name`, `property` or `http-equiv`: an existing one takes the new `content`,
@@ -323,7 +320,7 @@ function onPopState(event: PopStateEvent): void {
 
 /**
  * Loads the page in full: the address shown, reloaded, or the one a redirect named, followed as a new
- * entry, as Fresh follows a redirect whose page has no partials.
+ * entry.
  */
 function fullLoad(redirect: URL | null): void {
 	if (redirect === null || redirect.href === location.href) location.reload();

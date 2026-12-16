@@ -2,11 +2,11 @@ import { assertEquals, assertThrows } from "@std/assert";
 import {
 	buildRouteTable,
 	compareRoutePrecedence,
-	freshPattern,
 	matchKind,
 	parseSegment,
 	routeIdOf,
 	routeParams,
+	routePattern,
 	urlSegments,
 } from "@features/http/core/route-table.ts";
 import { test } from "@projective/testing";
@@ -23,17 +23,17 @@ const noop = () => Promise.resolve({});
 
 // #region Segments and patterns
 
-test("route-table: each segment syntax maps to Fresh's pattern", () => {
-	assertEquals(freshPattern(segmentsOf("/api/projects/[id]")), "/api/projects/:id");
-	assertEquals(freshPattern(segmentsOf("/api/registry/[...path]")), "/api/registry/:path*");
-	assertEquals(freshPattern(segmentsOf("/api/(group)/help/index")), "/api/help");
-	assertEquals(freshPattern(segmentsOf("/index")), "/");
+test("route-table: each segment syntax maps to its pattern", () => {
+	assertEquals(routePattern(segmentsOf("/api/projects/[id]")), "/api/projects/:id");
+	assertEquals(routePattern(segmentsOf("/api/registry/[...path]")), "/api/registry/:path*");
+	assertEquals(routePattern(segmentsOf("/api/(group)/help/index")), "/api/help");
+	assertEquals(routePattern(segmentsOf("/index")), "/");
 	assertEquals(matchKind(segmentsOf("/api/help")), "static");
 	assertEquals(matchKind(segmentsOf("/api/x/[id]")), "dynamic");
 	assertEquals(matchKind(segmentsOf("/api/x/[...rest]")), "catchAll");
 });
 
-test("route-table: syntax Fresh routes differently is refused, not guessed", () => {
+test("route-table: syntax the table does not route is refused, not guessed", () => {
 	for (
 		const id of [
 			"/api/[[opt]]",
@@ -62,7 +62,7 @@ test("route-table: route ids skip special, test and private files", () => {
 
 // #region Params
 
-test("route-table: params decode as Fresh's decodeURI does", () => {
+test("route-table: params decode as decodeURI does", () => {
 	const segments = segmentsOf("/api/x/[id]/[...rest]");
 	const params = routeParams(segments, "/api/x/a%20b/one/two%2Fthree");
 	assertEquals({ ...params }, { id: "a b", rest: "one/two%2Fthree" });

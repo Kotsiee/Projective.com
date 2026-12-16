@@ -66,8 +66,9 @@ test("screen share — no group middleware writes or replaces ctx.state.screenSh
 
 /**
  * `skipAppWrapper` is the one opt-out of `_app.tsx`. `skipInheritedLayouts` drops a group's
- * `_layout.tsx` files and keeps the app wrapper (Fresh composes `_app` unless `skipAppWrapper` is set),
- * so a shell-less page such as the `/meet` lobby (Decision #703) still renders through `_app.tsx`.
+ * `_layout.tsx` files and keeps the app wrapper (the page layer composes `_app` unless
+ * `skipAppWrapper` is set), so a shell-less page such as the `/meet` lobby (Decision #703) still
+ * renders through `_app.tsx`.
  */
 test("screen share — no route opts out of the app wrapper", async () => {
 	const routes = await routeFiles(() => true);

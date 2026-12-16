@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { boardRouteAnswer, resolveBoardPage } from "@web/features/projects/core/board-ssr.ts";
 import ProjectBoard from "@web/features/projects/islands/ProjectBoard.island.tsx";

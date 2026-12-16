@@ -19,7 +19,7 @@ export interface MobileMenuProps {
  * Interactive — hydrate it in the app via a `features/<group>/islands/` wrapper.
  *
  * The overlay (and its `children` slot) is ALWAYS rendered and toggled via `data-open` so open/close
- * is an in-place attribute patch — robust across Fresh island hydration (conditionally *adding* a
+ * is an in-place attribute patch — robust across island hydration (conditionally *adding* a
  * node at a fragment root, or a slot only SSR-rendered while open, does not mount reliably). Escape
  * closes it through the shared overlay stack; the bottom utility bar is still to come. The overlay is
  * projected through {@link BodyPortal}, which renders imperatively on the client, so the attribute

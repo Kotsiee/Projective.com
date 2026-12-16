@@ -253,7 +253,7 @@ re-measuring a beat after the band flips because that reveal moves the page with
 `.pf-tabpanel__pane[data-pf-panel]` each, all but the active one `hidden` (out of view, the tab
 order and the accessibility tree). A tab press in `ProfileTabs` flips those `hidden` attributes,
 moves the address with `pushState` and sets the document title. Nothing above the bar re-renders,
-so there is no flicker and no layout shift. Fresh Partials stay retired (Decision #52). Each tab is
+so there is no flicker and no layout shift. Partials stay retired here (Decision #52). Each tab is
 still a real `<a>`: a modified or middle click opens a new tab, and with no script the press is an
 ordinary navigation. Where the reader lands is the pure `core/tab-scroll.ts` `tabSwitchLanding`:
 above the bar they stay put; inside the old section they land at the top of the new one, the bar

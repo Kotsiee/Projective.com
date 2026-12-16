@@ -13,11 +13,11 @@ Agency" logic.
 | Layer | Choice | Rationale |
 | :-- | :-- | :-- |
 | **Runtime** | **Deno 2.x** | Secure-by-default, native TypeScript support, and zero-config workspace management. |
-| **Framework** | **Fresh 2.x** | **Islands Architecture** ensures zero-JS by default for public pages with selective hydration for complex dashboards. |
+| **Framework** | **Hono + Preact, on our own page layer** | **Islands Architecture** ensures zero-JS by default for public pages with selective hydration for complex dashboards. |
 | **Language** | **TypeScript** | Strict typing is non-negotiable for our $W_i$ (Workload Intensity) math and financial ledger integrity. |
 | **Database** | **Supabase (PostgreSQL)** | Relational integrity for Escrow/Wallets, combined with built-in **Row Level Security (RLS)** and Realtime. |
 | **Architecture** | **Modular Monolith** | Physical integration with logical isolation allows for shared types and simplified deployment. |
-| **API Strategy** | **Integrated Handlers** | Deno Handlers within Fresh routes allow for "Thin Controllers" to call "Fat Services" with zero network latency. |
+| **API Strategy** | **Integrated Handlers** | Handlers inside the app's route files allow for "Thin Controllers" to call "Fat Services" with zero network latency. |
 | **Styling** | **Pure CSS + BEM** | Native CSS nesting and variables ensure high performance without the build-step overhead of CSS-in-JS. |
 
 ### Architectural Strategy: The Modular Monolith
@@ -36,7 +36,7 @@ To avoid the complexity of microservices while maintaining clean boundaries, Pro
 ## Libraries
 
 Projective operates on a "Performance-First" philosophy. To maintain the leanest possible hydration
-profile in our Fresh Islands, we prioritize **In-House Built Components** over generic, bloated UI
+profile in our islands, we prioritize **In-House Built Components** over generic, bloated UI
 libraries. This ensures complete control over the DOM, CSS-BEM adherence, and optimal performance
 for complex data-heavy views.
 
@@ -99,7 +99,7 @@ are encapsulated in specialized Islands:
 
 Projective follows a Domain-Driven Design (DDD) approach within a Deno 2.x Workspace monorepo. This
 structure ensures that features are encapsulated, logic is shared efficiently via local packages,
-and the Fresh 2.x (Vite-based) routing remains thin and performant.
+and the file-based routing remains thin and performant.
 
 ### The Unified Internal Structure (features, packages, sub-packages)
 
@@ -146,40 +146,11 @@ apps/web/features/[feature-group]/[sub-feature]/
 └── services/           # (feature-only) API callers / logic
 ```
 
-### 3. Fresh 2.x Vite Configuration
+### 3. Vite Configuration
 
-We utilise the Fresh Vite plugin to customize the crawling behavior of our monorepo. This allows us
-to treat local feature directories as sources for islands and routes, maintaining strict separation
-of concerns.
-
-```ts
-/*
- * apps/web/vite.config.ts
- * Configures the Fresh 2.x Vite environment for Projective.
- */
-import { defineConfig } from "vite";
-import fresh from "@fresh/vite";
-
-export default defineConfig({
-	plugins: [
-		fresh({
-			serverEntry: "./main.ts",
-			clientEntry: "./client.ts",
-			// Define centralized directories for standard Fresh behavior
-			islandsDir: "./islands",
-			routeDir: "./routes",
-			staticDir: ["static", "generated"],
-			// Allow Fresh to discover islands within the features/ directory
-			islandSpecifiers: [
-				"./features/**/islands/*.island.tsx",
-				"@projective/ui/*.island.tsx",
-			],
-			// Ignore folders to prevent route collisions during crawling
-			ignore: [/[\\/]internal[\\/]/],
-		}),
-	],
-});
-```
+The root `vite.config.ts` runs our own Vite plugin, `projectiveIslands()` (`packages/render`), which
+finds the islands in the feature folders and in `packages/ui`, so each feature keeps its islands beside
+its other code. The routes stay in `apps/web/routes/`. `SYSTEM_ARCHITECTURE.md` §2 describes the layer.
 
 ### 4. Path Alias Strategy
 

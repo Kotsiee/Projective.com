@@ -49,7 +49,7 @@ same reason (Decision #477, PRD-C9): its one caller is the definer trigger
 
 ## The connector runtime's doors
 
-The app makes the network calls (Fresh routes plus pg_cron `http` jobs, Decision #343, ruling C4 (a))
+The app makes the network calls (app routes plus pg_cron `http` jobs, Decision #343, ruling C4 (a))
 and each function here is one SQL call, so a connection, its sealed tokens and its audit line land or
 fail together. All live in `00001500`, run `SECURITY DEFINER` with `search_path = ''`, and are the
 **service role's alone** unless noted. None sees a plaintext: `p_secret` is the envelope

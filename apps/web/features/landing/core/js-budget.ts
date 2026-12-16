@@ -4,10 +4,10 @@
  * around it: it reads a production build, gzips each chunk and prints the verdict.
  *
  * What "initial" means. A built page loads one module script, `import { boot } from "<client
- * entry>"` followed by an `import` of every island the server render met (Fresh's
- * `FreshRuntimeScript`, mirrored by its `Link: rel=modulepreload` header). The browser then fetches
+ * entry>"` followed by an `import` of every island the server render met, mirrored by the answer's
+ * `Link: rel=modulepreload` header. The browser then fetches
  * the static-import closure of those modules. So a page's initial JS is the client entry
- * (`fresh:client-entry`, which carries `apps/web/client.ts`), each rendered island, and every chunk
+ * (`pj:client-entry`, which carries `apps/web/client.ts`), each rendered island, and every chunk
  * they import statically, each file counted once. A `dynamicImports` edge is lazy: its chunk loads
  * only when the code calls `import()`, so it is reported apart and sits outside the initial budget.
  *
@@ -338,8 +338,8 @@ export interface ManifestChunk {
 /** Vite's client manifest: chunks by key (a module path relative to the Vite root, or `_<chunk>`). */
 export type ClientManifest = Readonly<Record<string, ManifestChunk>>;
 
-/** The suffix of the key (and `src`) of Fresh's virtual client entry. */
-const CLIENT_ENTRY_SUFFIX = "fresh:client-entry";
+/** The suffix of the key (and `src`) of the virtual client entry `projective:islands` builds. */
+const CLIENT_ENTRY_SUFFIX = "pj:client-entry";
 
 /**
  * The manifest key of a repository-relative module: Vite keys a module by its path relative to its
@@ -353,9 +353,9 @@ export function manifestKeyOf(path: string, viteRoot = "apps/web"): string {
 }
 
 /**
- * The key of Fresh's client entry.
+ * The key of the client entry.
  *
- * @throws When the manifest has none (not a Fresh client build).
+ * @throws When the manifest has none (not a client build of the app).
  */
 export function clientEntryKey(manifest: ClientManifest): string {
 	for (const [key, chunk] of Object.entries(manifest)) {
@@ -366,12 +366,11 @@ export function clientEntryKey(manifest: ClientManifest): string {
 
 /**
  * The build id the measurement writes into the client entry in place of the one the build embedded
- * (Decision #302 (E)). Fresh writes `BUILD_ID` — the commit checked out at build time — into the
- * client entry as a 40-hex string, and gzip of 40 random hex characters varies by up to about 11
- * bytes from one commit to the next, so the held pin (Decision #289 (A), no headroom) would pass or
- * fail on the commit's hash alone. This stand-in is the id the pin's own build carried (merge
- * `1d90ea0b`: 110,845 bytes is exactly the client entry gzipped with it plus the other baseline
- * chunks), so every reading is measured as the pin was.
+ * (Decision #302 (E)). The build writes its id, 40 random hex characters, into the client
+ * entry, and gzip of them varies by up to about 11 bytes from one build to the next, so the held
+ * pin (Decision #289 (A), no headroom) would pass or fail on the id alone. This stand-in is the id
+ * the pin's own build carried (merge `1d90ea0b`: 110,845 bytes is exactly the client entry gzipped
+ * with it plus the other baseline chunks), so every reading is measured as the pin was.
  */
 export const BUILD_ID_STANDIN = "1d90ea0b86fe53261305cdc0124e1b24899cda68";
 

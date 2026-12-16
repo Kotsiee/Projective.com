@@ -215,7 +215,7 @@ _feature components, Decision #709._
 These live in `apps/web/features/home/` and are not roster entries; §D.14 describes the behaviour.
 
 - **`HomeBody`** (component) is the frame all three tabs render in: `.home-frame` (no box:
-  `display: contents`) with the persistent `HomeSwap` island and the `home-body` Fresh Partial,
+  `display: contents`) with the persistent `HomeSwap` island and the `home-body` Partial,
   which holds the tab's view. It keys every island in the body by a per-request stamp
   (`homeStamp`), passed down through `HomeStampContext` so the views' deep islands (charts,
   `MoneyView`, `ScrollRail`, the readiness strips) take it too and a swap always remounts them

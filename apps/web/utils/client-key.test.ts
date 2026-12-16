@@ -1,6 +1,6 @@
 /**
  * The per-IP rate-limit key (Decision #296 (F)): a real peer is its own key, and the dev server's
- * peer header is read only for Fresh's placeholder address, so it can never be forged in production.
+ * peer header is read only for the placeholder address, so it can never be forged in production.
  */
 import { assert, assertEquals } from "@std/assert";
 import { clientKey, DEV_REMOTE_HEADER, isPlaceholderAddr } from "./client-key.ts";
@@ -18,7 +18,7 @@ test("clientKey: a real peer's hostname, a unix socket's transport", () => {
 	assertEquals(clientKey({ transport: "unix", path: "/tmp/app.sock" }), "unix");
 });
 
-test("clientKey: the dev peer header splits Fresh's one placeholder bucket", () => {
+test("clientKey: the dev peer header splits the one placeholder bucket", () => {
 	assert(isPlaceholderAddr(placeholder));
 	const a = new Headers({ [DEV_REMOTE_HEADER]: "127.0.0.11" });
 	const b = new Headers({ [DEV_REMOTE_HEADER]: " ::ffff:127.0.0.12 " });
@@ -42,9 +42,5 @@ test("the dev-server plugin writes the header this helper reads", async () => {
 	const config = await readFile(new URL("../../../vite.config.ts", import.meta.url), "utf8");
 	assert(config.includes(`"${DEV_REMOTE_HEADER}"`), "vite.config.ts names the same header");
 	assert(config.includes("projective:dev-client-address"));
-	const listed = config.lastIndexOf("devClientAddress(),");
-	assert(
-		listed > 0 && listed < config.lastIndexOf("fresh({"),
-		"the plugin is listed ahead of fresh(), so its middleware runs before the app's",
-	);
+	assert(config.includes("devClientAddress(),"), "the plugin is in the plugin list");
 });

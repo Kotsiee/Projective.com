@@ -1,4 +1,4 @@
-import { HttpError, page } from "fresh";
+import { HttpError, page } from "@projective/render";
 import { Container } from "@projective/ui/layout";
 import { EmptyState } from "@projective/ui/utils";
 import { define } from "@web/utils/state.ts";

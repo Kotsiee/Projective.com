@@ -121,7 +121,7 @@ async function signedIn(browser: Browser): Promise<BrowserContext> {
 }
 
 /**
- * Fresh pages revive islands on a later task (island hydration), so wait for the module graph. A
+ * Pages mount islands on a later task (island hydration), so wait for the module graph. A
  * long-lived request (a live transport) can hold `networkidle` off, so it is a bounded wait.
  */
 async function settle(page: Page): Promise<void> {

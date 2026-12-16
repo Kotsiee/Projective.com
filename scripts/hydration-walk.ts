@@ -1,18 +1,18 @@
 /// <reference lib="dom" />
 /**
- * RT9's hydration walk (Decision #756 (G)(6)), dev only: loads pages from a running server built with
- * `PAGE_RENDERER=own` in headless Chromium, and proves each island came alive the way it does under
- * Fresh.
+ * `deno task hydration:walk`, dev only: loads pages from a running server in headless Chromium and
+ * proves each island came alive (Decision #756 (G)(6)).
  *
- * Each route is loaded three times. Twice from the own server: once as served, where the boot module
- * mounts every island with Preact's `render()`, as Fresh does (Decision #760 (c)), and once with
+ * Each route is loaded twice from the server under test: once as served, where the boot module
+ * mounts every island with Preact's `render()` (Decision #760 (c)), and once with
  * `globalThis.__pjMount = "hydrate"` set before any page script runs, where it mounts with
- * `hydrate()`. And once from the Fresh server when `--fresh` names one. Then, per page:
+ * `hydrate()`. With `--against` it is loaded a third time from another build's server, as served:
+ * the build from before a change, such as `page:parity`'s base. Then, per page:
  * - every island range the server wrote was mounted (the boot module's `__pjBoot` counts);
- * - each island carries the event listeners it carries under Fresh, counted per element by wrapping
- *   `EventTarget.prototype.addEventListener` before any page script runs: an island that mounted but
- *   wired nothing would show here;
- * - no console error or uncaught exception that the same page under Fresh does not also raise;
+ * - with `--against`, each island carries the event listeners it carries there, counted per element
+ *   by wrapping `EventTarget.prototype.addEventListener` before any page script runs: an island
+ *   that mounted but wired nothing would show here;
+ * - no console error or uncaught exception, except one the same page raises under `--against` too;
  * - and, measured apart, where each island's DOM after `hydrate()` differs from its DOM as served.
  *   `hydrate()` keeps whatever the server wrote where the client would write something else;
  *   `render()` repairs it. So a difference is a server/client mismatch that `render()` hides, and
@@ -20,16 +20,16 @@
  *   excused, because they change nothing a reader or a script sees: attributes compare in name
  *   order (`render()` drops an attribute the server wrote in another case, `tabindex` for
  *   `tabIndex`, and adds it back last), a `style` attribute compares as the browser parses it (the
- *   server writes `--x:1`, the browser `--x: 1`), and `data-frsh-key`, Fresh's key marker that
- *   nothing reads under `own` (RT10 retires it), is dropped. A difference whose two sides differ
- *   only in an id's number is reported as an id mismatch.
+ *   server writes `--x:1`, the browser `--x: 1`), and `data-frsh-key`, which only the mount
+ *   reads, is dropped. A difference whose two sides differ only in an id's number is reported as an
+ *   id mismatch.
  *
  * No write leaves the browser: every request to `/api` other than a GET is aborted.
  *
- * Usage: `deno task hydration:walk --own http://127.0.0.1:13912 [--fresh http://127.0.0.1:13911]`.
+ * Usage: `deno task hydration:walk --url http://127.0.0.1:8080 [--against http://127.0.0.1:13911]`.
  * Flags:
- * - `--own`: the own server, a local URL (required).
- * - `--fresh`: the Fresh server to compare listeners and console errors with.
+ * - `--url`: the server under test, a local URL (required).
+ * - `--against`: another build's server, to compare listeners and console errors with.
  * - `--route <path>`, repeatable: guest routes in place of the default ten.
  * - `--signed-in <path>`, repeatable: routes walked as `--as`.
  * - `--as <handle>`: the seed persona (default `marisdelacroix`).
@@ -72,8 +72,8 @@ const SIGNED_IN_ROUTES = [
 ];
 
 interface Flags {
-	own: URL;
-	fresh: URL | null;
+	url: URL;
+	against: URL | null;
 	guest: string[];
 	signedIn: string[];
 	persona: string;
@@ -96,8 +96,8 @@ function localUrl(flag: string, value: string): URL {
 
 /** Read the flags, or throw a message for exit 2. */
 export function parseFlags(args: readonly string[]): Flags {
-	let own: URL | null = null;
-	let fresh: URL | null = null;
+	let url: URL | null = null;
+	let against: URL | null = null;
 	const guest: string[] = [];
 	const signedIn: string[] = [];
 	let persona = "marisdelacroix";
@@ -110,8 +110,8 @@ export function parseFlags(args: readonly string[]): Flags {
 			if (v === undefined) throw new Error(`${flag} needs a value`);
 			return v;
 		};
-		if (flag === "--own") own = localUrl(flag, value());
-		else if (flag === "--fresh") fresh = localUrl(flag, value());
+		if (flag === "--url") url = localUrl(flag, value());
+		else if (flag === "--against") against = localUrl(flag, value());
 		else if (flag === "--route") guest.push(value());
 		else if (flag === "--signed-in") signedIn.push(value());
 		else if (flag === "--as") persona = value();
@@ -119,17 +119,15 @@ export function parseFlags(args: readonly string[]): Flags {
 		else if (flag === "--hydrate-gate") hydrateGate = true;
 		else throw new Error(`unknown flag ${flag}`);
 	}
-	if (own === null) {
-		throw new Error("--own is required: the URL of a server built with PAGE_RENDERER=own");
-	}
+	if (url === null) throw new Error("--url is required: the server under test");
 	if (!/^[a-z0-9_]+$/.test(persona)) throw new Error("--as takes a seed handle");
 	for (const path of [...guest, ...signedIn]) {
 		if (!path.startsWith("/")) throw new Error(`a route is a path from /, got ${path}`);
 	}
 	const custom = guest.length + signedIn.length > 0;
 	return {
-		own,
-		fresh,
+		url,
+		against,
 		guest: custom ? guest : GUEST_ROUTES,
 		signedIn: custom ? signedIn : SIGNED_IN_ROUTES,
 		persona,
@@ -169,14 +167,14 @@ export interface IslandSnapshot {
 /** What one load of a page found. */
 interface PageSnapshot {
 	islands: IslandSnapshot[];
-	/** The boot module's counts; `null` under Fresh. */
+	/** The boot module's counts; `null` when it never ran. */
 	boot: { islands: number; mounted: number } | null;
-	/** Listeners over every element in `<body>`, for a server whose ranges are gone after mounting. */
+	/** Listeners over every element in `<body>`. */
 	bodyListeners: Record<string, number>;
 	errors: string[];
 }
 
-/** Runs in the page: the root island ranges (`pj:` or `frsh:`), each serialised with its listeners. */
+/** Runs in the page: the root island ranges, each serialised with its listeners. */
 function snapshotInPage(): Omit<PageSnapshot, "errors"> {
 	const counts =
 		(globalThis as unknown as { __pjListeners: WeakMap<Element, Record<string, number>> })
@@ -210,8 +208,8 @@ function snapshotInPage(): Omit<PageSnapshot, "errors"> {
 		}</${el.localName}>`;
 	};
 	const islands: IslandSnapshot[] = [];
-	const open = /^(?:pj|frsh):island:([^:]*):/;
-	const close = /^\/(?:pj|frsh):island$/;
+	const open = /^pj:island:([^:]*):/;
+	const close = /^\/pj:island$/;
 	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
 	let depth = 0;
 	let start: Comment | null = null;
@@ -267,7 +265,6 @@ async function load(
 	base: URL,
 	path: string,
 	mode: Mode,
-	own: boolean,
 ): Promise<PageSnapshot> {
 	const page: Page = await context.newPage();
 	const errors: string[] = [];
@@ -278,17 +275,14 @@ async function load(
 	try {
 		if (mode === "hydrate") await page.addInitScript(`globalThis.__pjMount = "hydrate";`);
 		await page.goto(new URL(path, base).href, { waitUntil: "load", timeout: 120_000 });
-		if (own) {
-			await page.waitForFunction(
-				() => {
-					const marks =
-						(globalThis as { __pjBoot?: { islands: number; mounted: number } }).__pjBoot;
-					return marks !== undefined && marks.mounted >= marks.islands;
-				},
-				undefined,
-				{ timeout: 60_000 },
-			).catch(() => {});
-		}
+		await page.waitForFunction(
+			() => {
+				const marks = (globalThis as { __pjBoot?: { islands: number; mounted: number } }).__pjBoot;
+				return marks !== undefined && marks.mounted >= marks.islands;
+			},
+			undefined,
+			{ timeout: 60_000 },
+		).catch(() => {});
 		await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
 		await page.waitForTimeout(500);
 		const snapshot = await page.evaluate(snapshotInPage);
@@ -298,13 +292,11 @@ async function load(
 	}
 }
 
-/** Listener counts that differ between two islands, as `type fresh → own`. */
-function listenerDiff(fresh: Record<string, number>, own: Record<string, number>): string[] {
+/** Listener counts that differ between two islands, as `type against → tested`. */
+function listenerDiff(a: Record<string, number>, b: Record<string, number>): string[] {
 	const out: string[] = [];
-	for (const type of [...new Set([...Object.keys(fresh), ...Object.keys(own)])].sort()) {
-		if ((fresh[type] ?? 0) !== (own[type] ?? 0)) {
-			out.push(`${type} ${fresh[type] ?? 0} → ${own[type] ?? 0}`);
-		}
+	for (const type of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+		if ((a[type] ?? 0) !== (b[type] ?? 0)) out.push(`${type} ${a[type] ?? 0} → ${b[type] ?? 0}`);
 	}
 	return out;
 }
@@ -342,7 +334,7 @@ interface RouteResult {
 	identity: string;
 	islands: number;
 	mounted: number;
-	listeners: { own: number; fresh: number | null };
+	listeners: { tested: number; against: number | null };
 	/** Mounting, listener and console failures. */
 	failures: string[];
 	/** Where `hydrate()` would keep the server's DOM that `render()`, as served, repairs. */
@@ -350,20 +342,21 @@ interface RouteResult {
 }
 
 /**
- * Compare one route's three loads: the own page as served (judged), the same page mounted with
- * `hydrate()` (measured against it), and Fresh's (the oracle for listeners and console errors).
+ * Compare one route's loads: the page as served (judged), the same page mounted with `hydrate()`
+ * (measured against it), and the other build's, when there is one (the oracle for listeners and
+ * console errors).
  */
 export function judge(
 	path: string,
 	identity: string,
 	served: PageSnapshot,
 	hydrated: PageSnapshot,
-	fresh: PageSnapshot | null,
+	against: PageSnapshot | null,
 ): RouteResult {
 	const failures: string[] = [];
 	const boot = served.boot;
 	if (boot === null) {
-		failures.push("no boot module ran: is this server built with PAGE_RENDERER=own?");
+		failures.push("no boot module ran");
 	} else if (boot.mounted < boot.islands) {
 		failures.push(`${boot.islands - boot.mounted} of ${boot.islands} islands never mounted`);
 	}
@@ -379,22 +372,18 @@ export function judge(
 	}
 	const total = (listeners: Record<string, number>) =>
 		Object.values(listeners).reduce((n, v) => n + v, 0);
-	if (fresh !== null) {
-		if (fresh.islands.length === served.islands.length && fresh.islands.length > 0) {
-			for (let i = 0; i < fresh.islands.length; i++) {
-				const [f, o] = [fresh.islands[i], served.islands[i]];
-				const diff = listenerDiff(f.listeners, o.listeners);
-				if (f.name !== o.name) {
-					failures.push(`island #${i}: ${f.name} under Fresh, ${o.name} under own`);
-				} else if (diff.length > 0) failures.push(`${o.name} #${i}: listeners ${diff.join(", ")}`);
+	if (against !== null) {
+		if (against.islands.length === served.islands.length) {
+			for (let i = 0; i < against.islands.length; i++) {
+				const [a, b] = [against.islands[i], served.islands[i]];
+				const diff = listenerDiff(a.listeners, b.listeners);
+				if (a.name !== b.name) failures.push(`island #${i}: ${a.name} there, ${b.name} here`);
+				else if (diff.length > 0) failures.push(`${b.name} #${i}: listeners ${diff.join(", ")}`);
 			}
 		} else {
-			const diff = listenerDiff(fresh.bodyListeners, served.bodyListeners);
-			if (diff.length > 0) {
-				failures.push(`page listeners (Fresh's ranges are not comparable): ${diff.join(", ")}`);
-			}
+			failures.push(`${against.islands.length} islands there, ${served.islands.length} here`);
 		}
-		const known = new Set(fresh.errors.map(errorKey));
+		const known = new Set(against.errors.map(errorKey));
 		for (const error of served.errors) {
 			if (!known.has(errorKey(error))) failures.push(`console: ${error.slice(0, 300)}`);
 		}
@@ -407,8 +396,8 @@ export function judge(
 		islands: boot?.islands ?? 0,
 		mounted: boot?.mounted ?? 0,
 		listeners: {
-			own: total(served.bodyListeners),
-			fresh: fresh ? total(fresh.bodyListeners) : null,
+			tested: total(served.bodyListeners),
+			against: against ? total(against.bodyListeners) : null,
 		},
 		failures,
 		mismatches: found,
@@ -492,19 +481,18 @@ async function main(): Promise<number> {
 		) {
 			if (paths.length === 0) continue;
 			const persona = identity === "guest" ? null : identity;
-			const own = await contextFor(browser, flags.own, persona);
-			const fresh = flags.fresh ? await contextFor(browser, flags.fresh, persona) : null;
+			const tested = await contextFor(browser, flags.url, persona);
+			const other = flags.against ? await contextFor(browser, flags.against, persona) : null;
 			for (const path of paths) {
-				const served = await load(own, flags.own, path, "render", true);
-				const hydrated = await load(own, flags.own, path, "hydrate", true);
-				const oracle = fresh && flags.fresh
-					? await load(fresh, flags.fresh, path, "render", false)
+				const served = await load(tested, flags.url, path, "render");
+				const hydrated = await load(tested, flags.url, path, "hydrate");
+				const oracle = other && flags.against
+					? await load(other, flags.against, path, "render")
 					: null;
 				const result = judge(path, identity, served, hydrated, oracle);
 				results.push(result);
-				const listeners = result.listeners.fresh === null
-					? `${result.listeners.own} listeners`
-					: `listeners fresh ${result.listeners.fresh}, own ${result.listeners.own}`;
+				const listeners = `${result.listeners.tested} listeners` +
+					(result.listeners.against === null ? "" : ` (${result.listeners.against} there)`);
 				const verdict = result.failures.length ? "fail" : result.mismatches.length ? "diff" : "ok";
 				const ids = result.mismatches.filter((m) => m.kind === "id").length;
 				console.log(
@@ -521,8 +509,8 @@ async function main(): Promise<number> {
 					);
 				}
 			}
-			await own.close();
-			await fresh?.close();
+			await tested.close();
+			await other?.close();
 		}
 		await mkdir(`${ROOT}apps/web/_fresh/parity`, { recursive: true });
 		await writeFile(`${ROOT}${REPORT}`, JSON.stringify(results, null, "\t"));

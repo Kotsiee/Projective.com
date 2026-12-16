@@ -139,7 +139,7 @@ export function stripeSettings(): StripeSettings | null {
 
 /**
  * Refuse to boot with a LIVE Stripe secret key anywhere but `DENO_ENV=production`: a development or
- * staging process must never be able to move real money. Called once by `apps/web/main.ts` after the
+ * staging process must never be able to move real money. Called once by `apps/web/server.ts` after the
  * env files load; throws, so the server never starts listening.
  */
 export function assertStripeKeyAllowed(

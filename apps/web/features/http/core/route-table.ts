@@ -1,19 +1,18 @@
 /**
  * The file route table: which file under `routes/` answers which URL, in which order, behind which
- * `_middleware.ts` files — read from the file names alone, by the rules Fresh 2's file router uses,
- * so a request reaches the same handler file whichever router dispatches it (Decision #756 (C)(2)).
+ * `_middleware.ts` files — read from the file names alone, by the rules Fresh 2's file router set,
+ * which the tree is written against (Decision #756 (C)(2)).
  *
- * The Hono layer reads it for `/api` today (`hono-app.ts`); RT9's page layer reads the same table and
- * the same {@link SEGMENT_RULES} for page routes. It imports no router and no runtime API: the
- * modules come in as loaders (Vite's `import.meta.glob` in the app, a directory walk in the tests),
- * so it runs unchanged on Deno and Node.
+ * The Hono layer reads it for `/api` (`hono-app.ts`); the page app (`page-app.ts`) reads the same
+ * {@link SEGMENT_RULES} and precedence for page routes. It imports no router and no runtime API:
+ * the modules come in as loaders (Vite's `import.meta.glob` in the app, a directory walk in the
+ * tests), so it runs unchanged on Deno and Node.
  *
  * The rules, measured against Fresh 2.3.3's pinned source (`fs_crawl.ts`, `router.ts`,
  * `segments.ts`, `commands.ts`):
  * - **A file's URL.** `[id]` is one segment bound to `id`; `[...rest]` is zero or more segments bound
- *   to `rest`; `(group)` adds no segment; a trailing `index` names its directory. Fresh also allows
- *   optional `[[id]]` and mixed segments (`[id]-x`); this table refuses them, by file, rather than
- *   guess, so a router never sees a file it would route differently.
+ *   to `rest`; `(group)` adds no segment; a trailing `index` names its directory. Optional
+ *   `[[id]]` and mixed segments (`[id]-x`) are refused, by file, when the table is built.
  * - **Precedence.** A static URL is matched exactly, before any pattern. Patterns are then tried in
  *   order, the first match winning: segment by segment, a literal before a `[param]` before a
  *   `[...catchAll]`, two of a kind in code-unit order, and the longer of two otherwise equal paths
@@ -21,7 +20,7 @@
  * - **Middleware.** A route runs the `_middleware.ts` of every directory from the routes root down to
  *   its own, outermost first. An `index` file's own directory is its own; a `[param]` directory is
  *   a directory like any other.
- * - **Params.** Each bound segment is `decodeURI`d as Fresh does (so `%2F` stays `%2F`); an empty
+ * - **Params.** Each bound segment is `decodeURI`d (so `%2F` stays `%2F`); an empty
  *   catch-all binds `""`.
  * - **Files.** `.ts`, `.tsx`, `.js` and `.jsx` route; test files (`*.test.ts`, `*_test.ts`) and
  *   anything under a `(_name)` folder do not.
@@ -48,12 +47,12 @@ export interface UrlSegment {
 /** How a route's URL is matched: exactly, by pattern, or by a pattern ending in a catch-all. */
 export type RouteMatchKind = "static" | "dynamic" | "catchAll";
 
-/** A Fresh-shaped middleware module: its default export is one function or a list of them. */
+/** A `_middleware` module: its default export is one function or a list of them. */
 export interface MiddlewareModule<F = unknown> {
 	default?: F | F[];
 }
 
-/** Loads a route module on its first request, as Fresh's lazy routes do. */
+/** Loads a route module on its first request. */
 export type RouteLoader<M = unknown> = () => Promise<M>;
 
 /** One routable file, with everything a router needs to register and dispatch it. */
@@ -64,7 +63,7 @@ export interface RouteEntry<M = unknown, F = unknown> {
 	id: string;
 	/** The visible URL segments, in order. */
 	segments: UrlSegment[];
-	/** The pattern string Fresh registers and reports as `ctx.route`, e.g. `/api/projects/:id`. */
+	/** The pattern string `ctx.route` reports, e.g. `/api/projects/:id`. */
 	pattern: string;
 	kind: RouteMatchKind;
 	/** The middleware functions this route runs, outermost first, flattened. */
@@ -112,9 +111,9 @@ export const SEGMENT_RULES: readonly { kind: SegmentKind; test: RegExp }[] = [
 
 /** File extensions a route or middleware file may have. */
 const ROUTE_FILE = /\.(?:tsx?|jsx?)$/;
-/** Fresh's test-file rule (`TEST_FILE_PATTERN`): such files never route. */
+/** Test files never route. */
 const TEST_FILE = /[._]test\.(?:[tj]sx?|[mc][tj]s)$/;
-/** A `(_name)` folder holds files that are not routes (Fresh's local islands among them). */
+/** A `(_name)` folder holds files that are not routes. */
 const PRIVATE_FOLDER = /\/\(_[^/]+\)\//;
 /** Special files: never routes. Middleware is read from its own map. */
 const SPECIAL_FILE = /^_(?:middleware|app|layout|error|404|500)$/;
@@ -149,8 +148,8 @@ export function urlSegments(segments: RouteSegment[], file: string): UrlSegment[
 	return out;
 }
 
-/** The pattern string Fresh registers for these segments: `/a/:id/:rest*`, or `/` for none. */
-export function freshPattern(segments: UrlSegment[]): string {
+/** The pattern string `ctx.route` reports for these segments: `/a/:id/:rest*`, or `/` for none. */
+export function routePattern(segments: UrlSegment[]): string {
 	if (segments.length === 0) return "/";
 	return segments.map((s) =>
 		s.kind === "static" ? `/${s.text}` : s.kind === "param" ? `/:${s.text}` : `/:${s.text}*`
@@ -170,7 +169,7 @@ export function matchKind(segments: UrlSegment[]): RouteMatchKind {
 
 const RANK: Record<UrlSegment["kind"], number> = { static: 2, param: 1, catchAll: 0 };
 
-/** A segment as it is written in the file name, which is what Fresh compares. */
+/** A segment as it is written in the file name, which is what precedence compares. */
 function written(segment: UrlSegment): string {
 	if (segment.kind === "param") return `[${segment.text}]`;
 	if (segment.kind === "catchAll") return `[...${segment.text}]`;
@@ -178,14 +177,13 @@ function written(segment: UrlSegment): string {
 }
 
 /**
- * Order two routes as Fresh tries them: statics before patterns; then, segment by segment, the higher
+ * Order two routes as they are tried: statics before patterns; then, segment by segment, the higher
  * rank first (literal, param, catch-all), two of a kind by their written text in code units, and the
  * longer path first.
  *
- * Order only decides between patterns that can match the same URL, and for those this is Fresh's
- * order. Fresh also ranks a `(group)` segment against its siblings (before a `[param]`, after a
- * literal); no `/api` route has a group, so RT9 measures that rule against the page routes before
- * relying on this function for them.
+ * Order only decides between patterns that can match the same URL. A `(group)` segment takes no
+ * part in it; `page-routing.contract.test.ts` checks that every page file still answers its own
+ * URL.
  */
 export function compareRoutePrecedence(a: UrlSegment[], b: UrlSegment[]): number {
 	const aStatic = matchKind(a) === "static";
@@ -208,9 +206,9 @@ export function compareRoutePrecedence(a: UrlSegment[], b: UrlSegment[]): number
 // #region Params
 
 /**
- * The params a matched route binds for a pathname, as Fresh binds them: each `[param]` takes its
+ * The params a matched route binds for a pathname: each `[param]` takes its
  * segment, a `[...rest]` the remaining segments joined by `/` (`""` when there are none), every value
- * `decodeURI`d. The object has no prototype, like Fresh's.
+ * `decodeURI`d. The object has no prototype.
  */
 export function routeParams(segments: UrlSegment[], pathname: string): Record<string, string> {
 	const params: Record<string, string> = Object.create(null);
@@ -253,7 +251,7 @@ function middlewareDirOf(file: string, root: string): string | null {
 /**
  * Build the ordered route table for every route file in `scope`, each with its middleware chain.
  * Throws on a segment the table does not route, and on two files answering the same URL pattern
- * (Fresh would silently keep one; the table makes the shadowing a build error instead).
+ * (one would silently shadow the other, so it is a build error instead).
  */
 export function buildRouteTable<M, F>(input: RouteTableInput<M, F>): RouteTable<M, F> {
 	const { root, scope } = input;
@@ -275,7 +273,7 @@ export function buildRouteTable<M, F>(input: RouteTableInput<M, F>): RouteTable<
 
 		const fileSegments = id.slice(1).split("/").map((s) => parseSegment(s, file));
 		const segments = urlSegments(fileSegments, file);
-		const pattern = freshPattern(segments);
+		const pattern = routePattern(segments);
 		const earlier = seen.get(pattern);
 		if (earlier !== undefined) {
 			throw new Error(`${file} and ${earlier} both answer ${pattern}.`);

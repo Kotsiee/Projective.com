@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { type ProfilePanels as Panels, resolveProfilePanels } from "@features/profile/core/profile-ssr.ts";
 import { ProfilePanels } from "@features/profile/components/ProfilePanels.tsx";

@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { readCookies, SB_ACCESS_COOKIE } from "@web/utils/auth-cookies.ts";
 import { resolveRequestContext } from "@web/utils/user-context.ts";

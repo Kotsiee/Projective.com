@@ -12,9 +12,9 @@ import type { PricingBand } from "./pricing-view.ts";
  * figure and NO purchase control, so it is never a second transaction region.
  *
  * The switcher's facts (the plane and cycle shown, which planes have an annual price, the address) are
- * the page handler's resolution, passed through the request state (`state.pricingBand`): Fresh runs the
- * handler before the layouts, so the band and the body answer from one read. With no band (the
- * catalogue could not be read) there is nothing to switch, and the band is absent.
+ * the page handler's resolution, passed through the request state (`state.pricingBand`): the page
+ * layer runs the handler before the layouts, so the band and the body answer from one read. With no
+ * band (the catalogue could not be read) there is nothing to switch, and the band is absent.
  */
 export function pricingHeaderFor(
 	url: URL,

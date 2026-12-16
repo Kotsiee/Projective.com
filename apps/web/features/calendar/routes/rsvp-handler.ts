@@ -1,5 +1,5 @@
-import { page } from "fresh";
-import type { Context } from "fresh";
+import { page } from "@projective/render";
+import type { Context } from "@projective/render";
 import { GuestAnswer, type LiveGuestInvitation } from "@projective/types/scheduling";
 import {
 	GuestBackendService,

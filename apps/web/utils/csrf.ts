@@ -39,7 +39,7 @@
  * one-click URL a mail provider's servers post to, so it alone skips the Origin check, taking a form
  * body only, with the link's token as its credential (PRD-E11).
  *
- * **Which door a write meets** is decided by the route Fresh matched, not by how the path looks: the
+ * **Which door a write meets** is decided by the route that matched, not by how the path looks: the
  * page door stands aside only when the matched route **and** the path are under `/api/`, which is
  * exactly when the `/api` door runs. An `/api/…` URL that no API route matches can fall through to a
  * page pattern (`/:handle/:tab`), where the `/api` middleware never runs, so the page door takes it.
@@ -176,7 +176,8 @@ export function refuseCrossSiteWrite(req: Request, appUrl?: string): Response | 
  * middleware runs it on every request, before it resolves anything, so every page route that accepts
  * a write is guarded with nothing to register.
  *
- * `route` is the pattern Fresh matched (`ctx.route`; `null` when nothing matched). A write whose path
+ * `route` is the pattern the router matched (`ctx.route`; `null` when nothing matched). A write
+ * whose path
  * **and** matched route are both under `/api/` is left to {@link refuseCrossSiteWrite}, which that
  * folder's middleware runs; every other write must be same-origin by the same rule, and its body a
  * form or JSON. The webhook and scheduler exemptions do not reach here: they exist only on `/api`.

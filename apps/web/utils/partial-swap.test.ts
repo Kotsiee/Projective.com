@@ -16,7 +16,8 @@ test("untrackedUnmount: a cleanup's signal read during a render subscribes nothi
 	const vnode = {} as VNode;
 	const cleanup = () => void source.value;
 
-	// The control: unguarded, the read subscribes whatever is running, as it subscribed Fresh's Partial.
+	// The control: unguarded, the read subscribes whatever is running, as it would subscribe the
+	// runtime's PartialHost.
 	let bare = 0;
 	const stopBare = effect(() => {
 		bare++;
@@ -78,14 +79,14 @@ test("installUntrackedUnmount: wraps the hook it finds, once", () => {
 	}
 });
 
-test("clientNavTaken: only a prevented click whose address Fresh pushed", () => {
+test("clientNavTaken: only a prevented click whose address the runtime pushed", () => {
 	const dest = new URL("https://app.test/wallet/invoices");
 	assert(clientNavTaken(true, "https://app.test/wallet/invoices", dest));
 	assertFalse(clientNavTaken(false, "https://app.test/wallet/invoices", dest));
 	assertFalse(clientNavTaken(true, "https://app.test/wallet", dest));
 });
 
-test("isClientNavState: only entries Fresh's client navigation pushed", () => {
+test("isClientNavState: only entries client navigation pushed", () => {
 	assert(isClientNavState({ fClientNav: true }));
 	assertFalse(isClientNavState({ fClientNav: "true" }));
 	assertFalse(isClientNavState({}));

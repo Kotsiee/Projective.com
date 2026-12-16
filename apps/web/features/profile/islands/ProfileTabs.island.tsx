@@ -35,7 +35,7 @@ import type { ProfileTab, ProfileView } from "../types/profile-types.ts";
  * the panels' `hidden` flips, the address moves with `pushState` (`/@handle/experience`, the same
  * address the server answers, so a refresh or a shared link lands on it), and the page title
  * follows. Nothing above the bar reloads, so there is no flicker and no jump; Back and Forward walk
- * the sections the same way. Fresh Partials stay retired (Decision #52) — this is the island acting
+ * the sections the same way. Partials stay retired (Decision #52) — this is the island acting
  * on server-rendered DOM, which a control that drives it must (§3 gate 11). Each tab is still a real
  * anchor: a modified or middle click opens the section in a new tab, and with no script the press is
  * an ordinary navigation.
@@ -145,7 +145,7 @@ export default function ProfileTabs(
 
 	// Back ⁄ Forward walk the sections in place, and the address's own mode comes with them.
 	useEffect(() => {
-		// Fresh stamps the document's first history entry `fClientNav: true`, and with client
+		// The runtime stamps the document's first history entry `fClientNav: true`, and with client
 		// navigation off (Decision #52) its own popstate listener RELOADS on landing back on such an
 		// entry. The sections own this page's history, so the first entry is re-stamped as theirs.
 		const first: unknown = globalThis.history.state;

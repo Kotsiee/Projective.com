@@ -7,7 +7,7 @@ Part of [`SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md). Section names nev
 ## Fields
 
 This package provides the capabilities of a full input field library like PrimeNG for Angular but
-built natively for Deno Fresh 2.x. It utilizes Preact Signals for ultra-fine-grained reactivity and
+built natively on Preact. It utilizes Preact Signals for ultra-fine-grained reactivity and
 a specialized interaction hook to track focus, blur, and dirty states across all components.
 
 ### Design Philosophy

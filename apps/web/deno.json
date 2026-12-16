@@ -1,13 +1,8 @@
 {
 	"name": "@projective/web",
 	"version": "0.1.0",
-	"description": "Projective Fresh 2.x application shell. Thin routes → fat services. Route groups: (public), (dashboard), and the [handle] profile namespace.",
-	"exports": "./main.ts",
-	"imports": {
-		"fresh": "jsr:@fresh/core@^2.2.2",
-		"fresh/": "jsr:@fresh/core@^2.2.2/",
-		"fresh/runtime": "jsr:@fresh/core@^2.2.2/runtime"
-	},
+	"description": "The Projective web app: pages, islands and /api routes over @projective/render and Hono. Thin routes → fat services. Route groups: (public), (dashboard), and the [handle] profile namespace.",
+	"exports": "./server.ts",
 	"compilerOptions": {
 		"jsx": "precompile",
 		"jsxImportSource": "preact",

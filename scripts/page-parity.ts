@@ -1,28 +1,34 @@
 /**
- * `deno task page:parity` is RT9's parity run (Decision #756 (C)(3), (G)(6)). It builds the app twice,
- * once per value of the `PAGE_RENDERER` switch, into `apps/web/_fresh/parity/fresh` and
- * `apps/web/_fresh/parity/own`, serves each build with `deno serve` on a local port, and asks both every
- * page route, as a guest and as each seed persona it signs in as. It diffs status, headers and HTML.
+ * `deno task page:parity` proves a change leaves every page as it was (Decision #756 (G)(6)). It
+ * compares two production builds of the app: **base**, saved before the change, and **head**, the
+ * tree as it is now. It serves both with `deno serve` on local ports, asks both every page route,
+ * as a guest and as each seed persona it signs in as, and diffs status, headers and HTML.
+ *
+ * Use it around a change that should move no page: a `preact` or `preact-render-to-string` upgrade,
+ * a change to the page and island layer (`packages/render`), a build change.
+ *
+ * 1. Before the change: `deno task page:parity --save-base` builds the tree into
+ *    `apps/web/_fresh/parity/base` and stops.
+ * 2. After it: `deno task page:parity` builds the tree into `apps/web/_fresh/parity/head` and
+ *    compares the two.
  *
  * Dev only. The two builds sit under `apps/web/_fresh/`, beside the build `deno task serve` ships and
  * never over it, so every test that scans the tree and skips build output skips them too. A later
- * `deno task build` empties `_fresh`, and with it these builds; the next run without
- * `--skip-build` makes them again.
+ * `deno task build` leaves them there: delete `apps/web/_fresh/parity` when the comparison is done.
  *
  * What is compared, per route and identity:
  * - **Status and headers**, except `date`, request ids, `content-length` and cookie values. `Link`
  *   is compared as a set of normalised URLs.
- * - **The HTML, normalised.** Island markers (`frsh:` and `pj:`) are rewritten to one form, the island
- *   named by its module and export rather than by either renderer's local name. The boot script is
+ * - **The HTML, normalised.** An island is named by its module and export. The boot script is
  *   reduced to its island set and its props. Build hashes, `?__frsh_c` build ids, nonces, ISO
- *   timestamps and Preact `useId` values are masked. Then the four serialisation deltas
- *   #756 (G)(4)(a) accepts, all on the own side, are undone: a void tag's `/>`, an `aria-*="false"`
- *   that Fresh leaves out, a boolean `data-*`'s `="true"`, and attribute-name case.
+ *   timestamps and Preact `useId` values are masked. What HTML parses the same is written one way:
+ *   a void tag's `/>`, `=""`, tag and attribute name case, `&#39;`.
  * - **The island set**: the (module, export) pairs each page boots.
  * - **JS bytes**: the static import closure of the page's module scripts, raw and gzipped, from each
- *   build's client manifest. Own must not exceed Fresh on any route.
+ *   build's client manifest. They are reported, with the routes that grew; `--js-gate` fails the
+ *   run when one grew.
  *
- * Each case asks Fresh, then own, then Fresh again. When Fresh's two answers differ, the page changes
+ * Each case asks base, then head, then base again. When base's two answers differ, the page changes
  * by itself (a clock, a shuffle). The headers and HTML lines that moved between them are left out of
  * the comparison, and so is line order, and the case is reported `volatile` when nothing else differs.
  *
@@ -31,27 +37,29 @@
  * link that the route table sends to it. A route that no seeded link reaches is asked with
  * `parity-unseeded` and counted, so its not-found path is compared too.
  *
- * Signed-in identities sign in as the e2e specs and `api:parity` do. Their reads are what a browser
- * visit does, so a page that marks a seeded row read (a conversation) marks it read; `db:reset`
- * restores it.
+ * Signed-in identities sign in as the e2e specs do. Their reads are what a browser visit does, so a
+ * page that marks a seeded row read (a conversation) marks it read; `db:reset` restores it.
  *
  * Flags:
- * - `--skip-build`: reuse both builds.
+ * - `--save-base`: build the tree as base, and stop.
+ * - `--skip-build`: compare the head build that is already there.
  * - `--as <persona>`, repeatable: a seed handle. The default is `noor` and `marisdelacroix`. The
  *   password is `E2E_PASSWORD`, else the one Seed.md documents.
  * - `--guest-only`.
  * - `--route <text>`, repeatable: only routes whose file id contains it.
  * - `--concurrency <n>`: default 2.
- * - `--ports <fresh>,<own>`: default 13911,13912.
+ * - `--ports <base>,<head>`: default 13911,13912.
+ * - `--js-gate`: fail when head sends more gzipped JS than base on any route.
  * - `--verbose`: every case, not just the differences.
  * - `--dump`: write each side's normalised HTML to `apps/web/_fresh/parity/dump/`.
  *
  * The report is `apps/web/_fresh/parity/report.json`.
  *
  * Exit codes:
- * - 0 parity;
- * - 1 an answer differs, or own sends more JS;
- * - 2 cannot run (a bad flag, a failed build, a server that never listened, a failed sign-in).
+ * - 0 parity (or the base is saved);
+ * - 1 an answer differs, or, under `--js-gate`, head sends more JS;
+ * - 2 cannot run (a bad flag, no base build, a failed build, a server that never listened, a failed
+ *   sign-in).
  *
  * Reach (the deno task's grant): it reads the checkout. It writes `apps/web/_fresh/parity/` (Vite writes
  * the two builds there). It runs `deno task build` and `deno serve`. It talks to 127.0.0.1 only.
@@ -79,11 +87,11 @@ const PARITY_DIR = "apps/web/_fresh/parity";
 const ROUTE_EXT = /\.(?:tsx?|jsx?)$/;
 const TEST_FILE = /[._]test\.(?:[tj]sx?|[mc][tj]s)$/;
 
-/** The two values of the build-time switch (`vite.config.ts`, `PAGE_RENDERER`). */
-export type Renderer = "fresh" | "own";
-const RENDERERS: readonly Renderer[] = ["fresh", "own"];
+/** The two builds compared: the one saved before a change, and the tree's. */
+export type Side = "base" | "head";
+const SIDES: readonly Side[] = ["base", "head"];
 
-const outDir = (renderer: Renderer) => `${PARITY_DIR}/${renderer}`;
+const outDir = (side: Side) => `${PARITY_DIR}/${side}`;
 
 /** The deno binary: this process's own on Deno (a shell's PATH shim is not always on its PATH), else `deno`. */
 const DENO = process.versions.deno ? process.execPath : "deno";
@@ -93,11 +101,13 @@ const DENO = process.versions.deno ? process.execPath : "deno";
 // #region Flags
 
 interface Flags {
+	saveBase: boolean;
 	skipBuild: boolean;
 	personas: string[];
 	routes: string[];
 	concurrency: number;
-	ports: Record<Renderer, number>;
+	ports: Record<Side, number>;
+	jsGate: boolean;
 	verbose: boolean;
 	dump: boolean;
 }
@@ -107,11 +117,13 @@ const DEFAULT_PERSONAS = ["noor", "marisdelacroix"];
 /** Read the flags, or throw a message for exit 2. */
 export function parseFlags(args: readonly string[]): Flags {
 	const flags: Flags = {
+		saveBase: false,
 		skipBuild: false,
 		personas: [],
 		routes: [],
 		concurrency: 2,
-		ports: { fresh: 13911, own: 13912 },
+		ports: { base: 13911, head: 13912 },
+		jsGate: false,
 		verbose: false,
 		dump: false,
 	};
@@ -123,17 +135,22 @@ export function parseFlags(args: readonly string[]): Flags {
 			if (v === undefined) throw new Error(`${flag} needs a value`);
 			return v;
 		};
-		if (flag === "--skip-build") flags.skipBuild = true;
+		if (flag === "--save-base") flags.saveBase = true;
+		else if (flag === "--skip-build") flags.skipBuild = true;
 		else if (flag === "--as") flags.personas.push(value());
 		else if (flag === "--guest-only") guestOnly = true;
 		else if (flag === "--route") flags.routes.push(value());
 		else if (flag === "--concurrency") flags.concurrency = Number(value());
 		else if (flag === "--ports") {
-			const [fresh, own] = value().split(",").map(Number);
-			flags.ports = { fresh, own };
-		} else if (flag === "--verbose") flags.verbose = true;
+			const [base, head] = value().split(",").map(Number);
+			flags.ports = { base, head };
+		} else if (flag === "--js-gate") flags.jsGate = true;
+		else if (flag === "--verbose") flags.verbose = true;
 		else if (flag === "--dump") flags.dump = true;
 		else throw new Error(`unknown flag ${flag}`);
+	}
+	if (flags.saveBase && flags.skipBuild) {
+		throw new Error("--save-base builds; it cannot go with --skip-build");
 	}
 	if (!Number.isInteger(flags.concurrency) || flags.concurrency < 1) {
 		throw new Error("--concurrency must be a positive integer");
@@ -143,7 +160,7 @@ export function parseFlags(args: readonly string[]): Flags {
 			throw new Error("--ports takes two ports from 1024 to 65535, e.g. 13911,13912");
 		}
 	}
-	if (flags.ports.fresh === flags.ports.own) {
+	if (flags.ports.base === flags.ports.head) {
 		throw new Error("--ports must name two different ports");
 	}
 	if (guestOnly) flags.personas = [];
@@ -158,16 +175,21 @@ export function parseFlags(args: readonly string[]): Flags {
 
 // #region Builds and servers
 
-/** Build the app with the switch at `renderer` into its parity folder. */
-async function build(renderer: Renderer): Promise<void> {
-	console.log(`page:parity: building with PAGE_RENDERER=${renderer} into ${outDir(renderer)}`);
+/** Build the tree as it is now into one side's folder. */
+async function build(side: Side): Promise<void> {
+	console.log(`page:parity: building ${side} into ${outDir(side)}`);
 	const res = await runCommand(DENO, ["task", "build"], {
 		cwd: ROOT,
-		env: { PAGE_RENDERER: renderer, PAGE_BUILD_OUT_DIR: outDir(renderer) },
+		env: { PAGE_BUILD_OUT_DIR: outDir(side) },
 	});
 	if (res.code !== 0) {
-		throw new Error(`the ${renderer} build exited ${res.code}:\n${res.stderr.slice(-2000)}`);
+		throw new Error(`the ${side} build exited ${res.code}:\n${res.stderr.slice(-2000)}`);
 	}
+}
+
+/** Whether a side's build is on disk. */
+async function isBuilt(side: Side): Promise<boolean> {
+	return await stat(`${ROOT}${outDir(side)}/server.js`).then((s) => s.isFile(), () => false);
 }
 
 /** The `deno serve` flags `deno task serve` uses, read from deno.json so the two never drift. */
@@ -186,20 +208,20 @@ async function serveFlags(): Promise<string[]> {
 
 /** A running build. */
 interface Server {
-	renderer: Renderer;
+	side: Side;
 	base: URL;
 	child: ChildProcess;
 }
 
 /** Serve one build's `server.js` and resolve once it listens; a slow machine gets ten minutes. */
-async function serve(renderer: Renderer, port: number): Promise<Server> {
+async function serve(side: Side, port: number): Promise<Server> {
 	const flags = await serveFlags();
 	const child = spawn(DENO, [
 		"serve",
 		...flags,
 		"--port",
 		String(port),
-		`${outDir(renderer)}/server.js`,
+		`${outDir(side)}/server.js`,
 	], {
 		cwd: ROOT,
 		stdio: ["ignore", "pipe", "pipe"],
@@ -207,7 +229,7 @@ async function serve(renderer: Renderer, port: number): Promise<Server> {
 	let log = "";
 	await new Promise<void>((done, fail) => {
 		const timer = setTimeout(
-			() => fail(new Error(`the ${renderer} server never listened:\n${log}`)),
+			() => fail(new Error(`the ${side} server never listened:\n${log}`)),
 			600_000,
 		);
 		const read = (chunk: Buffer) => {
@@ -225,10 +247,10 @@ async function serve(renderer: Renderer, port: number): Promise<Server> {
 		});
 		child.once("exit", (code) => {
 			clearTimeout(timer);
-			fail(new Error(`the ${renderer} server exited ${code}:\n${log}`));
+			fail(new Error(`the ${side} server exited ${code}:\n${log}`));
 		});
 	});
-	return { renderer, base: new URL(`http://127.0.0.1:${port}`), child };
+	return { side, base: new URL(`http://127.0.0.1:${port}`), child };
 }
 
 // #endregion
@@ -288,7 +310,7 @@ export function linksIn(html: string): string[] {
 
 // #region Normalisation
 
-/** A booted island, named the same way on both sides: its module's name and its export. */
+/** A booted island, named the same way in both builds: its module's name and its export. */
 export interface BootedIsland {
 	name: string;
 	canon: string;
@@ -297,7 +319,7 @@ export interface BootedIsland {
 
 const BOOT_SCRIPT =
 	/<script type="module" nonce="[^"]*">(import \{ boot \} from [\s\S]*?)<\/script>/;
-const ISLAND_CHUNK = /\/(?:fresh-)?island__([^/"]+?)-[\w-]{8}\.js$/;
+const ISLAND_CHUNK = /\/island__([^/"]+?)-[\w-]{8}\.js$/;
 
 /**
  * What a build calls each of its client files: an island or entry chunk by its source module
@@ -306,9 +328,8 @@ const ISLAND_CHUNK = /\/(?:fresh-)?island__([^/"]+?)-[\w-]{8}\.js$/;
 export type CanonicalAssets = ReadonlyMap<string, string>;
 
 /**
- * The islands a page's boot script loads. Fresh imports each under its island name
- * (`import Name from`, `import { E } from`, `import { E as Name } from`). Own imports each as `iN`
- * and maps names to those in its `boot({...})` call.
+ * The islands a page's boot script loads: it imports each as `iN` and maps the island names to
+ * those in its `boot({...})` call.
  */
 export function bootedIslands(
 	html: string,
@@ -346,7 +367,7 @@ export function bootedIslands(
 	return { islands, props: call ? call[2] : null, boot };
 }
 
-/** The custom types both boot payloads carry, read as plain tagged values. */
+/** The custom types a boot payload carries, read as plain tagged values. */
 const PROP_TYPES = {
 	Slot: (value: unknown) => ({ "@slot": value }),
 	Signal: (value: unknown) => ({ "@signal": value }),
@@ -395,11 +416,7 @@ function canonicalValue(value: unknown, path: Set<unknown> = new Set()): string 
 	}
 }
 
-/**
- * The boot payload as the islands receive it: each island's props, decoded and written out whole.
- * The two payloads share the serialiser's wire format but not their entries' shape (Fresh's carries a
- * `slots` list beside `props`, own's only `props`), so they are compared as values.
- */
+/** The boot payload as the islands receive it: each island's props, decoded and written out whole. */
 export function canonicalProps(literal: string | null): string {
 	if (literal === null) return "";
 	try {
@@ -414,24 +431,15 @@ const VOID_TAG = /^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source
 const ATTRIBUTE = /([^\s"'>\/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
 
 /**
- * One start tag written as both renderers would agree to write it:
- * - names lowercased, and void tags unclosed (two of (G)(4)(a)'s deltas);
- * - `aria-*="false"` dropped and `="true"` taken off `data-*`, the two boolean deltas of
- *   (G)(4)(a). Fresh's precompiled elements write a JSX boolean as HTML does: `true` bare and `false`
- *   absent; the automatic runtime writes `"true"` and `"false"` on `aria-*` and `data-*`. The other
- *   halves are not ruled, so they are {@link KNOWN_DELTAS}, counted and reported.
- * - `=""` written bare, which HTML parses the same;
- * - `data-frsh-key` dropped: Fresh's reconciliation key, RT10's with Partials ((G)(4)(e)).
+ * One start tag in one form: names lowercased, void tags unclosed and `=""` written bare, which
+ * HTML parses the same. Every other difference is kept.
  */
 function normaliseTag(tag: string, attrs: string, selfClosing: string): string {
 	const kept: string[] = [];
 	for (const m of attrs.matchAll(ATTRIBUTE)) {
 		const name = m[1].toLowerCase();
 		const value = m[2];
-		if (name === "data-frsh-key") continue;
-		if (name.startsWith("aria-") && value === '"false"') continue;
-		const flag = name.startsWith("data-") && value === '"true"';
-		kept.push(value === undefined || value === '""' || flag ? name : `${name}=${value}`);
+		kept.push(value === undefined || value === '""' ? name : `${name}=${value}`);
 	}
 	const close = selfClosing && !VOID_TAG.test(tag) ? "/" : "";
 	return `<${tag.toLowerCase()}${kept.length ? " " + kept.join(" ") : ""}${close}>`;
@@ -447,16 +455,6 @@ const RAW_TEXT = /(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi;
  * entity, and is compared.
  */
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-
-/** Fresh's key ranges: a reconciliation marker own does not write (Decision #760 (B)(1)). */
-const FRESH_RANGE = /<!--\/?frsh:key(?::[^>]*?)?-->/g;
-
-/**
- * A partial range's opening marker on either side: Fresh's `frsh:partial:<name>:<mode>:<key>`, own's
- * `pj:partial:<name>` (RT10). Both become `<!--partial:<name>-->`, so the comparison proves own
- * writes each range where Fresh does.
- */
-const PARTIAL_OPEN = /<!--(?:frsh:partial:([^:>]*)(?::[^>]*?)?|pj:partial:([^>]*?))-->/g;
 
 /** Client file URLs in their build-neutral names; the page's boot entry as `js:@boot`. */
 export function canonicalUrls(
@@ -474,89 +472,11 @@ export function canonicalUrls(
 export function maskVolatile(text: string): string {
 	return text
 		.replace(/(\/assets\/[\w./-]*?)-[\w-]{8}(\.(?:js|css|wasm|woff2?|ttf|svg|png|json))/g, "$1-H$2")
-		.replace(/\/(?:fresh-)?island__/g, "/island__")
 		.replace(/__frsh_c=[\w-]+/g, "__frsh_c=B")
 		.replace(/\snonce="[^"]*"/g, ' nonce="N"')
 		.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g, "<ts>")
 		.replace(/\bP\d+-\d+\b/g, "<id>")
 		.replace(/\b(?:1[6-9]|2[01])\d{11}\b/g, "<ms>");
-}
-
-/** A difference found between the two renderers that no ruling covers yet: named, counted, reported. */
-export interface KnownDelta {
-	name: string;
-	/** What Fresh writes, what own writes, and why. */
-	what: string;
-	/** The line with this delta's part taken out, on either side. */
-	apply(line: string): string;
-}
-
-/**
- * The differences RT9 found beyond (G)(4)(a)'s four, all from `precompile`: Fresh writes a
- * precompiled element straight into a string, and neither its attribute writer nor its
- * `options.vnode` rules see it as a vnode. The owner accepted all six (Decision #760 (a)); a line
- * they explain is still counted under its name, not passed as equal.
- */
-export const KNOWN_DELTAS: readonly KnownDelta[] = [
-	{
-		name: "aria-true",
-		what:
-			'aria-*={true}: Fresh\'s precompiled element writes it bare (an empty value, which ARIA reads as unset), own writes "true"',
-		apply: (line) => line.replace(/(\saria-[\w-]+)="true"/g, "$1"),
-	},
-	{
-		name: "false-attribute",
-		what:
-			'data-*, spellcheck or draggable ={false}: Fresh\'s precompiled element leaves it out, own writes "false"',
-		apply: (line) => line.replace(/\s(?:data-[\w-]+|spellcheck|draggable)="false"/g, ""),
-	},
-	{
-		name: "empty-style",
-		what: 'an empty style object: Fresh\'s precompiled element writes style="", own leaves it out',
-		apply: (line) => line.replace(/\sstyle(?=[\s>\/])/g, ""),
-	},
-	{
-		name: "blank-string",
-		what:
-			'a whitespace-only JSX string (placeholder=" "): Fresh\'s precompile compiles it to "", own keeps it',
-		apply: (line) => line.replace(/(\s[\w-]+)="\s+"/g, "$1"),
-	},
-	{
-		name: "image-pinning",
-		what:
-			"<img>/<source> URLs: Fresh pins (?__frsh_c=) only those its options.vnode sees, own pins every one",
-		apply: (line) => line.replace(/[?&]__frsh_c=B/g, ""),
-	},
-	{
-		name: "head-data-key",
-		what:
-			"a keyed <link>, <meta> or other head element: Fresh adds data-key only to those its options.vnode sees, own to every one",
-		apply: (line) =>
-			/^<(?:title|meta|link|script|style|base|noscript|template)\b/.test(line)
-				? line.replace(/\sdata-key="[^"]*"/, "")
-				: line,
-	},
-];
-
-/**
- * The known deltas that make two runs of lines equal, line for line, or `null` when they do not.
- * Runs of different lengths are never explained.
- */
-export function knownDeltas(fresh: readonly string[], own: readonly string[]): string[] | null {
-	if (fresh.length !== own.length || fresh.length === 0) return null;
-	const used = new Set<string>();
-	for (let i = 0; i < fresh.length; i++) {
-		let a = fresh[i];
-		let b = own[i];
-		for (const delta of KNOWN_DELTAS) {
-			const [na, nb] = [delta.apply(a), delta.apply(b)];
-			if (na !== a || nb !== b) used.add(delta.name);
-			a = na;
-			b = nb;
-		}
-		if (a !== b) return null;
-	}
-	return [...used];
 }
 
 /**
@@ -593,43 +513,9 @@ function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** One anchor Fresh stamped as the current page or an ancestor of it. */
-export interface StampedAnchor {
-	href: string;
-	class: string;
-	/** `page` for the current URL, `true` for an ancestor of it or the same path with another query. */
-	current: "page" | "true";
-}
-
 /**
- * Fresh's active-link stamping undone (`setActiveUrl`, run by `options.vnode` on every `<a>` whose
- * `href` starts with `/` and that has no `aria-current`): `data-current` or `data-ancestor` and the
- * `aria-current` it pairs with are taken off, and each stamped anchor is returned for the audit
- * (#756 (G)(6): no implicit stamping under own). Only an `<a>` carries them, so no source attribute
- * is touched: the two `data-current` the app writes itself are on `<li>`s.
- */
-export function unstamp(html: string): { html: string; stamped: StampedAnchor[] } {
-	const stamped: StampedAnchor[] = [];
-	const out = html.replace(/<a\b([^>]*)>/g, (tag, attrs: string) => {
-		const mark = /\sdata-(current|ancestor)="true"/.exec(attrs);
-		if (!mark) return tag;
-		const current = /\saria-current="(page|true)"/.exec(attrs)?.[1] as
-			| StampedAnchor["current"]
-			| undefined;
-		stamped.push({
-			href: /\shref="([^"]*)"/.exec(attrs)?.[1] ?? "",
-			class: /\sclass="([^"]*)"/.exec(attrs)?.[1] ?? "",
-			current: current ?? (mark[1] === "current" ? "page" : "true"),
-		});
-		return `<a${attrs.replace(mark[0], "").replace(/\saria-current="(?:page|true)"/, "")}>`;
-	});
-	return { html: out, stamped };
-}
-
-/**
- * A page's HTML in the one form both renderers are compared in: island, slot and partial markers
- * and the boot script renderer-neutral, Fresh's key ranges dropped, volatile values masked, the
- * accepted deltas undone, one tag per line.
+ * A page's HTML in the one form both builds are compared in: islands and the boot script named by
+ * module, volatile values masked, one tag per line.
  */
 export function normaliseHtml(html: string, assets: CanonicalAssets = new Map()): string {
 	const { islands, props, boot } = bootedIslands(html, assets);
@@ -638,22 +524,11 @@ export function normaliseHtml(html: string, assets: CanonicalAssets = new Map())
 		const set = [...new Set(islands.map((i) => i.canon))].sort().join(" ");
 		return `<script boot>${set} ${canonicalProps(props)}</script>`;
 	});
-	out = out
-		.replace(FRESH_RANGE, "")
-		.replace(
-			PARTIAL_OPEN,
-			(_, fresh: string | undefined, own: string | undefined) => `<!--partial:${fresh ?? own}-->`,
-		)
-		.replace(/<!--\/(?:frsh|pj):partial-->/g, "<!--/partial-->")
-		.replace(
-			/<!--(?:frsh|pj):island:([^:>]*):(\d+):([^>]*?)-->/g,
-			(_, name: string, i: string, key: string) =>
-				`<!--island:${canon.get(name) ?? `?${name}`}:${i}:${key.replace(UUID, "<uuid>")}-->`,
-		)
-		.replace(/<!--\/(?:frsh|pj):island-->/g, "<!--/island-->")
-		.replace(/<!--(?:frsh|pj):slot:/g, "<!--slot:")
-		.replace(/<!--\/(?:frsh|pj):slot-->/g, "<!--/slot-->")
-		.replace(/\sid="(?:frsh|pj-slot)-(\d+)-/g, ' id="slot-$1-');
+	out = out.replace(
+		/<!--pj:island:([^:>]*):(\d+):([^>]*?)-->/g,
+		(_, name: string, i: string, key: string) =>
+			`<!--pj:island:${canon.get(name) ?? `?${name}`}:${i}:${key.replace(UUID, "<uuid>")}-->`,
+	);
 	const raws: string[] = [];
 	out = out.replace(RAW_TEXT, (_, open: string, _tag: string, body: string, close: string) => {
 		raws.push(body);
@@ -770,8 +645,8 @@ interface ClientBuild {
 	sizes: Map<string, { raw: number; gzip: number }>;
 }
 
-async function clientBuild(renderer: Renderer): Promise<ClientBuild> {
-	const path = `${ROOT}${outDir(renderer)}/client/.vite/manifest.json`;
+async function clientBuild(side: Side): Promise<ClientBuild> {
+	const path = `${ROOT}${outDir(side)}/client/.vite/manifest.json`;
 	const manifest = JSON.parse(await readFile(path, "utf8")) as Record<string, ManifestChunk>;
 	const byFile = new Map(Object.values(manifest).map((c) => [`/${c.file}`, c]));
 	const canonical = new Map<string, string>();
@@ -782,7 +657,7 @@ async function clientBuild(renderer: Renderer): Promise<ClientBuild> {
 		for (const file of chunk.css ?? []) css.add(file);
 	}
 	for (const file of css) {
-		const bytes = await readFile(`${ROOT}${outDir(renderer)}/client/${file}`);
+		const bytes = await readFile(`${ROOT}${outDir(side)}/client/${file}`);
 		canonical.set(
 			`/${file}`,
 			`css:${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}`,
@@ -791,10 +666,10 @@ async function clientBuild(renderer: Renderer): Promise<ClientBuild> {
 	return { byFile, canonical, manifest, sizes: new Map() };
 }
 
-async function sizeOf(build: ClientBuild, renderer: Renderer, file: string) {
+async function sizeOf(build: ClientBuild, side: Side, file: string) {
 	const known = build.sizes.get(file);
 	if (known) return known;
-	const bytes = await readFile(`${ROOT}${outDir(renderer)}/client${file}`);
+	const bytes = await readFile(`${ROOT}${outDir(side)}/client${file}`);
 	const size = { raw: bytes.byteLength, gzip: gzipSync(bytes).byteLength };
 	build.sizes.set(file, size);
 	return size;
@@ -812,7 +687,7 @@ export function moduleEntries(html: string): string[] {
 }
 
 /** Raw and gzipped bytes of the static import closure of `entries`. */
-async function jsBytes(build: ClientBuild, renderer: Renderer, entries: string[]) {
+async function jsBytes(build: ClientBuild, side: Side, entries: string[]) {
 	const seen = new Set<string>();
 	const walk = (file: string) => {
 		if (seen.has(file)) return;
@@ -826,7 +701,7 @@ async function jsBytes(build: ClientBuild, renderer: Renderer, entries: string[]
 	let raw = 0;
 	let gzip = 0;
 	for (const file of seen) {
-		const size = await sizeOf(build, renderer, file);
+		const size = await sizeOf(build, side, file);
 		raw += size.raw;
 		gzip += size.gzip;
 	}
@@ -842,10 +717,7 @@ interface Answer {
 	assets: CanonicalAssets;
 	status: number;
 	headers: Map<string, string>;
-	/** The HTML as served, Fresh's active-link stamping taken off. */
 	html: string;
-	/** The anchors Fresh stamped; none under own. */
-	stamped: StampedAnchor[];
 	islands: string[];
 	links: string[];
 	entries: string[];
@@ -939,7 +811,7 @@ async function ask(
 	const headers: Record<string, string> = { accept: "text/html", "accept-language": "en-GB" };
 	if (jar) headers.cookie = jar.header();
 	const res = await send(base, path, { headers });
-	const { html, stamped } = unstamp(res.text);
+	const html = res.text;
 	jar?.update(res.headers.getSetCookie());
 	const booted = bootedIslands(html, build.canonical);
 	const kept = new Map<string, string>();
@@ -960,7 +832,6 @@ async function ask(
 		status: res.status,
 		headers: kept,
 		html,
-		stamped,
 		islands: [...new Set(booted.islands.map((i) => i.canon))].sort(),
 		links: linksIn(html),
 		entries: moduleEntries(html),
@@ -968,7 +839,7 @@ async function ask(
 }
 
 /**
- * What moved between two of Fresh's own answers to one request: header names, and the lines of the
+ * What moved between two of base's own answers to one request: header names, and the lines of the
  * first answer the second replaced (`lines`), or inserted lines before (`gaps`), by position.
  */
 export interface Noise {
@@ -996,7 +867,7 @@ function noiseOf(a: Answer, b: Answer): Noise {
 	return noise;
 }
 
-/** Whether every line a hunk replaces moved between Fresh's two answers too. */
+/** Whether every line a hunk replaces moved between base's two answers too. */
 function excused(hunk: Hunk, noise: Noise): boolean {
 	if (hunk.a === hunk.aEnd) {
 		return noise.gaps.has(hunk.a) || noise.lines.has(hunk.a - 1) || noise.lines.has(hunk.a);
@@ -1007,17 +878,15 @@ function excused(hunk: Hunk, noise: Noise): boolean {
 
 const SAMPLE_LINES = 6;
 
-/** What one comparison found: the differences, the lines let off as Fresh's own noise, the known deltas. */
+/** What one comparison found: the differences, and the lines let off as base's own noise. */
 export interface Comparison {
 	notes: string[];
 	excusedLines: number;
-	/** Lines each {@link KNOWN_DELTAS} rule explains. */
-	deltas: Record<string, number>;
 }
 
 /**
- * What differs between Fresh's answer `a` and own's answer `b`, leaving out what `noise` says moves
- * by itself: those headers, and each run of lines that only replaces lines Fresh's second answer
+ * What differs between base's answer `a` and head's answer `b`, leaving out what `noise` says moves
+ * by itself: those headers, and each run of lines that only replaces lines base's second answer
  * replaced too. Lines are compared in order.
  */
 export function differences(a: Answer, b: Answer, noise: Noise = QUIET): Comparison {
@@ -1043,7 +912,6 @@ export function differences(a: Answer, b: Answer, noise: Noise = QUIET): Compari
 		);
 	}
 	let excusedLines = 0;
-	const deltas: Record<string, number> = {};
 	const shown: string[] = [];
 	let differing = 0;
 	for (const hunk of diffHunks(left, right)) {
@@ -1051,22 +919,17 @@ export function differences(a: Answer, b: Answer, noise: Noise = QUIET): Compari
 			excusedLines += Math.max(hunk.aEnd - hunk.a, hunk.bEnd - hunk.b);
 			continue;
 		}
-		const known = knownDeltas(left.slice(hunk.a, hunk.aEnd), right.slice(hunk.b, hunk.bEnd));
-		if (known !== null) {
-			for (const name of known) deltas[name] = (deltas[name] ?? 0) + (hunk.aEnd - hunk.a);
-			continue;
-		}
 		differing += (hunk.aEnd - hunk.a) + (hunk.bEnd - hunk.b);
 		if (shown.length >= SAMPLE_LINES * 2) continue;
 		for (const line of left.slice(hunk.a, Math.min(hunk.aEnd, hunk.a + SAMPLE_LINES))) {
-			shown.push(`  fresh ${hunk.a + 1}: ${line.slice(0, 240)}`);
+			shown.push(`  base ${hunk.a + 1}: ${line.slice(0, 240)}`);
 		}
 		for (const line of right.slice(hunk.b, Math.min(hunk.bEnd, hunk.b + SAMPLE_LINES))) {
-			shown.push(`  own   ${hunk.b + 1}: ${line.slice(0, 240)}`);
+			shown.push(`  head ${hunk.b + 1}: ${line.slice(0, 240)}`);
 		}
 	}
 	if (differing > 0) notes.push(`html: ${differing} lines differ`, ...shown);
-	return { notes, excusedLines, deltas };
+	return { notes, excusedLines };
 }
 
 /** Run `task` over `items` with at most `limit` in flight, results in input order. */
@@ -1101,7 +964,7 @@ async function devPassword(): Promise<string> {
 	return match[1];
 }
 
-/** Sign in as a seed persona, as the e2e specs and `api:parity` do, and return its cookies. */
+/** Sign in as a seed persona, as the e2e specs do, and return its cookies. */
 async function signIn(base: URL, persona: string): Promise<CookieJar> {
 	const res = await send(base, "/api/auth/login", {
 		method: "POST",
@@ -1121,12 +984,11 @@ async function signIn(base: URL, persona: string): Promise<CookieJar> {
 
 // #region Run
 
-/** The outcome of one case. */
 /**
- * The outcome of one case: `ok` the same; `volatile` the same once lines Fresh's own two answers
- * disagree on are let off; `delta` the same but for {@link KNOWN_DELTAS}; `diff` anything else.
+ * The outcome of one case: `ok` the same; `volatile` the same once lines base's own two answers
+ * disagree on are let off; `diff` anything else.
  */
-export type Verdict = "ok" | "volatile" | "delta" | "diff";
+export type Verdict = "ok" | "volatile" | "diff";
 
 interface CaseResult {
 	identity: string;
@@ -1136,13 +998,9 @@ interface CaseResult {
 	verdict: Verdict;
 	status: number;
 	notes: string[];
-	/** Lines let off because Fresh's two answers differed there too. */
+	/** Lines let off because base's two answers differed there too. */
 	excusedLines: number;
-	/** Lines each known delta explains. */
-	deltas: Record<string, number>;
-	/** Anchors Fresh stamped as current (`page`) or an ancestor (`true`): the audit list. */
-	stamped: StampedAnchor[];
-	js: Record<Renderer, { raw: number; gzip: number; files: number }>;
+	js: Record<Side, { raw: number; gzip: number; files: number }>;
 }
 
 /** Write each side's normalised HTML under `apps/web/_fresh/parity/dump/<identity>/`, to diff by hand. */
@@ -1160,8 +1018,8 @@ async function dump(
 }
 
 interface Run {
-	servers: Record<Renderer, Server>;
-	builds: Record<Renderer, ClientBuild>;
+	servers: Record<Side, Server>;
+	builds: Record<Side, ClientBuild>;
 	routes: RouteEntry[];
 	flags: Flags;
 }
@@ -1174,28 +1032,24 @@ async function runCase(
 	path: string,
 	seeded: boolean,
 ) {
-	const { fresh, own } = run.servers;
-	const first = await ask(fresh.base, path, jar, run.builds.fresh);
-	const mine = await ask(own.base, path, jar, run.builds.own);
-	const again = await ask(fresh.base, path, jar, run.builds.fresh);
+	const { base, head } = run.servers;
+	const first = await ask(base.base, path, jar, run.builds.base);
+	const changed = await ask(head.base, path, jar, run.builds.head);
+	const again = await ask(base.base, path, jar, run.builds.base);
 	const noise = noiseOf(first, again);
-	const { notes, excusedLines, deltas } = differences(first, mine, noise);
+	const { notes, excusedLines } = differences(first, changed, noise);
 	const volatile = noise.headers.size > 0 || excusedLines > 0;
-	if (run.flags.dump) await dump(identity, path, { fresh: first, own: mine, "fresh-again": again });
-	const js = {
-		fresh: await jsBytes(run.builds.fresh, "fresh", first.entries),
-		own: await jsBytes(run.builds.own, "own", mine.entries),
-	};
-	if (js.own.gzip > js.fresh.gzip) {
-		notes.push(`js: own ${js.own.gzip} B gzipped > fresh ${js.fresh.gzip} B`);
+	if (run.flags.dump) {
+		await dump(identity, path, { base: first, head: changed, "base-again": again });
 	}
-	const verdict: Verdict = notes.length > 0
-		? "diff"
-		: Object.keys(deltas).length > 0
-		? "delta"
-		: volatile
-		? "volatile"
-		: "ok";
+	const js = {
+		base: await jsBytes(run.builds.base, "base", first.entries),
+		head: await jsBytes(run.builds.head, "head", changed.entries),
+	};
+	if (run.flags.jsGate && js.head.gzip > js.base.gzip) {
+		notes.push(`js: head ${js.head.gzip} B gzipped > base ${js.base.gzip} B`);
+	}
+	const verdict: Verdict = notes.length > 0 ? "diff" : volatile ? "volatile" : "ok";
 	const result: CaseResult = {
 		identity,
 		route: route.id,
@@ -1205,8 +1059,6 @@ async function runCase(
 		status: first.status,
 		notes,
 		excusedLines,
-		deltas,
-		stamped: first.stamped,
 		js,
 	};
 	return { result, links: [...first.links, ...again.links] };
@@ -1265,38 +1117,6 @@ async function runIdentity(
 	return results;
 }
 
-/** One anchor class Fresh stamped: how often, as what, and on which routes. */
-interface StampedClass {
-	class: string;
-	current: StampedAnchor["current"][];
-	anchors: number;
-	routes: string[];
-}
-
-/** Fresh's stamping across every case, by anchor class: the list (G)(6) asks to audit. */
-function stampingAudit(results: readonly CaseResult[]): StampedClass[] {
-	const byClass = new Map<
-		string,
-		{ current: Set<StampedAnchor["current"]>; anchors: number; routes: Set<string> }
-	>();
-	for (const r of results) {
-		for (const anchor of r.stamped) {
-			const entry = byClass.get(anchor.class) ??
-				{ current: new Set(), anchors: 0, routes: new Set() };
-			entry.current.add(anchor.current);
-			entry.anchors++;
-			entry.routes.add(r.route);
-			byClass.set(anchor.class, entry);
-		}
-	}
-	return [...byClass].map(([name, e]) => ({
-		class: name,
-		current: [...e.current].sort(),
-		anchors: e.anchors,
-		routes: [...e.routes].sort(),
-	})).sort((a, b) => b.anchors - a.anchors);
-}
-
 // #region Static files
 
 /** One static-file request, asked of both servers. */
@@ -1309,7 +1129,7 @@ interface StaticProbe {
 	revalidate?: boolean;
 }
 
-/** What Fresh's `staticFiles()` decides per request, measured against own's (#756 (G)(6)). */
+/** What the static file server decides per request: kinds of file, methods, pinning, revalidation. */
 const STATIC_PROBES: readonly StaticProbe[] = [
 	{ label: "a /static file", path: "/logo.svg" },
 	{ label: "a /static file, revalidated", path: "/logo.svg", revalidate: true },
@@ -1338,7 +1158,7 @@ const STATIC_HEADERS = [
 	"etag",
 ];
 
-/** One static probe's outcome: what Fresh answered, and every way own's answer differed. */
+/** One static probe's outcome: what base answered, and every way head's answer differed. */
 interface StaticResult {
 	label: string;
 	path: string;
@@ -1352,25 +1172,25 @@ async function buildId(base: URL): Promise<string | null> {
 	return /__frsh_c=([\w-]+)/.exec(page.text)?.[1] ?? null;
 }
 
-/** Compare Fresh's and own's static serving on {@link STATIC_PROBES}; returns one note per difference. */
+/** Compare the two builds' static serving on {@link STATIC_PROBES}; one note per difference. */
 async function staticParity(run: Run): Promise<StaticResult[]> {
-	const sides = {} as Record<Renderer, { build: string; boot: string; css: string }>;
-	for (const renderer of RENDERERS) {
-		const page = await send(run.servers[renderer].base, "/", { headers: { accept: "text/html" } });
+	const sides = {} as Record<Side, { build: string; boot: string; css: string }>;
+	for (const name of SIDES) {
+		const page = await send(run.servers[name].base, "/", { headers: { accept: "text/html" } });
 		const boot = bootedIslands(page.text).boot ?? "";
 		const css = /<link rel="stylesheet" href="(\/assets\/[^"?]+\.css)/.exec(page.text)?.[1] ?? "";
-		sides[renderer] = { build: (await buildId(run.servers[renderer].base)) ?? "", boot, css };
+		sides[name] = { build: (await buildId(run.servers[name].base)) ?? "", boot, css };
 	}
 	const out: StaticResult[] = [];
 	for (const probe of STATIC_PROBES) {
-		const answers = {} as Record<Renderer, Reply & { etagShape: string }>;
-		for (const renderer of RENDERERS) {
-			const side = sides[renderer];
+		const answers = {} as Record<Side, Reply & { etagShape: string }>;
+		for (const name of SIDES) {
+			const side = sides[name];
 			const path = probe.path.replace("{build}", side.build).replace("{boot}", side.boot).replace(
 				"{css}",
 				side.css,
 			);
-			const base = run.servers[renderer].base;
+			const { base } = run.servers[name];
 			let headers: Record<string, string> = {};
 			if (probe.revalidate) {
 				const first = await send(base, path);
@@ -1378,27 +1198,27 @@ async function staticParity(run: Run): Promise<StaticResult[]> {
 			}
 			const reply = await send(base, path, { method: probe.method, headers });
 			const etag = reply.headers.get("etag");
-			answers[renderer] = {
+			answers[name] = {
 				...reply,
 				etagShape: etag === null ? "(none)" : etag.replace(/"[^"]*"/, '"…"'),
 			};
 		}
 		const notes: string[] = [];
-		const [fresh, own] = [answers.fresh, answers.own];
-		if (fresh.status !== own.status) notes.push(`status ${fresh.status} → ${own.status}`);
+		const { base, head } = answers;
+		if (base.status !== head.status) notes.push(`status ${base.status} → ${head.status}`);
 		for (const name of STATIC_HEADERS) {
-			const pick = (a: typeof fresh) =>
+			const pick = (a: typeof base) =>
 				name === "etag" ? a.etagShape : a.headers.get(name) ?? "(none)";
-			if (pick(fresh) !== pick(own)) notes.push(`header ${name}: ${pick(fresh)} → ${pick(own)}`);
+			if (pick(base) !== pick(head)) notes.push(`header ${name}: ${pick(base)} → ${pick(head)}`);
 		}
 		if (probe.path === "/logo.svg" && !probe.method && !probe.revalidate) {
-			if (fresh.headers.get("etag") !== own.headers.get("etag")) {
+			if (base.headers.get("etag") !== head.headers.get("etag")) {
 				notes.push(
-					`etag of the same bytes: ${fresh.headers.get("etag")} → ${own.headers.get("etag")}`,
+					`etag of the same bytes: ${base.headers.get("etag")} → ${head.headers.get("etag")}`,
 				);
 			}
 		}
-		const answer = `${fresh.status} ${fresh.headers.get("cache-control") ?? ""} ${fresh.etagShape}`
+		const answer = `${base.status} ${base.headers.get("cache-control") ?? ""} ${base.etagShape}`
 			.trim();
 		out.push({ label: probe.label, path: probe.path, answer, notes });
 	}
@@ -1406,21 +1226,6 @@ async function staticParity(run: Run): Promise<StaticResult[]> {
 }
 
 // #endregion
-
-/** Whether a build still carries Fresh's island runtime (it must not, under `own`). */
-async function carriesFresh(renderer: Renderer): Promise<string[]> {
-	const found: string[] = [];
-	const dir = `${ROOT}${outDir(renderer)}`;
-	for (const rel of await readdir(dir, { recursive: true })) {
-		const file = `${dir}/${rel}`;
-		if (!/\.js$/.test(rel) || !(await stat(file)).isFile()) continue;
-		const text = await readFile(file, "utf8");
-		if (text.includes("frsh:island") || text.includes("fresh-island__")) {
-			found.push(rel.replaceAll("\\", "/"));
-		}
-	}
-	return found;
-}
 
 async function main(): Promise<number> {
 	let flags: Flags;
@@ -1432,11 +1237,18 @@ async function main(): Promise<number> {
 	}
 	const started: Server[] = [];
 	try {
-		if (!flags.skipBuild) { for (const renderer of RENDERERS) await build(renderer); }
-		const freshInOwn = await carriesFresh("own");
-		const builds = { fresh: await clientBuild("fresh"), own: await clientBuild("own") };
-		for (const renderer of RENDERERS) started.push(await serve(renderer, flags.ports[renderer]));
-		const servers = { fresh: started[0], own: started[1] };
+		if (flags.saveBase) {
+			await build("base");
+			console.log("page:parity: base saved; make the change, then run page:parity");
+			return 0;
+		}
+		if (!await isBuilt("base")) {
+			throw new Error(`no base build in ${outDir("base")}: run page:parity --save-base first`);
+		}
+		if (!flags.skipBuild) await build("head");
+		const builds = { base: await clientBuild("base"), head: await clientBuild("head") };
+		for (const side of SIDES) started.push(await serve(side, flags.ports[side]));
+		const servers = { base: started[0], head: started[1] };
 		const run: Run = {
 			servers,
 			builds,
@@ -1453,7 +1265,7 @@ async function main(): Promise<number> {
 		}
 		const identities: [string, CookieJar | null][] = [["guest", null]];
 		for (const persona of flags.personas) {
-			identities.push([persona, await signIn(servers.fresh.base, persona)]);
+			identities.push([persona, await signIn(servers.base.base, persona)]);
 		}
 
 		const results: CaseResult[] = [];
@@ -1462,13 +1274,11 @@ async function main(): Promise<number> {
 			results.push(...await runIdentity(run, identity, jar));
 		}
 
-		const counts: Record<Verdict, number> = { ok: 0, volatile: 0, delta: 0, diff: 0 };
+		const counts: Record<Verdict, number> = { ok: 0, volatile: 0, diff: 0 };
 		for (const r of results) {
 			counts[r.verdict]++;
 			if (r.verdict === "ok" && !flags.verbose) continue;
-			const known = Object.entries(r.deltas).map(([name, n]) => `${name} ${n}`).join(", ");
-			const excused = (r.excusedLines > 0 ? ` · ${r.excusedLines} volatile lines` : "") +
-				(known ? ` · deltas: ${known}` : "");
+			const excused = r.excusedLines > 0 ? ` · ${r.excusedLines} volatile lines` : "";
 			console.log(
 				`${r.verdict.padEnd(8)} ${r.identity} ${r.path} · ${r.status} · ${r.route}${
 					r.seeded ? "" : " (unseeded)"
@@ -1477,60 +1287,34 @@ async function main(): Promise<number> {
 			for (const note of r.notes) console.log(`         ${note}`);
 		}
 		const unseeded = new Set(results.filter((r) => !r.seeded).map((r) => r.route));
-		const total = (side: Renderer) => results.reduce((n, r) => n + r.js[side].gzip, 0);
+		const total = (side: Side) => results.reduce((n, r) => n + r.js[side].gzip, 0);
 		console.log(
-			`page:parity: ${results.length} cases · ${counts.ok} ok · ${counts.volatile} volatile · ${counts.delta} known deltas · ${counts.diff} differ · ` +
-				`${unseeded.size} routes no seeded link reached · JS gzipped fresh ${
-					total("fresh")
-				} B, own ${total("own")} B`,
+			`page:parity: ${results.length} cases · ${counts.ok} ok · ${counts.volatile} volatile · ${counts.diff} differ · ` +
+				`${unseeded.size} routes no seeded link reached · JS gzipped base ${
+					total("base")
+				} B, head ${total("head")} B`,
 		);
-		if (freshInOwn.length > 0) {
+		const grew = [
+			...new Set(results.filter((r) => r.js.head.gzip > r.js.base.gzip).map((r) => r.route)),
+		].sort();
+		if (grew.length > 0) {
 			console.log(
-				`page:parity: the own build carries Fresh's island runtime: ${freshInOwn.join(", ")}`,
+				`page:parity: head sends more JS on ${grew.length} routes, up to ${
+					Math.max(...results.map((r) => r.js.head.gzip - r.js.base.gzip))
+				} B gzipped (report: grew)`,
 			);
 		}
-		const deltaTotals: Record<string, { lines: number; cases: number }> = {};
-		for (const r of results) {
-			for (const [name, n] of Object.entries(r.deltas)) {
-				const t = deltaTotals[name] ??= { lines: 0, cases: 0 };
-				t.lines += n;
-				t.cases++;
-			}
-		}
-		for (const delta of KNOWN_DELTAS) {
-			const t = deltaTotals[delta.name];
-			if (t) {
-				console.log(
-					`page:parity: delta ${delta.name}: ${t.lines} lines in ${t.cases} cases · ${delta.what}`,
-				);
-			}
-		}
-		const stamping = stampingAudit(results);
-		console.log(
-			`page:parity: Fresh stamped ${stamping.reduce((n, s) => n + s.anchors, 0)} anchors on ` +
-				`${
-					new Set(stamping.flatMap((s) => s.routes)).size
-				} routes, in ${stamping.length} classes (report: stamping)`,
-		);
 		await mkdir(`${ROOT}${PARITY_DIR}`, { recursive: true });
 		await writeFile(
 			`${ROOT}${PARITY_DIR}/report.json`,
 			JSON.stringify(
-				{
-					counts,
-					freshInOwn,
-					unseeded: [...unseeded].sort(),
-					deltas: deltaTotals,
-					stamping,
-					statics,
-					results,
-				},
+				{ counts, unseeded: [...unseeded].sort(), grew, statics, results },
 				null,
 				"\t",
 			),
 		);
 		const staticDiffs = statics.filter((p) => p.notes.length > 0).length;
-		return counts.diff > 0 || staticDiffs > 0 || freshInOwn.length > 0 ? 1 : 0;
+		return counts.diff > 0 || staticDiffs > 0 ? 1 : 0;
 	} catch (err) {
 		console.error(`page:parity: ${(err as Error).message}`);
 		return 2;

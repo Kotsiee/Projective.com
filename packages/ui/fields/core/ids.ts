@@ -1,5 +1,5 @@
 /**
- * SSR-safe id generation. Preact has no `useId` in older cores and Fresh renders on the server then
+ * SSR-safe id generation. Preact has no `useId` in older cores and the app renders on the server then
  * hydrates — ids must be stable across both. We derive a deterministic-per-render counter that is
  * reset per module load; components combine it with a semantic prefix. A caller-supplied `id` always
  * wins so consumers can wire their own label/aria relationships.

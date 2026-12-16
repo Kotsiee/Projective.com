@@ -73,6 +73,6 @@ test("settingsNavTarget — nothing for an address the console redirects or does
 	assertEquals(settingsNavTarget(at("/wallet")), null);
 });
 
-test("partial names — two, distinct (Fresh refuses a duplicate in one response)", () => {
+test("partial names — two, distinct (the runtime refuses a duplicate in one response)", () => {
 	assertEquals(new Set<string>([SETTINGS_HEADER_PARTIAL, SETTINGS_BODY_PARTIAL]).size, 2);
 });

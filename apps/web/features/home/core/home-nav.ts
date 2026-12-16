@@ -5,7 +5,7 @@ import { TAB_LABEL } from "./home-view.ts";
 
 /**
  * home-nav — `/home`'s in-place tab navigation (Decision #704, on #699's rules): the name of its one
- * Fresh Partial, the addresses it swaps, the per-request island key, and its channel on the shared swap
+ * Partial, the addresses it swaps, the per-request island key, and its channel on the shared swap
  * engine (`@web/utils/partial-swap.ts`): `pj:home-nav` on arrival, `pj:home-nav-start` as a swap starts.
  *
  * The band and the page tabs sit outside the partial: the band is the same on every tab (one header
@@ -44,10 +44,10 @@ export function homeStamp(): string {
 }
 
 /**
- * The request's stamp, provided by `HomeBody` around the swapped body. Fresh reconciles a swapped
- * partial's islands by position, so every island inside it carries a key built from the stamp
- * (Decision #51): a new stamp forces a clean mount, never a re-used island holding the last tab's
- * signals. `null` outside a body (a test rendering one view alone).
+ * The request's stamp, provided by `HomeBody` around the swapped body. The runtime reconciles a
+ * swapped partial's islands by position, so every island inside it carries a key built from the
+ * stamp (Decision #51): a new stamp forces a clean mount, never a re-used island holding the last
+ * tab's signals. `null` outside a body (a test rendering one view alone).
  */
 export const HomeStampContext = createContext<string | null>(null);
 

@@ -1,7 +1,6 @@
 /**
- * Fresh's `HttpError`, the one class both `fresh` and `fresh/runtime` export under
- * `PAGE_RENDERER=own` (Decision #756 (G)(6), RT9). An error page reads `ctx.error.status` from it;
- * any other error answers 500.
+ * `HttpError`, the one class both `@projective/render` and `@projective/render/runtime` export. An
+ * error page reads `ctx.error.status` from it; any other error answers 500.
  */
 
 import type { ErrorStatus } from "@std/http/status";

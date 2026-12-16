@@ -3,7 +3,7 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
-	"exports": "./main.ts",
+	"exports": "./server.ts",
 	"dependencies": {
 		"@e965/xlsx": "0.20.3",
 		"@preact/signals": "2.9.2",

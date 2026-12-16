@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { ProfileTab } from "@projective/types/profile";
 import { type ProfilePanels as Panels, resolveProfilePanels } from "@features/profile/core/profile-ssr.ts";
@@ -20,7 +20,7 @@ import {
  * profile's kind matrix (a team has no Experience) and SSR-resolves the section payloads from the fat
  * service — every section's, the named one shown and the rest hidden, because the tab bar switches
  * sections in place (Decision #689). Static sibling routes (`availability`, `view/[item]`, `index`) win over this dynamic
- * segment in Fresh.
+ * segment.
  *
  * **Legacy addresses redirect, they do not 404.** The eleven retired tab segments (`services`,
  * `portfolio`, `projects`, `products`, `education`, `articles`, `teams`, `businesses`, `members`,

@@ -262,11 +262,11 @@ experience across tabs.
 | **IndexedDB** | Large Data Blobs | Cached WASM binaries, large project datasets for `DataDisplay`. |
 
 - **Logic Rule:** Never store sensitive JWTs in Local Storage if XSS risk is high; prefer HTTP-only
-  cookies managed via Fresh middleware.
+  cookies managed by the app's middleware.
 
 ### Service Workers (SW)
 
-Service Workers act as a programmable proxy between the Fresh App and the Network.
+Service Workers act as a programmable proxy between the app and the network.
 
 #### Best Practices
 
@@ -387,7 +387,7 @@ await bumpCacheVersion(scope); // every other tenant and isolate, within a secon
 ### Transport compression (Decision #735)
 
 The app compresses its own answers; nothing in front of it has to. `compression()`
-(`apps/web/utils/compression.ts`) is the first middleware in `apps/web/main.ts`, ahead of
+(`apps/web/utils/compression.ts`) is the first middleware in `apps/web/server.ts`, ahead of
 `staticFiles()`, so the built client assets (the hashed `/assets/` JavaScript and CSS) are gzipped
 as well as every page, `/api` answer, the sitemap and the web manifest. It encodes with the web
 `CompressionStream("gzip")`. Gzip is the only coding it writes; brotli, where wanted, is an edge's
@@ -410,11 +410,11 @@ to add.
 - **Held and streamed answers:** Deno's `CompressionStream` flushes each chunk as it is written, so
   the chat long-poll (`/api/messaging/since`, a 25 s hold) and any streamed body reach the client
   when written, not when the stream closes (`compression.test.ts`).
-- **Development:** `main.ts` passes `compression({ development: IS_DEV })` (`utils/dev.ts`, Vite's
+- **Development:** `server.ts` passes `compression({ development: IS_DEV })` (`utils/dev.ts`, Vite's
   statically replaced `import.meta.env.DEV`), and the middleware then passes every answer through,
   because Vite's dev server reads each HTML answer's text to add the stylesheets and would hand the
-  browser mangled gzip bytes. `ctx.config.mode` cannot carry this: Fresh's Vite plugin never sets
-  it, so it reads `production` under `deno task dev` too. A production build replaces `IS_DEV` with
+  browser mangled gzip bytes. `ctx.config.mode` does not carry this: it reads `production` under
+  `deno task dev` too. A production build replaces `IS_DEV` with
   `false`, so `deno task serve` and every hosted target compress.
 - **An edge in front:** a CDN or reverse proxy added later (App Platform's edge is one, Decision
   #512 (a)) passes the gzip answer through, or decodes and re-encodes it (brotli). Nothing in the

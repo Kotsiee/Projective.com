@@ -12,11 +12,11 @@ import "../styles/home-swap.css";
 
 /**
  * HomeSwap — `/home`'s swap host (Decision #704, on #699's rules). It sits first in `.home-frame`,
- * OUTSIDE the `home-body` partial, so it persists across every swap. Fresh's runtime does the swap
- * itself and the shared engine (`startPartialSwap`) runs everything around it: starting only on a click
- * Fresh took or a `popstate` onto its entry, `aria-busy` and the progress line, the skeleton gate with
- * the answered-skip, the full-load fallback, the off-Home and offline decline, and focus to the arriving
- * heading. This island gives it Home's parts:
+ * OUTSIDE the `home-body` partial, so it persists across every swap. The client navigation runtime
+ * does the swap itself and the shared engine (`startPartialSwap`) runs everything around it:
+ * starting only on a click the runtime took or a `popstate` onto its entry, `aria-busy` and the
+ * progress line, the skeleton gate with the answered-skip, the full-load fallback, the off-Home and
+ * offline decline, and focus to the arriving heading. This island gives it Home's parts:
  *
  * - **Owns** the three tab addresses (`/home`, `/home/activity`, `/home/analytics`) and nothing else.
  * - **Start.** A polite status says which tab is loading, and `pj:home-nav-start` tells the page tabs

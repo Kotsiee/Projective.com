@@ -223,7 +223,7 @@ function observe(page: Page, aborted: Set<string>): Observed {
 	return seen;
 }
 
-/** Fresh revives islands on a later task; give them a moment, bounded by a quiet network. */
+/** Islands mount on a later task; give them a moment, bounded by a quiet network. */
 async function settle(page: Page): Promise<void> {
 	await page.waitForLoadState("load");
 	await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});

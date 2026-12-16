@@ -1,5 +1,5 @@
 /**
- * useT — the viewer's language context for components and Fresh islands.
+ * useT — the viewer's language context for components and islands.
  *
  * The resolution order mirrors the currency store's (`@projective/ui/display` `useCurrencyView`),
  * for the same measured reasons (SYSTEM_ARCHITECTURE §Locale & currency resolution):

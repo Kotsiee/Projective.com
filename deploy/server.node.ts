@@ -3,7 +3,7 @@
  * Decision #756; documentation/architecture/deployment-runbook.md). `deploy/server.ts` stays the Deno
  * image's entry until the runtime cutover (RT11 step 4).
  *
- * `PAGE_RENDERER=own deno task build` writes `apps/web/_fresh/server.js`: `apps/web/server.ts`, one
+ * `deno task build` writes `apps/web/_fresh/server.js`: `apps/web/server.ts`, one
  * Hono app over `/api` and the pages, which default-exports `{ fetch }`. This module serves that
  * handler on `@hono/node-server`, with the one path `deploy/server.ts` answers in front of it: the
  * host's liveness check (`deploy/liveness.ts`), which touches nothing the app's middleware touches.

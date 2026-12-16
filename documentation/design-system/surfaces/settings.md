@@ -20,7 +20,7 @@ frame's **header band**.
   (a container query on `.stg-band`) the strip steps out and the trail keeps the row; above it, the
   strip's next-step segment ellipsizes first. The band replaced `SettingsBreadcrumb` (#346 (E)) and
   still shows below `--bp-md`, so it remains the page's way back up where the lane is gone.
-- **Moving between pages swaps in place (Decision #699).** The band and the page are two Fresh
+- **Moving between pages swaps in place (Decision #699).** The band and the page are two
   Partials. The lane, the breadcrumb and the hub's cards replace only those two and leave the shell
   and the lane mounted, so the lane's search and scroll stay put. The lane's highlight and the
   breadcrumb move to the destination the moment a swap starts, so a slow swap's skeleton never sits
@@ -67,11 +67,11 @@ These live in `apps/web/features/settings/` and are not roster entries; §D.12 d
 behaviour.
 
 - **`SettingsBody`** (component) is the page's frame. It holds the persistent `SettingsSwap`
-  island and the `settings-body` Fresh Partial, and keys the page's islands by a per-request stamp
+  island and the `settings-body` Partial, and keys the page's islands by a per-request stamp
   so a swap always remounts them (#51).
 - **`SettingsSwap`** (island, outside the partial) owns the swap. It runs on the shared swap engine
   (`startPartialSwap`, `apps/web/utils/partial-swap.ts`, Decision #704), which every surface that
-  swaps in place uses. The engine decides in the capture phase which clicks Fresh is about to take
+  swaps in place uses. The engine decides in the capture phase which clicks the navigation runtime is about to take
   (`clientNavClickOf`, `apps/web/utils/client-nav.ts`) and confirms each one as it bubbles past
   `window`. It runs `aria-busy` and the top progress line, draws the skeleton after 180 ms unless
   a `PerformanceObserver` has already seen the partial fetch complete (`isPartialFetch`), and

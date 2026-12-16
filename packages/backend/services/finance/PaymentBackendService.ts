@@ -49,7 +49,7 @@ import {
 	verifyStripeEventWithAny,
 } from "../../core/stripe.ts";
 import { getUserClient, isFinanceBackendLive } from "../../core/supabase.ts";
-// Re-exported for the app's boot (apps/web/main.ts), which reaches the backend only through @server/services.
+// Re-exported for the app's boot (apps/web/server.ts), which reaches the backend only through @server/services.
 export { assertStripeKeyAllowed } from "../../core/stripe.ts";
 import { fail, type FailureDetails, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";

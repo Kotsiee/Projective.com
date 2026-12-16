@@ -1,4 +1,4 @@
-import { HttpError } from "fresh";
+import { HttpError } from "@projective/render";
 import { define } from "@web/utils/state.ts";
 import { LegalBackendService } from "@server/services/legal/LegalBackendService.ts";
 import { siteOrigin } from "@features/marketing/core/site-origin.ts";

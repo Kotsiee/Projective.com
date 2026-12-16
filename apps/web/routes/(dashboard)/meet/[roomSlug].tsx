@@ -1,4 +1,4 @@
-import type { RouteConfig } from "fresh";
+import type { RouteConfig } from "@projective/render";
 
 /**
  * `/meet/[roomSlug]` — a meeting's pre-call lobby; the controller lives in the calendar feature.

@@ -18,7 +18,7 @@ import "../styles/settings.css";
  * where it is going (`pj:settings-nav-start`) and the trail names the destination at once, as the lane
  * does; when the new body arrives (`pj:settings-nav`) it drops that and draws its own props again,
  * which the band's partial has by then replaced. It keeps no copy of its props in a signal, so it is
- * right whether Fresh revives it in place or mounts it anew (#51).
+ * right whether a swap keeps it in place or mounts it anew (#51).
  */
 
 export interface SettingsTrailProps {

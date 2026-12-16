@@ -33,7 +33,7 @@ import {
  * {@link warmQuill} rather than in the mount effect, so it overlaps the rest of hydration instead of
  * queueing behind it. The initial paint is a plain container; Quill upgrades it on hydration. The
  * component is a packages/ui *island-folder* component — it hydrates as part of whichever app island
- * mounts it (e.g. the Project Creation Modal), not as a standalone Fresh island.
+ * mounts it (e.g. the Project Creation Modal), not as a standalone island.
  *
  * Signal-first: pass a `Signal<string>` (controlled — read once at mount, written back on change) or a
  * raw HTML string (uncontrolled seed). Emits clean semantic HTML via {@link ValueChange}; an empty

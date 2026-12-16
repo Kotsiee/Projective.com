@@ -84,7 +84,7 @@ export interface WorkspaceClock {
 export type BeaconSender = (url: string, body: string) => boolean;
 
 /**
- * Moves the page to another of the listing editor's addresses in place, through Fresh's client
+ * Moves the page to another of the listing editor's addresses in place, through client
  * navigation (Decision #704); tests substitute a recorder.
  */
 export type WorkspaceSwap = (href: string) => void;
@@ -676,11 +676,11 @@ function locationPort(): LocationPort | null {
 }
 
 /**
- * Fresh's history marker: an entry flagged `fClientNav: true` is replayed as a partial swap on
- * traversal. The workspace's own moves (a tab, the scroll-spy's section) switch in place, so every
- * entry it writes says `false` and Back between tabs stays in place; Fresh marks the entries of its
- * own swaps between the listing's pages (Decision #704), and {@link readLocation} mends a traversal
- * that lands on one of the workspace's entries while a sub-page is on screen.
+ * The runtime's history marker: an entry flagged `fClientNav: true` is replayed as a partial swap
+ * on traversal. The workspace's own moves (a tab, the scroll-spy's section) switch in place, so
+ * every entry it writes says `false` and Back between tabs stays in place; the runtime marks the
+ * entries of its own swaps between the listing's pages (Decision #704), and {@link readLocation}
+ * mends a traversal that lands on one of the workspace's entries while a sub-page is on screen.
  */
 function entryState(history: HistoryPort): Record<string, unknown> {
 	const current = history.state;
@@ -713,8 +713,8 @@ function writeLocation(state: WorkspaceUrlState, mode: "push" | "replace"): void
 	const location = locationPort();
 	const slug = draft.peek()?.id;
 	if (!history || !location || !slug) return;
-	// Only over the workspace's own address: while a swap to a sub-page is in flight, Fresh has
-	// already pushed the sub-page's entry under the departing body, whose scroll-spy must not
+	// Only over the workspace's own address: while a swap to a sub-page is in flight, the runtime
+	// has already pushed the sub-page's entry under the departing body, whose scroll-spy must not
 	// overwrite it.
 	if (location.pathname !== workspaceHref(slug, { team: state.team })) return;
 	const next = workspaceHref(slug, state);
@@ -754,9 +754,9 @@ export function setWorkspaceUrl(patch: Partial<WorkspaceUrlState>, mode: "push" 
 
 /**
  * Follow a traversal. Between the workspace's own entries the tab switches in place. A traversal that
- * shows another of the listing's pages than the body on screen is a swap: Fresh replays its own
- * entries, and one the workspace wrote (`fClientNav: false`, which Fresh leaves alone) is swapped in
- * here, or the sub-page would stay on screen under the workspace's address.
+ * shows another of the listing's pages than the body on screen is a swap: the runtime replays its
+ * own entries, and one the workspace wrote (`fClientNav: false`, which the runtime leaves alone) is
+ * swapped in here, or the sub-page would stay on screen under the workspace's address.
  */
 function readLocation(): void {
 	const location = locationPort();

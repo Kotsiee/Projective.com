@@ -1,6 +1,6 @@
 /**
- * Reading a page's server HTML back into what the browser mounts (Decision #756 (E)(a), RT9; RT10
- * step 1). The boot module (`boot.ts`) reads the page it booted on, and the client navigation
+ * Reading a page's server HTML back into what the browser mounts (Decision #756 (E)(a),
+ * #761). The boot module (`boot.ts`) reads the page it booted on, and the client navigation
  * runtime (`navigation.ts`) reads each page it fetches, both through this module:
  *
  * - {@link discover} finds the roots: each island and each partial range that no island, slot or
@@ -9,7 +9,7 @@
  * - {@link domToVNodes} turns server DOM back into vnodes. An island range becomes its component,
  *   keyed by its marker's key, with its slots resolved; a partial range becomes a {@link PartialHost};
  *   a keyed element (`data-frsh-key`) gets its key back; other comments are dropped. So a partial
- *   swapped in from a fetched page diffs against the one on screen by key, as Fresh's runtime diffs it.
+ *   swapped in from a fetched page diffs against the one on screen by key.
  * - {@link rangeRoot} is the stand-in parent a root mounts into, the pattern Preact documents as
  *   `preact-root-fragment`.
  *
@@ -228,8 +228,7 @@ const HOSTS = new Map<string, PartialHost>();
  * One partial on screen, wherever its range sat (its own root, or inside an island's slot): it
  * renders the range's content and registers under its name, and the client navigation runtime
  * swaps that content in place ({@link PartialHost.swap}). A swap is kept in state, so a re-render of
- * whatever encloses the partial keeps it, and Preact diffs it against what is on screen by key, as
- * Fresh's partial component diffs its new children.
+ * whatever encloses the partial keeps it, and Preact diffs it against what is on screen by key.
  */
 export class PartialHost extends Component<PartialHostProps, PartialHostState> {
 	override componentDidMount(): void {

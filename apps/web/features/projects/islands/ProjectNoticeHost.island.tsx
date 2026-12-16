@@ -17,13 +17,14 @@ import { noticeMessage, readNoticeParam, withNoticeParam } from "../core/project
  * else. So the parameter is removed the moment it is read, with `replaceState` rather than a push, so
  * the reader's Back button still goes where they came from instead of onto a duplicate of this page.
  *
- * **`fClientNav: false` is not decoration.** Fresh's client runtime treats any history entry stamped
- * `fClientNav: true` as a partial navigation, and on this app — where partials were removed (root
- * CLAUDE.md §8 Decision #52) — traversing back to one ends in a full `location.reload()`. Rewriting
- * the entry without clearing the flag would turn an ordinary Back press into a document reload.
+ * **`fClientNav: false` is not decoration.** The client navigation runtime treats any history entry
+ * stamped `fClientNav: true` as a partial navigation, and on this app — where partials were removed
+ * (root CLAUDE.md §8 Decision #52) — traversing back to one ends in a full `location.reload()`.
+ * Rewriting the entry without clearing the flag would turn an ordinary Back press into a document
+ * reload.
  */
 
-/** The subset of Fresh's history state this island has an opinion about. */
+/** The subset of the runtime's history state this island has an opinion about. */
 interface NoticeHistoryState {
 	fClientNav?: boolean;
 }

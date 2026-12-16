@@ -1,4 +1,4 @@
-import type { Context } from "fresh";
+import type { Context } from "@projective/render";
 import { define, type State } from "@web/utils/state.ts";
 import { refuseCrossSitePageWrite } from "@web/utils/csrf.ts";
 import { resolveRequestViewer } from "@web/utils/session.ts";
@@ -42,7 +42,7 @@ import { appUrlEnv } from "@projective/backend/core/env.ts";
  * PUT, PATCH or DELETE to any route outside `/api` must come from this site's own pages (by `Origin`,
  * else `Sec-Fetch-Site`) with a form or JSON body. A page that grows a write handler is covered by
  * construction. `/api` keeps its own guard (`routes/api/_middleware.ts`), with the webhook and
- * scheduler exemptions; which one a write meets is decided by the route Fresh matched. The refusal
+ * scheduler exemptions; which one a write meets is decided by the route that matched. The refusal
  * gets the same headers below as any other answer.
  */
 export default define.middleware(async (ctx) => {

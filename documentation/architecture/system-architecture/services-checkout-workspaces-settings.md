@@ -150,7 +150,7 @@ Every write returns the RE-READ console so an island adopts the server's state. 
   use. The Overview's setup-hero dismissal lives in localStorage, so an inline pre-paint guard
   (`heroDismissGuard`, allowed by the `'unsafe-inline'` `script-src` in `utils/csp.ts`; a
   nonce-based policy must carry it) hides the band before first paint, and the island's first
-  client render reads the same key and carries the same `data-hero-dismissed` mark: Fresh's revive
+  client render reads the same key and carries the same `data-hero-dismissed` mark: the boot module
   renders over the server's DOM and removes every attribute its tree lacks, so a mark set only by a
   pre-paint script is dropped at revive and the band flashes back.
 - **A business's Overview and Finance (BU6, Decision #248).** The money band shows exactly when

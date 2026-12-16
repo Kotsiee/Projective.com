@@ -45,7 +45,7 @@ import { isDevelopmentEnv } from "@web/utils/app-env.ts";
  * re-derive what "signed out" means.
  */
 
-/** The slice of a Fresh context this resolver reads. Structural, so it is testable without Fresh. */
+/** The slice of a request context this resolver reads. Structural, so it is testable without a server. */
 export interface SessionContext {
 	req: Request;
 	state: State;

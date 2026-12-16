@@ -9,8 +9,7 @@
  * `deno task test:unit`'s, and so is its `DENO_ENV=development`. Globals are on because the
  * `@projective/testing` shim calls the global `test` under Vitest and never imports vitest itself.
  *
- * This file has no Fresh plugin and no Deno resolver, unlike vite.config.ts; Vitest reads this file
- * in preference to that one. `vitest.setup.ts` gives each test file the globals and the alias
+ * This file has none of vite.config.ts's plugins; Vitest reads this file in preference to that one. `vitest.setup.ts` gives each test file the globals and the alias
  * resolution `deno test` gives it (RT8).
  *
  * `--mode e2e` is the `test:e2e*` scripts' lane (RT8): the browser specs instead of the unit files,

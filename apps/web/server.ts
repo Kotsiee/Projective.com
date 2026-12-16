@@ -1,9 +1,24 @@
 /**
- * The server entry of the page and island layer, built in place of Fresh's when `PAGE_RENDERER=own`
- * (Decision #756 (C)(3), RT9). It does what `main.ts` does under Fresh, in the same order: load the
- * environment, run the boot assertions, then answer every request through the same layers (compression,
- * static files, trailing slashes, the Hono `/api` mount) and the routes tree. The build writes it to
- * `_fresh/server.js`, the path `deploy/server.ts` serves, so deploying does not change.
+ * Projective's server entry (Decision #756 (C)(3)): it loads the environment, runs the boot
+ * assertions, then answers every request. The build writes it to `_fresh/server.js`, which
+ * `deploy/server.ts` serves on Deno and `deploy/server.node.ts` on Node.js; the dev server loads it
+ * through Vite.
+ *
+ * Every request passes these layers, in this order:
+ *   1. compression()        — gzip every eligible answer, built assets included
+ *                             (utils/compression.ts; Decision #303 (a), SYSTEM_ARCHITECTURE
+ *                             §Transport compression); off in development (IS_DEV)
+ *   2. staticFiles()        — serve the client build and `static/`
+ *   3. trailingSlashes()    — canonical URLs (no trailing slash)
+ *   4. apiMount()           — an `/api` path is served by the Hono layer (features/http/core/,
+ *                             Decision #756 (C)(2)) over the route files and their `_middleware.ts`
+ *                             chain
+ *   5. the routes tree      — file-system routing over ./routes (features/http/core/page-app.ts)
+ *
+ * Auth guarding is NOT global — it is scoped to `routes/(dashboard)/_middleware.ts` so public
+ * routes (marketing, auth, and the [handle] profile namespace) stay reachable without a session.
+ * Thin routes / fat services: route handlers only parse + validate + delegate (SYSTEM_ARCHITECTURE
+ * §2).
  */
 
 import { fileURLToPath } from "node:url";
@@ -15,9 +30,8 @@ import { assertVaultKeyAllowed } from "@server/services/integrations/token-vault
 import { warnIfLinkReputationOff } from "@server/services/files/link-reputation.ts";
 import { reportDataSourcesAtBoot } from "@projective/backend/core/data-source.ts";
 import { exportEnvFiles } from "@projective/backend/core/env.ts";
-import { honoApiMount } from "@features/http/core/fresh-mount.ts";
+import { apiMount } from "@features/http/core/api-mount.ts";
 import { loadApiApp } from "@features/http/core/hono-app.ts";
-import { HONO_API_PREFIXES } from "@features/http/core/api-prefixes.ts";
 import { API_MIDDLEWARE_FILES, API_ROUTE_FILES } from "@features/http/core/api-route-files.ts";
 import { loadPageApp, type PageFiles } from "@features/http/core/page-app.ts";
 import type { Layer } from "@projective/render/render";
@@ -27,8 +41,11 @@ import assets from "@projective/render/assets";
 
 // #region Boot
 
-// The same order as `main.ts`: `.env.local` first, so it wins, since a name already set is never
-// overwritten. `@std/dotenv`'s loaders call `Deno.*`; this one runs on Deno and on Node.js.
+// Fill the process environment from the workspace's env files before any route or service resolves
+// the Environment Variable Contract (packages/backend/core/env.ts); without it the live flags and
+// the Supabase configuration silently degrade to their stub paths. `.env.local`, the untracked
+// per-machine layer, loads first so it wins, since a name already set is never overwritten: values
+// the host injected, as in production, are unaffected.
 await exportEnvFiles();
 assertStripeKeyAllowed();
 assertVaultKeyAllowed();
@@ -40,8 +57,8 @@ reportDataSourcesAtBoot();
 // #region Files
 
 /**
- * The routes tree, as Fresh crawls it. `exhaustive` makes Vite's glob enter dot folders, which it
- * otherwise skips: `/(public)/.well-known/` holds a route.
+ * The routes tree. `exhaustive` makes Vite's glob enter dot folders, which it otherwise skips:
+ * `/(public)/.well-known/` holds a route.
  */
 const files: PageFiles = {
 	routes: import.meta.glob([
@@ -66,7 +83,7 @@ const { staticFiles: table, ...client } = assets;
 
 // #region App
 
-/** A Fresh middleware, as the page app runs it: the same `ctx` members, through the facade. */
+/** One of the app's middlewares, as the page app runs it. */
 const layer = (middleware: unknown) => middleware as Layer<State>;
 
 const handler = await loadPageApp({
@@ -76,10 +93,8 @@ const handler = await loadPageApp({
 		layer(compression({ development: IS_DEV })),
 		layer(staticFiles({ files: new Map(table), outDir: OUT_DIR })),
 		layer(trailingSlashes("never")),
-		layer(honoApiMount({
+		layer(apiMount({
 			load: () => loadApiApp({ routes: API_ROUTE_FILES, middlewares: API_MIDDLEWARE_FILES }),
-			prefixes: HONO_API_PREFIXES,
-			development: IS_DEV,
 		})),
 	],
 });

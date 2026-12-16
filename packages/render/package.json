@@ -4,8 +4,8 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		".": "./mod.ts",
 		"./assets": "./core/assets.ts",
-		"./facade": "./core/facade.ts",
 		"./runtime": "./core/runtime.ts",
 		"./context": "./core/context.ts",
 		"./render": "./core/render.ts",

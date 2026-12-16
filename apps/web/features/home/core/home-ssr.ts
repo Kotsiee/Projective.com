@@ -127,7 +127,7 @@ import {
 /** What a home address answers: its first paint, or where it sends the viewer instead (303). */
 export type HomePageResult = { redirect: string } | { home: HomeViewModel };
 
-/** The request facts the loader reads — a Fresh context satisfies it. */
+/** The request facts the loader reads — a request context satisfies it. */
 export interface HomeRequest {
 	req: Request;
 	url: URL;
@@ -888,7 +888,7 @@ async function activityOf(
  * The Analytics tab takes its chart window from `?range=`: `7d`, `30d`, `90d` or `12m`. Anything
  * else reads as `30d` and is not redirected (Decision #680).
  *
- * `ctx` is the route's Fresh context; the `(dashboard)` guard has already authenticated it.
+ * `ctx` is the route's context; the `(dashboard)` guard has already authenticated it.
  */
 export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promise<HomePageResult> {
 	const context = asAuthenticatedContext(ctx.state.userContext);

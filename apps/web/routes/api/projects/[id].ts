@@ -1,4 +1,4 @@
-import type { Context } from "fresh";
+import type { Context } from "@projective/render";
 import { define, type State } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { corsHeaders, READ_ALLOWED_HEADERS } from "@web/utils/read-endpoint.ts";

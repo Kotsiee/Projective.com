@@ -1,7 +1,7 @@
 /**
  * env.ts — the single, typed reader for the server-side environment contract.
  *
- * Only the FAT service layer (this package) and Fresh route/middleware code read the environment;
+ * Only the FAT service layer (this package) and route/middleware code read the environment;
  * islands never do. Values are read lazily (`Deno.env.get` on Deno, `process.env` on Node.js) so
  * importing this module has no side effects and never throws at load — a misconfigured environment
  * degrades a feature to its stub path rather than crashing the whole app (see
@@ -53,10 +53,10 @@ export const ENV_FILES: readonly string[] = [".env.local", ".env"];
 /**
  * Load each env file in `paths` (relative to the working directory) into the process environment,
  * setting only the names the process does not already hold. The host's variables therefore win, then
- * `.env.local`, then `.env`. This is `@std/dotenv`'s `load({ envPath, export: true })`, which Fresh's
- * `main.ts` still calls, kept on either runtime for the `own` entry (Decision #756, RT11): its own
- * `parse` reads each file, a missing file sets nothing, and any other read error is thrown. Its
- * loaders call `Deno.*`, so the file is read through `node:fs`.
+ * `.env.local`, then `.env`. This is what `@std/dotenv`'s `load({ envPath, export: true })` does,
+ * on either runtime (Decision #756, RT11): its own `parse` reads each file, a missing file sets
+ * nothing, and any other read error is thrown. Its loaders call `Deno.*`, so the file is read
+ * through `node:fs`.
  *
  * Not `process.loadEnvFile`: on Deno 2.9.6 it overwrites a variable the process already holds (a
  * `.env` would beat `dev:mock`'s `USE_MOCKS=true`), and Node's parser expands no `${VAR}`, which

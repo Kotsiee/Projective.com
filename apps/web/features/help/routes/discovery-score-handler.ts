@@ -1,4 +1,4 @@
-import { page } from "fresh";
+import { page } from "@projective/render";
 import { HelpCentreSearchQuerySchema } from "@projective/types/editorial";
 import { define } from "@web/utils/state.ts";
 import { applyPageMeta, pageMeta } from "@features/marketing/core/seo.ts";

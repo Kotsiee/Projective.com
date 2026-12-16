@@ -22,10 +22,11 @@
  *   stylesheet, and the FedCM config and assertion fetches. Path-scoped, so nothing else of
  *   `accounts.google.com` (its sign-in pages included) can be scripted, framed or fetched.
  *
- * `'unsafe-inline'` stays on `script-src` and `style-src`: Fresh 2 renders inline bootstrap scripts
- * and the theme's pre-paint script without nonces, and the design system sets custom properties through
- * `style` attributes. Moving to a nonce-based policy is a separate change (flagged in Decision #126).
- * Images accept any `https:` origin because profile photos and listing covers come from arbitrary hosts.
+ * `'unsafe-inline'` stays on `script-src` and `style-src`: the page layer writes its boot script
+ * and the theme's pre-paint script without nonces, and the design system sets custom properties
+ * through `style` attributes. Moving to a nonce-based policy is a separate change (flagged in
+ * Decision #126). Images accept any `https:` origin because profile photos and listing covers come
+ * from arbitrary hosts.
  *
  * Three profiles exist: `app`, the platform policy every response gets by default; `inspector`
  * (Decision #161(D)), sent by the `/inspect/*` and `/files/*` pages, which has its own `viewer` base
@@ -177,8 +178,8 @@ export function cspSupabaseOrigin(): string | null {
 /**
  * The `Content-Security-Policy` header for a profile, built once per process on first use (it
  * depends only on the environment). Lazily, not at module load: under the dev server this module
- * can be imported before `main.ts` has loaded `.env`, and a policy built then silently omitted the
- * Supabase origin.
+ * can be imported before `server.ts` has loaded `.env`, and a policy built then silently omitted
+ * the Supabase origin.
  */
 export function cspHeaderFor(profile: CspProfile): string {
 	const cached = cachedHeaders.get(profile);
