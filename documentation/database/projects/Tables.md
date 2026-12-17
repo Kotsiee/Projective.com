@@ -269,8 +269,8 @@ and `reorder_stages` permutes the live stages within the slots they already hold
 reorder's intermediate collisions are judged at commit). **Index:** `idx_project_stages_project`
 (`project_id`). **Triggers:** `trg_project_stages_slug` (`fn_slug_guard('stg')`) ·
 `trg_stage_reorder_lock` (BEFORE UPDATE OF `sort_order`) · `trg_stage_mark_standing` (AFTER UPDATE WHEN
-`completed_at` is first stamped: `org.fn_mark_stage_standing` appends the seat holders to the Standing
-sweep's queue, PM-WP5b, Decision #609) · `trg_stage_delete_cascade` (BEFORE DELETE:
+`completed_at` is first stamped: `org.fn_mark_stage_standing` appends the seat holders, and a seated
+team's members who delivered on it, to the Standing sweep's queue, PM-WP5b, Decisions #609, #772) · `trg_stage_delete_cascade` (BEFORE DELETE:
 releases held escrow for its active tickets, scrubs the stage from other tickets' `required_stages`,
 re-points dependants at what the deleted stage waited for, or starts them with the project when it
 waited for nothing, so a direct DELETE of a depended-on stage no longer fails on the self-FK — audit

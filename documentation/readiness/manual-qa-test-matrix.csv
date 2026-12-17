@@ -496,15 +496,15 @@ Ref: MK-14, PRODUCT_SPEC Proposal allowances","","","",""
 "HIRE-03","Hiring & Proposals","Withdraw an application","Built","Applicant","/api/projects/applications/withdraw","1. Withdraw a pending application","* Withdrawn; client told
 * The allowance unit is refunded
 Ref: PJ-15","","","",""
-"HIRE-04","Hiring & Proposals","Weekly proposal allowance","Built - Feature Flag Off","Freelancer; proposal_allowance_enforced=false by default","Apply dialog; get_proposal_allowance","1. Read the allowance in the Apply dialog
-2. Switch enforcement on locally; exceed it","* Free 50/wk, Pro 150/wk, plus the rung bonus (up to +40)
-* Metered today, refuses nothing until switched on
-* When on: plain refusal naming when units return; never sold a la carte
+"HIRE-04","Hiring & Proposals","Weekly proposal allowance","Built","Freelancer; proposal_allowance_enforced=true by default","Apply dialog; get_proposal_allowance","1. Read the allowance in the Apply dialog
+2. Spend the week (2 every 10 hours on Free), then send one more","* Free 15/wk, Pro 45/wk, plus the rung bonus (up to +40)
+* Refused past the limit, naming the limit and when the next one opens; never sold a la carte
+* An upgrade or an earned rung lifts the open week at once
 Ref: MW-28, finance-model 16.2","","","",""
-"HIRE-05","Hiring & Proposals","Rolling 10-hour buffer","Built - Feature Flag Off","Freelancer; enforcement on locally","Apply","1. Send proposals fast within one hour","* A send needs weekly headroom AND a buffer token: Free 3 / Pro 5 per 10h, capped
+"HIRE-05","Hiring & Proposals","10-hour proposal cycle","Built","Freelancer with weekly proposals left","Apply","1. Send three proposals within one hour on Free","* A send needs weekly headroom AND a buffer token: Free 2 / Pro 5 in each 10-hour cycle; the third is refused with a countdown
 * A week's allowance cannot be spent in one hour
 Ref: MW-28","","","",""
-"HIRE-06","Hiring & Proposals","Team proposal pools","Built - Feature Flag Off","Team admin; enforcement on locally","Apply as team","1. Apply as a Team Free, a Pro Team and an Agency team","* Team Free 50/wk shared, Pro Team 150/wk, Agency 300/wk with 18 per 10h
+"HIRE-06","Hiring & Proposals","Team proposal pools","Built","Team admin","Apply as team","1. Apply as a Team Free, a Pro Team and an Agency team","* Team Free 15/wk and 2 per 10h, Pro Team 45/wk and 5, Agency 300/wk and 18
 * Spends the team's pool, never a member's; never seat-scaled
 Ref: MW-28 (#252)","","","",""
 "HIRE-07","Hiring & Proposals","Accept an application -> fund & confirm","Built","Client with unread applications (e.g. hannahcole)","/projects/:slug/members?view=requests","1. Accept an applicant

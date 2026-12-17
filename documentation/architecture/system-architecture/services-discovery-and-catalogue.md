@@ -35,8 +35,10 @@ searches are per-device (`core/search-history.ts`, `LocalKeys.EXPLORE_RECENT_SEA
 `SearchDashboard.runSearch` aborts and sequence-guards its own refinements and shows a Retry notice
 on failure instead of stale results.
 **Ranking and personalisation (Decision #178).** The catalogue load also reads the ranking signals —
-penalised `search.profiles_index` rows, `search.ranking_weights()` and `search.trending_entities()`
-(definers projecting coefficients and an aggregate floored at three people) — and scores every item
+penalised `search.profiles_index` rows, `search.ranking_weights()`, `search.trending_entities()`
+(definers projecting coefficients and an aggregate floored at three people) and, as service role,
+`search.fn_starter_boost_inputs()` (who has a verified portfolio, and the starter boost's dials; a failed
+read gives nobody the starter; Decision #772) — and scores every item
 once (`ranking.ts`), so the catalogue is assembled best-first and every "recommended" order reads
 `catalog.scoreById`. A typed search's default order is **Best match** (Decision #459): `query.ts`
 adds `text_relevance` × the pure `lexical.ts` word match (a field-weighted BM25 over the fields the

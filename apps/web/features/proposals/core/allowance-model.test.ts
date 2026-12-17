@@ -31,21 +31,21 @@ const SERVER_NOW = Date.parse("2026-10-07T12:00:00.000Z");
 const STATUS: ProposalAllowanceStatus = {
 	subjectType: "user",
 	subjectId: "950d68d1-8777-4bbe-ae59-3343e3e7f858",
-	weeklyGranted: 70,
-	weeklyConsumed: 32,
-	weeklyRemaining: 38,
+	weeklyGranted: 35,
+	weeklyConsumed: 16,
+	weeklyRemaining: 19,
 	weeklyResetsAt: "2026-10-12T00:00:00.000Z",
-	bufferUnits: 9,
-	bufferCap: 12,
-	bufferDrip: 3,
+	bufferUnits: 1,
+	bufferCap: 2,
+	bufferDrip: 2,
 	bufferWindowHours: 10,
 	nextBufferRefillAt: "2026-10-07T14:45:00.000Z",
 	canApply: true,
-	enforced: false,
+	enforced: true,
 	planCode: "individual_free",
 	planLabel: "Free",
 	planTier: "free",
-	upgrade: { planCode: "individual_pro", planLabel: "Individual Pro", weeklyUnits: 150 },
+	upgrade: { planCode: "individual_pro", planLabel: "Individual Pro", weeklyUnits: 45 },
 	standingLevel: 3,
 	standingBonus: 20,
 	teamStatus: null,
@@ -55,18 +55,18 @@ const STATUS: ProposalAllowanceStatus = {
 };
 
 test("the meter reads weekly left of granted, then buffer of cap", () => {
-	assertStrictEquals(meterLine(STATUS), "Proposals: 38/70 weekly · 9/12 ready");
-	assertStrictEquals(disclosureLine(STATUS), "1 proposal token · 9 ready");
+	assertStrictEquals(meterLine(STATUS), "Proposals: 19/35 weekly · 1/2 ready");
+	assertStrictEquals(disclosureLine(STATUS), "1 proposal token · 1 ready");
 });
 
-test("the tooltip names the drip and the earned bonus — and no bonus at rung 1", () => {
+test("the tooltip names the cycle and the earned bonus — and no bonus at rung 1", () => {
 	assertStrictEquals(
 		meterTooltip(STATUS),
-		"Replenishes 3 tokens every 10 hours. Earned Standing L3 grants +20 weekly proposals.",
+		"2 more proposals open every 10 hours. Earned Standing L3 grants +20 weekly proposals.",
 	);
 	assertStrictEquals(
 		meterTooltip({ ...STATUS, standingLevel: 1, standingBonus: 0 }),
-		"Replenishes 3 tokens every 10 hours. Earned Standing adds weekly proposals as you climb.",
+		"2 more proposals open every 10 hours. Earned Standing adds weekly proposals as you climb.",
 	);
 });
 
@@ -124,9 +124,25 @@ test("simulated positions keep the viewer's plan and move only the metered facts
 	assertStrictEquals(draft.canApply, false);
 });
 
+test("the simulated newcomer holds the Free plan's figures, and every position stays inside them", () => {
+	for (const position of ["healthy", "low", "paced", "paced_soft", "weekly"] as const) {
+		const status = simulateAllowance(position, null, SERVER_NOW)!;
+		assertStrictEquals(status.weeklyGranted, 15);
+		assertStrictEquals(status.bufferDrip, 2);
+		assertStrictEquals(status.weeklyConsumed + status.weeklyRemaining, 15, position);
+		assertStrictEquals(status.bufferUnits >= 0 && status.bufferUnits <= status.bufferCap, true);
+		// A full buffer has nothing to wait for; anything less says when the next cycle opens.
+		assertStrictEquals(
+			status.nextBufferRefillAt === null,
+			status.bufferUnits === status.bufferCap,
+			position,
+		);
+	}
+});
+
 test("the compact meter reads the week as a share, a figure and its reset", () => {
 	assertStrictEquals(weeklyShare(STATUS), 54);
-	assertStrictEquals(weeklyLine(STATUS), "38 of 70 left");
+	assertStrictEquals(weeklyLine(STATUS), "19 of 35 left");
 	assertStrictEquals(weeklyLine({ ...STATUS, weeklyRemaining: 0 }), "Weekly allowance used");
 	assertStrictEquals(weeklyShare({ ...STATUS, weeklyGranted: 0 }), 0);
 	assertStrictEquals(resetLine(STATUS, "UTC").startsWith("Resets "), true);
@@ -137,7 +153,7 @@ test("the pacing bar shows only while tokens, not the week, block a spend", () =
 	assertStrictEquals(showsPacing(STATUS), false);
 	assertStrictEquals(showsPacing({ ...STATUS, bufferUnits: 0 }), true);
 	assertStrictEquals(showsPacing({ ...STATUS, bufferUnits: 0, weeklyRemaining: 0 }), false);
-	assertStrictEquals(showsPacing({ ...STATUS, bufferUnits: 4, weeklyRemaining: 0 }), false);
-	assertStrictEquals(bufferShare({ ...STATUS, bufferUnits: 3 }), 25);
-	assertStrictEquals(bufferLine({ ...STATUS, bufferUnits: 0 }), "0 of 12 ready");
+	assertStrictEquals(showsPacing({ ...STATUS, bufferUnits: 2, weeklyRemaining: 0 }), false);
+	assertStrictEquals(bufferShare({ ...STATUS, bufferUnits: 1 }), 50);
+	assertStrictEquals(bufferLine({ ...STATUS, bufferUnits: 0 }), "0 of 2 ready");
 });

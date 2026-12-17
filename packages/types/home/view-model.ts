@@ -373,7 +373,7 @@ export type HomeActiveProject = z.infer<typeof HomeActiveProjectSchema>;
 export const HomeProposalAllowanceSchema = z.object({
 	weeklyUsed: z.number().int().min(0),
 	weeklyCap: z.number().int().min(0),
-	/** Units left this week — what the account popover's line counts ("38/50 weekly"). */
+	/** Units left this week — what the account popover's line counts ("11/15 weekly"). */
 	weeklyRemaining: z.number().int().min(0),
 	/** Buffer tokens ready now — a spend needs one AND a weekly unit. */
 	readyTokens: z.number().int().min(0),

@@ -362,6 +362,11 @@ service_role;
 -- Coefficients and k-anonymous aggregates: the guest catalogue reads both as `anon`.
 GRANT EXECUTE ON FUNCTION search.ranking_weights () TO anon, authenticated, service_role;
 
+-- Whose portfolio counts as verified is the server's to rank by, not a client's to list (Decision #772).
+REVOKE ALL ON FUNCTION search.fn_starter_boost_inputs () FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION search.fn_starter_boost_inputs () TO service_role;
+
 GRANT EXECUTE ON FUNCTION search.trending_entities (integer, integer) TO anon, authenticated, service_role;
 
 -- A viewing history belongs to a signed-in person. The schema-wide grant above reached `anon` and
@@ -986,6 +991,9 @@ EXECUTE ON FUNCTION finance.fn_refund_allowance (
     text,
     uuid
 ) TO service_role;
+
+-- Run by the metering trigger only: it takes any subject id and reads that subject's week.
+REVOKE ALL ON FUNCTION finance.fn_refuse_proposal (text, uuid) FROM PUBLIC, anon, authenticated;
 
 -- The caller-scoped doors onto the proposal allowance. Each derives its subject from auth.uid() (and
 -- an active team membership for a team), so neither can address another subject's allowance — which

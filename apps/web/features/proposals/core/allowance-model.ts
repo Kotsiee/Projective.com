@@ -35,7 +35,7 @@ export function msUntil(targetIso: string, snapshot: AllowanceSnapshot, nowMs: n
 // #endregion
 
 // #region Lines
-/** `Proposals: 38/50 weekly · 12/12 ready` — weekly remaining of granted, buffer of cap. */
+/** `Proposals: 11/15 weekly · 2/2 ready` — weekly remaining of granted, buffer of cap. */
 export function meterLine(status: ProposalAllowanceStatus): string {
 	return `Proposals: ${status.weeklyRemaining}/${status.weeklyGranted} weekly · ${status.bufferUnits}/${status.bufferCap} ready`;
 }
@@ -52,7 +52,7 @@ export function weeklyShare(status: ProposalAllowanceStatus): number {
 	return Math.round((Math.max(0, status.weeklyRemaining) / status.weeklyGranted) * 100);
 }
 
-/** `38 of 50 left`, or `Weekly allowance used` once the week is spent. */
+/** `11 of 15 left`, or `Weekly allowance used` once the week is spent. */
 export function weeklyLine(status: ProposalAllowanceStatus): string {
 	return status.weeklyRemaining > 0
 		? `${status.weeklyRemaining} of ${status.weeklyGranted} left`
@@ -88,7 +88,7 @@ export function bufferShare(status: ProposalAllowanceStatus): number {
 	return Math.round((Math.max(0, status.bufferUnits) / status.bufferCap) * 100);
 }
 
-/** `0 of 12 ready` — the pacing bar's figure. */
+/** `0 of 2 ready` — the pacing bar's figure. */
 export function bufferLine(status: ProposalAllowanceStatus): string {
 	return `${status.bufferUnits} of ${status.bufferCap} ready`;
 }
@@ -103,20 +103,20 @@ export function refillLine(snapshot: AllowanceSnapshot, nowMs: number): string |
 }
 
 /**
- * The tooltip: how the drip works, and what the earned rung adds. The rung sentence names a bonus only
+ * The tooltip: how the cycle works, and what the earned rung adds. The rung sentence names a bonus only
  * when there is one — "L1 grants +0" would be a sentence about nothing.
  */
 export function meterTooltip(status: ProposalAllowanceStatus): string {
-	const drip = `Replenishes ${status.bufferDrip} ${
-		status.bufferDrip === 1 ? "token" : "tokens"
+	const cycle = `${status.bufferDrip} more ${
+		status.bufferDrip === 1 ? "proposal opens" : "proposals open"
 	} every ${status.bufferWindowHours} hours.`;
 	const rung = status.standingBonus > 0
 		? ` Earned Standing L${status.standingLevel} grants +${status.standingBonus} weekly proposals.`
 		: " Earned Standing adds weekly proposals as you climb.";
-	return `${drip}${rung}`;
+	return `${cycle}${rung}`;
 }
 
-/** `1 proposal token · 12 ready` — the conversion lane's disclosure under Apply. */
+/** `1 proposal token · 2 ready` — the conversion lane's disclosure under Apply. */
 export function disclosureLine(status: ProposalAllowanceStatus): string {
 	return `1 proposal token · ${status.bufferUnits} ready`;
 }
@@ -148,21 +148,21 @@ export function simulateAllowance(
 	const base: ProposalAllowanceStatus = real ?? {
 		subjectType: "user",
 		subjectId: "00000000-0000-0000-0000-000000000000",
-		weeklyGranted: 50,
+		weeklyGranted: 15,
 		weeklyConsumed: 0,
-		weeklyRemaining: 50,
+		weeklyRemaining: 15,
 		weeklyResetsAt: new Date(anchor + 4 * 86_400_000).toISOString(),
-		bufferUnits: 12,
-		bufferCap: 12,
-		bufferDrip: 3,
+		bufferUnits: 2,
+		bufferCap: 2,
+		bufferDrip: 2,
 		bufferWindowHours: 10,
 		nextBufferRefillAt: null,
 		canApply: true,
-		enforced: false,
+		enforced: true,
 		planCode: "individual_free",
 		planLabel: "Free",
 		planTier: "free",
-		upgrade: { planCode: "individual_pro", planLabel: "Individual Pro", weeklyUnits: 150 },
+		upgrade: { planCode: "individual_pro", planLabel: "Individual Pro", weeklyUnits: 45 },
 		standingLevel: 1,
 		standingBonus: 0,
 		teamStatus: null,
@@ -172,7 +172,7 @@ export function simulateAllowance(
 	};
 	const at = (ms: number) => new Date(anchor + ms).toISOString();
 	const granted = base.weeklyGranted;
-	const cap = base.bufferCap || 12;
+	const cap = base.bufferCap || 2;
 	const common = { ...base, serverNow: at(0), bufferCap: cap, blockReason: undefined };
 	const spent = (left: number) => ({
 		weeklyConsumed: Math.max(0, granted - left),
@@ -182,7 +182,7 @@ export function simulateAllowance(
 		case "healthy":
 			return {
 				...common,
-				...spent(Math.max(0, granted - 12)),
+				...spent(Math.max(0, granted - 4)),
 				bufferUnits: cap,
 				nextBufferRefillAt: null,
 				canApply: true,
@@ -191,7 +191,7 @@ export function simulateAllowance(
 			return {
 				...common,
 				...spent(Math.min(4, granted)),
-				bufferUnits: Math.min(2, cap),
+				bufferUnits: Math.min(1, cap - 1),
 				nextBufferRefillAt: at((2 * 60 + 45) * 60_000),
 				canApply: true,
 			};
@@ -200,7 +200,7 @@ export function simulateAllowance(
 			const enforced = position === "paced";
 			return {
 				...common,
-				...spent(Math.max(0, granted - 9)),
+				...spent(Math.max(0, granted - 6)),
 				bufferUnits: 0,
 				nextBufferRefillAt: at(((4 * 60 + 12) * 60 + 30) * 1000),
 				enforced,
@@ -212,7 +212,7 @@ export function simulateAllowance(
 			return {
 				...common,
 				...spent(0),
-				bufferUnits: Math.min(7, cap),
+				bufferUnits: cap - 1,
 				nextBufferRefillAt: at(6 * 3_600_000),
 				enforced: true,
 				canApply: false,

@@ -168,6 +168,10 @@ export function ReliabilityGuidePage(
 						figure: r.minScore > 0 ? `${r.minScore}%` : "0%",
 					}))}
 				/>
+				<p class="hc-score__body">
+					Stages you deliver as part of a team count here too. Your team's reviews and disputes stay
+					with the team.
+				</p>
 			</Region>
 
 			<Region id="raise-it" title="How to raise it">

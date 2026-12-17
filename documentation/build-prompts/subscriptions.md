@@ -18,8 +18,8 @@ Decision #252, with #472 for UAT. Numbers: [`finance-model.md`](../business/fina
 - Plan prices are GBP minor units and are never converted at rest. Every figure renders through
   `MoneyView` with its GBP origin; a currency switch re-projects `[data-money]` nodes from their origin,
   never from the last conversion.
-- Footprint caps stay fail-open behind `security.platform_params` (`proposal_allowance_enforced`,
-  `footprint_caps_enforced`, `storage_quota_enforced`). A refusal records `entitlement.denied` from the
+- Footprint caps stay fail-open behind `security.platform_params` (`footprint_caps_enforced`,
+  `storage_quota_enforced`); the proposal limits refuse since Decision #772. A refusal records `entitlement.denied` from the
   **app** layer, because a `RAISE` rolls the event back.
 - A plan-gate refusal is `PK402` → HTTP 402, never 403. `business_plan_gates_enforced` is on since S4
   (#472). Split templates are always enforced; do not make them fail open.

@@ -77,7 +77,7 @@ test("refusal: success, a meter and any other failure are not eligibility notice
 	assertStrictEquals(
 		eligibilityRefusal({
 			ok: false,
-			message: "Weekly proposal allowance reached (50/50).",
+			message: "Weekly proposal allowance reached (15/15).",
 			errors: { allowance: "weekly_exhausted" },
 		}),
 		null,

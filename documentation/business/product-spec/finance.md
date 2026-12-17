@@ -447,8 +447,8 @@ purchasable rung would make the trust signal worthless. Both are permanently off
 
 #### Proposal allowances
 
-Outbound proposals are metered per week, with a rolling buffer that returns a few every several
-hours. This is an **anti-spam** mechanism, not a paywall: when the same handful of top performers
+Outbound proposals are limited per week and in each 10-hour cycle (Decision #772; the figures are in
+`finance-model.md` §16.2). This is an **anti-spam** mechanism, not a paywall: when the same handful of top performers
 apply to every posting, the average freelancer is less likely to be chosen and the client's shortlist
 is worse. A ceiling therefore exists on **every** tier — a paid plan raises it, never removes it, and
 proposals are never sold à la carte. Withdrawing a proposal returns its unit.
@@ -460,21 +460,25 @@ or a posted seat (Decision #228 (E)).
 How it reads to the person sending them:
 
 - **Two meters, one spend.** Applying spends one unit of the **weekly** allowance _and_ one
-  **buffer token** from the rolling drip; either at zero stops an application. The week resets each
-  Monday at 00:00 UTC; the buffer returns a few tokens every several hours and banks up to a small
-  multiple of that, so a quiet day is not lost but a week can never be spent in one burst.
+  **token** of the current cycle; either at zero stops an application. The week resets each
+  Monday at 00:00 UTC. A cycle starts with its first application and refills 10 hours later, whatever
+  day it is; it never holds more than one cycle's worth, so a week can never be spent in one burst.
+- **A refusal says which limit, and when.** It names the week or the cycle, and the moment the next
+  application opens: the reset, the next cycle, or the later of the two when both are spent.
+- **Upgrading helps at once.** A higher limit, from a plan or an earned rung, counts for the week already
+  open; a lower one starts on Monday.
 - **Always visible.** Anyone who sends proposals sees both figures — the weekly units left and the
   tokens ready — with when the next token arrives, from the account menu, and the cost of an
-  application ("1 proposal token") beside every Apply. When the week is nearly spent or the buffer is
-  empty, the way to accelerate (a paid plan) is offered; it is never the only way forward.
+  application ("1 proposal token") beside every Apply. When the week is nearly spent or the cycle is
+  used up, the way to accelerate (a paid plan) is offered; it is never the only way forward.
 - **Told before, not after.** The application form checks the allowance before it is sent and says
   plainly what stands in the way — the pacing limit with a live countdown to the next token, the
   spent week with its reset, a team that is not yet published (with a way to its settings), a team
-  with fewer than two members, or a member without the authority to commit the team to work. While
-  the platform runs the allowance as a meter only, the form still says so but lets a metered
-  application through; the three team rules refuse regardless.
+  with fewer than two members, or a member without the authority to commit the team to work. Both
+  limits refuse. An operator can switch them back to metering only; the form then still says so but lets a
+  metered application through, and the three team rules refuse regardless.
 - **Withdrawal returns the week, not the token.** Withdrawing a pending proposal returns its weekly
-  unit at once; the buffer token stays spent, because a token that came back would let a sender
+  unit at once; the cycle's token stays spent, because a token that came back would let a sender
   apply, withdraw and apply again to the same client without limit.
 - **Teams.** A team applies through a member who may commit it to work, spends the team's own
   allowance, and is held to the two-member rule above.

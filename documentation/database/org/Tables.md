@@ -977,7 +977,7 @@ Client Trust Score.
 | :-------------------------------------- | :----------- | :------------------------------------------------------------------ |
 | `level`                                 | smallint     | FK → `org.standing_levels.level`. Default `1`.                      |
 | `score`                                 | numeric(5,2) | 0–100 composite.                                                    |
-| `stages_completed`                      | integer      | Volume, for the floor above: stages the subject held a seat on that completed. |
+| `stages_completed`                      | integer      | Volume, for the floor above: stages the subject held a seat on that completed. A person's also counts those they delivered work on through a team, each once (Decision #772). |
 | `completion_rate`                       | numeric(5,4) | 0–1: delivered ÷ (delivered + dropped + lapsed claims at 0.25), older work counting for less (Decision #767). |
 | `on_time_rate`                          | numeric(5,4) | 0–1: the plain share sent by the end of the due day, over `on_time_samples`. What a profile shows. |
 | `on_time_score`                         | numeric(5,4) | _(Decision #767)_ 0–1: the same work graded by how late each was (`org.fn_lateness_credit`), older work counting for less (`org.fn_recency_weight`). What the Reliability Index scores. Default `0`. |
@@ -1025,9 +1025,9 @@ SELECT on this table (`"Read standing"`) and nothing else.
 | :------------ | :--------------------------------------- | :-------------------------------------------- | :---------------------------------------------- |
 | communication | `quick_replies` — median first reply < 4 h | `fast_replies` — < 1 h                        | `instant_dispatch` — < 15 min                   |
 | turnaround    | `on_schedule` — on-time streak ≥ 10      | `rapid_turnaround` — mean claim → accepted < 48 h | `same_day_delivery` — < 24 h                    |
-| integrity     | `first_pass_approved` — 10 stages, no revision round | `dispute_free` — streak ≥ 20      | `flawless_execution` — 50 stages, no disputed escrow |
+| integrity     | `first_pass_approved` — 10 stages, no revision round | `dispute_free` — streak ≥ 20      | `flawless_execution` — 50 stages in the subject's own seat, no disputed escrow |
 | retention     | `repeat_favorite` — `repeat_client` award | `high_retention` — > 40% of ≥ 5 engagements from returning clients | `retained_partner` — still on a Pipeline joined > 6 months ago |
-| sentiment     | `rated_4_8` — ≥ 4.80 over ≥ 5 reviews    | `top_reviews` — ≥ 4.95 over ≥ 10              | `100_percent_recommended` — 50 stages, no review below 5 |
+| sentiment     | `rated_4_8` — ≥ 4.80 over ≥ 5 reviews    | `top_reviews` — ≥ 4.95 over ≥ 10              | `100_percent_recommended` — 50 stages in the subject's own seat, no review below 5 |
 | mastery       | `create_specialist` — one category > 60% share, ≥ 5 stages in it | `squad_verified` — team, ≥ 10 stages, a payout split | `architect_tier` — the `architect` designation |
 
 Communication reads `search.talent_signals.response_time_hours` and requires a live `fast_response`

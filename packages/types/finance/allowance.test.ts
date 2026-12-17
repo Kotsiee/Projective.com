@@ -3,13 +3,16 @@ import {
 	allowanceBlockReason,
 	allowanceNotice,
 	allowanceNoticeText,
+	allowanceRetryAt,
 	ELIGIBILITY_BLOCK_REASONS,
 	ELIGIBILITY_NOTICES,
 	formatCountdown,
 	formatCountdownShort,
 	isEligibilityReason,
+	limitsFromDetail,
 	nextBufferRefillAt,
 	type ProposalAllowanceRow,
+	ProposalLimitDetailSchema,
 	refusesApplication,
 	resolveProposalAllowance,
 	TEAM_NOT_ACTIVE_NOTICE,
@@ -19,8 +22,7 @@ import { readFileSync } from "node:fs";
 
 /**
  * The proposal allowance's resolution rules, tested where they are defined. The cases are the ones a
- * mistake would cost real people: an over-cap meter refusing while enforcement is OFF (the fail-open
- * switch silently flipped), an eligibility rule NOT refusing because the switch is off, the weekly
+ * mistake would cost real people: an over-cap meter refusing while enforcement is OFF, an eligibility rule NOT refusing because the switch is off, the weekly
  * quota losing to the buffer in the explanation, and a countdown that drifts or goes negative.
  */
 
@@ -31,21 +33,21 @@ function row(overrides: Partial<ProposalAllowanceRow> = {}): ProposalAllowanceRo
 		subject_type: "user",
 		subject_id: "950d68d1-8777-4bbe-ae59-3343e3e7f858",
 		period_end: "2026-10-12T00:00:00.000Z",
-		granted_units: 50,
-		consumed_units: 12,
+		granted_units: 15,
+		consumed_units: 4,
 		standing_bonus_units: 0,
-		buffer_units: 12,
-		buffer_cap: 12,
+		buffer_units: 2,
+		buffer_cap: 2,
 		buffer_refreshed_at: "2026-10-07T06:00:00.000Z",
 		buffer_window_hours: 10,
-		buffer_drip: 3,
+		buffer_drip: 2,
 		plan_code: "individual_free",
 		plan_label: "Pro",
 		plan_tier: "free",
 		plan_audience: "individual",
 		upgrade_plan_code: "individual_pro",
 		upgrade_plan_label: "Pro",
-		upgrade_weekly_units: 150,
+		upgrade_weekly_units: 45,
 		standing_level: 1,
 		enforced: false,
 		team_status: null,
@@ -60,21 +62,21 @@ test("a healthy allowance applies, with no reason and no refill while the buffer
 	const status = resolveProposalAllowance(row());
 	assertStrictEquals(status.canApply, true);
 	assertStrictEquals(status.blockReason, undefined);
-	assertStrictEquals(status.weeklyRemaining, 38);
+	assertStrictEquals(status.weeklyRemaining, 11);
 	assertStrictEquals(status.nextBufferRefillAt, null);
 	assertEquals(status.upgrade, {
 		planCode: "individual_pro",
 		planLabel: "Individual Pro",
-		weeklyUnits: 150,
+		weeklyUnits: 45,
 	});
 });
 
 test("the next refill is one window after the drip clock, only while below the cap", () => {
 	assertStrictEquals(
-		nextBufferRefillAt(9, 12, "2026-10-07T06:00:00.000Z", 10),
+		nextBufferRefillAt(1, 2, "2026-10-07T06:00:00.000Z", 10),
 		"2026-10-07T16:00:00.000Z",
 	);
-	assertStrictEquals(nextBufferRefillAt(12, 12, "2026-10-07T06:00:00.000Z", 10), null);
+	assertStrictEquals(nextBufferRefillAt(2, 2, "2026-10-07T06:00:00.000Z", 10), null);
 	assertStrictEquals(nextBufferRefillAt(0, 0, "2026-10-07T06:00:00.000Z", 10), null);
 });
 
@@ -138,7 +140,7 @@ test("each eligibility reason is told in the apply door's own sentence", () => {
 });
 
 test("the most fundamental reason wins in the database's order, then the week, then the buffer", () => {
-	const base = { weeklyRemaining: 0, bufferUnits: 0, bufferCap: 12 };
+	const base = { weeklyRemaining: 0, bufferUnits: 0, bufferCap: 2 };
 	assertStrictEquals(
 		allowanceBlockReason({ ...base, teamStatus: "draft", teamMemberCount: 1, canBindSeat: false }),
 		"missing_permission",
@@ -170,16 +172,79 @@ test("the buffer notice carries a live countdown to the refill instant", () => {
 	assertStrictEquals(notice.countdownTo, "2026-10-07T16:12:30.000Z");
 	assertStrictEquals(
 		allowanceNoticeText(notice, Date.parse(NOW)),
-		"Pacing limit reached (max 3 applications per 10 hours to prevent spam). Next proposal token available in 04h 12m 30s.",
+		"Limit reached: 2 applications every 10 hours. The next cycle opens in 04h 12m 30s.",
 	);
 });
 
 test("the weekly notice offers the catalogue's upgrade, and says so when it will not block", () => {
-	const status = resolveProposalAllowance(row({ consumed_units: 50 }));
+	const status = resolveProposalAllowance(row({ consumed_units: 15 }));
 	const text = allowanceNoticeText(allowanceNotice(status)!, Date.parse(NOW));
 	assertStrictEquals(
 		text,
-		"Weekly proposal allowance reached (50/50). Resets on Monday 00:00 UTC, or upgrade to Individual Pro for 150/week. Pacing isn't enforced yet, so an application will still go through.",
+		"Weekly proposal allowance reached (15/15). Resets on Monday 00:00 UTC, or upgrade to Individual Pro for 45/week. The limit isn't enforced right now, so an application will still go through.",
+	);
+});
+
+test("the cycle's limit stops an application long before the week's does", () => {
+	const status = resolveProposalAllowance(
+		row({ consumed_units: 2, buffer_units: 0, enforced: true }),
+	);
+	assertStrictEquals(status.blockReason, "buffer_exhausted");
+	assertStrictEquals(status.weeklyRemaining, 13);
+	assertStrictEquals(allowanceRetryAt(status), "2026-10-07T16:00:00.000Z");
+});
+
+test("when to try again: the next cycle, the week's reset, or the later of the two", () => {
+	const spentWeek = { consumed_units: 15, enforced: true };
+	assertStrictEquals(
+		allowanceRetryAt(resolveProposalAllowance(row(spentWeek))),
+		"2026-10-12T00:00:00.000Z",
+		"a token is ready, so only the reset is waited for",
+	);
+	assertStrictEquals(
+		allowanceRetryAt(resolveProposalAllowance(
+			row({ ...spentWeek, buffer_units: 0, buffer_refreshed_at: "2026-10-11T20:00:00.000Z" }),
+		)),
+		"2026-10-12T06:00:00.000Z",
+		"the cycle opens after Monday's reset",
+	);
+	assertStrictEquals(
+		allowanceRetryAt(resolveProposalAllowance(row({ ...spentWeek, buffer_units: 0 }))),
+		"2026-10-12T00:00:00.000Z",
+		"the cycle opens before it",
+	);
+	const draft = row({ subject_type: "team", team_status: "draft", team_member_count: 2 });
+	assertStrictEquals(
+		allowanceRetryAt(resolveProposalAllowance(draft)),
+		null,
+		"a rule, not a limit",
+	);
+	assertStrictEquals(allowanceRetryAt(resolveProposalAllowance(row())), null, "nothing reached");
+});
+
+test("the database's refusal reads in the same words as the pre-flight's", () => {
+	const detail = ProposalLimitDetailSchema.parse({
+		block_reason: "buffer_exhausted",
+		retry_at: "2026-10-07T16:12:30+00:00",
+		weekly_granted: 15,
+		weekly_consumed: 2,
+		weekly_resets_at: "2026-10-12T00:00:00+00:00",
+		buffer_units: 0,
+		buffer_cap: 2,
+		buffer_drip: 2,
+		buffer_window_hours: 10,
+		next_buffer_refill_at: "2026-10-07T16:12:30+00:00",
+		server_now: NOW,
+	});
+	const limits = limitsFromDetail(detail);
+	assertStrictEquals(allowanceRetryAt(limits), detail.retry_at);
+	assertStrictEquals(
+		allowanceNoticeText(allowanceNotice(limits)!, Date.parse(NOW)),
+		"Limit reached: 2 applications every 10 hours. The next cycle opens in 04h 12m 30s.",
+	);
+	assertStrictEquals(
+		ProposalLimitDetailSchema.safeParse({ ...detail, block_reason: "team_too_small" }).success,
+		false,
 	);
 });
 

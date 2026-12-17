@@ -5,6 +5,7 @@ import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
 import { resolveSkill } from "./skills.ts";
 import {
 	byScore,
+	discoveryTurn,
 	priorMeanOf,
 	type RankingWeights,
 	type RankSignals,
@@ -35,6 +36,8 @@ import {
 	type ServiceType,
 	type SkillRef,
 	stagesTurnaroundDays,
+	type StarterBoostInputs,
+	StarterBoostInputsSchema,
 	type TrendingEntityRow,
 } from "@projective/types/explore";
 import {
@@ -85,10 +88,11 @@ export { displayPrice } from "@projective/types/explore";
  * what `anon` sees (00002020 · 00002011 · 00002018), and the profile directory is the column-level
  * definer view `org.profiles_index` (00003001) — this module never touches `org.users_public`.
  *
- * One read is the service role's: the discovery penalty cache
+ * Three reads are the service role's: the discovery penalty cache
  * (`search.profiles_index.discovery_penalty`), which no guest or other user may read (G15, Decisions
- * #340 (i), #629). It is the same for every viewer and only orders the list — no item carries it — so
- * the shared cache entry stays correct.
+ * #340 (i), #629); who may stand on the curated people rails (Decision #670); and whose portfolio earns
+ * the starter boost (`search.fn_starter_boost_inputs()`, Decision #772). Each is the same for every viewer
+ * and only orders or filters the list — no item carries it — so the shared cache entry stays correct.
  *
  * ## Ranked at load
  *
@@ -1124,6 +1128,7 @@ async function readCatalog(): Promise<Catalog> {
 		railReady,
 		clientTrust,
 		weightsRes,
+		starterRes,
 		trendingRes,
 	] = await Promise
 		.all([
@@ -1194,12 +1199,14 @@ async function readCatalog(): Promise<Catalog> {
 						.lt("score", CLIENT_TRUST_WARN_BELOW),
 			),
 			db.schema("search").rpc("ranking_weights"),
+			getServiceClient().schema("search").rpc("fn_starter_boost_inputs"),
 			db.schema("search").rpc("trending_entities", {
 				p_days: TRENDING_WINDOW_DAYS,
 				p_limit: TRENDING_READ_LIMIT,
 			}),
 		]);
 	if (weightsRes.error) fail("search.ranking_weights()", weightsRes.error.message);
+	if (starterRes.error) fail("search.fn_starter_boost_inputs()", starterRes.error.message);
 	if (trendingRes.error) fail("search.trending_entities()", trendingRes.error.message);
 
 	const weightRows = (weightsRes.data ?? []) as RankingWeightRow[];
@@ -1323,6 +1330,7 @@ async function readCatalog(): Promise<Catalog> {
 		railReady,
 		clientTrust,
 		weights: weightRows,
+		starter: StarterBoostInputsSchema.parse(starterRes.data),
 		trending: (trendingRes.data ?? []) as TrendingEntityRow[],
 	});
 }
@@ -1691,6 +1699,8 @@ interface Inputs {
 	clientTrust?: ClientTrustRow[];
 	/** `search.ranking_weights()`; absent = every factor off, so every item scores 0. */
 	weights?: RankingWeightRow[];
+	/** `search.fn_starter_boost_inputs()`; absent = nobody has a verified portfolio, so nobody gets the starter boost. */
+	starter?: StarterBoostInputs;
 	/** `search.trending_entities()`, most active first; absent = no activity. */
 	trending?: TrendingEntityRow[];
 }
@@ -2177,6 +2187,7 @@ function assembleCatalog(input: Inputs): Catalog {
 				.map((t) => t.subject_id),
 		),
 		weights,
+		starter: input.starter,
 		now: Date.now(),
 	});
 	const items = [...unranked].sort(byScore(scoreById));
@@ -2242,8 +2253,9 @@ const STANDING_TYPES = new Set<ExploreItem["type"]>([
 
 /**
  * Score every item (`./ranking.ts`) from its own reviews and its owner's directory row: the seller's
- * delivery efficiency, Standing rung and multiplier, tenure, and active discovery-rank penalty. A project speaks with its CLIENT's reviews and carries the worse of its poster's and its
- * client business's penalty, and a warned client's opening loses `client_trust` (Decision #486 (C)) —
+ * delivery efficiency, Standing rung and multiplier, tenure, verified portfolio and this turn's share of
+ * the starter boost, and active discovery-rank penalty. A project speaks with its CLIENT's reviews and
+ * carries the worse of its poster's and its client business's penalty, and a warned client's opening loses `client_trust` (Decision #486 (C)) —
  * "their project posts are de-ranked" (§Reputation & Discovery 3).
  */
 function scoreCatalog(
@@ -2256,9 +2268,15 @@ function scoreCatalog(
 		/** Client parties whose Client Trust Score warns, by person or business id. */
 		warnedClients: ReadonlySet<string>;
 		weights: RankingWeights;
+		starter?: StarterBoostInputs;
 		now: number;
 	},
 ): Map<string, number> {
+	const verified = new Set(context.starter?.verified_ids);
+	const starter = context.starter && {
+		requiresVerified: context.starter.requires_verified,
+		fadeReviews: context.starter.fade_reviews,
+	};
 	const penaltyById = new Map<string, number>();
 	for (const p of context.penalties) {
 		const severity = num(p.discovery_penalty);
@@ -2298,6 +2316,10 @@ function scoreCatalog(
 				tenureDays: Number.isFinite(joined)
 					? Math.max(0, Math.floor((context.now - joined) / DAY_MS))
 					: Number.POSITIVE_INFINITY,
+				verifiedPortfolio: owner !== undefined && verified.has(owner.entity_id),
+				ownerReviews: owner?.reviews_as_freelancer ?? 0,
+				turn: owner &&
+					discoveryTurn(owner.entity_id, context.now, context.starter?.turn_hours ?? 0),
 			},
 		};
 	});
@@ -2310,7 +2332,7 @@ function scoreCatalog(
 	return new Map(
 		signals.map((s) => [
 			s.item.id,
-			scoreItem(s.signals, { weights, priorMean: prior[s.track] }).total,
+			scoreItem(s.signals, { weights, priorMean: prior[s.track], starter }).total,
 		]),
 	);
 }

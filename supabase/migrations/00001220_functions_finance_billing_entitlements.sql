@@ -29,18 +29,16 @@ $$;
 -- existing project tables. No existing table, column, FK, function or trigger is dropped or altered.
 -- Authored, NOT applied to any live database.
 --
--- ⚠️ ENFORCEMENT IS FAIL-OPEN BY DEFAULT. The two triggers below METER unconditionally (so the caps
--- can be tuned against real telemetry) but only BLOCK when their platform param is switched on —
--- `proposal_allowance_enforced` and `footprint_caps_enforced`, both seeded `false`. Turning either on
--- changes user-visible behaviour on a live marketplace and is a deliberate human decision, not a
--- side effect of running a migration.
+-- ⚠️ EACH CAP BLOCKS ONLY WHILE ITS SWITCH IS ON. The two triggers below METER unconditionally and
+-- BLOCK when their platform param is true: `proposal_allowance_enforced`, seeded `true` since Decision
+-- #772, and `footprint_caps_enforced`, still seeded `false` (fail-open). Turning either one changes
+-- user-visible behaviour on a live marketplace and is a deliberate human decision.
 --
 -- ⚠️ KNOWN LIMIT of that design (verified by execution, documented rather than papered over): while a
 -- param is OFF the `entitlement.denied` event is committed normally, but once it is ON the RAISE
 -- aborts the transaction — which rolls back the analytics row that was written moments earlier.
--- Postgres has no autonomous transactions, so a denial under active enforcement must be recorded by
--- the APP layer (catch the `check_violation`, then call `analytics.fn_emit`) if the denial funnel is
--- to stay measurable after the switch is flipped.
+-- Postgres has no autonomous transactions, so a denial under active enforcement is recorded by the APP
+-- layer: `finance.record_proposal_denial`, called for a pre-flight refusal and for this trigger's.
 --
 -- ⚠️ EXECUTION CAPACITY IS NEVER METERED HERE. Nothing in this file limits how much work a freelancer
 -- may hold, and nothing else does either (Decision #769).
@@ -323,6 +321,16 @@ $$;
 -- #region 5. Allowance metering functions
 
 -- Open (or roll) the current weekly period, applying the drip to the buffer. Returns the live row.
+--
+-- The buffer is the rolling cycle: it holds one drip (`proposal_buffer_per_10h` x
+-- `proposal_buffer_hold_multiple`, 1 since Decision #772) and refills every
+-- `proposal_buffer_window_hours`. A spend needs a weekly unit AND a buffer token.
+--
+-- * The week resets on Monday; the cycle does not. A new week opens with what the last one left in the
+--   buffer, on the same clock, or two full cycles could be sent either side of midnight.
+-- * A RAISED limit (an upgrade, an earned rung, a grant) reaches the open week at the next read, and
+--   lifts the buffer by the difference. A lowered one waits for Monday, so nobody loses proposals they
+--   were shown.
 CREATE OR REPLACE FUNCTION finance.fn_current_allowance(
     p_subject_type text,
     p_subject_id uuid,
@@ -341,34 +349,49 @@ DECLARE
     v_bonus integer;
     v_drip integer;
     v_multiple integer;
+    v_cap integer;
+    v_units integer;
+    v_clock timestamptz := now();
+    v_prev finance.allowance_periods%ROWTYPE;
+    v_id uuid;
     v_elapsed integer;
     v_windows integer;
     v_plan uuid;
 BEGIN
+    v_granted := COALESCE(finance.fn_effective_limit (p_subject_type, p_subject_id, p_key), 2147483647);
+    v_plan := finance.fn_active_plan (p_subject_type, p_subject_id);
+
+    SELECT COALESCE(e.limit_value, 0) INTO v_base FROM finance.plan_entitlements e
+    WHERE e.plan_id = v_plan AND e.entitlement_key = p_key;
+    v_base := COALESCE(v_base, 0);
+    v_bonus := GREATEST(v_granted - v_base, 0);
+
+    v_drip := COALESCE(finance.fn_effective_limit (p_subject_type, p_subject_id, 'proposal_buffer_per_10h'), 0);
+    SELECT (value #>> '{}')::integer INTO v_multiple
+    FROM security.platform_params WHERE key = 'proposal_buffer_hold_multiple';
+    v_cap := v_drip * GREATEST(COALESCE(v_multiple, 1), 1);
+
     SELECT * INTO v_row FROM finance.allowance_periods a
     WHERE a.subject_type = p_subject_type AND a.subject_id = p_subject_id
       AND a.entitlement_key = p_key AND a.period_start = v_start;
 
     IF NOT FOUND THEN
-        v_granted := COALESCE(finance.fn_effective_limit (p_subject_type, p_subject_id, p_key), 2147483647);
-        v_plan := finance.fn_active_plan (p_subject_type, p_subject_id);
-
-        SELECT COALESCE(e.limit_value, 0) INTO v_base FROM finance.plan_entitlements e
-        WHERE e.plan_id = v_plan AND e.entitlement_key = p_key;
-        v_base := COALESCE(v_base, 0);
-        v_bonus := GREATEST(v_granted - v_base, 0);
-
-        v_drip := COALESCE(finance.fn_effective_limit (p_subject_type, p_subject_id, 'proposal_buffer_per_10h'), 0);
-        SELECT (value #>> '{}')::integer INTO v_multiple
-        FROM security.platform_params WHERE key = 'proposal_buffer_hold_multiple';
-        v_multiple := COALESCE(v_multiple, 4);
+        -- What last week's buffer was short of stays short of it, on the clock it was running.
+        v_units := v_cap;
+        SELECT * INTO v_prev FROM finance.allowance_periods a
+        WHERE a.subject_type = p_subject_type AND a.subject_id = p_subject_id
+          AND a.entitlement_key = p_key AND a.period_start = v_start - interval '7 days';
+        IF FOUND AND v_prev.buffer_units < v_prev.buffer_cap THEN
+            v_units := GREATEST(v_cap - (v_prev.buffer_cap - v_prev.buffer_units), 0);
+            v_clock := v_prev.buffer_refreshed_at;
+        END IF;
 
         INSERT INTO finance.allowance_periods (
             subject_type, subject_id, entitlement_key, period_start, period_end,
-            granted_units, base_units, standing_bonus_units, buffer_units, buffer_cap
+            granted_units, base_units, standing_bonus_units, buffer_units, buffer_cap, buffer_refreshed_at
         ) VALUES (
             p_subject_type, p_subject_id, p_key, v_start, v_start + interval '7 days',
-            v_granted, v_base, v_bonus, v_drip * v_multiple, v_drip * v_multiple
+            v_granted, v_base, v_bonus, v_units, v_cap, v_clock
         )
         ON CONFLICT (subject_type, subject_id, entitlement_key, period_start) DO NOTHING;
 
@@ -384,6 +407,16 @@ BEGIN
             jsonb_build_object('key', p_key, 'granted', v_granted, 'base', v_base, 'standing_bonus', v_bonus),
             v_granted, NULL, 'allowance'
         );
+    ELSIF v_granted > v_row.granted_units OR v_cap > v_row.buffer_cap THEN
+        -- `a.*` on the right-hand side is the pre-update row, so a concurrent lift adds nothing twice.
+        UPDATE finance.allowance_periods a
+        SET base_units = CASE WHEN v_granted > a.granted_units THEN v_base ELSE a.base_units END,
+            standing_bonus_units = CASE WHEN v_granted > a.granted_units THEN v_bonus ELSE a.standing_bonus_units END,
+            granted_units = GREATEST(a.granted_units, v_granted),
+            buffer_units = a.buffer_units + GREATEST(v_cap - a.buffer_cap, 0),
+            buffer_cap = GREATEST(a.buffer_cap, v_cap)
+        WHERE a.id = v_row.id
+        RETURNING * INTO v_row;
     END IF;
 
     -- Lazy drip: top the buffer up for every whole replenish window elapsed since the last refresh.
@@ -400,14 +433,20 @@ BEGIN
     IF v_row.buffer_units < v_row.buffer_cap
         AND now() >= v_row.buffer_refreshed_at + make_interval(hours => v_elapsed) THEN
 
-        v_drip := COALESCE(finance.fn_effective_limit (p_subject_type, p_subject_id, 'proposal_buffer_per_10h'), 0);
+        v_id := v_row.id;
         v_windows := GREATEST(1, floor(EXTRACT(EPOCH FROM (now() - v_row.buffer_refreshed_at)) / (v_elapsed * 3600))::integer);
 
+        -- Only the read that still sees the clock it measured pays the windows out: a concurrent one
+        -- would push the clock a second time, into the future.
         UPDATE finance.allowance_periods a
         SET buffer_units = LEAST(a.buffer_cap, a.buffer_units + v_drip * v_windows),
             buffer_refreshed_at = a.buffer_refreshed_at + make_interval(hours => v_elapsed * v_windows)
-        WHERE a.id = v_row.id
+        WHERE a.id = v_id AND a.buffer_refreshed_at = v_row.buffer_refreshed_at
         RETURNING * INTO v_row;
+        IF NOT FOUND THEN
+            SELECT * INTO v_row FROM finance.allowance_periods a WHERE a.id = v_id;
+            RETURN v_row;
+        END IF;
 
         PERFORM analytics.fn_emit (
             'allowance.buffer_replenished',
@@ -424,7 +463,8 @@ END;
 $$;
 
 -- Spend allowance units. Returns TRUE when the spend was permitted. Records consumption either way so
--- the denial rate — the upgrade signal — is measurable.
+-- the denial rate — the upgrade signal — is measurable. The week's row is locked before it is checked:
+-- two applications sent at once spend one after the other, so the last unit is never spent twice.
 CREATE OR REPLACE FUNCTION finance.fn_consume_allowance(
     p_subject_type text,
     p_subject_id uuid,
@@ -446,6 +486,7 @@ DECLARE
     v_from_buffer boolean;
 BEGIN
     v_row := finance.fn_current_allowance (p_subject_type, p_subject_id, p_key);
+    SELECT * INTO v_row FROM finance.allowance_periods a WHERE a.id = v_row.id FOR UPDATE;
     v_kind := CASE WHEN p_subject_type IN ('user', 'freelancer', 'team')
                    THEN p_subject_type::analytics.subject_kind ELSE 'user'::analytics.subject_kind END;
 
@@ -489,6 +530,73 @@ BEGIN
     );
 
     RETURN true;
+END;
+$$;
+
+-- Refuse a spend the allowance could not cover (Decision #772), naming the limit that stopped it and
+-- when it opens again. Called by the metering trigger only while `proposal_allowance_enforced` is on.
+--
+--   weekly_exhausted   the week's total is spent; opens at the reset, or at the next cycle after it when
+--                      the cycle is spent too
+--   buffer_exhausted   this cycle's proposals are spent and the week still has some; opens at the next cycle
+--
+-- SQLSTATE 23514, MESSAGE `<reason>: <sentence>`, DETAIL one JSON object the app answers from
+-- (`ProposalLimitDetailSchema`, packages/types/finance/allowance.ts). Raises nothing when a unit can be
+-- spent after all. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION finance.fn_refuse_proposal(p_subject_type text, p_subject_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = finance, security, public
+AS $$
+DECLARE
+    v_row finance.allowance_periods%ROWTYPE;
+    v_window integer;
+    v_drip integer;
+    v_next timestamptz;
+    v_reason text;
+    v_retry timestamptz;
+    v_sentence text;
+BEGIN
+    v_row := finance.fn_current_allowance (p_subject_type, p_subject_id, 'weekly_proposals');
+    SELECT (p.value #>> '{}')::integer INTO v_window
+    FROM security.platform_params p WHERE p.key = 'proposal_buffer_window_hours';
+    v_window := COALESCE(v_window, 10);
+    v_drip := COALESCE(finance.fn_effective_limit (p_subject_type, p_subject_id, 'proposal_buffer_per_10h'), 0);
+    IF v_row.buffer_units < v_row.buffer_cap THEN
+        v_next := v_row.buffer_refreshed_at + make_interval(hours => v_window);
+    END IF;
+
+    IF v_row.consumed_units >= v_row.granted_units THEN
+        v_reason := 'weekly_exhausted';
+        v_retry := CASE WHEN v_row.buffer_cap > 0 AND v_row.buffer_units <= 0
+                        THEN GREATEST(v_row.period_end, v_next) ELSE v_row.period_end END;
+        v_sentence := format('All %s of this week''s proposals are used. The next can be sent from %s UTC.',
+            v_row.granted_units, to_char(v_retry AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'));
+    ELSIF v_row.buffer_cap > 0 AND v_row.buffer_units <= 0 THEN
+        v_reason := 'buffer_exhausted';
+        v_retry := v_next;
+        v_sentence := format('Only %s proposals can be sent every %s hours. The next cycle opens at %s UTC.',
+            v_drip, v_window, to_char(v_retry AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'));
+    ELSE
+        RETURN;
+    END IF;
+
+    RAISE EXCEPTION USING ERRCODE = 'check_violation',
+        MESSAGE = v_reason || ': ' || v_sentence,
+        DETAIL = jsonb_build_object(
+            'block_reason', v_reason,
+            'retry_at', v_retry,
+            'weekly_granted', v_row.granted_units,
+            'weekly_consumed', v_row.consumed_units,
+            'weekly_resets_at', v_row.period_end,
+            'buffer_units', v_row.buffer_units,
+            'buffer_cap', v_row.buffer_cap,
+            'buffer_drip', v_drip,
+            'buffer_window_hours', v_window,
+            'next_buffer_refill_at', v_next,
+            'server_now', now()
+        )::text;
 END;
 $$;
 
@@ -628,10 +736,10 @@ $$;
 -- Record a proposal the app's pre-flight gate refused.
 --
 -- The gate refuses BEFORE `apply_to_project` inserts, so the metering trigger never runs and its
--- `entitlement.denied` row is never written — the denial funnel (the upgrade signal) would go dark the
--- moment enforcement is switched on. This writes it instead, for the caller's own subject only. It is
--- called only for a refusal the gate actually made: while enforcement is off nothing is refused here,
--- and the trigger records the over-cap attempt itself, so a denial is never counted twice.
+-- `entitlement.denied` row is never written — the denial funnel (the upgrade signal) would go dark while
+-- enforcement is on. This writes it instead, for the caller's own subject only. It is also called when the
+-- trigger itself refused, because that refusal rolled its own row back. While enforcement is off nothing
+-- is refused and the trigger records the over-cap attempt, so a denial is never counted twice.
 CREATE OR REPLACE FUNCTION finance.record_proposal_denial(
     p_reason text,
     p_team_id uuid DEFAULT NULL,

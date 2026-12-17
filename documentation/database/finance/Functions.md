@@ -962,8 +962,10 @@ Both are mirrored by pure TypeScript twins in `packages/types/finance/entitlemen
 
 - **`finance.fn_current_allowance(subject_type, subject_id, key) → finance.allowance_periods`**
   — opens or rolls the weekly period (`date_trunc('week', now())`), snapshotting `granted_units`
-  with its `base_units` / `standing_bonus_units` provenance so a mid-week upgrade or promotion is an
-  explicit new grant rather than a silent drift. Also applies the lazy buffer drip: while the buffer
+  with its `base_units` / `standing_bonus_units` provenance. Since Decision #772 a new week opens with what
+  the last one left in the buffer, on the same clock, so the cycle runs across Monday; and a raised limit
+  (an upgrade, an earned rung, a grant) lifts the open week and adds the difference to the buffer at the
+  next read, while a lowered one waits for the next week. Also applies the lazy buffer drip: while the buffer
   is below its cap and at least one `proposal_buffer_window_hours` window has passed since
   `buffer_refreshed_at`, it adds `drip × windows` (capped) and **advances the clock by the windows it
   paid out** — never to `now()`, so a late read keeps its partial window and the "next token"
@@ -972,11 +974,21 @@ Both are mirrored by pure TypeScript twins in `packages/types/finance/entitlemen
   allowances; `finance.get_proposal_allowance` is the self-scoped door.
 - **`finance.fn_consume_allowance(subject, units, key, reason, ref_table, ref_id) → boolean`** —
   spends units. Requires **both** weekly headroom and a buffer token, so a week's allowance can
-  never be dumped into one hour of spam. A spend that takes a **full** buffer below its cap restarts
+  never be dumped into one hour of spam. The week's row is locked before it is checked, so two applications
+  sent at once cannot both spend the last unit (Decision #772). A spend that takes a **full** buffer below its cap restarts
   the drip clock at `now()` — a full bucket is not dripping, so idle time never banks a refill.
   Emits `allowance.consumed` on success and
   `allowance.exhausted` on refusal — the refusal is recorded either way, because the denial rate
   is the upgrade signal. **`service_role` only.**
+- **`finance.fn_refuse_proposal(subject_type, subject_id) → void`** (Decision #772) — raises the refusal
+  for a spend the allowance could not cover: SQLSTATE `23514`, MESSAGE `weekly_exhausted: …` or
+  `buffer_exhausted: …`, and DETAIL one JSON object: `block_reason`, `retry_at` (when the next application
+  opens: the reset, the next cycle, or the later when both are spent), `weekly_granted`,
+  `weekly_consumed`, `weekly_resets_at`, `buffer_units`, `buffer_cap`, `buffer_drip`, `buffer_window_hours`,
+  `next_buffer_refill_at`, `server_now` (`ProposalLimitDetailSchema`, `@projective/types/finance`). Raises
+  nothing when a unit can be spent after all. Called by `projects.fn_meter_application_allowance` while
+  enforcement is on. Internal: no role is granted it, since it reads any subject's allowance. Probe:
+  `proposal_limits.sql`.
 - **`finance.fn_refund_allowance(...) → boolean`** — returns WEEKLY units (a withdrawn proposal
   should not cost the week's allowance). The buffer token is not returned — an apply → withdraw loop
   must not refill the anti-burst drip. **`service_role` only.**
@@ -1061,17 +1073,17 @@ Both are mirrored by pure TypeScript twins in `packages/types/finance/entitlemen
 ## âš–ï¸ Enforcement triggers (migration `20260724113000`)
 
 Triggers on existing project tables. They **meter unconditionally** and **block only when their
-platform param is switched on** — `proposal_allowance_enforced` and `footprint_caps_enforced`,
-both seeded `false`.
+platform param is switched on** — `proposal_allowance_enforced`, seeded `true` since Decision #772, and
+`footprint_caps_enforced`, seeded `false`.
 
 > **Why fail-open.** Turning a cap into a hard block changes user-visible behaviour on a live
-> marketplace. Metering first means the magnitudes (50/wk, 3-per-10h, 3 live projects) get tuned
-> against `analytics.events` before anyone is ever refused. Flipping either param is a deliberate
-> human decision, never a side effect of running a migration.
+> marketplace. Metering first means the magnitudes get tuned before anyone is ever refused. Flipping
+> either param is a deliberate human decision. The owner made it for proposals on 2026-12-17, at 15 and
+> 45 a week with 2 and 5 a cycle, from the marketplace simulation (Decision #772).
 
 | Trigger                              | On                                                                   | Behaviour                                                                                                                                                         |
 | :----------------------------------- | :------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `trg_meter_application_allowance`    | `AFTER INSERT ON projects.project_applications`                      | Spends one `weekly_proposals` unit from the applicant (the **team** when a team applies, else the user). Emits `entitlement.denied` when exhausted.               |
+| `trg_meter_application_allowance`    | `AFTER INSERT ON projects.project_applications`                      | Spends one `weekly_proposals` unit and one buffer token from the applicant (the **team** when a team applies, else the user). When either is spent: emits `entitlement.denied` and, while enforced, refuses through `finance.fn_refuse_proposal`. |
 | `trg_refund_withdrawn_application`   | `AFTER UPDATE OF status ON projects.project_applications`            | Returns the unit on a transition to `withdrawn` — selectivity should never be punished twice.                                                                   |
 | `trg_check_public_project_footprint` | `BEFORE INSERT OR UPDATE OF status, visibility ON projects.projects` | Counts a slot only when a project **becomes** `active` + `public` (a project already live is not re-counted). Business-owned projects meter against the business. |
 
@@ -1084,17 +1096,19 @@ they like. Overdue work on a stage pauses new claims from that stage's pool alon
 > back the analytics row written moments earlier. Postgres has no autonomous transactions, so
 > **after the switch is flipped, a denial must be recorded by the app layer**: catch the
 > `check_violation` and call `analytics.fn_emit` from the service. Without that, the denial funnel
-> goes dark at exactly the moment enforcement starts mattering.
+> goes dark at exactly the moment enforcement starts mattering. Proposals do this through
+> `finance.record_proposal_denial`, for the pre-flight gate's refusals and the trigger's alike
+> (`ProjectBackendService.apply`, Decision #772).
 
 ## 🎛 Platform parameters added
 
 | Key                                 | Default | Meaning                                                                                                                         |
 | :---------------------------------- | :------ | :------------------------------------------------------------------------------------------------------------------------------ |
-| `proposal_allowance_enforced`       | `false` | Meter-only until flipped.                                                                                                       |
+| `proposal_allowance_enforced`       | `true`  | The weekly and per-cycle proposal limits refuse (Decision #772). `false` meters only.                                           |
 | `footprint_caps_enforced`           | `false` | Meter-only until flipped.                                                                                                       |
 | `storage_quota_enforced`            | `false` | Meter-only until flipped. Gates `files.fn_check_storage_quota` (seeded in `00005001`); flipping it starts **refusing uploads**. |
-| `proposal_buffer_window_hours`      | `10`    | The "3 per 10 hours" drip window.                                                                                               |
-| `proposal_buffer_hold_multiple`     | `4`     | Buffer hold cap as a multiple of the drip — how many may be banked.                                                           |
+| `proposal_buffer_window_hours`      | `10`    | The length of a proposal cycle, in hours: 2 a cycle on Free, 5 on Pro. The pricing page says "every 10 hours" in words.          |
+| `proposal_buffer_hold_multiple`     | `1`     | How many cycles' worth the buffer can hold. 1 banks nothing (Decision #772; 4 before it). It applies to Agency's 18 too.         |
 | `subscription_grace_days`           | `7`     | Days after `current_period_end` a `past_due` subscription keeps its plan (`fn_active_plan`; a missing row is 0).                |
 | `standing_recompute_interval_hours` | `24`    | Standing sweep cadence (migration `20260724111000`). Not read: the Standing sweep runs every 15 minutes over marked subjects (Decision #609). |
 | `standing_weight_*`                 | `25`/`35`/`20`/`15`/`5`/`0`/`0` | The Reliability Index's weights (completion · on time · reviews · dispute-free · tenure · estimate accuracy · load resilience), read by `org.fn_recompute_standing`; points are each weight's share of their total (PM-WP5b, #597 (C), #609; finance-model §16.3). |
@@ -1105,6 +1119,10 @@ they like. Overdue work on a stage pauses new claims from that stage's pool alon
 | `standing_efficiency_baseline`      | `0.5`   | The efficiency terms' baseline while no provider has the minimum history.                                                       |
 | `delivery_forecast_sample`          | `20`    | How many of a provider's latest dated deliveries their pace and ratio are measured over, for the delivery date search predicts (Decision #769). Read by `org.fn_refresh_delivery_inputs`. |
 | `delivery_undated_work_days`        | `5`     | The days of work a held ticket with no due day counts as in that prediction (Decision #769). |
+| `starter_boost_requires_verified`   | `true`  | The starter boost and its turns are only for people with a verified portfolio (Decision #772). Read, with the three below, by `search.fn_starter_boost_inputs`. |
+| `starter_boost_min_pieces`          | `3`     | Public portfolio pieces with a picture that a verified portfolio needs, beside the identity check. |
+| `starter_boost_fade_reviews`        | `5`     | The seller's review count at which the starter boost has faded to nothing. |
+| `discovery_turn_hours`              | `6`     | How long one discovery turn lasts, in hours. `0` is no turns: every such seller gets the plain starter boost. |
 | `standing_demotion_grace_days`      | `30`    | Reserved anti-flapping guard on demotions.                                                                                      |
 | `finance_simulation_enabled`        | `false` | **Fails closed.** Gates `finance.simulate_wallet_transaction` — see below.                                                      |
 | `business_plan_gates_enforced`      | `true`  | **Seeded ON** since `/pricing` sells Business Pro (Decision #472; SBP S4). Gates `fn_assert_business_entitlement`'s refusals — see below. |
@@ -1194,7 +1212,7 @@ finance.simulate_wallet_transaction(
 **Four gates, all of which must hold** (detail in [Policies.md](Policies.md)):
 
 1. `security.platform_params.finance_simulation_enabled` is true — **seeded `false`**. This is the
-   same discipline as `storage_quota_enforced` / `proposal_allowance_enforced`, _inverted_: those
+   same discipline as `storage_quota_enforced` / `footprint_caps_enforced`, _inverted_: those
    fail **open** while off, this one fails **closed** while off (absent, malformed and explicit
    `false` all mean refuse).
 2. `auth.uid()` is present, or `42501`.

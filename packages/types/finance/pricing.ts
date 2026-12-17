@@ -86,7 +86,7 @@ export type PricingLever = z.infer<typeof PricingLeverSchema>;
 
 /**
  * One of a plan's headline figures (Decision #674): the figure in the display register, what it
- * counts, and the qualifier that keeps it true. `{ figure: "150", label: "proposals a week", note: "+
+ * counts, and the qualifier that keeps it true. `{ figure: "45", label: "proposals a week", note: "+
  * your Standing bonus" }`. Drawn from the same entitlement rows as the highlights, by
  * {@link describeStats}, never typed as copy.
  */
@@ -502,7 +502,7 @@ function statOf(
 
 /**
  * A plan's headline figures, at most three, in its audience's slot order (Decision #674): "15 live
- * public projects", "150 proposals a week + your Standing bonus", "2× published listings of your
+ * public projects", "45 proposals a week + your Standing bonus", "2× published listings of your
  * Standing base". The same omissions as {@link describeEntitlements}: a slot the plan grants nothing
  * for is skipped, never filled with a zero. A Standing-scaled figure stays relative to the Standing the
  * subject earned, so a plan is never said to sell one.

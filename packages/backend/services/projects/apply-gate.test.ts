@@ -4,7 +4,7 @@ import {
 	resolveProposalAllowance,
 	TEAM_NOT_ACTIVE_NOTICE,
 } from "@projective/types/finance";
-import { allowanceRefusal, teamNotActiveRefusal } from "./apply-gate.ts";
+import { allowanceRefusal, proposalLimitRefusal, teamNotActiveRefusal } from "./apply-gate.ts";
 import { test } from "@projective/testing";
 
 const NOW = "2026-10-16T12:00:00.000Z";
@@ -15,21 +15,21 @@ function teamRow(overrides: Partial<ProposalAllowanceRow> = {}): ProposalAllowan
 		subject_type: "team",
 		subject_id: TEAM,
 		period_end: "2026-10-19T00:00:00.000Z",
-		granted_units: 50,
+		granted_units: 15,
 		consumed_units: 4,
 		standing_bonus_units: 0,
-		buffer_units: 12,
-		buffer_cap: 12,
+		buffer_units: 2,
+		buffer_cap: 2,
 		buffer_refreshed_at: "2026-10-16T06:00:00.000Z",
 		buffer_window_hours: 10,
-		buffer_drip: 3,
+		buffer_drip: 2,
 		plan_code: "team_free",
 		plan_label: "Free",
 		plan_tier: "free",
 		plan_audience: "team",
 		upgrade_plan_code: "team_pro",
 		upgrade_plan_label: "Pro Team",
-		upgrade_weekly_units: 150,
+		upgrade_weekly_units: 45,
 		standing_level: 1,
 		enforced: false,
 		team_status: "active",
@@ -76,17 +76,91 @@ test("the team_not_active 422 carries the notice sentence and the meter figures"
 	assertStrictEquals(refusal?.message, TEAM_NOT_ACTIVE_NOTICE);
 	assertEquals(refusal?.details, {
 		blockReason: "team_not_active",
-		weeklyRemaining: 46,
-		weeklyGranted: 50,
-		bufferUnits: 12,
-		bufferCap: 12,
-		nextBufferRefillAt: null,
+		retryAt: null,
+		weeklyRemaining: 11,
+		weeklyGranted: 15,
 		weeklyResetsAt: "2026-10-19T00:00:00.000Z",
+		bufferUnits: 2,
+		bufferCap: 2,
+		bufferDrip: 2,
+		bufferWindowHours: 10,
+		nextBufferRefillAt: null,
 	});
 });
 // #endregion
 
+// #region Limits (Decision #772)
+test("the cycle's limit refuses with when the next one opens, though the week has room", () => {
+	const refusal = refusalFor({ enforced: true, consumed_units: 2, buffer_units: 0 });
+	assertStrictEquals(refusal?.status, 422);
+	assertEquals(refusal?.errors, { allowance: "buffer_exhausted" });
+	assertStrictEquals(
+		refusal?.message,
+		"Limit reached: 2 applications every 10 hours. The next cycle opens in 04h 00m 00s.",
+	);
+	assertEquals(refusal?.details, {
+		blockReason: "buffer_exhausted",
+		retryAt: "2026-10-16T16:00:00.000Z",
+		weeklyRemaining: 13,
+		weeklyGranted: 15,
+		weeklyResetsAt: "2026-10-19T00:00:00.000Z",
+		bufferUnits: 0,
+		bufferCap: 2,
+		bufferDrip: 2,
+		bufferWindowHours: 10,
+		nextBufferRefillAt: "2026-10-16T16:00:00.000Z",
+	});
+});
+
+test("the week's limit refuses with its reset, whatever the cycle still holds", () => {
+	const refusal = refusalFor({ enforced: true, consumed_units: 15 });
+	assertEquals(refusal?.errors, { allowance: "weekly_exhausted" });
+	assertStrictEquals(refusal?.details?.retryAt, "2026-10-19T00:00:00.000Z");
+	assertStrictEquals(refusal?.details?.weeklyRemaining, 0);
+});
+// #endregion
+
 // #region Database backstop
+/** What `finance.fn_refuse_proposal` raises, as PostgREST hands it over. */
+const LIMIT_ERROR = {
+	code: "23514",
+	message: "buffer_exhausted: Only 2 proposals can be sent every 10 hours.",
+	details: JSON.stringify({
+		block_reason: "buffer_exhausted",
+		retry_at: "2026-10-16T16:00:00+00:00",
+		weekly_granted: 15,
+		weekly_consumed: 2,
+		weekly_resets_at: "2026-10-19T00:00:00+00:00",
+		buffer_units: 0,
+		buffer_cap: 2,
+		buffer_drip: 2,
+		buffer_window_hours: 10,
+		next_buffer_refill_at: "2026-10-16T16:00:00+00:00",
+		server_now: "2026-10-16T12:00:00+00:00",
+	}),
+};
+
+test("a limit the trigger refuses answers as the pre-flight would have", () => {
+	const early = refusalFor({ enforced: true, consumed_units: 2, buffer_units: 0 });
+	const late = proposalLimitRefusal(LIMIT_ERROR);
+	assertStrictEquals(late?.status, early?.status);
+	assertStrictEquals(late?.message, early?.message);
+	assertEquals(late?.errors, early?.errors);
+	assertEquals(Object.keys(late?.details ?? {}), Object.keys(early?.details ?? {}));
+	assertStrictEquals(late?.details?.retryAt, "2026-10-16T16:00:00+00:00");
+});
+
+test("a check violation that is not a limit, or has no figures, is left to the handshake mapping", () => {
+	for (
+		const error of [
+			{ ...LIMIT_ERROR, code: "42501" },
+			{ ...LIMIT_ERROR, message: "Teams must have at least 2 members." },
+			{ ...LIMIT_ERROR, details: null },
+			{ ...LIMIT_ERROR, details: "{}" },
+		]
+	) assertStrictEquals(proposalLimitRefusal(error), null);
+});
+
 test("the door's team_not_active refusal maps onto the pre-flight's envelope", () => {
 	const refusal = teamNotActiveRefusal({
 		code: "23514",

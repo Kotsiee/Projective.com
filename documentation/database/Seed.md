@@ -116,7 +116,7 @@ freelancer (by user id) and team (by team id):
 
 | Input                  | Derived from                                                                                           |
 | :--------------------- | :----------------------------------------------------------------------------------------------------- |
-| `stages_completed`     | Stages the subject held a seat on that completed (a `completed` seat, or a live one on a completed stage) — the ladder's volume floor |
+| `stages_completed`     | Stages the subject held a seat on that completed (a `completed` seat, or a live one on a completed stage), plus, for a person, those they delivered on through a team (Decision #772) — the ladder's volume floor |
 | `completion_rate`      | Delivered stages ÷ (delivered + work dropped once overdue + lapsed claims at 0.25), older work counting for less (Decision #767) |
 | `on_time_rate`         | Delivered tickets whose FIRST SENT submission (`COALESCE(sent_at, created_at)`) arrived by the deadline (the ticket's due date, else its stage's) ÷ `on_time_samples`, the delivered tickets that had one (no deadline counts neither way; the client's later approval is not the freelancer's delay) |
 | `on_time_score`        | The same work graded by how late each was, older work counting for less (Decision #767)                  |

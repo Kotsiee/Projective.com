@@ -652,7 +652,9 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- #region 7. Enforcement — metered always, blocking only when switched on
 
 -- Proposals: one outbound application spends one allowance unit from the APPLICANT (the team when a
--- team applies, otherwise the user). Anti-spam, not a paywall — the ceiling exists on every tier.
+-- team applies, otherwise the user). Anti-spam, not a paywall — the ceiling exists on every tier. While
+-- `proposal_allowance_enforced` is on, an application past the week's total or this cycle's proposals is
+-- refused by finance.fn_refuse_proposal, which says which limit it was and when it opens (Decision #772).
 CREATE OR REPLACE FUNCTION projects.fn_meter_application_allowance()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -690,8 +692,7 @@ BEGIN
         FROM security.platform_params WHERE key = 'proposal_allowance_enforced';
 
         IF COALESCE(v_enforced, false) THEN
-            RAISE EXCEPTION 'Weekly proposal allowance exhausted. It refreshes each week, and a few come back every few hours.'
-                USING ERRCODE = 'check_violation';
+            PERFORM finance.fn_refuse_proposal (v_subject_type, v_subject_id);
         END IF;
     END IF;
 
