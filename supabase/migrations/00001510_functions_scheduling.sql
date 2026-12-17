@@ -5648,6 +5648,10 @@ $$;
 -- Overlapping bands on the same weekday are refused rather than merged: the mirror never makes one,
 -- so receiving one means the request did not come from it. Bands that touch stay apart where their
 -- prices differ. `call` is optional; absent leaves the call settings as they are.
+-- The call settings' upsert assigns from the row variable `v_cs`, never from `EXCLUDED`: reading
+-- `EXCLUDED.<col>` needs SELECT on that column, and `authenticated` is deliberately not granted the
+-- anti-abuse columns (courtesy_max_per_week, courtesy_cooldown_days, auto_confirm — 00002520), so an
+-- `EXCLUDED` upsert refused every owner's save with 42501.
 -- Errors are SQLSTATE 22023 with `<field>: <reason>` messages, like org.save_profile. Switching paid calls
 -- on for a host who cannot be paid is refused PK403 by the call_settings trigger (§9b, Decision #337,
 -- ruling M4).
@@ -5668,6 +5672,7 @@ DECLARE
     v_schedule uuid;
     v_rule jsonb;
     v_call jsonb := p_payload -> 'call';
+    v_cs scheduling.call_settings%ROWTYPE;
     v_i integer := 0;
 BEGIN
     IF auth.uid () IS NULL THEN
@@ -5749,45 +5754,50 @@ BEGIN
     END IF;
 
     IF v_call IS NOT NULL AND jsonb_typeof(v_call) = 'object' THEN
+        v_cs.accepts_calls := COALESCE((v_call ->> 'accepts_calls')::boolean, false);
+        v_cs.courtesy_enabled := COALESCE((v_call ->> 'courtesy_enabled')::boolean, false);
+        v_cs.courtesy_duration_minutes := COALESCE((v_call ->> 'courtesy_duration_minutes')::integer, 15);
+        v_cs.courtesy_max_per_week := COALESCE((v_call ->> 'courtesy_max_per_week')::integer, 0);
+        v_cs.courtesy_cooldown_days := COALESCE((v_call ->> 'courtesy_cooldown_days')::integer, 0);
+        v_cs.paid_enabled := COALESCE((v_call ->> 'paid_enabled')::boolean, false);
+        v_cs.paid_duration_minutes := COALESCE((v_call ->> 'paid_duration_minutes')::integer, 30);
+        v_cs.fee_amount_minor := NULLIF(v_call ->> 'fee_amount_minor', '')::bigint;
+        v_cs.fee_currency := upper(NULLIF(v_call ->> 'fee_currency', ''));
+        v_cs.buffer_before_minutes := COALESCE((v_call ->> 'buffer_before_minutes')::integer, 0);
+        v_cs.buffer_after_minutes := COALESCE((v_call ->> 'buffer_after_minutes')::integer, 10);
+        v_cs.min_notice_minutes := COALESCE((v_call ->> 'min_notice_minutes')::integer, 720);
+        v_cs.max_advance_days := COALESCE((v_call ->> 'max_advance_days')::integer, 60);
+        v_cs.auto_confirm := COALESCE((v_call ->> 'auto_confirm')::boolean, false);
+        v_cs.agenda_required := COALESCE((v_call ->> 'agenda_required')::boolean, true);
+
         INSERT INTO scheduling.call_settings AS c (
             schedule_id, accepts_calls, courtesy_enabled, courtesy_duration_minutes, courtesy_max_per_week,
             courtesy_cooldown_days, paid_enabled, paid_duration_minutes, fee_amount_minor, fee_currency,
             buffer_before_minutes, buffer_after_minutes, min_notice_minutes, max_advance_days,
             auto_confirm, agenda_required
         ) VALUES (
-            v_schedule,
-            COALESCE((v_call ->> 'accepts_calls')::boolean, false),
-            COALESCE((v_call ->> 'courtesy_enabled')::boolean, false),
-            COALESCE((v_call ->> 'courtesy_duration_minutes')::integer, 15),
-            COALESCE((v_call ->> 'courtesy_max_per_week')::integer, 0),
-            COALESCE((v_call ->> 'courtesy_cooldown_days')::integer, 0),
-            COALESCE((v_call ->> 'paid_enabled')::boolean, false),
-            COALESCE((v_call ->> 'paid_duration_minutes')::integer, 30),
-            NULLIF(v_call ->> 'fee_amount_minor', '')::bigint,
-            upper(NULLIF(v_call ->> 'fee_currency', '')),
-            COALESCE((v_call ->> 'buffer_before_minutes')::integer, 0),
-            COALESCE((v_call ->> 'buffer_after_minutes')::integer, 10),
-            COALESCE((v_call ->> 'min_notice_minutes')::integer, 720),
-            COALESCE((v_call ->> 'max_advance_days')::integer, 60),
-            COALESCE((v_call ->> 'auto_confirm')::boolean, false),
-            COALESCE((v_call ->> 'agenda_required')::boolean, true)
+            v_schedule, v_cs.accepts_calls, v_cs.courtesy_enabled, v_cs.courtesy_duration_minutes,
+            v_cs.courtesy_max_per_week, v_cs.courtesy_cooldown_days, v_cs.paid_enabled,
+            v_cs.paid_duration_minutes, v_cs.fee_amount_minor, v_cs.fee_currency,
+            v_cs.buffer_before_minutes, v_cs.buffer_after_minutes, v_cs.min_notice_minutes,
+            v_cs.max_advance_days, v_cs.auto_confirm, v_cs.agenda_required
         )
         ON CONFLICT (schedule_id) DO UPDATE SET
-            accepts_calls = EXCLUDED.accepts_calls,
-            courtesy_enabled = EXCLUDED.courtesy_enabled,
-            courtesy_duration_minutes = EXCLUDED.courtesy_duration_minutes,
-            courtesy_max_per_week = EXCLUDED.courtesy_max_per_week,
-            courtesy_cooldown_days = EXCLUDED.courtesy_cooldown_days,
-            paid_enabled = EXCLUDED.paid_enabled,
-            paid_duration_minutes = EXCLUDED.paid_duration_minutes,
-            fee_amount_minor = EXCLUDED.fee_amount_minor,
-            fee_currency = EXCLUDED.fee_currency,
-            buffer_before_minutes = EXCLUDED.buffer_before_minutes,
-            buffer_after_minutes = EXCLUDED.buffer_after_minutes,
-            min_notice_minutes = EXCLUDED.min_notice_minutes,
-            max_advance_days = EXCLUDED.max_advance_days,
-            auto_confirm = EXCLUDED.auto_confirm,
-            agenda_required = EXCLUDED.agenda_required,
+            accepts_calls = v_cs.accepts_calls,
+            courtesy_enabled = v_cs.courtesy_enabled,
+            courtesy_duration_minutes = v_cs.courtesy_duration_minutes,
+            courtesy_max_per_week = v_cs.courtesy_max_per_week,
+            courtesy_cooldown_days = v_cs.courtesy_cooldown_days,
+            paid_enabled = v_cs.paid_enabled,
+            paid_duration_minutes = v_cs.paid_duration_minutes,
+            fee_amount_minor = v_cs.fee_amount_minor,
+            fee_currency = v_cs.fee_currency,
+            buffer_before_minutes = v_cs.buffer_before_minutes,
+            buffer_after_minutes = v_cs.buffer_after_minutes,
+            min_notice_minutes = v_cs.min_notice_minutes,
+            max_advance_days = v_cs.max_advance_days,
+            auto_confirm = v_cs.auto_confirm,
+            agenda_required = v_cs.agenda_required,
             updated_at = now();
     END IF;
 

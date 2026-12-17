@@ -235,7 +235,7 @@ readiness/production-readiness.md.
 
 | ID | Flow | Persona | Entry | Status | Crit | Gate | What's missing |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| MK-48 | Set availability and the call offer | Seller | `/[handle]` in place | ✅ | High | UAT | — (#439) |
+| MK-48 | Set availability and the call offer | Seller | `/[handle]` in place | ✅ | High | UAT | — (#439; the owner's save carrying call settings, with the weekly cap, cooldown and auto-confirm still unreadable to clients, is held by probe `owner_availability_save.sql`) |
 | MK-49 | Request a courtesy / discovery call | Buyer | profile Consultation modal, `/view` Contact | 🟡 | High | UAT | Walked 2026-12-11 (#755): @noor asked by the profile's Consultation modal and by `/view` Contact, and a visitor, signed in or out, gets no composer and books from an open block's Book this slot (S-33). Left: rooms never run on a live Zoom or Microsoft account (#386, #392) |
 | MK-50 | Host answers a call: confirm, decline, propose, no-show | Seller | `/calendar` CallActionBar | ✅ | High | UAT | Walked 2026-12-11 (#755): confirm, propose, decline and no-show each tell the other party; the call's reminder now emails as well (S-18), proven locally in Mailpit through the dispatcher. Its hosted send is CD2's (PRD-E5) |
 | MK-51 | Paid consultation | Buyer | profile Hire → `/checkout` | ✅ | Normal | PROD | Walked (SCH-WP6, `a6fe17fe`, #581): profile Hire → `/checkout` → held on the host's Consultations engagement; the host confirms; on both calendars |

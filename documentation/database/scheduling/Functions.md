@@ -792,6 +792,16 @@ availability rules", "Manage call settings") already decide who may write, throu
 `fn_owner_manages` check at the top only turns a silent zero-row write into a named refusal. Granted
 to `authenticated` and `service_role`.
 
+**The call settings are upserted without reading them.** `authenticated` holds column-level `SELECT`
+on `call_settings` that leaves out the anti-abuse columns (`courtesy_max_per_week`,
+`courtesy_cooldown_days`, `auto_confirm`; audit S-16, `00002520`), and an `ON CONFLICT DO UPDATE`
+that reads `EXCLUDED.<col>` needs `SELECT` on that column. So the upsert sets every column from a
+PL/pgSQL row variable, never from `EXCLUDED`: reading `EXCLUDED` refused every owner's save that
+carried `call` (the app always sends one) with `42501`, which the service shows as "You can't edit
+this profile." Neither widening that grant nor turning the door into a definer is the fix: the first
+hands a requester the caps to game, the second drops RLS as the gate. Probe:
+`supabase/probes/owner_availability_save.sql`.
+
 An individual's schedule is `owner_type = 'user'` — **one schedule per human**, whatever their
 freelancer flag — so turning freelancer on or off can never strand a second calendar.
 
