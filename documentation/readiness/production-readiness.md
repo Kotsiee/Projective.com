@@ -315,7 +315,7 @@ Work orders for every open row: [build-prompts/operations.md](../build-prompts/o
 | PRD-K3 | `npm run test:e2e` runs | 🟡 | High | UAT | It names only specs that exist (catalogue, contact, landing; `landing-hero.spec.ts` dropped, TK2 #557) and each type-checks; a green run needs their three launch configs, not run since. `test:e2e:funding` runs the funding spec green on the live path. `billing.spec.ts` is still in no task | TK2 |
 | PRD-K4 | CI runs check, lint and unit tests on every change | ❌ | Critical | PROD | No CI configuration in the repo | — |
 | PRD-K5 | CI runs the probes on a fresh stack and `smoke:stripe` on stripe-mock | ❌ | High | PROD | Both manual (`test:probes:fresh`, `smoke:stripe`) | — |
-| PRD-K6 | The unit suite is fully green | 🟡 | Normal | PROD | Known theme-engine failures (Decisions #96 (a), #157 (m)); not re-run in the 2026-11-18 audit | — |
+| PRD-K6 | The unit suite is fully green | 🟡 | Normal | PROD | 12 known failures of 12,366 (2026-12-17), none in the theme engine, whose own were fixed by #774: the mock registry (3), the workspace styles and business hue (6), the landing's contrast figures and island list (2), and one planned workspace segment (1) | — |
 
 ## L. Design system & accessibility
 

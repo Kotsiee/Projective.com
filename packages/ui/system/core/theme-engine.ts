@@ -78,6 +78,9 @@ const HC_DELTA = 12;
  * Do not re-map either token inside a mode branch, and do not "fix" the pair by widening it: any
  * alternate tone mapping is exactly the drift these constants exist to prevent.
  */
+const BRAND_TONE = 45;
+/** The brand fill's ink. See {@link BRAND_TONE}. */
+const BRAND_ON_TONE = 98;
 // #endregion
 
 // #region Helpers
@@ -215,11 +218,11 @@ export function buildScheme(
 			// light ink, in both modes, where `--secondary`, `--tertiary` and every semantic ramp run
 			// light-fill/dark-ink in dark mode. `button.css` cannot therefore blend every severity in one
 			// direction, which is why the hover/active shade is a per-severity token (§B.12.4).
-			"--primary": hx(core.a1.tone(55)),
+			"--primary": hx(core.a1.tone(BRAND_TONE)),
 			// The seed's mid tone, identical in both modes: decorative light only, never a fill or ink
 			// (the Explore hero's glow, Decision #354).
 			"--primary-mid": hx(core.a1.tone(55)),
-			"--on-primary": hx(core.a1.tone(98)),
+			"--on-primary": hx(core.a1.tone(BRAND_ON_TONE)),
 			"--secondary": hx(core.a2.tone(fg(80))),
 			"--on-secondary": hx(core.a2.tone(on(20))),
 			"--tertiary": hx(core.a3.tone(fg(80))),
@@ -261,10 +264,10 @@ export function buildScheme(
 		: {
 			// The same two constants as the dark branch, and deliberately not `fg()`/`on()`. See
 			// BRAND_TONE.
-			"--primary": hx(core.a1.tone(45)),
+			"--primary": hx(core.a1.tone(BRAND_TONE)),
 			"--primary-mid": hx(core.a1.tone(55)),
-			"--on-primary": hx(core.a1.tone(99)),
-			"--secondary": hx(core.a2.tone(fg(60))),
+			"--on-primary": hx(core.a1.tone(BRAND_ON_TONE)),
+			"--secondary": hx(core.a2.tone(fg(40))),
 			"--on-secondary": hx(core.a2.tone(on(98))),
 			"--tertiary": hx(core.a3.tone(fg(40))),
 			"--on-tertiary": hx(core.a3.tone(on(98))),

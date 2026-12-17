@@ -315,6 +315,18 @@ test("the brand pair is byte-identical in every mode and contrast state", () => 
 	];
 	const schemes = states.map((s) => ({ ...s, scheme: buildScheme({ seed: SEED, ...s }) }));
 	const [reference] = schemes;
+	// Pinned to the documented hex (DESIGN_SYSTEM §A.1.1), not only to light: comparing modes alone
+	// passes when BOTH drift, and the light ink once drifted to tone 99 on its own (Decision #774).
+	assertEquals(
+		reference.scheme["--primary"],
+		"#007680",
+		"--primary is BRAND_TONE (45) of the seed",
+	);
+	assertEquals(
+		reference.scheme["--on-primary"],
+		"#ebfdff",
+		"--on-primary is BRAND_ON_TONE (98) of the seed",
+	);
 	for (const token of ["--primary", "--on-primary"] as const) {
 		for (const { dark, highContrast, scheme } of schemes) {
 			assertEquals(

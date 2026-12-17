@@ -261,13 +261,6 @@ therefore nothing to spend. Every one of these figures is pinned by test in
 `packages/ui/system/core/theme-engine.test.ts`, including the byte-for-byte equality of the pair
 across all four states.
 
-> **Engine drift (Decision #157 flag (m)).** The code does not currently match this section's dark
-> branch: `theme-engine.ts` emits dark `--primary` as `core.a1.tone(55)` (`#00929e`), not
-> `tone(45)` (`#007680`), while its own comments, the light branch and the text above say 45. The
-> "byte-for-byte" claim is therefore the contract, not the shipped value; it is logged, not changed
-> here, and nothing that cites the brand pair as a fixed-polarity precedent (§A.1.2) should be
-> pinned against it until the drift is ruled.
-
 **A.1.2 The accent pair is the monochrome inversion (product owner, 2026-11-12, Decision #424;
 supersedes the amber of Decision #157).** `--accent` / `--on-accent` is the one role that means
 _you are committing now_ — the terminal financial and conversion commit (§B.8.1 tier 1). It has no
