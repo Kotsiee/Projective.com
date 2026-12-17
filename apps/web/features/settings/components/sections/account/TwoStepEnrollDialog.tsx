@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { type Signal, useSignal, useSignalEffect } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
@@ -140,7 +140,7 @@ export function TwoStepEnrollDialog(props: TwoStepEnrollDialogProps): JSX.Elemen
 										value={name}
 										maxLength={TWO_STEP_NAME_MAX}
 										fluid
-										onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+										onKeyDown={(event: TargetedKeyboardEvent<HTMLInputElement>) => {
 											if (event.key === "Enter") {
 												event.preventDefault();
 												void start();
@@ -187,7 +187,7 @@ export function TwoStepEnrollDialog(props: TwoStepEnrollDialogProps): JSX.Elemen
 							authenticator to another device.
 						</p>
 						<div
-							onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+							onKeyDown={(event: TargetedKeyboardEvent<HTMLDivElement>) => {
 								if (event.key === "Enter") {
 									event.preventDefault();
 									void confirm();

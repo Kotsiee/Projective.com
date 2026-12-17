@@ -9,7 +9,7 @@ import type { PressPoint } from "../core/press-point.ts";
  * `position: fixed` box left inside the lane's glass chrome would be re-based onto it (§B.10.4).
  */
 export function PointAnchor(
-	{ at, anchorRef }: { at: PressPoint; anchorRef: RefObject<HTMLElement> },
+	{ at, anchorRef }: { at: PressPoint; anchorRef: RefObject<HTMLElement | null> },
 ): JSX.Element {
 	return (
 		<BodyPortal>

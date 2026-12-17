@@ -32,7 +32,7 @@ export interface EmojiPickerProps {
 	/** Viewport edges the panel may overflow (see `PopoverProps.allowOverflow`). */
 	allowOverflow?: readonly Side[];
 	/** The panel's root, for a host that scopes a shortcut to "focus is in the picker". */
-	panelRef?: RefObject<HTMLDivElement>;
+	panelRef?: RefObject<HTMLDivElement | null>;
 	/** Extra class(es) merged onto the popover panel. */
 	class?: string;
 }

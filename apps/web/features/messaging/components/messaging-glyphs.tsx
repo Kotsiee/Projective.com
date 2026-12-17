@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { SVGAttributes, VNode } from "preact";
 import { IconShell } from "@projective/ui/icons";
 
 /**
@@ -195,7 +195,7 @@ const FILLED: ReadonlySet<MessagingIconName> = new Set<MessagingIconName>(["keba
  * Extra SVG props (e.g. `class`) are forwarded to the root `<svg>`.
  */
 export function MessagingIcon(
-	{ name, ...svg }: { name: MessagingIconName } & JSX.SVGAttributes<SVGSVGElement>,
+	{ name, ...svg }: { name: MessagingIconName } & SVGAttributes<SVGSVGElement>,
 ): VNode {
 	return <IconShell filled={FILLED.has(name)} {...svg}>{PATHS[name]}</IconShell>;
 }

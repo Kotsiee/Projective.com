@@ -1,5 +1,12 @@
 /// <reference lib="dom" />
-import type { JSX, RefObject } from "preact";
+import type {
+	JSX,
+	RefObject,
+	TargetedFocusEvent,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	TargetedPointerEvent,
+} from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { styleVars } from "../../core/style.ts";
@@ -26,8 +33,8 @@ export interface EmojiPickerPanelProps {
 	onSelect: (entry: EmojiEntry) => void;
 	/** Close and hand focus back to the host's field (Escape, or Backspace on an empty search). */
 	onReturn: () => void;
-	searchRef: RefObject<HTMLInputElement>;
-	rootRef: RefObject<HTMLDivElement>;
+	searchRef: RefObject<HTMLInputElement | null>;
+	rootRef: RefObject<HTMLDivElement | null>;
 }
 
 function prefersReducedMotion(): boolean {
@@ -152,7 +159,7 @@ export function EmojiPickerPanel(
 	// #endregion
 
 	// #region Search field
-	function onSearchKeyDown(event: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+	function onSearchKeyDown(event: TargetedKeyboardEvent<HTMLInputElement>): void {
 		if (event.key === "Backspace" && event.currentTarget.value === "") {
 			event.preventDefault();
 			onReturn();
@@ -169,7 +176,7 @@ export function EmojiPickerPanel(
 		return cell ? Number(cell.dataset.index) : null;
 	}
 
-	function onGridKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onGridKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const index = cellIndex(event.target);
 		if (index === null) return;
 		if (isEmojiGridKey(event.key)) {
@@ -192,7 +199,7 @@ export function EmojiPickerPanel(
 		}
 	}
 
-	function onGridClick(event: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onGridClick(event: TargetedMouseEvent<HTMLDivElement>): void {
 		const index = cellIndex(event.target);
 		if (index === null) return;
 		focusIndex.value = index;
@@ -200,12 +207,12 @@ export function EmojiPickerPanel(
 		if (entry) select(entry);
 	}
 
-	function onGridPointerOver(event: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onGridPointerOver(event: TargetedPointerEvent<HTMLDivElement>): void {
 		const index = cellIndex(event.target);
 		if (index !== null) preview.value = flat[index] ?? null;
 	}
 
-	function onGridFocusIn(event: JSX.TargetedFocusEvent<HTMLDivElement>): void {
+	function onGridFocusIn(event: TargetedFocusEvent<HTMLDivElement>): void {
 		const index = cellIndex(event.target);
 		if (index === null) return;
 		focusIndex.value = index;
@@ -253,7 +260,7 @@ export function EmojiPickerPanel(
 	// #endregion
 
 	// #region Render
-	function onRootKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onRootKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void {
 		if (event.key !== "Escape") return;
 		event.preventDefault();
 		event.stopPropagation();

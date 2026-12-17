@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { MetaLine } from "@projective/ui/display";
 import type { WorkspaceKind } from "@projective/types/workspace";
 import { shortDate } from "../core/workspace-model.ts";
@@ -26,7 +26,7 @@ export interface OrgChartNodeProps {
 	selected: boolean;
 	onOpen: () => void;
 	onToggle: () => void;
-	onKeyDown: (event: JSX.TargetedKeyboardEvent<SVGGElement>) => void;
+	onKeyDown: (event: TargetedKeyboardEvent<SVGGElement>) => void;
 	onFocus: () => void;
 }
 

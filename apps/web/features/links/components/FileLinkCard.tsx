@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { FileFamilySource } from "@projective/types/files";
@@ -27,7 +27,7 @@ export interface FileLinkCardProps {
 	messageLink?: string;
 }
 
-function isPlainClick(e: JSX.TargetedMouseEvent<HTMLElement>): boolean {
+function isPlainClick(e: TargetedMouseEvent<HTMLElement>): boolean {
 	return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 }
 

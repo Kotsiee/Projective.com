@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX } from "preact";
+import type { CSSProperties, JSX, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useRef } from "preact/hooks";
 import "../styles/knob.css";
 import { cx } from "../../core/cx.ts";
@@ -132,7 +132,7 @@ export function Knob(props: KnobProps): JSX.Element {
 		return undefined;
 	};
 
-	const onDown = (e: JSX.TargetedPointerEvent<SVGSVGElement>) => {
+	const onDown = (e: TargetedPointerEvent<SVGSVGElement>) => {
 		if (locked) return;
 		e.preventDefault();
 		e.currentTarget.setPointerCapture(e.pointerId);
@@ -141,12 +141,12 @@ export function Knob(props: KnobProps): JSX.Element {
 		const mapped = angleToValue(e.clientX, e.clientY);
 		if (mapped !== undefined) write(mapped);
 	};
-	const onMove = (e: JSX.TargetedPointerEvent<SVGSVGElement>) => {
+	const onMove = (e: TargetedPointerEvent<SVGSVGElement>) => {
 		if (!dragging.current) return;
 		const mapped = angleToValue(e.clientX, e.clientY);
 		if (mapped !== undefined) write(mapped);
 	};
-	const onUp = (e: JSX.TargetedPointerEvent<SVGSVGElement>) => {
+	const onUp = (e: TargetedPointerEvent<SVGSVGElement>) => {
 		if (!dragging.current) return;
 		if (e.currentTarget.hasPointerCapture(e.pointerId)) {
 			e.currentTarget.releasePointerCapture(e.pointerId);
@@ -156,7 +156,7 @@ export function Knob(props: KnobProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard interaction
-	const onKey = (e: JSX.TargetedKeyboardEvent<SVGSVGElement>) => {
+	const onKey = (e: TargetedKeyboardEvent<SVGSVGElement>) => {
 		if (locked) return;
 		let next: number | undefined;
 		switch (e.key) {

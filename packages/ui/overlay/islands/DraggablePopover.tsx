@@ -1,4 +1,12 @@
-import type { ComponentChildren, JSX, VNode } from "preact";
+import type {
+	ComponentChildren,
+	HTMLAttributes,
+	JSX,
+	TargetedFocusEvent,
+	TargetedKeyboardEvent,
+	TargetedPointerEvent,
+	VNode,
+} from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/draggable-popover.css";
@@ -242,26 +250,26 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 	// #endregion
 
 	// #region Drag (Pointer Events on the handle)
-	const onHandlePointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHandlePointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (e.button !== 0) return;
 		const handle = e.currentTarget;
 		handle.setPointerCapture(e.pointerId);
 		dragOffset.current = { dx: e.clientX - posRef.current.x, dy: e.clientY - posRef.current.y };
 		lift();
 	};
-	const onHandlePointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHandlePointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const off = dragOffset.current;
 		if (!off) return;
 		setPos(clamp(e.clientX - off.dx, e.clientY - off.dy));
 	};
-	const onHandlePointerUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHandlePointerUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!dragOffset.current) return;
 		dragOffset.current = null;
 		e.currentTarget.releasePointerCapture?.(e.pointerId);
 		onPositionChange?.(posRef.current);
 	};
 
-	const onHandleKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onHandleKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const step = e.shiftKey ? NUDGE * 4 : NUDGE;
 		let handled = true;
 		switch (e.key) {
@@ -316,7 +324,7 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 		if (!resizeDrag.current) cue.value = { ...cue.value, visible: false };
 	};
 
-	const onResizePointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>, grip: ResizeGrip) => {
+	const onResizePointerDown = (e: TargetedPointerEvent<HTMLDivElement>, grip: ResizeGrip) => {
 		const el = panelRef.current;
 		if (e.button !== 0 || !el) return;
 		e.stopPropagation();
@@ -333,7 +341,7 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 		cue.value = { grip, visible: true };
 		lift();
 	};
-	const onResizePointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onResizePointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const drag = resizeDrag.current;
 		if (!drag) return;
 		resizeTo(drag.rect, drag.grip, {
@@ -341,7 +349,7 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 			block: e.clientY - drag.py,
 		}, drag.bounds);
 	};
-	const onResizePointerEnd = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onResizePointerEnd = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const drag = resizeDrag.current;
 		if (!drag) return;
 		resizeDrag.current = null;
@@ -358,7 +366,7 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 		}
 	};
 
-	const onResizeKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onResizeKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const dir = RESIZE_KEYS[e.key];
 		const el = panelRef.current;
 		if (!dir || !el) return;
@@ -372,11 +380,11 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 		}, resizeBounds(style, RESIZE_FLOOR));
 		if (sizeRef.current) onSizeChange?.(sizeRef.current);
 	};
-	const onResizeFocus = (e: JSX.TargetedFocusEvent<HTMLDivElement>) => {
+	const onResizeFocus = (e: TargetedFocusEvent<HTMLDivElement>) => {
 		if (e.currentTarget.matches(":focus-visible")) showCue(KEYBOARD_GRIP);
 	};
 
-	const gripProps = (grip: ResizeGrip): JSX.HTMLAttributes<HTMLDivElement> => ({
+	const gripProps = (grip: ResizeGrip): HTMLAttributes<HTMLDivElement> => ({
 		class: `ui-draggable-popover__resize ui-draggable-popover__resize--${grip}`,
 		onPointerEnter: () => showCue(grip),
 		onPointerLeave: hideCue,
@@ -387,7 +395,7 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 	});
 	// #endregion
 
-	const onPanelKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onPanelKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (e.key === "Escape") {
 			e.stopPropagation();
 			close();

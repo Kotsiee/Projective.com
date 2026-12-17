@@ -31,7 +31,7 @@ export function ChannelActionMenu(props: ChannelActionMenuProps): JSX.Element {
 			trigger={(api) => (
 				<button
 					type="button"
-					ref={api.ref as RefObject<HTMLButtonElement>}
+					ref={api.ref as RefObject<HTMLButtonElement | null>}
 					class="chan-action"
 					data-on={api.expanded ? "true" : undefined}
 					aria-haspopup="menu"

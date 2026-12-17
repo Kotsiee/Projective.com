@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedPointerEvent, VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 // #region Types
@@ -210,7 +210,7 @@ export function CalendarMonthTrack(props: CalendarMonthTrackProps): JSX.Element 
 		onStep(months);
 	};
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		// Touch and trackpad already have a native snap gesture that handles momentum better than
 		// anything written here; only the mouse has nothing.
 		if (e.pointerType !== "mouse" || e.button !== 0) return;
@@ -227,7 +227,7 @@ export function CalendarMonthTrack(props: CalendarMonthTrackProps): JSX.Element 
 		};
 	};
 
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const state = drag.current;
 		const track = trackRef.current;
 		if (!state || !track || e.pointerId !== state.id) return;
@@ -247,7 +247,7 @@ export function CalendarMonthTrack(props: CalendarMonthTrackProps): JSX.Element 
 		track.scrollLeft = state.startLeft - dx;
 	};
 
-	const endDrag = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const endDrag = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const state = drag.current;
 		if (!state || e.pointerId !== state.id) return;
 		drag.current = null;

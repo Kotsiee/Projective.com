@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/cascadeselect.css";
@@ -160,7 +160,7 @@ export function CascadeSelect(props: CascadeSelectProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const { col, idx } = active.value;
 		const column = columns[col] ?? [];
 		const item = column[idx];

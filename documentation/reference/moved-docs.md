@@ -42,7 +42,7 @@ change against a hosted database.
 | `architecture/IDENTITY_AND_WORKSPACES_AUDIT.md` | `audits/identity.md` |
 | `architecture/IDENTITY_BUILD_PROMPTS.md` | `build-prompts/identity.md` |
 | `architecture/OPTIMIZATION_BUILD_PROMPTS.md` | `build-prompts/optimization.md` |
-| `architecture/PLATFORM_MIGRATION_BUILD_PROMPTS.md` | `build-prompts/platform-migration.md` |
+| `architecture/PLATFORM_MIGRATION_BUILD_PROMPTS.md` | `build-prompts/platform-migration.md`, closed with its last prompt (RT12, Decision #773): `build-prompts/DONE.md`; its rules are in `architecture/SYSTEM_ARCHITECTURE.md` §2 and the root `package.json` `//dependencies` |
 | `architecture/PM_BUILD_PROMPTS.md` | `build-prompts/projects.md` |
 | `architecture/PROJECTIVE_REDUNDANCY_AND_OPTIMIZATION_AUDIT.md` | `audits/optimization.md` |
 | `architecture/PROJECT_MANAGEMENT_COMPLETENESS_AUDIT.md` | `audits/projects.md` |

@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { Popover } from "@projective/ui/feedback";
 import { Button, InputText } from "@projective/ui/fields";
@@ -60,7 +60,7 @@ export function BatchBar(): JSX.Element {
 		else if (kind === "archive") start({ action: "status", status: "archived" }, ARCHIVE);
 	}
 
-	function addToCollection(e: JSX.TargetedEvent<HTMLFormElement>): void {
+	function addToCollection(e: TargetedEvent<HTMLFormElement>): void {
 		e.preventDefault();
 		const name = collection.value.trim();
 		if (!name) return;
@@ -120,7 +120,7 @@ export function BatchBar(): JSX.Element {
 					trigger={(api) => (
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="ui-button ui-button--neutral ui-button--outlined ui-button--size-sm"
 							disabled={run.running}
 							aria-haspopup="dialog"

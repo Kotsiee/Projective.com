@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { styleVars } from "@ui/core/style.ts";
 import { Icon } from "@projective/ui/icons";
@@ -32,7 +32,7 @@ export function FolderColorGrid({ target, onDone }: FolderColorGridProps): JSX.E
 		void paintFolder(target.folderId, hex === target.color ? null : hex);
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLElement>, index: number): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLElement>, index: number): void {
 		if (e.key === "Enter" || e.key === " ") {
 			e.stopPropagation();
 			return;

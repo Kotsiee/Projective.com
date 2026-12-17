@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { Icon } from "@projective/ui/icons";
@@ -25,7 +25,7 @@ export interface SheetGridProps {
 	shell: InspectorShell;
 	tools: TableTools;
 	/** The grid's own scroller, shared with the stage's keys. */
-	gridRef: RefObject<HTMLDivElement>;
+	gridRef: RefObject<HTMLDivElement | null>;
 }
 
 const GRID_ID = "ins-grid";
@@ -114,7 +114,7 @@ export function SheetGrid({ shell, tools, gridRef }: SheetGridProps): JSX.Elemen
 		else if (end > grid.scrollLeft + room) grid.scrollLeft = end - room;
 	}
 
-	function onKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const modified = event.ctrlKey || event.metaKey;
 		if (modified && !event.altKey && event.key.toLowerCase() === "c" && box) {
 			event.preventDefault();
@@ -134,7 +134,7 @@ export function SheetGrid({ shell, tools, gridRef }: SheetGridProps): JSX.Elemen
 		reveal(next.focus);
 	}
 
-	function onPointerDown(event: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(event: TargetedPointerEvent<HTMLDivElement>): void {
 		const cell = cellFrom(event.target);
 		if (!cell || event.button !== 0) return;
 		// Stops the press from starting a text selection, which fights the cell selection.
@@ -145,7 +145,7 @@ export function SheetGrid({ shell, tools, gridRef }: SheetGridProps): JSX.Elemen
 		dragging.current = true;
 	}
 
-	function onPointerMove(event: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(event: TargetedPointerEvent<HTMLDivElement>): void {
 		if (!dragging.current) return;
 		const cell = cellFrom(event.target);
 		const current = tools.cursor.peek();

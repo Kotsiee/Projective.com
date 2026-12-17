@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, SVGAttributes } from "preact";
 import { useRef } from "preact/hooks";
 import { type AvatarSize, Badge, MetaLine, type MetaLineEntry } from "@projective/ui/display";
 import { Tooltip } from "@projective/ui/feedback";
@@ -52,7 +52,7 @@ import { MessageButton } from "@web/features/projects/components/MemberSectionCa
  * members mounts each glyph twenty times in one tree, and Preact reuses a VNode by identity, so a shared
  * constant would silently drop from every position but the first.
  */
-function Svg(props: JSX.SVGAttributes<SVGSVGElement>): JSX.Element {
+function Svg(props: SVGAttributes<SVGSVGElement>): JSX.Element {
 	return (
 		<svg
 			viewBox="0 0 24 24"

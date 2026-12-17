@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { HTMLAttributes, RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { type Signal, useSignal, useSignalEffect } from "@preact/signals";
 import {
@@ -14,14 +14,14 @@ export type SwipePhase = "rest" | "drag" | "leave";
 /** What {@link useScopeSwipe} hands the hero: the two elements it moves, its phase and its handlers. */
 export interface ScopeSwipe {
 	/** The drag surface — the switcher and the balance it heads (`touch-action: pan-y`). */
-	deckRef: RefObject<HTMLDivElement>;
+	deckRef: RefObject<HTMLDivElement | null>;
 	/** The part that moves under the pointer and leaves for a step. */
-	slideRef: RefObject<HTMLDivElement>;
+	slideRef: RefObject<HTMLDivElement | null>;
 	phase: Signal<SwipePhase>;
 	/** Plays the leave motion for a step taken some other way (a chevron, an arrow key). */
 	leave: (step: ScopeStep) => void;
 	handlers: Pick<
-		JSX.HTMLAttributes<HTMLDivElement>,
+		HTMLAttributes<HTMLDivElement>,
 		| "onPointerDown"
 		| "onPointerMove"
 		| "onPointerUp"

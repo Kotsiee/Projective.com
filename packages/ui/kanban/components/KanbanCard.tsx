@@ -35,7 +35,7 @@ export interface KanbanCardProps {
 	/** Activate the card — a click that did not become a drag, or Enter (Space too when not draggable). */
 	onActivate?: () => void;
 	/** The card's right-click menu, handed this card's root as its surface. */
-	menu?: (surface: RefObject<HTMLElement>) => ComponentChildren;
+	menu?: (surface: RefObject<HTMLElement | null>) => ComponentChildren;
 }
 
 const isSpace = (key: string): boolean => key === " " || key === "Spacebar";

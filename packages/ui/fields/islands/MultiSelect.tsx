@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import "../styles/field.css";
 import "../styles/multiselect.css";
@@ -225,7 +225,7 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 	 * INSIDE the trigger, so the first arm of the guard already covers their remove buttons and a chip
 	 * dismissal never also toggles the panel.
 	 */
-	const onSurfaceClick = (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
+	const onSurfaceClick = (e: TargetedMouseEvent<HTMLSpanElement>) => {
 		if (disabled || readOnly) return;
 		const target = e.target as Element | null;
 		if (target?.closest(".ui-multiselect__trigger, .ui-multiselect__clear")) return;
@@ -252,11 +252,11 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 		if (!opt || opt.disabled) return;
 		toggleValue(opt.value);
 	};
-	const removeChip = (e: JSX.TargetedMouseEvent<HTMLButtonElement>, v: string) => {
+	const removeChip = (e: TargetedMouseEvent<HTMLButtonElement>, v: string) => {
 		e.stopPropagation();
 		ctrl.set(selected.filter((x) => x !== v));
 	};
-	const clearAll = (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => {
+	const clearAll = (e: TargetedMouseEvent<HTMLButtonElement>) => {
 		e.stopPropagation();
 		ctrl.set([]);
 	};
@@ -294,7 +294,7 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>) => {
 		if (disabled || readOnly) return;
 		if (!open) {
 			if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {

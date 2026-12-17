@@ -19,7 +19,7 @@ import type { Bindable } from "../../fields/types/mod.ts";
 /** Imperative handle passed to the {@link PopoverProps.trigger} render-prop. */
 export interface PopoverTriggerApi {
 	/** Attach to the trigger element so the popover can anchor to it. */
-	ref: RefObject<HTMLElement>;
+	ref: RefObject<HTMLElement | null>;
 	/** Toggle open/closed. */
 	toggle: () => void;
 	/** Open the popover. */
@@ -39,7 +39,7 @@ export interface PopoverProps {
 	/** Render-prop for the trigger; receives {@link PopoverTriggerApi}. Mutually exclusive with `targetRef`. */
 	trigger?: (api: PopoverTriggerApi) => VNode;
 	/** Anchor an external element instead of a render-prop trigger; clicking it toggles the panel. */
-	targetRef?: RefObject<HTMLElement>;
+	targetRef?: RefObject<HTMLElement | null>;
 	/**
 	 * Accessible name for the panel. Supplying one promotes it to `role="dialog"`; without it the panel
 	 * stays an unlabelled generic container, because an unnamed `dialog` announces worse than no role
@@ -72,7 +72,7 @@ export interface PopoverProps {
 	 * Focus this element on open instead of the panel's first tabbable — a picker lands on the CURRENT
 	 * choice rather than on whichever item happens to be listed first.
 	 */
-	initialFocusRef?: RefObject<HTMLElement>;
+	initialFocusRef?: RefObject<HTMLElement | null>;
 	/** Focus `initialFocusRef` itself even when it is not tabbable (a `tabindex="-1"` panel root). */
 	initialFocusSelf?: boolean;
 	/**

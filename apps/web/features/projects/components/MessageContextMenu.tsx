@@ -1,4 +1,11 @@
-import { cloneElement, h, type JSX, type RefObject, render } from "preact";
+import {
+	cloneElement,
+	h,
+	type JSX,
+	type RefObject,
+	render,
+	type TargetedKeyboardEvent,
+} from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import "../styles/message-interactions.css";
@@ -56,9 +63,9 @@ export interface MessageContextMenuProps {
 	count: number;
 	canPin: boolean;
 	/** The bubble the menu sits beside. */
-	anchorRef: RefObject<HTMLElement>;
+	anchorRef: RefObject<HTMLElement | null>;
 	/** The message row, which takes focus back when the menu is left. */
-	rowRef: RefObject<HTMLElement>;
+	rowRef: RefObject<HTMLElement | null>;
 	onReply: () => void;
 	onReact: (emoji: string) => void;
 	onCopy: () => void;
@@ -210,7 +217,7 @@ export function MessageContextMenu(props: MessageContextMenuProps): JSX.Element 
 		return () => globalThis.removeEventListener("keydown", onKeyDown);
 	}, []);
 
-	function onMenuKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onMenuKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const items = Array.from(
 			e.currentTarget.querySelectorAll<HTMLElement>("[role='menuitem']:not(:disabled)"),
 		);

@@ -64,7 +64,7 @@ export interface AppModalOptions {
 	 * Where focus enters on open, instead of the panel's first tabbable. A ref to a non-focusable
 	 * wrapper is a scope: its first tabbable is used.
 	 */
-	initialFocus?: RefObject<HTMLElement>;
+	initialFocus?: RefObject<HTMLElement | null>;
 	/**
 	 * Where focus goes on close instead of the element focused before the modal opened, when the
 	 * ref holds a connected element at that moment.
@@ -84,7 +84,7 @@ export interface AppModalOptions {
 	 * An element the modal renders IN PLACE, inside the surface that opened it. It links this
 	 * portalled modal to its opener in the overlay registry ({@link useDismiss}'s `hostRef`).
 	 */
-	hostRef?: RefObject<HTMLElement>;
+	hostRef?: RefObject<HTMLElement | null>;
 	/**
 	 * Play the enter and exit transition (default `true`): the modal stays mounted with `state`
 	 * `"closed"` for the exit, then unmounts. `false` mounts and unmounts with `open` in the same
@@ -110,7 +110,7 @@ export interface AppModalBackdropProps {
 /** Props for the dialog panel: spread them onto the element that holds the modal's content. */
 export interface AppModalPanelProps {
 	/** The focus-trap container and the dismiss panel. */
-	ref: RefObject<HTMLDivElement>;
+	ref: RefObject<HTMLDivElement | null>;
 	role: "dialog";
 	"aria-modal": "true";
 	"aria-label"?: string;
@@ -135,7 +135,7 @@ export interface AppModal {
 	/** Spread onto `Backdrop`: the scrim's visibility and its dismissing press. */
 	backdrop: AppModalBackdropProps;
 	/** The panel element, for a caller that reads it (an initial-focus resolver, a scroll target). */
-	panelRef: RefObject<HTMLDivElement>;
+	panelRef: RefObject<HTMLDivElement | null>;
 	/** Spread onto the dialog panel. */
 	panel: AppModalPanelProps;
 }

@@ -17,7 +17,7 @@ import type { AudioRecorderApi } from "./useAudioRecorder.ts";
  * canvas's own computed `color`, so theming stays token-driven from CSS.
  */
 export function useWaveform(
-	canvasRef: RefObject<HTMLCanvasElement>,
+	canvasRef: RefObject<HTMLCanvasElement | null>,
 	rec: AudioRecorderApi,
 ): void {
 	useSignalEffect(() => {

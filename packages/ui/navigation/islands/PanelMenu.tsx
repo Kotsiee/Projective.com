@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import type { Signal } from "@preact/signals";
@@ -33,7 +33,7 @@ interface SectionProps {
 	expanded: Signal<Record<string, boolean>>;
 	idPrefix: string;
 	itemTemplate?: (item: MenuItem) => VNode;
-	onRowKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => void;
+	onRowKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => void;
 }
 // #endregion
 
@@ -200,7 +200,7 @@ export function PanelMenu(props: PanelMenuProps): JSX.Element {
 				el.closest(".ui-panelmenu__content:not(.ui-panelmenu__content--open)") === null
 			);
 
-	const onRowKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+	const onRowKeyDown = (e: TargetedKeyboardEvent<HTMLElement>) => {
 		const rows = rowList();
 		const current = e.currentTarget as HTMLElement;
 		const idx = rows.indexOf(current);

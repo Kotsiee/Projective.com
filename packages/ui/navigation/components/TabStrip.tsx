@@ -1,4 +1,10 @@
-import { cloneElement, type JSX, type RefObject, type VNode } from "preact";
+import {
+	cloneElement,
+	type JSX,
+	type RefObject,
+	type TargetedPointerEvent,
+	type VNode,
+} from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import "../styles/tabstrip.css";
@@ -220,14 +226,14 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 	}
 
 	// #region Swipe (pointer events cover touch, pen and a mouse drag alike)
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLButtonElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLButtonElement>): void {
 		if (e.button !== 0 || !e.isPrimary) return;
 		swallowClick.current = false;
 		swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
 		e.currentTarget.setPointerCapture(e.pointerId);
 	}
 
-	function onPointerUp(e: JSX.TargetedPointerEvent<HTMLButtonElement>): void {
+	function onPointerUp(e: TargetedPointerEvent<HTMLButtonElement>): void {
 		const start = swipe.current;
 		swipe.current = null;
 		if (!start || start.id !== e.pointerId) return;
@@ -355,7 +361,7 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 				placement="bottom"
 				label={props.label}
 				class="ui-tabstrip__picker"
-				initialFocusRef={currentItemRef as RefObject<HTMLElement>}
+				initialFocusRef={currentItemRef as RefObject<HTMLElement | null>}
 				trigger={(api) => (
 					<Button
 						variant="text"
@@ -363,7 +369,7 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 						size="sm"
 						rounded
 						class="ui-tabstrip__current"
-						triggerRef={api.ref as RefObject<HTMLElement>}
+						triggerRef={api.ref as RefObject<HTMLElement | null>}
 						icon={current.icon ? cloneElement(current.icon) : undefined}
 						id={tabId(current.key)}
 						data-active={found >= 0 ? "true" : undefined}
@@ -428,7 +434,9 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 									? (
 										<button
 											type="button"
-											ref={active ? (currentItemRef as RefObject<HTMLButtonElement>) : undefined}
+											ref={active
+												? (currentItemRef as RefObject<HTMLButtonElement | null>)
+												: undefined}
 											class="ui-menu-item ui-tabstrip__option"
 											aria-current={active ? "true" : undefined}
 											onClick={() => {
@@ -441,7 +449,9 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 									)
 									: (
 										<a
-											ref={active ? (currentItemRef as RefObject<HTMLAnchorElement>) : undefined}
+											ref={active
+												? (currentItemRef as RefObject<HTMLAnchorElement | null>)
+												: undefined}
 											class="ui-menu-item ui-tabstrip__option"
 											href={item.href}
 											aria-current={active ? "page" : undefined}
@@ -496,7 +506,7 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 	}
 	return (
 		<div
-			ref={rootRef as RefObject<HTMLDivElement>}
+			ref={rootRef as RefObject<HTMLDivElement | null>}
 			class={className}
 			role={compact.value ? "group" : "tablist"}
 			aria-label={props.label}

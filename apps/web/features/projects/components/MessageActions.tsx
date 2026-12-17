@@ -1,4 +1,4 @@
-import { cloneElement, type JSX, type RefObject } from "preact";
+import { cloneElement, type JSX, type RefObject, type TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Tooltip } from "@projective/ui/feedback";
@@ -77,7 +77,7 @@ function ReactionRow(
 ): JSX.Element {
 	const row = useRef<HTMLDivElement>(null);
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLElement>, index: number): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLElement>, index: number): void {
 		if (e.key === "Enter" || e.key === " ") {
 			e.stopPropagation();
 			return;
@@ -235,7 +235,7 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 					<Tooltip content="Add reaction" placement="top">
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="msg-actions__btn"
 							aria-label="Add reaction"
 							aria-haspopup="menu"
@@ -265,7 +265,7 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 					<Tooltip content="More" placement="top">
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="msg-actions__btn"
 							aria-label="More actions"
 							aria-haspopup="menu"

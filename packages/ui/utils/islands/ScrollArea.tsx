@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedPointerEvent } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import "../styles/scroll-area.css";
 import { cx } from "../../core/cx.ts";
@@ -121,7 +121,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
 	// #endregion
 
 	// #region Thumb dragging
-	const dragThumb = (axis: "v" | "h") => (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const dragThumb = (axis: "v" | "h") => (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const el = viewportRef.current;
 		if (!el) return;
 		e.preventDefault();

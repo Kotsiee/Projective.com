@@ -1,4 +1,4 @@
-import { cloneElement, type JSX } from "preact";
+import { cloneElement, type JSX, type TargetedDragEvent } from "preact";
 import { type ReadonlySignal, type Signal, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { Tooltip } from "@projective/ui/feedback";
@@ -116,10 +116,10 @@ export function releasePreview(attachment: DraftAttachment): void {
 export interface FileDropZone {
 	/** Files are being dragged over the composer. */
 	dragActive: ReadonlySignal<boolean>;
-	onDragEnter: (event: JSX.TargetedDragEvent<HTMLDivElement>) => void;
-	onDragOver: (event: JSX.TargetedDragEvent<HTMLDivElement>) => void;
-	onDragLeave: (event: JSX.TargetedDragEvent<HTMLDivElement>) => void;
-	onDrop: (event: JSX.TargetedDragEvent<HTMLDivElement>) => void;
+	onDragEnter: (event: TargetedDragEvent<HTMLDivElement>) => void;
+	onDragOver: (event: TargetedDragEvent<HTMLDivElement>) => void;
+	onDragLeave: (event: TargetedDragEvent<HTMLDivElement>) => void;
+	onDrop: (event: TargetedDragEvent<HTMLDivElement>) => void;
 }
 
 /**
@@ -129,20 +129,20 @@ export interface FileDropZone {
 export function useFileDrop(onFiles: (files: FileList) => void): FileDropZone {
 	const dragActive = useSignal(false);
 	const dragDepth = useRef(0);
-	function onDragEnter(event: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragEnter(event: TargetedDragEvent<HTMLDivElement>): void {
 		event.preventDefault();
 		dragDepth.current += 1;
 		dragActive.value = true;
 	}
-	function onDragOver(event: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragOver(event: TargetedDragEvent<HTMLDivElement>): void {
 		event.preventDefault();
 	}
-	function onDragLeave(event: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragLeave(event: TargetedDragEvent<HTMLDivElement>): void {
 		event.preventDefault();
 		dragDepth.current = Math.max(0, dragDepth.current - 1);
 		if (dragDepth.current === 0) dragActive.value = false;
 	}
-	function onDrop(event: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDrop(event: TargetedDragEvent<HTMLDivElement>): void {
 		event.preventDefault();
 		dragDepth.current = 0;
 		dragActive.value = false;

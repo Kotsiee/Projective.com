@@ -87,7 +87,7 @@ export function PresetBar(props: PresetBarProps): JSX.Element {
 						placement="bottom-end"
 						trigger={(api) => (
 							<button
-								ref={api.ref as RefObject<HTMLButtonElement>}
+								ref={api.ref as RefObject<HTMLButtonElement | null>}
 								type="button"
 								class="ui-button ui-button--neutral ui-button--outlined ui-button--size-sm"
 								aria-haspopup="dialog"

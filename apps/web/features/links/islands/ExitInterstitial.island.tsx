@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/exit.css";
@@ -96,7 +96,7 @@ function copyFor(safety: LinkSafety): Copy {
  * fallback is cancelled when the page is hidden, so a tab restored from the back-forward cache does
  * not navigate on its own. Without JavaScript the anchor's own `href` is the way back.
  */
-function goBack(e: JSX.TargetedMouseEvent<HTMLElement>, fallback: string): void {
+function goBack(e: TargetedMouseEvent<HTMLElement>, fallback: string): void {
 	if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 	e.preventDefault();
 	const timer = setTimeout(() => globalThis.location.assign(fallback), 300);
@@ -106,7 +106,7 @@ function goBack(e: JSX.TargetedMouseEvent<HTMLElement>, fallback: string): void 
 }
 
 function BackButton({ href, emphasis }: { href: string; emphasis: boolean }): JSX.Element {
-	const onClick = (e: JSX.TargetedMouseEvent<HTMLElement>) => goBack(e, href);
+	const onClick = (e: TargetedMouseEvent<HTMLElement>) => goBack(e, href);
 	return emphasis
 		? (
 			<Button

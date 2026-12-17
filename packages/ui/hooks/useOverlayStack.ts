@@ -13,8 +13,9 @@
  *  2. **Nesting still works** — a dropdown opened INSIDE an open modal steps above the modal rather
  *     than dropping to the popover base, so it is never swallowed by its own parent surface.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { createScrollLock } from "./scroll-lock.ts";
+import { useSyncCleanupEffect } from "./useSyncCleanupEffect.ts";
 
 // #region Module-level shared state
 /** The stacking class an overlay belongs to. */
@@ -140,7 +141,7 @@ export function useOverlayStack(opts: OverlayStackOptions): OverlayStackState {
 	const [isTop, setIsTop] = useState(false);
 	const entryRef = useRef<StackEntry | null>(null);
 
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (!active) return;
 		// Start from the class base, but never below an overlay that is already open — so a dropdown
 		// inside a modal steps ABOVE it instead of falling back to the popover band.

@@ -1,4 +1,11 @@
-import type { ComponentChildren, JSX, RefObject, VNode } from "preact";
+import type {
+	ComponentChildren,
+	JSX,
+	RefObject,
+	TargetedMouseEvent,
+	TargetedPointerEvent,
+	VNode,
+} from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/action-menu.css";
@@ -11,6 +18,7 @@ import { useDismiss } from "../../hooks/useDismiss.ts";
 import { pushEscapeLayer } from "../../hooks/escape-stack.ts";
 import { registerOverlay } from "../../hooks/overlay-registry.ts";
 import { useOverlayStack } from "../../hooks/useOverlayStack.ts";
+import { useSyncCleanupEffect } from "../../hooks/useSyncCleanupEffect.ts";
 import { useControllable } from "../../hooks/useControllable.ts";
 import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
 import type { PopoverTriggerApi } from "../../feedback/islands/Popover.tsx";
@@ -105,10 +113,10 @@ interface FlyoutProps {
 	zIndex: number;
 	rootId: string;
 	class?: string;
-	onPointerMove: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-	onPointerDown: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-	onPointerEnter: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-	onContextMenu: (e: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
+	onPointerMove: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+	onPointerDown: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+	onPointerEnter: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+	onContextMenu: (e: TargetedMouseEvent<HTMLDivElement>) => void;
 	children: ComponentChildren;
 }
 
@@ -118,7 +126,7 @@ function selectingText(): boolean {
 	return (globalThis.getSelection?.()?.toString().trim().length ?? 0) > 0;
 }
 
-function keepInsideMenu(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+function keepInsideMenu(e: TargetedMouseEvent<HTMLDivElement>): void {
 	e.preventDefault();
 	e.stopPropagation();
 }
@@ -149,7 +157,7 @@ function ActionMenuFlyout(props: FlyoutProps): JSX.Element {
 		offset: 2,
 	});
 
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (typeof document === "undefined") return;
 		return registerOverlay(props.id, {
 			panel: () => panelRef.current,
@@ -217,7 +225,7 @@ function ActionMenuFlyout(props: FlyoutProps): JSX.Element {
  *     { label: "Remove", icon: "trash", danger: true, command: remove },
  *   ]}
  *   trigger={(api) => (
- *     <button ref={api.ref as RefObject<HTMLButtonElement>} aria-haspopup="menu"
+ *     <button ref={api.ref as RefObject<HTMLButtonElement | null>} aria-haspopup="menu"
  *       aria-expanded={api.expanded} aria-controls={api.panelId} onClick={api.toggle}>…</button>
  *   )}
  * />
@@ -250,7 +258,7 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 	const point = useSignal<ContextPoint | null>(null);
 	const pointRef = useRef<HTMLSpanElement>(null);
 	const returnFocus = useRef<HTMLElement | null>(null);
-	const anchorRef = useMemo<RefObject<HTMLElement>>(
+	const anchorRef = useMemo<RefObject<HTMLElement | null>>(
 		() => ({
 			get current() {
 				return point.peek() ? pointRef.current : triggerRef.current;
@@ -352,7 +360,7 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 	const live = useRef({ isTop: stack.isTop, onEscape });
 	live.current = { isTop: stack.isTop, onEscape };
 
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (!isOpen) return;
 		return pushEscapeLayer({
 			enabled: () => live.current.isTop,
@@ -641,7 +649,7 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 	};
 
 	const panelHandlers = (depth: number) => ({
-		onPointerMove: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+		onPointerMove: (e: TargetedPointerEvent<HTMLDivElement>) => {
 			pointerType.current = e.pointerType;
 			if (e.pointerType !== "mouse") return;
 			const trail = hover.current.trail;
@@ -653,16 +661,16 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 			if (!row || !e.currentTarget.contains(row)) return;
 			hoverRow(depth, Number(row.dataset.index));
 		},
-		onPointerDown: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+		onPointerDown: (e: TargetedPointerEvent<HTMLDivElement>) => {
 			pointerType.current = e.pointerType;
 		},
-		onPointerEnter: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+		onPointerEnter: (e: TargetedPointerEvent<HTMLDivElement>) => {
 			const pending = hover.current.pending;
 			if (e.pointerType === "mouse" && pending && pending.depth < depth) clearHover();
 		},
 		// A right-click inside the menu never reaches the browser; on a row whose submenu opens that
 		// way, it opens it.
-		onContextMenu: (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+		onContextMenu: (e: TargetedMouseEvent<HTMLDivElement>) => {
 			keepInsideMenu(e);
 			const row = e.target instanceof Element
 				? e.target.closest<HTMLElement>("[data-index]")

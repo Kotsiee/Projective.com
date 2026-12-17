@@ -19,7 +19,7 @@ import type { Bindable, Severity } from "../../fields/types/mod.ts";
 /** Imperative handle passed to the {@link ConfirmPopupProps.trigger} render-prop. */
 export interface ConfirmPopupTriggerApi {
 	/** Attach to the trigger element so the popup can anchor to it. */
-	ref: RefObject<HTMLElement>;
+	ref: RefObject<HTMLElement | null>;
 	/** Toggle the confirm popup. */
 	toggle: () => void;
 	/** Current open state (wire to `aria-expanded`). */
@@ -35,7 +35,7 @@ export interface ConfirmPopupProps {
 	/** Render-prop for the trigger; receives {@link ConfirmPopupTriggerApi}. */
 	trigger?: (api: ConfirmPopupTriggerApi) => VNode;
 	/** Anchor an external element instead of a render-prop trigger; clicking it toggles the popup. */
-	targetRef?: RefObject<HTMLElement>;
+	targetRef?: RefObject<HTMLElement | null>;
 	/** The confirmation prompt. */
 	message: string | VNode;
 	/**

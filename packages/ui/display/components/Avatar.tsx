@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { CSSProperties, JSX, VNode } from "preact";
 import "../styles/avatar.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
@@ -59,7 +59,7 @@ export interface AvatarProps {
 	/** Tints the fallback (initials/icon) background; ignored once an `image` renders. */
 	severity?: Severity;
 	class?: string;
-	style?: JSX.CSSProperties;
+	style?: CSSProperties;
 	/** Accessible name override for the fallback (initials/icon) glyph; defaults to `label`/`alt`. */
 	"aria-label"?: string;
 }

@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedEvent, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import { useComputed, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import "../styles/tree.css";
@@ -313,7 +313,7 @@ export function Tree<T>(props: TreeProps<T>): JSX.Element {
 		});
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const i = indexOfFocus();
 		const fn = flat.value[i];
 		if (!fn) return;
@@ -364,7 +364,7 @@ export function Tree<T>(props: TreeProps<T>): JSX.Element {
 
 	// #region Drag and drop
 	const dropPositionFrom = (
-		e: JSX.TargetedEvent<HTMLElement, DragEvent>,
+		e: TargetedEvent<HTMLElement, DragEvent>,
 		expandable: boolean,
 	): TreeDropPosition => {
 		const rect = e.currentTarget.getBoundingClientRect();
@@ -385,7 +385,7 @@ export function Tree<T>(props: TreeProps<T>): JSX.Element {
 	// #endregion
 
 	// #region Context menu
-	const handleContext = (fn: FlatTreeNode<T>, e: JSX.TargetedMouseEvent<HTMLElement>) => {
+	const handleContext = (fn: FlatTreeNode<T>, e: TargetedMouseEvent<HTMLElement>) => {
 		if (!onContextMenu && !contextMenuTemplate) return;
 		focusKey.value = fn.node.key;
 		if (contextMenuTemplate) {

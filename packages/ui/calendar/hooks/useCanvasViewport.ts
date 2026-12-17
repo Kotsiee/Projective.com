@@ -128,7 +128,7 @@ export interface UseCanvasViewportOptions {
 
 export interface CanvasViewport {
 	/** Attach to the element the canvas fills — it is measured, and it carries the input handlers. */
-	hostRef: RefObject<HTMLDivElement>;
+	hostRef: RefObject<HTMLDivElement | null>;
 	/** The virtual scroll offset (px). Clamped to the range on every write. */
 	scrollTop: Signal<number>;
 	/** Measured viewport height (px). */

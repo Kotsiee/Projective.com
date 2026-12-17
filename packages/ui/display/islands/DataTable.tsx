@@ -54,7 +54,9 @@ import { DataTableColumnMenu } from "../components/DataTableColumnMenu.tsx";
 
 // #region Props
 /** Where the rows scroll: with the page, inside an existing scroller, or in a box of their own. */
-export type DataTableScroll = "window" | { container: RefObject<HTMLElement> } | { height: string };
+export type DataTableScroll = "window" | { container: RefObject<HTMLElement | null> } | {
+	height: string;
+};
 
 /** Props for {@link DataTable}. Pass `columns` as a stable (memoised or module-level) array. */
 export interface DataTableProps<T> {

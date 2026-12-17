@@ -18,7 +18,7 @@ export interface EntityMenuProps {
 	/** The trigger's and the menu's accessible name ("Team actions"). */
 	label: string;
 	/** Where a right-click, the ContextMenu key or Shift+F10 also opens the rows (Decision #222). */
-	surface?: RefObject<HTMLElement>;
+	surface?: RefObject<HTMLElement | null>;
 	placement?: "bottom-end" | "bottom-start";
 	tooltipPlacement?: "top" | "bottom" | "left" | "right";
 	class?: string;

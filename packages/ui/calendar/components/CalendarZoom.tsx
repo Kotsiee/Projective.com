@@ -18,7 +18,7 @@
  * and End the two ends; the active stop is the spoken value. In a right-to-left page the ruler
  * mirrors — Day at the right — and the arrows follow what the reader sees.
  */
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import "../styles/zoom.css";
@@ -99,7 +99,7 @@ export function CalendarZoom(props: CalendarZoomProps): JSX.Element {
 		return 1 - clamp01(x / r.width);
 	}
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (e.button !== 0) return;
 		e.currentTarget.setPointerCapture(e.pointerId);
 		e.currentTarget.focus();
@@ -108,7 +108,7 @@ export function CalendarZoom(props: CalendarZoomProps): JSX.Element {
 		emit(v);
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (held.value === null) return;
 		const v = atPointer(e);
 		held.value = v;
@@ -123,7 +123,7 @@ export function CalendarZoom(props: CalendarZoomProps): JSX.Element {
 		if (next !== props.value) props.onValueChange(next);
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
 		const step = 1 / steps;
 		// Positive moves toward the WIDE end — rightward in a left-to-right page, leftward in RTL.

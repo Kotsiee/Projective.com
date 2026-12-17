@@ -753,7 +753,7 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 											aria-expanded={api.expanded ? "true" : "false"}
 											aria-controls={api.panelId}
 											onClick={api.toggle}
-											ref={api.ref as RefObject<HTMLButtonElement>}
+											ref={api.ref as RefObject<HTMLButtonElement | null>}
 										>
 											<Icon name="mail" size="2xs" />
 											<span class="bsk-summary__dest-value">

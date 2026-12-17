@@ -69,9 +69,9 @@ export interface EdgeDetection<
 	Panel extends HTMLElement = HTMLElement,
 > {
 	/** Attach to the trigger/anchor element the panel is positioned against. */
-	triggerRef: RefObject<Trigger>;
+	triggerRef: RefObject<Trigger | null>;
 	/** Attach to the floating panel element (pair with `class="ui-anchored"`). */
-	ref: RefObject<Panel>;
+	ref: RefObject<Panel | null>;
 	/** Spread onto the panel — the resolved `--float-*` / `--z-portal` custom properties. */
 	style: CSSProperties;
 	/** The side/alignment actually used after flipping (for arrow direction or a `data-*` hook). */
@@ -99,8 +99,8 @@ export function useEdgeDetection<
 
 	const floating = useFloating({
 		open: opts.open,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
-		panelRef: panelRef as RefObject<HTMLElement>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
 		placement: opts.placement ?? "bottom-start",
 		offset: opts.offset,
 		padding: opts.padding,

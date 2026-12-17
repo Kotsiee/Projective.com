@@ -13,7 +13,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * default prevented, which also tells the workspace to ignore it.
  */
 export function useStageKeys(
-	anchor: RefObject<HTMLElement>,
+	anchor: RefObject<HTMLElement | null>,
 	onKey: (event: KeyboardEvent, stage: HTMLElement) => boolean,
 ): void {
 	const handler = useRef(onKey);

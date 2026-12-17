@@ -23,7 +23,7 @@ export interface RoutineDialogProps {
 
 /** The form, remounted each time so a cancelled draft does not come back. */
 function RoutineForm(
-	{ tz, now, nameRef }: RoutineDialogProps & { nameRef: RefObject<HTMLDivElement> },
+	{ tz, now, nameRef }: RoutineDialogProps & { nameRef: RefObject<HTMLDivElement | null> },
 ): JSX.Element {
 	const name = useSignal("");
 	const behavior = useSignal<AvailabilityBehavior>("passive");

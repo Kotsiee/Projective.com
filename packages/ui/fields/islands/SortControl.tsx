@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/sort-control.css";
@@ -151,7 +151,7 @@ export function SortControl(props: SortControlProps): JSX.Element {
 		els[sel >= 0 ? sel : 0]?.focus();
 	}, [open.value]);
 
-	const onMenuKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onMenuKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const els = optionEls();
 		if (els.length === 0) return;
 		const cur = els.indexOf(document.activeElement as HTMLButtonElement);

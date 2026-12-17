@@ -1,6 +1,6 @@
 import { type Signal, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import type { JSX } from "preact";
+import type { TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
 
 /**
  * useOtpInput — the interaction model for a segmented one-time-code entry (the individual-digit
@@ -21,11 +21,11 @@ export interface OtpInput {
 	/** `ref` callback for box `index`. */
 	setRef: (index: number) => (el: HTMLInputElement | null) => void;
 	/** `onInput` handler factory for box `index`. */
-	onInput: (index: number) => (e: JSX.TargetedEvent<HTMLInputElement>) => void;
+	onInput: (index: number) => (e: TargetedEvent<HTMLInputElement>) => void;
 	/** `onKeyDown` handler factory for box `index`. */
-	onKeyDown: (index: number) => (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => void;
+	onKeyDown: (index: number) => (e: TargetedKeyboardEvent<HTMLInputElement>) => void;
 	/** `onPaste` handler — distributes a pasted code across the boxes. */
-	onPaste: (e: JSX.TargetedClipboardEvent<HTMLInputElement>) => void;
+	onPaste: (e: TargetedClipboardEvent<HTMLInputElement>) => void;
 	/** Clear all boxes and focus the first. */
 	reset: () => void;
 	/** Focus a specific box (clamped to range). */
@@ -55,14 +55,14 @@ export function useOtpInput(length = 6): OtpInput {
 		refs.current[index] = el;
 	};
 
-	const onInput = (index: number) => (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (index: number) => (e: TargetedEvent<HTMLInputElement>) => {
 		const digit = e.currentTarget.value.replace(/\D/g, "").slice(-1);
 		setDigit(index, digit);
 		e.currentTarget.value = digit;
 		if (digit && index < length - 1) focus(index + 1);
 	};
 
-	const onKeyDown = (index: number) => (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (index: number) => (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "Backspace") {
 			if (digits.value[index]) {
 				setDigit(index, "");
@@ -79,7 +79,7 @@ export function useOtpInput(length = 6): OtpInput {
 		}
 	};
 
-	const onPaste = (e: JSX.TargetedClipboardEvent<HTMLInputElement>) => {
+	const onPaste = (e: TargetedClipboardEvent<HTMLInputElement>) => {
 		e.preventDefault();
 		const text = (e.clipboardData?.getData("text") ?? "").replace(/\D/g, "").slice(0, length);
 		if (!text) return;

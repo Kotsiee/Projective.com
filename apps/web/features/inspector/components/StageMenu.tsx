@@ -127,7 +127,7 @@ export interface StageMenuProps {
 	shell: InspectorShell;
 	viewer: MountedViewer;
 	/** The canvas region the menu opens on. */
-	stage: RefObject<HTMLDivElement>;
+	stage: RefObject<HTMLDivElement | null>;
 }
 
 function editable(target: EventTarget | null): boolean {
@@ -184,7 +184,7 @@ export interface TheaterChromeProps {
 	shell: InspectorShell;
 	viewer: MountedViewer;
 	/** The fullscreen frame: pointer movement over it wakes the toolbar. */
-	frame: RefObject<HTMLDivElement>;
+	frame: RefObject<HTMLDivElement | null>;
 }
 
 /**

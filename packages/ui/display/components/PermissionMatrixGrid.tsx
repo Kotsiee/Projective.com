@@ -1,4 +1,4 @@
-import { type ComponentChildren, Fragment, type JSX } from "preact";
+import { type ComponentChildren, Fragment, type JSX, type TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { cx } from "../../core/cx.ts";
@@ -175,7 +175,7 @@ export function PermissionMatrixGrid(props: PermissionMatrixProps): JSX.Element 
 		};
 	};
 
-	const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLTableElement>) => {
+	const onKeyDown = (event: TargetedKeyboardEvent<HTMLTableElement>) => {
 		const from = positionOf(event.target);
 		if (!from) return;
 		const intent = matrixKeyIntent(event, from, dims, toggleableAt);

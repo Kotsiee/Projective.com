@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "@projective/ui/icons";
@@ -60,7 +60,7 @@ export function ResultsHeader(
 		scope.value = scopeOf(category);
 	}, [category]);
 
-	const submit = (e: JSX.TargetedEvent<HTMLFormElement>) => {
+	const submit = (e: TargetedEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		const next = draft.value.trim();
 		if (next !== query || scope.value !== scopeOf(category)) onSearch(next, scope.value);

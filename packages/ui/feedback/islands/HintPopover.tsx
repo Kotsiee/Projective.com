@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, RefObject } from "preact";
+import type { ComponentChildren, HTMLAttributes, JSX, RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/hint-popover.css";
@@ -33,6 +33,12 @@ export interface HintPopoverProps {
 	 */
 	openOnHover?: boolean;
 }
+
+/** The trigger's handlers while a preview shows on hover or focus. */
+type PreviewHandlers = Pick<
+	HTMLAttributes<HTMLButtonElement>,
+	"onPointerEnter" | "onPointerLeave" | "onFocus" | "onBlur"
+>;
 
 /** Hover intent before a preview opens, so a pointer crossing the glyph does not flash it (ms). */
 const OPEN_DELAY = 150;
@@ -107,7 +113,7 @@ export function HintPopover(props: HintPopoverProps): JSX.Element {
 		}, CLOSE_DELAY);
 	useEffect(() => clear, []);
 
-	const preview: JSX.HTMLAttributes<HTMLButtonElement> = openOnHover
+	const preview: PreviewHandlers = openOnHover
 		? {
 			onPointerEnter: (e) => {
 				if (e.pointerType === "mouse") later(() => (open.value = true), OPEN_DELAY);
@@ -143,7 +149,7 @@ export function HintPopover(props: HintPopoverProps): JSX.Element {
 				return (
 					<button
 						type="button"
-						ref={api.ref as RefObject<HTMLButtonElement>}
+						ref={api.ref as RefObject<HTMLButtonElement | null>}
 						class="ui-hint__trigger ui-hit"
 						aria-label={label}
 						aria-expanded={api.expanded ? "true" : "false"}

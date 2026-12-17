@@ -20,7 +20,7 @@ export interface ComposerEmojiActionProps {
 	/** Which chat surface owns the shortcut when focus is outside the composer. */
 	surface: ChatSurface;
 	/** The composer root: the shortcut always works while focus is inside it. */
-	composerRef: RefObject<HTMLElement>;
+	composerRef: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -90,7 +90,7 @@ export function ComposerEmojiAction(
 				>
 					<button
 						type="button"
-						ref={api.ref as RefObject<HTMLButtonElement>}
+						ref={api.ref as RefObject<HTMLButtonElement | null>}
 						class="chat-composer__btn chat-composer__btn--ghost"
 						aria-label="Insert emoji"
 						aria-haspopup="dialog"

@@ -37,7 +37,7 @@
  * An INSTANT (`end === start`) is a deadline. It reaches this file as `slot.instant`, carries no
  * height, and is drawn as a PIN rather than a box — never with a fabricated minimum duration.
  */
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedMouseEvent, TargetedPointerEvent, VNode } from "preact";
 import type { ReadonlySignal, Signal } from "@preact/signals";
 import { batch, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
@@ -307,7 +307,7 @@ function DayCard(props: DayCardProps): JSX.Element {
 		effectiveAccent(event.kind, event.status, !!event.masked, event.allDay);
 	const accentEdge = edgeFor(accentToken);
 
-	function onEnter(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onEnter(e: TargetedPointerEvent<HTMLDivElement>): void {
 		// A tap fires `pointerenter` and never fires `pointerleave`, so a touch reader would strand a
 		// card expanded with no way to release it. Touch opens the event instead; that is what a tap is.
 		if (e.pointerType === "touch") return;
@@ -319,7 +319,7 @@ function DayCard(props: DayCardProps): JSX.Element {
 		hover.enter(cardId, targetPx);
 	}
 
-	function onLeave(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onLeave(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (e.pointerType === "touch") return;
 		hover.leave();
 	}
@@ -741,7 +741,7 @@ export function DayTimeline(props: DayTimelineProps): JSX.Element {
 	}
 
 	/** A right-click: tell the host which entry it landed on, or the empty slot snapped to the step. */
-	function onContextMenu(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onContextMenu(e: TargetedMouseEvent<HTMLDivElement>): void {
 		const report = props.onContextTarget;
 		if (!report) return;
 		const target = e.target instanceof Element ? e.target : null;

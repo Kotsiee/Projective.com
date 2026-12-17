@@ -45,7 +45,7 @@ import {
  * is `position: fixed` and shifts nothing, so it takes a small margin instead — enough to keep the
  * edge from chattering, not enough to show both copies.
  */
-export function useMigratingHeader(anchor: RefObject<HTMLElement>): void {
+export function useMigratingHeader(anchor: RefObject<HTMLElement | null>): void {
 	useEffect(() => {
 		if (!anchor.current) return;
 

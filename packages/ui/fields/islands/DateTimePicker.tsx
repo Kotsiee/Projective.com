@@ -185,8 +185,8 @@ export function DateTimePicker(props: DateTimePickerProps): JSX.Element {
 	const stack = useOverlayStack({ active: open.value, layer: "popover" });
 	const floating = useFloating({
 		open: open.value,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
-		panelRef: panelRef as RefObject<HTMLElement>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
 		placement: "bottom-start",
 		matchWidth: false,
 		avoid,
@@ -224,8 +224,8 @@ export function DateTimePicker(props: DateTimePickerProps): JSX.Element {
 	useDismiss({
 		open: open.value,
 		onDismiss: dismiss,
-		panelRef: panelRef as RefObject<HTMLElement>,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
 		// The calendar's month/year dropdowns open their own panels from INSIDE this one, so this
 		// overlay is not always the top of the stack. `enabled` gates the exclusive Escape channel only;
 		// outside-pointer dismissal is governed by containment and stays live, so a child dropdown can

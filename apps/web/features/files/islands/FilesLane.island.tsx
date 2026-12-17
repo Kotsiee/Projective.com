@@ -367,7 +367,8 @@ export default function FilesLane(props: FilesLaneProps): JSX.Element {
 							<button
 								type="button"
 								class="fh-rail__item"
-								role="listitem"
+								// HTML allows no such role on a button, so Preact's types refuse it (Decision #773 flag (a)).
+								role={"listitem" as never}
 								data-active={selectedKey === row.key ? "true" : undefined}
 								aria-label={row.label}
 								onClick={() =>

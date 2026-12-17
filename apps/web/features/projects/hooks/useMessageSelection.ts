@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import type { JSX, RefObject } from "preact";
+import type { RefObject, TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ChatMessage } from "../types/projects-types.ts";
@@ -74,7 +74,7 @@ export interface UseMessageSelectionOptions {
 	/** The channel (or conversation) id — addresses the reply to the right composer. */
 	channelId: string;
 	/** The surface root. Its containment decides what an outside press is. */
-	rootRef: RefObject<HTMLElement>;
+	rootRef: RefObject<HTMLElement | null>;
 	/** The loaded messages, oldest → newest. */
 	messages: Signal<ChatMessage[]>;
 	/** Bring a message into view (virtualizer-aware where the surface virtualizes). */
@@ -104,13 +104,13 @@ export interface RowBinding {
 		"data-focused"?: "true";
 	};
 	handlers: {
-		onClick: (e: JSX.TargetedMouseEvent<HTMLElement>) => void;
-		onMouseDown: (e: JSX.TargetedMouseEvent<HTMLElement>) => void;
-		onContextMenu: (e: JSX.TargetedMouseEvent<HTMLElement>) => void;
-		onPointerDown: (e: JSX.TargetedPointerEvent<HTMLElement>) => void;
-		onPointerMove: (e: JSX.TargetedPointerEvent<HTMLElement>) => void;
-		onPointerUp: (e: JSX.TargetedPointerEvent<HTMLElement>) => void;
-		onPointerCancel: (e: JSX.TargetedPointerEvent<HTMLElement>) => void;
+		onClick: (e: TargetedMouseEvent<HTMLElement>) => void;
+		onMouseDown: (e: TargetedMouseEvent<HTMLElement>) => void;
+		onContextMenu: (e: TargetedMouseEvent<HTMLElement>) => void;
+		onPointerDown: (e: TargetedPointerEvent<HTMLElement>) => void;
+		onPointerMove: (e: TargetedPointerEvent<HTMLElement>) => void;
+		onPointerUp: (e: TargetedPointerEvent<HTMLElement>) => void;
+		onPointerCancel: (e: TargetedPointerEvent<HTMLElement>) => void;
 	};
 }
 

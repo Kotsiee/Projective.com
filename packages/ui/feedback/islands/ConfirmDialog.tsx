@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import "../styles/confirm.css";
 import { Dialog } from "./Dialog.tsx";
@@ -75,7 +75,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
 		ctrl.set(false);
 		onReject?.();
 	};
-	const onActionsKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onActionsKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 		const group = e.currentTarget;
 		const actions = [...group.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];

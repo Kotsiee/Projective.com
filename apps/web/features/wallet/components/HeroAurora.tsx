@@ -8,7 +8,7 @@ import { type AuroraRuntime, createAuroraRuntime } from "../core/aurora-runtime.
 /** Props for {@link HeroAurora}. */
 export interface HeroAuroraProps {
 	/** The hero the aurora paints: its attribute host, token source and visibility target. */
-	host: RefObject<HTMLElement>;
+	host: RefObject<HTMLElement | null>;
 }
 
 /** The developer's `walletAurora` choice; always `auto` in production, where the seam is inert. */

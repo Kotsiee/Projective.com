@@ -702,7 +702,7 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 								}}
 								trigger={(api) => (
 									<button
-										ref={api.ref as RefObject<HTMLButtonElement>}
+										ref={api.ref as RefObject<HTMLButtonElement | null>}
 										type="button"
 										class="subm-btn subm-btn--primary"
 										disabled={busy || !decidable}

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import {
 	Button,
@@ -48,7 +48,7 @@ export function S3SetupForm(props: S3SetupFormProps): JSX.Element {
 	const secretAccessKey = useSignal("");
 	const aws = host.value === "aws";
 
-	function submit(e: JSX.TargetedEvent<HTMLFormElement>): void {
+	function submit(e: TargetedEvent<HTMLFormElement>): void {
 		e.preventDefault();
 		props.onSave({
 			host: host.value,

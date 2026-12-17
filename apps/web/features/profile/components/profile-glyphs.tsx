@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { SVGAttributes, VNode } from "preact";
 import type { ProfileKind, ProfileTab } from "../types/profile-types.ts";
 import { IconShell } from "@projective/ui/icons";
 
@@ -253,7 +253,7 @@ const PATHS: Record<ProfileGlyph, VNode> = {
  * carry the accessible name). Extra SVG props (e.g. `class`) are forwarded to the root `<svg>`.
  */
 export function ProfileIcon(
-	{ name, ...svg }: { name: ProfileGlyph } & JSX.SVGAttributes<SVGSVGElement>,
+	{ name, ...svg }: { name: ProfileGlyph } & SVGAttributes<SVGSVGElement>,
 ): VNode {
 	return <IconShell {...svg}>{PATHS[name]}</IconShell>;
 }

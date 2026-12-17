@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedFocusEvent, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { Button } from "@projective/ui/fields";
@@ -125,7 +125,7 @@ export default function DeliveryTour({ fees }: DeliveryTourProps): JSX.Element {
 		if (focus) tabRefs.current[index]?.focus();
 	};
 
-	const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLButtonElement>, index: number) => {
+	const onKeyDown = (event: TargetedKeyboardEvent<HTMLButtonElement>, index: number) => {
 		const target = stepperKeyTarget(event.key, index, total);
 		if (target === null) return;
 		event.preventDefault();
@@ -133,7 +133,7 @@ export default function DeliveryTour({ fees }: DeliveryTourProps): JSX.Element {
 	};
 
 	/** Focus arriving anywhere but the control stops autoplay for good (WAI-ARIA carousel rule). */
-	const onFocusCapture = (event: JSX.TargetedFocusEvent<HTMLDivElement>) => {
+	const onFocusCapture = (event: TargetedFocusEvent<HTMLDivElement>) => {
 		if (controlRef.current?.contains(event.target as Node)) return;
 		if (mode.value === "auto") mode.value = "paused";
 	};

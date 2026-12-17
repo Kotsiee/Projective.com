@@ -9,7 +9,7 @@ export interface ScrollTopProps {
 	/** Scroll distance (px) past which the button appears (default `400`). */
 	threshold?: number;
 	/** Scroll a specific container instead of the window. */
-	target?: RefObject<HTMLElement>;
+	target?: RefObject<HTMLElement | null>;
 	/** Custom glyph/icon (defaults to an up chevron). */
 	icon?: VNode | string;
 	/** Accessible label (default `"Scroll to top"`). */

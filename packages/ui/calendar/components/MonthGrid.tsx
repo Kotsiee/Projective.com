@@ -20,7 +20,7 @@
  * days (on touch, a long press and then a drag) selects a range and opens the composer on it. A
  * focused day number creates on `C`.
  */
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedPointerEvent, VNode } from "preact";
 import { effect, type Signal, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { cx } from "../../core/cx.ts";
@@ -682,7 +682,7 @@ export function MonthGrid(props: MonthGridProps): JSX.Element {
 		stopEdge();
 	}, []);
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (gesture.current) return;
 		const touch = e.pointerType === "touch";
 		if (!touch && e.button !== 0) return;
@@ -786,7 +786,7 @@ export function MonthGrid(props: MonthGridProps): JSX.Element {
 		pos.set(frameRow(origin, ms, tz));
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const vp = viewportRef.current;
 		const target = e.target as HTMLElement;
 		const mods = e.ctrlKey || e.metaKey || e.altKey;

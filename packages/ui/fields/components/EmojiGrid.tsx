@@ -1,4 +1,12 @@
-import { Component, type JSX, type RefObject } from "preact";
+import {
+	Component,
+	type JSX,
+	type RefObject,
+	type TargetedFocusEvent,
+	type TargetedKeyboardEvent,
+	type TargetedMouseEvent,
+	type TargetedPointerEvent,
+} from "preact";
 import { styleVars } from "../../core/style.ts";
 import type { EmojiEntry } from "../core/emoji-data.ts";
 
@@ -18,11 +26,11 @@ export interface EmojiGridProps {
 	/** The one cell in the tab order (2D roving tabindex). */
 	focusIndex: number;
 	label: string;
-	scrollerRef: RefObject<HTMLDivElement>;
-	onKeyDown: (event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => void;
-	onClick: (event: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
-	onPointerOver: (event: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-	onFocusIn: (event: JSX.TargetedFocusEvent<HTMLDivElement>) => void;
+	scrollerRef: RefObject<HTMLDivElement | null>;
+	onKeyDown: (event: TargetedKeyboardEvent<HTMLDivElement>) => void;
+	onClick: (event: TargetedMouseEvent<HTMLDivElement>) => void;
+	onPointerOver: (event: TargetedPointerEvent<HTMLDivElement>) => void;
+	onFocusIn: (event: TargetedFocusEvent<HTMLDivElement>) => void;
 	onScroll: () => void;
 }
 // #endregion

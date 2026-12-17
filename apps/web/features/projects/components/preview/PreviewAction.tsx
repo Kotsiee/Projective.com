@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { Button } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon, type IconName } from "@projective/ui/icons";
@@ -58,7 +58,7 @@ export interface PreviewLinkActionProps {
 	download?: boolean;
 	/** Extra attributes for the anchor, such as `data-download-risk` (#662). */
 	attributes?: Readonly<Record<string, string>>;
-	onClick?: (event: JSX.TargetedMouseEvent<HTMLAnchorElement>) => void;
+	onClick?: (event: TargetedMouseEvent<HTMLAnchorElement>) => void;
 }
 
 /** {@link PreviewAction} as a real link, for a destination the browser should own. */

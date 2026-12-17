@@ -50,7 +50,7 @@ export function EventColourTrigger(props: EventColourTriggerProps): JSX.Element 
 				<Tooltip content={`${name}. Change colour`} density="compact">
 					<button
 						type="button"
-						ref={api.ref as RefObject<HTMLButtonElement>}
+						ref={api.ref as RefObject<HTMLButtonElement | null>}
 						class="evm-colour"
 						data-set={own ? "true" : undefined}
 						style={own ? styleVars({ "--evm-colour": accentPaint(own) }) : undefined}

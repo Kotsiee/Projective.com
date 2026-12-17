@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useComputed, useSignal } from "@preact/signals";
 import { Alert } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
@@ -64,7 +64,7 @@ export default function BecomePartnerWizard(props: BecomePartnerWizardProps): JS
 		error.value = null;
 	}
 
-	function submit(event: JSX.TargetedEvent<HTMLFormElement>) {
+	function submit(event: TargetedEvent<HTMLFormElement>) {
 		event.preventDefault();
 		void unlock();
 	}

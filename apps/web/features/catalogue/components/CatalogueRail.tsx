@@ -52,7 +52,8 @@ export function CatalogueRail(
 						<a
 							class={activeId === l.id ? "cat-rail__item cat-rail__item--active" : "cat-rail__item"}
 							href={listingHref(l.id)}
-							role="listitem"
+							// HTML allows no such role on a link, so Preact's types refuse it (Decision #773 flag (a)).
+							role={"listitem" as never}
 							aria-label={l.needsAttention ? `${l.title}, needs attention` : l.title}
 							aria-current={activeId === l.id ? "page" : undefined}
 						>

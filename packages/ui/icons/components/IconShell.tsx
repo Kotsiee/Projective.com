@@ -1,10 +1,10 @@
-import type { JSX, VNode } from "preact";
+import type { SVGAttributes, VNode } from "preact";
 import "../styles/icon.css";
 import type { IconSize } from "./Icon.tsx";
 
 // #region Types
 /** Props for {@link IconShell}. */
-export interface IconShellProps extends Omit<JSX.SVGAttributes<SVGSVGElement>, "size"> {
+export interface IconShellProps extends Omit<SVGAttributes<SVGSVGElement>, "size"> {
 	/**
 	 * Ramp step, or an explicit pixel size.
 	 *
@@ -30,13 +30,13 @@ export interface IconShellProps extends Omit<JSX.SVGAttributes<SVGSVGElement>, "
  */
 function sizeStyle(
 	size: IconSize | number | undefined,
-	style: JSX.SVGAttributes<SVGSVGElement>["style"],
-): JSX.SVGAttributes<SVGSVGElement>["style"] {
+	style: SVGAttributes<SVGSVGElement>["style"],
+): SVGAttributes<SVGSVGElement>["style"] {
 	if (typeof size !== "number") return style;
 	const px = `${size}px`;
 	if (style == null) return `--ui-icon-size:${px}`;
 	if (typeof style === "string") return `--ui-icon-size:${px};${style}`;
-	return { ...style, "--ui-icon-size": px } as JSX.SVGAttributes<SVGSVGElement>["style"];
+	return { ...style, "--ui-icon-size": px } as SVGAttributes<SVGSVGElement>["style"];
 }
 
 // #region IconShell

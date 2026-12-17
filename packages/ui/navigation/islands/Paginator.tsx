@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import "../styles/paginator.css";
 import { cx } from "../../core/cx.ts";
 import { useControllable } from "../../hooks/useControllable.ts";
@@ -222,7 +222,7 @@ export function Paginator(props: PaginatorProps): JSX.Element {
 						class="ui-paginator__rows-select"
 						value={rowsV}
 						aria-label="Rows per page"
-						onChange={(e: JSX.TargetedEvent<HTMLSelectElement>) =>
+						onChange={(e: TargetedEvent<HTMLSelectElement>) =>
 							changeRows(Number(e.currentTarget.value))}
 					>
 						{rowsPerPageOptions.map((n) => <option key={n} value={n}>{n}</option>)}

@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent } from "preact";
 import { effect } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
@@ -66,7 +66,7 @@ export interface PreviewSessionProps {
 	/** The id the header's title carries; the dialog is labelled by it. */
 	titleId: string;
 	/** The canvas region focus enters. */
-	stageRef: RefObject<HTMLDivElement>;
+	stageRef: RefObject<HTMLDivElement | null>;
 }
 
 const IDLE_ASSET: InspectAsset = {
@@ -264,7 +264,7 @@ export function PreviewSession(props: PreviewSessionProps): JSX.Element {
 	const select = (next: number) => {
 		page.value = clampPage(next, files.length);
 	};
-	const onPagingKey = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+	const onPagingKey = (e: TargetedKeyboardEvent<HTMLElement>) => {
 		if (files.length < 2 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
 		if (isTypingTarget(e.target)) return;
 		const delta = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;

@@ -27,7 +27,9 @@
  * `globalThis.__pjBoot` counts the roots found (`islands`, partials included) and mounted.
  *
  * The module also installs the client half of the rules `island.ts` applies to every vnode: `<img>`
- * and `<source>` URLs pinned to the build, and a boolean `f-client-nav` written as a string.
+ * and `<source>` URLs pinned to the build, and a boolean `f-client-nav` written as a string. And it
+ * keeps a form control's and a signal-bound element's state when their vnode comes back unchanged
+ * (`kept-elements.ts`).
  */
 
 import { type ComponentChild, type ComponentType, h, hydrate, options, render } from "preact";
@@ -46,6 +48,7 @@ import {
 	resolveSlots,
 } from "./revive.ts";
 import { startNavigation } from "./navigation.ts";
+import { keepElement } from "./kept-elements.ts";
 
 // #region Client vnode rules
 
@@ -60,6 +63,7 @@ options.vnode = (vnode) => {
 		props[CLIENT_NAV_ATTR] = String(props[CLIENT_NAV_ATTR]);
 	}
 	previousVNode?.(vnode);
+	keepElement(vnode);
 };
 
 // #endregion

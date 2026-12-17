@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { SVGAttributes, VNode } from "preact";
 import "../styles/icon.css";
 import { ICON_PATHS, type IconName } from "../core/paths.tsx";
 
@@ -11,7 +11,7 @@ import { ICON_PATHS, type IconName } from "../core/paths.tsx";
 export type IconSize = "2xs" | "xs" | "sm" | "md" | "lg" | "xl";
 
 /** Props for {@link Icon}. */
-export interface IconProps extends Omit<JSX.SVGAttributes<SVGSVGElement>, "size" | "name"> {
+export interface IconProps extends Omit<SVGAttributes<SVGSVGElement>, "size" | "name"> {
 	/** The canonical registry name. */
 	name: IconName;
 	/** Ramp step. Omit for a paired icon so it inherits `1em` from its label. */

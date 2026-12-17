@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 /*
  * The ticket surface carries its OWN stylesheet.
@@ -634,7 +634,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	}
 
 	/** Roving-tabindex arrow navigation across the strip (WAI-ARIA tabs pattern). */
-	function onTabKey(e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
+	function onTabKey(e: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
 		const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
 		if (delta === 0) return;
 		e.preventDefault();
@@ -895,7 +895,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 												aria-haspopup="menu"
 												aria-expanded={api.expanded ? "true" : "false"}
 												aria-controls={api.panelId}
-												ref={api.ref as RefObject<HTMLButtonElement>}
+												ref={api.ref as RefObject<HTMLButtonElement | null>}
 												onClick={api.toggle}
 											>
 												<Icon name="kebab" size="sm" />

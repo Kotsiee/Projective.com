@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, CSSProperties, JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/progressive-image.css";
 import { useScreenShareActive } from "../../utils/core/screen-share.ts";
@@ -62,7 +62,7 @@ export interface ProgressiveImageProps {
 	class?: string;
 	/** Class for the `<img>` itself, for sheets that select the image element. */
 	imgClass?: string;
-	style?: JSX.CSSProperties;
+	style?: CSSProperties;
 }
 // #endregion
 

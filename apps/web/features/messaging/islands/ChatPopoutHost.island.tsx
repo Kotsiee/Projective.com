@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/chat-popout.css";
@@ -68,7 +68,7 @@ export default function ChatPopoutHost({ path }: { path: string }): JSX.Element 
 		};
 	}, []);
 
-	function openInInput(event: JSX.TargetedMouseEvent<HTMLAnchorElement>): void {
+	function openInInput(event: TargetedMouseEvent<HTMLAnchorElement>): void {
 		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		closePopout();
 	}

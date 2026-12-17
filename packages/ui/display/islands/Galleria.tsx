@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/galleria.css";
 import { cx } from "../../core/cx.ts";
@@ -192,7 +192,7 @@ export function Galleria(props: GalleriaProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (e.key === "ArrowRight") {
 			e.preventDefault();
 			next();

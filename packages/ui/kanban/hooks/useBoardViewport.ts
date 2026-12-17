@@ -29,7 +29,7 @@ export interface BoardViewportDrag {
 /** Options for {@link useBoardViewport}. */
 export interface BoardViewportOptions {
 	/** The horizontal scroller — `.ui-kanban__board`. */
-	scrollerRef: RefObject<HTMLElement>;
+	scrollerRef: RefObject<HTMLElement | null>;
 	/** Whether a card or column drag is in flight; the board never settles under one. */
 	isDragging: () => boolean;
 	/** The drag to auto-scroll under; absent, a drag held at an edge does not scroll the board. */

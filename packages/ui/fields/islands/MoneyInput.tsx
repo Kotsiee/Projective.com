@@ -1,4 +1,11 @@
-import type { JSX } from "preact";
+import type {
+	FocusEventHandler,
+	JSX,
+	TargetedEvent,
+	TargetedFocusEvent,
+	TargetedInputEvent,
+	TargetedKeyboardEvent,
+} from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/field.css";
@@ -57,7 +64,7 @@ export interface MoneyInputProps extends BaseFieldProps {
 	locale?: string;
 	placeholder?: string;
 	variant?: FieldVariant;
-	onBlur?: JSX.FocusEventHandler<HTMLInputElement>;
+	onBlur?: FocusEventHandler<HTMLInputElement>;
 	class?: string;
 }
 
@@ -204,7 +211,7 @@ export function MoneyInput(props: MoneyInputProps): JSX.Element {
 		return () => root.removeEventListener("wheel", onWheel);
 	}, []);
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
 		e.preventDefault();
 		stepBy(e.key === "ArrowUp" ? 1 : -1, isFine(e));
@@ -221,7 +228,7 @@ export function MoneyInput(props: MoneyInputProps): JSX.Element {
 	}, [locale, currency]);
 	const major = (m: number): number => m / wholeUnit;
 
-	const onBeforeInput = (e: JSX.TargetedInputEvent<HTMLInputElement>) => {
+	const onBeforeInput = (e: TargetedInputEvent<HTMLInputElement>) => {
 		if (!hidden) return;
 		e.preventDefault();
 		const el = e.currentTarget;
@@ -240,13 +247,13 @@ export function MoneyInput(props: MoneyInputProps): JSX.Element {
 		el.setSelectionRange(el.value.length, el.value.length);
 	};
 
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		const text = e.currentTarget.value;
 		editing.value = text;
 		ctrl.set(parseMoneyInput(text, currency, locale));
 	};
 
-	const onBlur = (e: JSX.TargetedFocusEvent<HTMLInputElement>) => {
+	const onBlur = (e: TargetedFocusEvent<HTMLInputElement>) => {
 		const text = editing.peek();
 		editing.value = null;
 		if (text !== null) {

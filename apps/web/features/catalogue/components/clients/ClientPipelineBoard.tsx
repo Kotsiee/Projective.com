@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { Tag } from "@projective/ui/display";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
@@ -66,14 +66,14 @@ export function ClientPipelineBoard(props: ClientPipelineBoardProps): JSX.Elemen
 		globalThis.document?.getElementById(clientRowId(summary.client.handle))?.focus();
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLElement>, from: BoardPos): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLElement>, from: BoardPos): void {
 		const next = moveBoardFocus(sizes, from, e.key);
 		if (!next) return;
 		e.preventDefault();
 		focusAt(next);
 	}
 
-	function onClick(e: JSX.TargetedMouseEvent<HTMLAnchorElement>, handle: string, pos: BoardPos) {
+	function onClick(e: TargetedMouseEvent<HTMLAnchorElement>, handle: string, pos: BoardPos) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
 			return;
 		}

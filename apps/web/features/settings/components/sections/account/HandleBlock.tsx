@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { Button, InputText } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
@@ -47,7 +47,7 @@ export function HandleBlock(props: HandleBlockProps): JSX.Element {
 	const changed = current !== null && next.length > 0 && next !== current.handle.toLowerCase();
 	const lastChange = current?.remaining === 1;
 
-	async function save(event: JSX.TargetedEvent<HTMLFormElement>): Promise<void> {
+	async function save(event: TargetedEvent<HTMLFormElement>): Promise<void> {
 		event.preventDefault();
 		if (!changed || busy.value) return;
 		busy.value = true;

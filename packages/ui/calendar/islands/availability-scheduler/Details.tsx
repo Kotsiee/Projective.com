@@ -53,7 +53,7 @@ export function Details(props: DetailsProps): JSX.Element {
 						trigger={(api) => (
 							<Tooltip content="Archive template" density="compact">
 								<button
-									ref={api.ref as RefObject<HTMLButtonElement>}
+									ref={api.ref as RefObject<HTMLButtonElement | null>}
 									type="button"
 									class="ui-button ui-button--danger ui-button--text ui-button--size-sm ui-button--icon-only ui-hit"
 									aria-label="Archive template"

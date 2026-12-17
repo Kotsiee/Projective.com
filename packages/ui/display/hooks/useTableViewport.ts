@@ -26,11 +26,11 @@ export interface TableViewportOptions {
 	keys: readonly string[];
 	rowHeight: TableRowHeight;
 	/** `window` scrolls with the page; otherwise the element that scrolls. */
-	scroll: "window" | RefObject<HTMLElement>;
+	scroll: "window" | RefObject<HTMLElement | null>;
 	/** The element the rows are positioned in (its top is row 0's top). */
-	listRef: RefObject<HTMLElement>;
+	listRef: RefObject<HTMLElement | null>;
 	/** The sticky header, whose height is subtracted from the visible area when scrolling a row in. */
-	headRef?: RefObject<HTMLElement>;
+	headRef?: RefObject<HTMLElement | null>;
 	overscan: number;
 	/** Rows rendered before the viewport is known (server render and first paint). */
 	initialRows: number;

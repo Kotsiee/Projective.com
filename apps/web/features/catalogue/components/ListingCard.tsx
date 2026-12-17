@@ -124,7 +124,7 @@ export function ListingCard(props: ListingCardProps): JSX.Element {
 					trigger={(api) => (
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="cat-card__kebab"
 							aria-haspopup="menu"
 							aria-expanded={api.expanded}

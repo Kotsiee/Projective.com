@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { Button } from "@projective/ui/fields";
@@ -38,7 +38,7 @@ export function ShareContactGrid(props: ShareContactGridProps): JSX.Element {
 	const count = props.people.length;
 	const current = Math.min(active.value, Math.max(0, count - 1));
 
-	function onKeyDown(event: JSX.TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
+	function onKeyDown(event: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
 		const next = gridMove(index, event.key, count, COLUMNS);
 		if (next === null) return;
 		event.preventDefault();

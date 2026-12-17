@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/field.css";
@@ -171,7 +171,7 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 			? createLabel(option.trim())
 			: read(option);
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (disabled || readOnly) return;
 		if (dispatch({ type: "key", key: e.key })) e.preventDefault();
 	};

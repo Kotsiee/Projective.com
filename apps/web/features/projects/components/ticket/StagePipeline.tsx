@@ -78,7 +78,7 @@ export interface StagePipelineProps {
 
 interface ZonesProps extends StagePipelineProps {
 	notice: Signal<string | null>;
-	rootRef: RefObject<HTMLDivElement>;
+	rootRef: RefObject<HTMLDivElement | null>;
 	focusCard: (zone: "included" | "available", stageId: string) => void;
 }
 

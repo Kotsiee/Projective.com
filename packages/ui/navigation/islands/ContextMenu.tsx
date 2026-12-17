@@ -1,4 +1,4 @@
-import type { JSX, RefObject, VNode } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/contextmenu.css";
@@ -22,7 +22,7 @@ export interface ContextMenuProps {
 	/** Bind the `contextmenu` (right-click) listener to the whole document instead of a target. */
 	global?: boolean;
 	/** Element to bind the right-click to (ignored when `global`). */
-	targetRef?: RefObject<HTMLElement>;
+	targetRef?: RefObject<HTMLElement | null>;
 	/** Custom item content renderer. */
 	itemTemplate?: (item: MenuItem) => VNode;
 	/** Accessible label for the menu (default `"Context menu"`). */
@@ -40,7 +40,7 @@ interface LevelProps {
 }
 // #endregion
 
-function keepInsideMenu(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+function keepInsideMenu(e: TargetedMouseEvent<HTMLDivElement>): void {
 	e.preventDefault();
 	e.stopPropagation();
 }
@@ -75,7 +75,7 @@ function CtxLevel(props: LevelProps): VNode {
 		}
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		switch (e.key) {
 			case "ArrowDown":
 				e.preventDefault();
@@ -165,7 +165,7 @@ function CtxLevel(props: LevelProps): VNode {
 						rowRefs.current[i] = el;
 						anchors.current[i].current = el;
 					},
-					onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
+					onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
 					onMouseEnter: () => {
 						openIndex.value = sub && !item.disabled ? i : -1;
 						rowRefs.current[i]?.focus();

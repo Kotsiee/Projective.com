@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedPointerEvent } from "preact";
 import { effect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -320,7 +320,7 @@ export function ImageStage({ shell, tools }: ViewerProps<ImageTools>): JSX.Eleme
 		}
 	}
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (!tools.ready.peek()) return;
 		if (e.pointerType === "mouse" && e.button !== 0) return;
 		if (e.target instanceof Element && e.target.closest(".ins-image__bar")) return;
@@ -339,7 +339,7 @@ export function ImageStage({ shell, tools }: ViewerProps<ImageTools>): JSX.Eleme
 		press.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const last = pointers.current.get(e.pointerId);
 		if (!last) return;
 		const prev = pinch.current;
@@ -370,7 +370,7 @@ export function ImageStage({ shell, tools }: ViewerProps<ImageTools>): JSX.Eleme
 		markMoving();
 	}
 
-	function onPointerUp(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerUp(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (!pointers.current.delete(e.pointerId)) return;
 		const el = e.currentTarget;
 		if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);

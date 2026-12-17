@@ -88,7 +88,7 @@ import { viewMode } from "@web/features/projects/core/view-state.ts";
 // #region Options
 export interface FileExplorerKeyboardOptions {
 	/** The explorer's root: what counts as the canvas, and what takes a modified click. */
-	containerRef: RefObject<HTMLElement>;
+	containerRef: RefObject<HTMLElement | null>;
 	/** Whether a paste may land here: a read-only location takes nothing. */
 	takesPaste: () => boolean;
 	onOpenFolder: (folder: AssetFolder) => void;

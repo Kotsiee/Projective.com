@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { TargetedDragEvent } from "preact";
 import { type ReadonlySignal, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 
@@ -7,10 +7,10 @@ export interface FileDropTarget {
 	/** Files from the operating system are being dragged over the target. */
 	active: ReadonlySignal<boolean>;
 	handlers: {
-		onDragEnter: (event: JSX.TargetedDragEvent<HTMLElement>) => void;
-		onDragOver: (event: JSX.TargetedDragEvent<HTMLElement>) => void;
-		onDragLeave: (event: JSX.TargetedDragEvent<HTMLElement>) => void;
-		onDrop: (event: JSX.TargetedDragEvent<HTMLElement>) => void;
+		onDragEnter: (event: TargetedDragEvent<HTMLElement>) => void;
+		onDragOver: (event: TargetedDragEvent<HTMLElement>) => void;
+		onDragLeave: (event: TargetedDragEvent<HTMLElement>) => void;
+		onDrop: (event: TargetedDragEvent<HTMLElement>) => void;
 	};
 }
 
@@ -39,7 +39,7 @@ export function useFileDrop(
 		active.value = false;
 	}
 
-	function claim(event: JSX.TargetedDragEvent<HTMLElement>): boolean {
+	function claim(event: TargetedDragEvent<HTMLElement>): boolean {
 		if (!carriesFiles(event)) return false;
 		event.preventDefault();
 		if (event.dataTransfer) event.dataTransfer.dropEffect = accepts() ? "copy" : "none";

@@ -396,7 +396,7 @@ export default function BasketListLane(props: BasketListLaneProps): JSX.Element 
 									aria-expanded={api.expanded ? "true" : "false"}
 									aria-controls={api.panelId}
 									onClick={api.toggle}
-									ref={api.ref as RefObject<HTMLButtonElement>}
+									ref={api.ref as RefObject<HTMLButtonElement | null>}
 								>
 									<Icon name="switch" size="md" />
 								</button>

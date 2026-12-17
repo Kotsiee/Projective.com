@@ -285,7 +285,7 @@ function AddToCalendar({ event }: { event: CalendarEvent }): JSX.Element {
 					<Tooltip content="Add to a calendar" density="compact">
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class={ICON_BUTTON}
 							aria-label="Add to a calendar"
 							aria-haspopup="dialog"

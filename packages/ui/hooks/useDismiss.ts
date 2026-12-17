@@ -19,19 +19,20 @@
  * else by the overlay that was open when it registered. Passing neither ref is supported and is what
  * most modals do; passing a host is strictly better where one exists.
  */
-import { useEffect, useRef } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import type { RefObject } from "preact";
 import { pushEscapeLayer } from "./escape-stack.ts";
 import { isWithinOverlay, registerOverlay } from "./overlay-registry.ts";
 import { useId } from "./useId.ts";
+import { useSyncCleanupEffect } from "./useSyncCleanupEffect.ts";
 
 export interface DismissOptions {
 	open: boolean;
 	onDismiss: () => void;
 	/** The overlay/panel element — clicks inside are ignored. */
-	panelRef: RefObject<HTMLElement>;
+	panelRef: RefObject<HTMLElement | null>;
 	/** The trigger element — clicks here are ignored (its own handler toggles). */
-	triggerRef?: RefObject<HTMLElement>;
+	triggerRef?: RefObject<HTMLElement | null>;
 	/**
 	 * An element this overlay renders IN PLACE — not portalled — for a surface opened from state
 	 * rather than from one particular control.
@@ -42,7 +43,7 @@ export interface DismissOptions {
 	 * makes the link exact again — the asset picker renders one inside the tab that mounted it, so it
 	 * is provably the ticket modal's child however many other overlays opened in between.
 	 */
-	hostRef?: RefObject<HTMLElement>;
+	hostRef?: RefObject<HTMLElement | null>;
 	/** Close on Escape (default true). */
 	closeOnEscape?: boolean;
 	/** Close on outside pointer (default true). */
@@ -75,7 +76,7 @@ export function useDismiss(opts: DismissOptions): void {
 	// containment model whenever it is OPEN, not only when it happens to own dismissal. A dropdown
 	// inside a modal is never `isTop` from the modal's point of view, and if it were unregistered the
 	// modal would go straight back to reading its own child's click as an outside click.
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (!open || typeof document === "undefined") return;
 		return registerOverlay(id, {
 			panel: () => panelRef.current ?? null,
@@ -97,7 +98,7 @@ export function useDismiss(opts: DismissOptions): void {
 	 * genuinely outside is outside every overlay in the chain, which should close all of them at once.
 	 * So the pointer channel stays live whenever the overlay is open and asks for it.
 	 */
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (!open || !closeOnOutside || typeof document === "undefined") return;
 
 		const onPointer = (e: PointerEvent) => {
@@ -115,7 +116,7 @@ export function useDismiss(opts: DismissOptions): void {
 	const live = useRef({ onDismiss, enabled, closeOnEscape });
 	live.current = { onDismiss, enabled, closeOnEscape };
 
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (!open || typeof document === "undefined") return;
 		return pushEscapeLayer({
 			enabled: () => live.current.enabled,

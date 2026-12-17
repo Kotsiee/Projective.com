@@ -56,7 +56,7 @@ export function Library(props: LibraryProps): JSX.Element {
 						trigger={(api) => (
 							<Tooltip content="New template" density="compact">
 								<button
-									ref={api.ref as RefObject<HTMLButtonElement>}
+									ref={api.ref as RefObject<HTMLButtonElement | null>}
 									type="button"
 									class="ui-button ui-button--text ui-button--size-sm ui-button--icon-only ui-hit"
 									aria-label="New template"

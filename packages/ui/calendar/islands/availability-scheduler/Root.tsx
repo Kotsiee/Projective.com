@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import "../../styles/availability-scheduler.css";
 import { cx } from "../../../core/cx.ts";
@@ -128,7 +128,7 @@ export function Root(props: AvailabilitySchedulerRootProps): JSX.Element {
 		run,
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>) => {
 		if (e.defaultPrevented) return;
 		const command = keyToAction(e, store.state.peek(), {
 			scope: "scheduler",

@@ -21,7 +21,7 @@
  * The card's VERTICAL overflow is a different question with a different answer: the resting card
  * clips it, and the Day timeline's hover expansion is what reveals it — see `DayTimeline.tsx`.
  */
-import type { JSX, VNode } from "preact";
+import type { CSSProperties, JSX, VNode } from "preact";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
 import type { CalendarAttendee, CalendarEvent, CalendarEventKind } from "../core/types.ts";
@@ -166,7 +166,7 @@ export interface EventBlockProps {
 	tz: string;
 	hour12: boolean;
 	/** Absolute-position style (top/height/left/width) supplied by the day column. */
-	style?: JSX.CSSProperties;
+	style?: CSSProperties;
 	/** Compact rendering for dense contexts (month cell chip). */
 	compact?: boolean;
 	/**

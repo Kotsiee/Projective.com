@@ -21,7 +21,7 @@ export interface ReactionBubbleProps {
 	/** The held message's id. */
 	messageId: string;
 	/** The surface root the message row is in. */
-	rootRef: RefObject<HTMLElement>;
+	rootRef: RefObject<HTMLElement | null>;
 	onReact: (emoji: string) => void;
 	/** Close the bubble (Escape). */
 	onDismiss: () => void;

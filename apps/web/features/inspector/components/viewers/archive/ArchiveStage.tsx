@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { formatBytes } from "@projective/types/contact";
@@ -91,7 +91,7 @@ export function ArchiveStage({ shell, tools }: ViewerProps<ArchiveTools>): JSX.E
 		}
 	}
 
-	function onKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void {
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		const current = rows[activeIndex];
 		const page = Math.max(1, Math.floor((tree.current?.clientHeight ?? 0) / ROW_PX) - 1);

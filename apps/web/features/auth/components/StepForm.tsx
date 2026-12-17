@@ -1,5 +1,5 @@
 import { type Signal, useSignal, useSignalEffect } from "@preact/signals";
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import {
 	Button,
@@ -988,7 +988,7 @@ export function StepForm(
 	 * advances), the picked one advances — a browser fires no `click` for Space on a radio that is
 	 * already checked, so the handler cannot leave Space to it. The arrows only move the choice.
 	 */
-	function onStepKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>) {
+	function onStepKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
 		const target = e.target;
 		const card = target instanceof HTMLInputElement && target.type === "radio" ? target : null;
 		if (card && e.key.startsWith("Arrow")) {

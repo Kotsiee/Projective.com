@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, VNode } from "preact";
+import type { ComponentChildren, HTMLAttributes, JSX, VNode } from "preact";
 import "../styles/card.css";
 import { cx } from "../../core/cx.ts";
 
@@ -18,7 +18,7 @@ import { cx } from "../../core/cx.ts";
  */
 export type CardVariant = "elevated" | "filled" | "flat";
 
-export interface CardProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "children" | "title"> {
+export interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "children" | "title"> {
 	/** Custom header region; overrides `title`/`subtitle` when given. */
 	header?: string | VNode;
 	/** Plain-text (or node) title, used when no custom `header` is supplied. */
@@ -74,7 +74,7 @@ export function Card(props: CardProps): JSX.Element {
 	return (
 		<Tag
 			class={cx("ui-card", `ui-card--${variant}`, raised && "ui-card--raised", className as string)}
-			{...(rest as JSX.HTMLAttributes<HTMLDivElement>)}
+			{...(rest as HTMLAttributes<HTMLDivElement>)}
 		>
 			{media && <div class="ui-card__media">{media}</div>}
 			{hasHeaderRegion && (

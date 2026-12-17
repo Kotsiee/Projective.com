@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedMouseEvent } from "preact";
 import { ProgressiveImage } from "@projective/ui/display/image";
 import { Icon } from "@projective/ui/icons";
 import type { MessageAttachment } from "../types/projects-types.ts";
@@ -67,7 +67,7 @@ interface TileProps {
 	children: ComponentChildren;
 }
 
-function isPlainClick(e: JSX.TargetedMouseEvent<HTMLElement>): boolean {
+function isPlainClick(e: TargetedMouseEvent<HTMLElement>): boolean {
 	return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 }
 

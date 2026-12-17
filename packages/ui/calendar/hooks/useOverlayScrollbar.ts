@@ -104,9 +104,9 @@ function tryCapture(el: HTMLElement | null, pointerId: number, release = false):
 // #region Types
 export interface UseOverlayScrollbarOptions {
 	/** The natively-scrolling container the bar mirrors and drives. */
-	scrollRef: RefObject<HTMLElement>;
+	scrollRef: RefObject<HTMLElement | null>;
 	/** The overlay track element — its measured length is the handle's travel range. */
-	trackRef: RefObject<HTMLElement>;
+	trackRef: RefObject<HTMLElement | null>;
 	/**
 	 * Read inside a signal effect: touch any signal whose change should re-measure the bar (a zoom that
 	 * resizes the content, or a PROGRAMMATIC scroll whose `scroll` event a background tab defers).

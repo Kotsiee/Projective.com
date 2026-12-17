@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
+import { useSyncCleanupEffect } from "@projective/ui/hooks";
 import { Captcha } from "@projective/ui/utils";
 import type { CaptchaAction } from "@projective/types/auth";
 import type { CaptchaController } from "../core/captcha-controller.ts";
@@ -31,7 +32,7 @@ export function CaptchaField(
 	const mount = useRef<HTMLDivElement>(null);
 	const absent = useSignal(siteKey === null);
 
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (siteKey === null) return;
 		let cancelled = false;
 		let api: TurnstileApi | null = null;

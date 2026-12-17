@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useRef } from "preact/hooks";
+import { useSyncCleanupEffect } from "@projective/ui/hooks";
 import { Icon } from "@projective/ui/icons";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
 import { appearanceFromTokens, loadStripe } from "@features/payments/core/stripe-js.ts";
@@ -82,7 +83,7 @@ export function ExpressCheckoutElement(props: ExpressCheckoutElementProps): JSX.
 	const amount = charge?.minor ?? 0;
 	const currency = charge?.currency ?? "";
 
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		if (!live || !host.current) return;
 		let cancelled = false;
 		let teardown: (() => void) | null = null;

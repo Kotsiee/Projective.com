@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { HTMLAttributes, JSX } from "preact";
 import { cx } from "@ui/core/cx.ts";
 import { styleVars } from "@ui/core/style.ts";
 import { ProgressiveImage } from "@projective/ui/display";
@@ -81,7 +81,7 @@ export function EntityMark(props: EntityMarkProps): JSX.Element {
 	// Either the mark names itself (sole content of a control) or it is silent (name is adjacent).
 	// `role` is widened to Preact's `AriaRole` explicitly — inferring it as a bare `string` from the
 	// object literal makes the spread unassignable to the span's attribute type.
-	const a11y: JSX.HTMLAttributes<HTMLSpanElement> = props.label
+	const a11y: HTMLAttributes<HTMLSpanElement> = props.label
 		? { role: "img", "aria-label": props.label }
 		: { "aria-hidden": "true" };
 

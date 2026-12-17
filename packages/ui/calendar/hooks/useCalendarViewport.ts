@@ -212,7 +212,7 @@ export interface UseCalendarViewportOptions {
 
 export interface CalendarViewport {
 	/** Attach to the scroll container. */
-	scrollRef: RefObject<HTMLDivElement>;
+	scrollRef: RefObject<HTMLDivElement | null>;
 	/** Total content height (px) for the inner sizer. */
 	contentHeight: Signal<number>;
 	/** Live scroll offset (px) of the container — for a consumer that virtualizes its own content (day timeline). */

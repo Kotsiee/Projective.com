@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import type { ReadonlySignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
@@ -143,7 +143,7 @@ export default function AddPaymentMethodModal(props: AddPaymentMethodModalProps)
 	 * two-tab strip once a wallet or a local scheme is added, and a keyboard model that only works at
 	 * one length is a keyboard model that breaks silently.
 	 */
-	const onTabKey = (event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onTabKey = (event: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (busy) return;
 		const at = TABS.findIndex((entry) => entry.id === tab.value);
 		let next = at;

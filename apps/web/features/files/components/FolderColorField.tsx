@@ -1,4 +1,4 @@
-import type { JSX, Ref } from "preact";
+import type { JSX, Ref, TargetedKeyboardEvent } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { styleVars } from "@ui/core/style.ts";
@@ -27,7 +27,7 @@ export function FolderColorField({ value, labelledBy }: FolderColorFieldProps): 
 	const options: (string | null)[] = [null, ...fieldPalette(folderPalette.value, value.value)];
 	const picked = Math.max(0, options.indexOf(value.value));
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLElement>, index: number): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLElement>, index: number): void {
 		const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
 		const steps: Record<string, number> = {
 			ArrowLeft: rtl ? 1 : -1,

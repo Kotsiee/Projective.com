@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Button, SelectButton } from "@projective/ui/fields";
@@ -105,7 +105,7 @@ export function TwoStepSignIn(props: TwoStepSignInProps): JSX.Element {
 							)
 							: null}
 						<div
-							onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+							onKeyDown={(event: TargetedKeyboardEvent<HTMLDivElement>) => {
 								if (event.key === "Enter") {
 									event.preventDefault();
 									void verify();

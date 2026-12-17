@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, SVGAttributes } from "preact";
 import { IconShell } from "@projective/ui/icons";
 
 /**
@@ -14,7 +14,7 @@ interface GlyphProps {
 	size?: number;
 }
 
-function Svg(props: JSX.SVGAttributes<SVGSVGElement> & GlyphProps): JSX.Element {
+function Svg(props: SVGAttributes<SVGSVGElement> & GlyphProps): JSX.Element {
 	const { size, ...rest } = props;
 	return <IconShell size={size} {...rest} />;
 }

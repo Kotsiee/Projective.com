@@ -31,7 +31,7 @@ export interface IntakeAnswersState {
  */
 export function useIntakeAnswers(
 	fields: readonly IntakeField[],
-	rootRef: RefObject<HTMLElement>,
+	rootRef: RefObject<HTMLElement | null>,
 ): IntakeAnswersState {
 	const answers = useSignal<IntakeAnswers>(emptyIntakeAnswers(fields));
 	const attempted = useSignal(false);

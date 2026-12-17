@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedDragEvent, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { Icon } from "@projective/ui/icons";
 import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
@@ -61,7 +61,7 @@ export function DropZone(props: {
 			 * file released over the prose still gets the browser's own handling rather than being
 			 * silently swallowed by a page-wide target that does nothing with it.
 			 */
-			onDragOver={(event: JSX.TargetedDragEvent<HTMLDivElement>) => {
+			onDragOver={(event: TargetedDragEvent<HTMLDivElement>) => {
 				if (props.disabled) return;
 				event.preventDefault();
 				over.value = true;
@@ -69,7 +69,7 @@ export function DropZone(props: {
 			onDragEnter={() => {
 				if (!props.disabled) over.value = true;
 			}}
-			onDragLeave={(event: JSX.TargetedDragEvent<HTMLDivElement>) => {
+			onDragLeave={(event: TargetedDragEvent<HTMLDivElement>) => {
 				// `dragleave` also fires when the pointer crosses into a CHILD of this zone, which would
 				// flicker the highlight off over every control inside it. `relatedTarget` is where the
 				// pointer went; if it is still within this element, the drag has not left.
@@ -77,7 +77,7 @@ export function DropZone(props: {
 				if (next instanceof Node && event.currentTarget.contains(next)) return;
 				over.value = false;
 			}}
-			onDrop={(event: JSX.TargetedDragEvent<HTMLDivElement>) => {
+			onDrop={(event: TargetedDragEvent<HTMLDivElement>) => {
 				over.value = false;
 				if (props.disabled) return;
 				event.preventDefault();
@@ -198,7 +198,7 @@ export function AttachmentsSection({ setup }: { setup: ProjectSetup }): JSX.Elem
 	// the pointer that had just used them.
 	const empty = setup.attachments.length === 0 && pending.length === 0;
 
-	const onFileInput = (event: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onFileInput = (event: TargetedEvent<HTMLInputElement>) => {
 		const picked = event.currentTarget.files;
 		if (picked) uploads.send(Array.from(picked));
 		event.currentTarget.value = "";

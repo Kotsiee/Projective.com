@@ -90,7 +90,7 @@ export function ComposerLeadingAction(
 					>
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="chat-composer__btn chat-composer__btn--ghost"
 							aria-label="Add attachment"
 							aria-haspopup="menu"

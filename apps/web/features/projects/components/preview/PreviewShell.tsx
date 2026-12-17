@@ -14,7 +14,7 @@ export interface PreviewShellProps {
 	/** Escape and a press on the scrim; each dismisses exactly this one layer. */
 	onDismiss: () => void;
 	/** Where focus enters (a scope: its first tabbable is used). */
-	initialFocusRef: RefObject<HTMLElement>;
+	initialFocusRef: RefObject<HTMLElement | null>;
 	/** Return focus here on close instead of the control that opened the preview. */
 	returnFocusTo?: HTMLElement | null;
 	children: ComponentChildren;

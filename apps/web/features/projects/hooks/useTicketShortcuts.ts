@@ -20,7 +20,7 @@ export interface TicketShortcutOptions<T extends string> {
 	current: T;
 	onTab: (key: T) => void;
 	/** The tab strip, so a switch made from a focused tab takes focus with it. */
-	tablistRef: RefObject<HTMLElement>;
+	tablistRef: RefObject<HTMLElement | null>;
 	/** Save the working copy, or create the ticket. Called once per press, never for a held key. */
 	onSave: () => void;
 }

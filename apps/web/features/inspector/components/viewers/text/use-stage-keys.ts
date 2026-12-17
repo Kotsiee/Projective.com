@@ -55,8 +55,8 @@ function scrollByKey(event: KeyboardEvent, scroller: HTMLElement): boolean {
  * presses are default-prevented, which tells the workspace to leave them alone.
  */
 export function useStageKeys(
-	host: RefObject<HTMLElement>,
-	scroller: RefObject<HTMLElement>,
+	host: RefObject<HTMLElement | null>,
+	scroller: RefObject<HTMLElement | null>,
 	handler: StageKeyHandler,
 ): void {
 	const latest = useRef(handler);

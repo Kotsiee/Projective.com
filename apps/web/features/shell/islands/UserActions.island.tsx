@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ContextType, UserContext } from "@projective/types/auth";
@@ -622,7 +622,7 @@ export default function UserActions(
 	 * the view, and a keyboard user must not be dropped onto `<body>`. Resolved inside the surface the
 	 * press came from, because the popover and the mobile sheet render the same body twice.
 	 */
-	function goTo(next: AccountView, event: JSX.TargetedMouseEvent<HTMLElement>): void {
+	function goTo(next: AccountView, event: TargetedMouseEvent<HTMLElement>): void {
 		const surface = event.currentTarget.closest(".shell-account");
 		view.value = next;
 		const selector = next !== "main"

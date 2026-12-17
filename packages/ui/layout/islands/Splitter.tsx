@@ -1,4 +1,12 @@
-import type { ComponentChildren, CSSProperties, HTMLAttributes, JSX, VNode } from "preact";
+import type {
+	ComponentChildren,
+	CSSProperties,
+	HTMLAttributes,
+	JSX,
+	TargetedKeyboardEvent,
+	TargetedPointerEvent,
+	VNode,
+} from "preact";
 import { toChildArray } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
@@ -167,7 +175,7 @@ export function Splitter(props: SplitterProps): JSX.Element {
 	};
 
 	// #region Pointer drag
-	const onGutterPointerDown = (index: number) => (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onGutterPointerDown = (index: number) => (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const root = rootRef.current;
 		if (!root) return;
 		const rect = root.getBoundingClientRect();
@@ -181,14 +189,14 @@ export function Splitter(props: SplitterProps): JSX.Element {
 		isDragging.value = true;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	};
-	const onGutterPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onGutterPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const d = drag.current;
 		if (!d || d.axisSize <= 0) return;
 		const pos = layout === "horizontal" ? e.clientX : e.clientY;
 		const deltaPct = ((pos - d.startPos) / d.axisSize) * 100;
 		resizeBoundary(d.index, d.a, d.b, deltaPct);
 	};
-	const onGutterPointerUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onGutterPointerUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (drag.current) {
 			(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
 			drag.current = null;
@@ -198,7 +206,7 @@ export function Splitter(props: SplitterProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onGutterKeyDown = (index: number) => (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onGutterKeyDown = (index: number) => (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const growKey = layout === "horizontal" ? "ArrowRight" : "ArrowDown";
 		const shrinkKey = layout === "horizontal" ? "ArrowLeft" : "ArrowUp";
 		const a = current[index];

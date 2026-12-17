@@ -57,7 +57,7 @@ export interface UseComposerEditorOptions {
 
 export interface ComposerEditor {
 	/** The element Quill mounts into. */
-	hostRef: RefObject<HTMLDivElement>;
+	hostRef: RefObject<HTMLDivElement | null>;
 	/** Quill has mounted. */
 	ready: Signal<boolean>;
 	/** The field's plain text, without the editor's closing newline. */

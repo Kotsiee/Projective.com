@@ -1,4 +1,10 @@
-import type { CSSProperties, JSX } from "preact";
+import type {
+	CSSProperties,
+	JSX,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	TargetedPointerEvent,
+} from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/star-rating.css";
@@ -104,12 +110,12 @@ export function StarRatingInput(props: StarRatingInputProps): JSX.Element {
 		return firstHalf ? index1 - 0.5 : index1;
 	};
 
-	const onStarMove = (index1: number) => (e: JSX.TargetedPointerEvent<HTMLSpanElement>) => {
+	const onStarMove = (index1: number) => (e: TargetedPointerEvent<HTMLSpanElement>) => {
 		if (locked) return;
 		hover.value = ratingAt(index1, e.currentTarget, e.clientX);
 	};
 
-	const onStarClick = (index1: number) => (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
+	const onStarClick = (index1: number) => (e: TargetedMouseEvent<HTMLSpanElement>) => {
 		if (locked) return;
 		const next = ratingAt(index1, e.currentTarget, e.clientX);
 		select(clearable && next === ctrl.signal.peek() ? 0 : next);
@@ -118,7 +124,7 @@ export function StarRatingInput(props: StarRatingInputProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKey = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKey = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (locked) return;
 		let next: number | undefined;
 		switch (e.key) {

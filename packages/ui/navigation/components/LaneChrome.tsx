@@ -1,4 +1,11 @@
-import type { ComponentChildren, JSX, RefObject, VNode } from "preact";
+import type {
+	ComponentChildren,
+	HTMLAttributes,
+	JSX,
+	RefObject,
+	TargetedMouseEvent,
+	VNode,
+} from "preact";
 import "../styles/lane.css";
 import { cx } from "../../core/cx.ts";
 import { Icon } from "../../icons/mod.ts";
@@ -49,7 +56,7 @@ export function LaneFooterActions(
 export function LaneList(
 	{ label, busy, class: className, children, ...rest }:
 		& { label?: string; busy?: boolean; class?: string; children: ComponentChildren }
-		& Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children">,
+		& Omit<HTMLAttributes<HTMLDivElement>, "class" | "children">,
 ): JSX.Element {
 	return (
 		<div
@@ -123,7 +130,7 @@ export interface LaneBackLinkProps {
 	text?: string;
 	tooltipPlacement?: "top" | "bottom" | "left" | "right";
 	class?: string;
-	onClick?: (event: JSX.TargetedMouseEvent<HTMLAnchorElement>) => void;
+	onClick?: (event: TargetedMouseEvent<HTMLAnchorElement>) => void;
 }
 
 /**
@@ -157,7 +164,7 @@ export interface LaneCreateButtonProps {
 	/** The leading glyph, supplied by the consumer so the package carries no icon set. */
 	icon: VNode;
 	/** Anchor ref when the button opens an overlay (see {@link LaneIconButtonProps.triggerRef}). */
-	triggerRef?: RefObject<HTMLElement>;
+	triggerRef?: RefObject<HTMLElement | null>;
 	ariaHasPopup?: "menu" | "dialog";
 	ariaExpanded?: boolean;
 	ariaControls?: string;
@@ -191,7 +198,7 @@ export function LaneCreateButton(props: LaneCreateButtonProps): JSX.Element {
 		return (
 			<a
 				href={props.href}
-				ref={props.triggerRef as RefObject<HTMLAnchorElement> | undefined}
+				ref={props.triggerRef as RefObject<HTMLAnchorElement | null> | undefined}
 				class={cx("ui-lane-create", props.class)}
 				aria-label={props.label}
 				onClick={props.onClick}
@@ -203,7 +210,7 @@ export function LaneCreateButton(props: LaneCreateButtonProps): JSX.Element {
 	return (
 		<button
 			type="button"
-			ref={props.triggerRef as RefObject<HTMLButtonElement> | undefined}
+			ref={props.triggerRef as RefObject<HTMLButtonElement | null> | undefined}
 			class={cx("ui-lane-create", props.class)}
 			aria-label={props.label}
 			aria-haspopup={props.ariaHasPopup}
@@ -230,7 +237,7 @@ export interface LaneSearchProps {
 	 * The field's ref, for a host that focuses it from a keyboard shortcut. Named (not `ref`) for the
 	 * same reason as {@link LaneIconButtonProps.triggerRef}.
 	 */
-	inputRef?: RefObject<HTMLInputElement>;
+	inputRef?: RefObject<HTMLInputElement | null>;
 }
 
 /**
@@ -285,7 +292,7 @@ export interface LaneIconButtonProps {
 	 * Anchor ref for an overlay trigger. Named (not `ref`) because Preact does not forward `ref`
 	 * through a function component without `preact/compat`, which this package deliberately avoids.
 	 */
-	triggerRef?: RefObject<HTMLElement>;
+	triggerRef?: RefObject<HTMLElement | null>;
 	/** Reflected as `aria-pressed` for toggle semantics. */
 	pressed?: boolean;
 	ariaHasPopup?: "menu" | "dialog" | "listbox";
@@ -312,7 +319,7 @@ export function LaneIconButton(props: LaneIconButtonProps): JSX.Element {
 		? (
 			<a
 				href={props.href}
-				ref={props.triggerRef as RefObject<HTMLAnchorElement> | undefined}
+				ref={props.triggerRef as RefObject<HTMLAnchorElement | null> | undefined}
 				class={cx(
 					"ui-lane-iconbtn",
 					props.accent && "ui-lane-iconbtn--accent",
@@ -331,7 +338,7 @@ export function LaneIconButton(props: LaneIconButtonProps): JSX.Element {
 		: (
 			<button
 				type="button"
-				ref={props.triggerRef as RefObject<HTMLButtonElement> | undefined}
+				ref={props.triggerRef as RefObject<HTMLButtonElement | null> | undefined}
 				class={cx(
 					"ui-lane-iconbtn",
 					props.accent && "ui-lane-iconbtn--accent",
@@ -552,7 +559,7 @@ const CHEVRON: VNode = (
 export function LaneSections(
 	{ class: className, children, ...rest }:
 		& { class?: string; children: ComponentChildren }
-		& Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children">,
+		& Omit<HTMLAttributes<HTMLDivElement>, "class" | "children">,
 ): JSX.Element {
 	return <div class={cx("ui-lane-sections", className)} {...rest}>{children}</div>;
 }

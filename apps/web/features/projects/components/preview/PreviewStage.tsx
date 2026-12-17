@@ -20,7 +20,7 @@ export interface PreviewStageProps {
 	/** The DTO read for a stored file; null for a row with no stored bytes. */
 	load: InspectLoad | null;
 	onRetry: () => void;
-	stageRef: RefObject<HTMLDivElement>;
+	stageRef: RefObject<HTMLDivElement | null>;
 	/** The floating Info control that opens the details sheet (mobile); null hides it. */
 	info: { open: boolean; controls: string; onOpen: () => void } | null;
 }

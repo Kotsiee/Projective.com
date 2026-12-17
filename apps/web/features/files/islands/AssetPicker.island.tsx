@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 
@@ -1390,7 +1390,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 		return Math.max(1, columns);
 	}
 
-	function onGridKey(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onGridKey(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const grid = gridRef.current;
 		if (!grid) return;
 		const cells = Array.from(grid.querySelectorAll<HTMLElement>(".fx-card, .subm-card"));
@@ -1721,16 +1721,16 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 			<div class="apk-form">
 				<div
 					class="apk-drop"
-					onDragOver={(e: JSX.TargetedEvent<HTMLDivElement, DragEvent>) => {
+					onDragOver={(e: TargetedEvent<HTMLDivElement, DragEvent>) => {
 						// Without `preventDefault` the browser navigates to the dropped file instead, which
 						// discards the page — and with it the selection the person has already made.
 						e.preventDefault();
 						e.currentTarget.dataset.over = "true";
 					}}
-					onDragLeave={(e: JSX.TargetedEvent<HTMLDivElement, DragEvent>) => {
+					onDragLeave={(e: TargetedEvent<HTMLDivElement, DragEvent>) => {
 						delete e.currentTarget.dataset.over;
 					}}
-					onDrop={(e: JSX.TargetedEvent<HTMLDivElement, DragEvent>) => {
+					onDrop={(e: TargetedEvent<HTMLDivElement, DragEvent>) => {
 						e.preventDefault();
 						delete e.currentTarget.dataset.over;
 						onFilesPicked(e.dataTransfer?.files ?? null);

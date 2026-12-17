@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { createSpring } from "@ui/core/motion.ts";
@@ -76,7 +76,7 @@ export interface OrgChartProps {
 	 * Chrome floating over the canvas's top edge (the section bar and toolbar). A fit keeps the chart
 	 * clear of it.
 	 */
-	overlayRef?: RefObject<HTMLElement>;
+	overlayRef?: RefObject<HTMLElement | null>;
 }
 // #endregion
 
@@ -289,7 +289,7 @@ export function OrgChart(props: OrgChartProps): JSX.Element {
 		return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
 	}
 
-	function onPointerDown(event: JSX.TargetedPointerEvent<SVGSVGElement>): void {
+	function onPointerDown(event: TargetedPointerEvent<SVGSVGElement>): void {
 		if (event.pointerType === "mouse" && event.button !== 0) return;
 		const at = local(event);
 		pointers.current.set(event.pointerId, at);
@@ -308,7 +308,7 @@ export function OrgChart(props: OrgChartProps): JSX.Element {
 		drag.current = { id: event.pointerId, x: at.x, y: at.y, start: target.current, moved: false };
 	}
 
-	function onPointerMove(event: JSX.TargetedPointerEvent<SVGSVGElement>): void {
+	function onPointerMove(event: TargetedPointerEvent<SVGSVGElement>): void {
 		if (!pointers.current.has(event.pointerId)) return;
 		const at = local(event);
 		pointers.current.set(event.pointerId, at);
@@ -339,7 +339,7 @@ export function OrgChart(props: OrgChartProps): JSX.Element {
 		go({ x: press.start.x + dx, y: press.start.y + dy, k: press.start.k }, false);
 	}
 
-	function onPointerEnd(event: JSX.TargetedPointerEvent<SVGSVGElement>): void {
+	function onPointerEnd(event: TargetedPointerEvent<SVGSVGElement>): void {
 		pointers.current.delete(event.pointerId);
 		if (pointers.current.size < 2) pinch.current = null;
 		if (drag.current?.id === event.pointerId) drag.current = null;
@@ -408,7 +408,7 @@ export function OrgChart(props: OrgChartProps): JSX.Element {
 		onAction("open", member);
 	}
 
-	function onCardKey(event: JSX.TargetedKeyboardEvent<SVGGElement>, node: ChartNode): void {
+	function onCardKey(event: TargetedKeyboardEvent<SVGGElement>, node: ChartNode): void {
 		const order = layout.nodes;
 		const at = order.findIndex((n) => n.member.id === node.member.id);
 		const step = (to: ChartNode | undefined) => {
@@ -444,7 +444,7 @@ export function OrgChart(props: OrgChartProps): JSX.Element {
 		}
 	}
 
-	function onCanvasKey(event: JSX.TargetedKeyboardEvent<SVGSVGElement>): void {
+	function onCanvasKey(event: TargetedKeyboardEvent<SVGSVGElement>): void {
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		const k = target.current.k;
 		if (event.key === "+" || event.key === "=") zoomTo(k + CHART_ZOOM_STEP, true);

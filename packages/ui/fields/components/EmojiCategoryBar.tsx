@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { Icon } from "../../icons/components/Icon.tsx";
 import { Tooltip } from "../../feedback/islands/Tooltip.tsx";
 import { EMOJI_CATEGORIES, type EmojiCategoryId } from "../core/emoji-data.ts";
@@ -25,7 +25,7 @@ export function EmojiCategoryBar(
 	const current = searching ? filter : active;
 	const tabbable = Math.max(0, EMOJI_CATEGORIES.findIndex((c) => c.id === current));
 
-	function onKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const buttons = Array.from(
 			event.currentTarget.querySelectorAll<HTMLButtonElement>(".ui-emoji-picker__category"),
 		);

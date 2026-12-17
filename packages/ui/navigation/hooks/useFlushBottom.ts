@@ -9,7 +9,7 @@ import { useEffect } from "preact/hooks";
  * window bottom keeps a sharp bottom-left (maximizes area); if it terminates early — leaving a parent
  * track beneath — the bottom-left corner curves to match the top-left. Client-only (island).
  */
-export function useFlushBottom(ref: RefObject<HTMLElement>, tolerance = 1): boolean {
+export function useFlushBottom(ref: RefObject<HTMLElement | null>, tolerance = 1): boolean {
 	const flush = useSignal(true);
 	useEffect(() => {
 		const el = ref.current;

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect } from "preact/hooks";
 import { Button, InputText } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
@@ -59,14 +59,14 @@ export function ChatFindBar({ find }: ChatFindBarProps): JSX.Element {
 		return () => clearTimeout(timer);
 	}, [focusRequest, inputId]);
 
-	const onBarKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onBarKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (event.key !== "Escape") return;
 		event.preventDefault();
 		event.stopPropagation();
 		find.close();
 	};
 
-	const onFieldKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onFieldKeyDown = (event: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (event.key !== "Enter" || event.isComposing) return;
 		event.preventDefault();
 		void find.step(event.shiftKey ? -1 : 1);

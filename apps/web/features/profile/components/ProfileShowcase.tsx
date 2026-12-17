@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedFocusEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { CarouselPager, useSnapCarousel } from "@projective/ui/display";
@@ -167,7 +167,7 @@ export function ProfileShowcase({ showcase, name, reduced }: ProfileShowcaseProp
 		focusWithin.value = true;
 	}
 
-	function onFocusOut(e: JSX.TargetedFocusEvent<HTMLDivElement>): void {
+	function onFocusOut(e: TargetedFocusEvent<HTMLDivElement>): void {
 		const next = e.relatedTarget as Node | null;
 		if (next && e.currentTarget.contains(next)) return;
 		focusWithin.value = false;

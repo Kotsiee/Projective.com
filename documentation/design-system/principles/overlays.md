@@ -309,7 +309,8 @@ section, the non-modal desktop `DraggablePopover`) keeps the global `openPicker`
 Cross-cutting behaviour lives in a new **package-level `packages/ui/hooks/`** (`useFloating`,
 `useEdgeDetection` [alias `usePopoverPosition`], `useDismiss`, `useFocusTrap`, `useOverlayStack`
 [z-index stacking + ref-counted scroll lock], `useVirtualScroll`, `useIntersectionObserver`,
-`useMediaQuery`, `useRipple`, + re-exports of the value/id/list-nav hooks). Additive tokens added to
+`useMediaQuery`, `useRipple`, `useSyncCleanupEffect` [an effect whose last cleanup runs in the commit
+that unmounts; Decision #773 (B)], + re-exports of the value/id/list-nav hooks). Additive tokens added to
 `styles/index.css`: the `--z-*` overlay-stacking scale, `--bp-*` breakpoints, and the over-damped
 `--spring-*` curves. Shared collection/menu/overlay vocabulary (`MenuItem`, `TreeNode`,
 `TableColumn`, `SortState`, `Placement`, `Edge`, …) lives in the package `types/mod.ts`. `MenuItem`
@@ -378,7 +379,9 @@ cannot drift upward across a session, and it compensates the scrollbar with `pad
 `dir="rtl"` is not shifted. `useFocusTrap`'s `returnFocusRef` (passed through by `Drawer`) redirects
 the restore on close to a caller-chosen element, read at close: a sheet whose choice moved the
 reader elsewhere (the editorial table of contents) hands focus to the destination once the trap has
-let go, instead of to its trigger and then racing a timer to move it on.
+let go, instead of to its trigger and then racing a timer to move it on. All three hooks clean up
+through `useSyncCleanupEffect`, so focus, Escape and outside presses are handed back in the commit
+that closes the overlay, never a frame after its successor has taken them.
 
 ## App-side frames on the modal stack
 

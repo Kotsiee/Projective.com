@@ -20,7 +20,7 @@ export interface DetailKeysOptions {
 	/** The drawer panel's class — a key counts only when its target is inside the panel. */
 	panelClass: string;
 	/** The reading region inside the drawer body; its scroller is what ↑ / ↓ move. */
-	regionRef: RefObject<HTMLElement>;
+	regionRef: RefObject<HTMLElement | null>;
 	actions: DetailKeyActions;
 }
 

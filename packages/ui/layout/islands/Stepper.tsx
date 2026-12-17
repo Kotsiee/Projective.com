@@ -1,4 +1,4 @@
-import type { ComponentChildren, CSSProperties, JSX, VNode } from "preact";
+import type { ComponentChildren, CSSProperties, JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { toChildArray } from "preact";
 import { useRef } from "preact/hooks";
 import "../styles/stepper.css";
@@ -98,7 +98,7 @@ export function Stepper(props: StepperProps): JSX.Element {
 	const next = () => goTo(active + 1);
 	const prev = () => goTo(active - 1);
 
-	const onStepKeyDown = (index: number) => (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+	const onStepKeyDown = (index: number) => (e: TargetedKeyboardEvent<HTMLButtonElement>) => {
 		const horiz = orientation === "horizontal";
 		const forwardKey = horiz ? "ArrowRight" : "ArrowDown";
 		const backwardKey = horiz ? "ArrowLeft" : "ArrowUp";

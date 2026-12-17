@@ -21,7 +21,7 @@ export interface OwnerEditButtonProps {
 	/** What it edits, as the control reads after "Edit" — e.g. `your skills`. */
 	label: string;
 	onClick: () => void;
-	buttonRef?: RefObject<HTMLButtonElement>;
+	buttonRef?: RefObject<HTMLButtonElement | null>;
 	/** `aria-controls` — the block the editor opens in. */
 	controls?: string;
 }

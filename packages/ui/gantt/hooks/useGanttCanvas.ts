@@ -24,9 +24,9 @@ import { readGanttPalette } from "../core/theme-bridge.ts";
 
 // #region Types
 export interface UseGanttCanvasOptions {
-	canvasRef: RefObject<HTMLCanvasElement>;
+	canvasRef: RefObject<HTMLCanvasElement | null>;
 	/** The hidden swatch subtree the palette is resolved from (`GanttProbe` renders it). */
-	probeRef: RefObject<HTMLElement>;
+	probeRef: RefObject<HTMLElement | null>;
 	/** The scene for the NEXT draw. Re-read on every draw, so it must be cheap and side-effect free. */
 	scene: () => GanttScene;
 	/** A stable key for the accent set the probe currently renders swatches for. */

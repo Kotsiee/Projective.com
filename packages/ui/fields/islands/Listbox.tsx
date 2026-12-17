@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useMemo, useRef, useState } from "preact/hooks";
 import "../styles/listbox.css";
 import { cx } from "../../core/cx.ts";
@@ -155,7 +155,7 @@ export function Listbox(props: ListboxProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLUListElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLUListElement>) => {
 		if (disabled) return;
 		if (nav.onKeyDown(e as unknown as KeyboardEvent)) return;
 		if (e.key === "Enter" || e.key === " ") {

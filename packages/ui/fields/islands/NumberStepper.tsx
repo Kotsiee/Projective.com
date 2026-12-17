@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useMemo } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/field.css";
@@ -79,7 +79,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
 		set(parsed === null ? null : settleStepper(parsed, bounds));
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (locked) return;
 		if (e.key === "Enter") {
 			commitText();

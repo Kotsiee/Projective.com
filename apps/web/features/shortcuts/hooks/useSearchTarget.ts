@@ -9,7 +9,7 @@ export interface SearchTargetOptions {
 	/** `page` answers `/`; `lane` Ctrl/Cmd+Shift+/; `header` Ctrl/Cmd+/ and a `/` the page leaves unclaimed. */
 	role: SearchTargetRole;
 	/** The search field, or an element holding it. */
-	scopeRef: RefObject<HTMLElement>;
+	scopeRef: RefObject<HTMLElement | null>;
 	/** Ranks rival fields of one role; higher wins (default 0). */
 	priority?: number;
 	/** Offer the field at all (default true). */

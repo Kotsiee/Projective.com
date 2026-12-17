@@ -85,9 +85,9 @@ export type ChartColour = (expression: string) => string;
 
 /** Options for {@link useChartCanvas}. */
 export interface UseChartCanvasOptions {
-	canvasRef: RefObject<HTMLCanvasElement>;
+	canvasRef: RefObject<HTMLCanvasElement | null>;
 	/** A hidden element inside the figure, so colours resolve in the chart's own theme scope. */
-	probeRef: RefObject<HTMLElement>;
+	probeRef: RefObject<HTMLElement | null>;
 	/** Paint only while the canvas tier is active. */
 	enabled: boolean;
 	/** Draw one frame. The context is already scaled to CSS pixels and cleared. */

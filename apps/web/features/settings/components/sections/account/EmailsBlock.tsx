@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useEffect } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { Button, InputText } from "@projective/ui/fields";
@@ -138,7 +138,7 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 		}
 	}
 
-	async function add(event: JSX.TargetedEvent<HTMLFormElement>): Promise<void> {
+	async function add(event: TargetedEvent<HTMLFormElement>): Promise<void> {
 		event.preventDefault();
 		const email = draft.value.trim().toLowerCase();
 		fieldError.value = null;

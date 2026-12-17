@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import { batch, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import "../styles/workspace.css";
@@ -153,7 +153,7 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps): 
 	}
 
 	/** Enter in the name walks forward to the handle, as the keyboard's "next" label says. */
-	function onNameKeyDown(event: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+	function onNameKeyDown(event: TargetedKeyboardEvent<HTMLInputElement>): void {
 		if (event.defaultPrevented || !isPlainEnter(event)) return;
 		event.preventDefault();
 		focusHandle();
@@ -419,7 +419,7 @@ function RefusalNotice({ refusal }: { refusal: CreateRefusal }): JSX.Element {
 			{refusal.reason === "entitlement" && (
 				<Link
 					href={PLAN_HREF}
-					onClick={(event: JSX.TargetedMouseEvent<HTMLAnchorElement>) => {
+					onClick={(event: TargetedMouseEvent<HTMLAnchorElement>) => {
 						if (
 							event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
 							event.button !== 0

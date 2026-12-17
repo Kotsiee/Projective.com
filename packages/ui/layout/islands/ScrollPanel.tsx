@@ -1,4 +1,4 @@
-import type { ComponentChildren, CSSProperties, JSX } from "preact";
+import type { ComponentChildren, CSSProperties, JSX, TargetedPointerEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/scrollpanel.css";
@@ -96,14 +96,14 @@ export function ScrollPanel(props: ScrollPanelProps): JSX.Element {
 	// #endregion
 
 	// #region Drag
-	const onXPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onXPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const el = viewportRef.current;
 		if (!el) return;
 		dragAxis.current = "x";
 		dragStart.current = { pointer: e.clientX, scroll: el.scrollLeft };
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	};
-	const onXPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onXPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragAxis.current !== "x") return;
 		const el = viewportRef.current;
 		if (!el) return;
@@ -113,21 +113,21 @@ export function ScrollPanel(props: ScrollPanelProps): JSX.Element {
 		const deltaScroll = (deltaPx / track) * (el.scrollWidth - el.clientWidth);
 		el.scrollLeft = dragStart.current.scroll + deltaScroll;
 	};
-	const onXPointerUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onXPointerUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragAxis.current === "x") {
 			(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
 			dragAxis.current = null;
 		}
 	};
 
-	const onYPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onYPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const el = viewportRef.current;
 		if (!el) return;
 		dragAxis.current = "y";
 		dragStart.current = { pointer: e.clientY, scroll: el.scrollTop };
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	};
-	const onYPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onYPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragAxis.current !== "y") return;
 		const el = viewportRef.current;
 		if (!el) return;
@@ -137,7 +137,7 @@ export function ScrollPanel(props: ScrollPanelProps): JSX.Element {
 		const deltaScroll = (deltaPx / track) * (el.scrollHeight - el.clientHeight);
 		el.scrollTop = dragStart.current.scroll + deltaScroll;
 	};
-	const onYPointerUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onYPointerUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragAxis.current === "y") {
 			(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
 			dragAxis.current = null;

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedDragEvent, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Button } from "@projective/ui/fields";
@@ -126,7 +126,7 @@ export function CropStage(props: CropStageProps): JSX.Element {
 		return a && b ? pinchFrame(a, b) : null;
 	}
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (!image || (e.pointerType === "mouse" && e.button !== 0)) return;
 		if (pointers.current.size >= 2) return;
 		e.preventDefault();
@@ -141,7 +141,7 @@ export function CropStage(props: CropStageProps): JSX.Element {
 		dragging.value = true;
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const last = pointers.current.get(e.pointerId);
 		if (!last || !image) return;
 		const dx = e.clientX - last.x;
@@ -169,7 +169,7 @@ export function CropStage(props: CropStageProps): JSX.Element {
 		});
 	}
 
-	function onPointerUp(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerUp(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (!pointers.current.delete(e.pointerId)) return;
 		if (e.currentTarget.hasPointerCapture(e.pointerId)) {
 			e.currentTarget.releasePointerCapture(e.pointerId);
@@ -178,7 +178,7 @@ export function CropStage(props: CropStageProps): JSX.Element {
 		if (pointers.current.size === 0) dragging.value = false;
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		if (!image || e.target !== e.currentTarget) return;
 		const step = e.shiftKey ? NUDGE_PX_LARGE : NUDGE_PX;
 		const moves: Record<string, [number, number]> = {
@@ -200,19 +200,19 @@ export function CropStage(props: CropStageProps): JSX.Element {
 		}
 	}
 
-	function onDragOver(e: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragOver(e: TargetedDragEvent<HTMLDivElement>): void {
 		if (!carriesFiles(e)) return;
 		e.preventDefault();
 		if (!over.peek()) over.value = true;
 	}
 
-	function onDragLeave(e: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragLeave(e: TargetedDragEvent<HTMLDivElement>): void {
 		const next = e.relatedTarget as Node | null;
 		if (next && e.currentTarget.contains(next)) return;
 		over.value = false;
 	}
 
-	function onDrop(e: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDrop(e: TargetedDragEvent<HTMLDivElement>): void {
 		if (!carriesFiles(e)) return;
 		e.preventDefault();
 		over.value = false;

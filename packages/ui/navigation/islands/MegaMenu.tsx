@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/megamenu.css";
@@ -100,7 +100,7 @@ export function MegaMenu(props: MegaMenuProps): JSX.Element {
 		openTop.value = i;
 		queueMicrotask(() => grid.current[0]?.[0]?.focus());
 	};
-	const onTopKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onTopKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		const fwd = horizontal ? "ArrowRight" : "ArrowDown";
 		const back = horizontal ? "ArrowLeft" : "ArrowUp";
 		const openKey = horizontal ? "ArrowDown" : "ArrowRight";
@@ -134,7 +134,7 @@ export function MegaMenu(props: MegaMenuProps): JSX.Element {
 		openTop.value = -1;
 		topRefs.current[i]?.focus();
 	};
-	const onPanelKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, col: number, row: number) => {
+	const onPanelKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, col: number, row: number) => {
 		const cols = grid.current;
 		switch (e.key) {
 			case "ArrowDown": {
@@ -222,8 +222,7 @@ export function MegaMenu(props: MegaMenuProps): JSX.Element {
 										),
 										"aria-disabled": leaf.disabled || undefined,
 										"aria-current": leaf.active || undefined,
-										onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) =>
-											onPanelKeyDown(e, ci, ri),
+										onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onPanelKeyDown(e, ci, ri),
 									};
 									const content = (
 										<>
@@ -310,7 +309,7 @@ export function MegaMenu(props: MegaMenuProps): JSX.Element {
 							topRefs.current[i] = el;
 							topAnchors.current[i].current = el;
 						},
-						onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onTopKeyDown(e, i),
+						onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onTopKeyDown(e, i),
 						onMouseEnter: () => {
 							if (openTop.value >= 0 && sub && !item.disabled) openPanel(i);
 						},

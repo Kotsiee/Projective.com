@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, SVGAttributes } from "preact";
 import { IconShell, type IconSize } from "@projective/ui/icons";
 
 /**
@@ -47,7 +47,7 @@ const P: Record<ViewGlyph, JSX.Element> = {
 export function ViewIcon(
 	{ name, size = "md", ...rest }:
 		& { name: ViewGlyph; size?: IconSize | number }
-		& JSX.SVGAttributes<SVGSVGElement>,
+		& SVGAttributes<SVGSVGElement>,
 ): JSX.Element {
 	return <IconShell size={size} {...rest}>{P[name]}</IconShell>;
 }

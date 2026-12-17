@@ -1252,7 +1252,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		return stage ? channelHref(props.projectId, stage.slug) : null;
 	}
 
-	function ticketMenu(c: BoardCard, surface: RefObject<HTMLElement>): JSX.Element {
+	function ticketMenu(c: BoardCard, surface: RefObject<HTMLElement | null>): JSX.Element {
 		const model = ticketMenuModel({
 			card: c,
 			columns: boardColumns,
@@ -1282,7 +1282,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 
 	function columnMenu(
 		col: KanbanColumnModel<BoardColumn>,
-		surface: RefObject<HTMLElement>,
+		surface: RefObject<HTMLElement | null>,
 	): JSX.Element | null {
 		const data = col.data;
 		if (!data) return null;

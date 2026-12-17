@@ -347,7 +347,8 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
 		};
 		// The editing SURFACE, not the container: a press on a resize handle or a toolbar button is
 		// not a request to put the caret in the document, and should not be spent as one.
-		editorRef.current?.addEventListener("pointerdown", onEarlyPointer);
+		const shell = editorRef.current;
+		shell?.addEventListener("pointerdown", onEarlyPointer);
 
 		/*
 		 * `loadedQuill()` first, and the branch is not a micro-optimisation: a second editor opened
@@ -406,7 +407,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
 		return () => {
 			disposed = true;
 			container?.removeEventListener("paste", onPasteCapture, true);
-			editorRef.current?.removeEventListener("pointerdown", onEarlyPointer);
+			shell?.removeEventListener("pointerdown", onEarlyPointer);
 			if (editor) editor.off("text-change");
 			quillRef.current = null;
 		};

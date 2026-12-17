@@ -56,7 +56,7 @@ export interface CreateStagePopoverProps {
 	onCreated?: (stage: BoardStageRef) => void;
 }
 
-function StagePoint({ at, anchorRef }: { at: PressPoint; anchorRef: RefObject<HTMLElement> }): JSX.Element {
+function StagePoint({ at, anchorRef }: { at: PressPoint; anchorRef: RefObject<HTMLElement | null> }): JSX.Element {
 	return (
 		<BodyPortal>
 			<span

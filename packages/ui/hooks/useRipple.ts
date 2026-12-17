@@ -17,7 +17,7 @@ export interface RippleOptions {
 	center?: boolean;
 }
 
-export function useRipple(ref: RefObject<HTMLElement>, opts: RippleOptions = {}): void {
+export function useRipple(ref: RefObject<HTMLElement | null>, opts: RippleOptions = {}): void {
 	const { disabled = false, color, center = false } = opts;
 
 	useEffect(() => {

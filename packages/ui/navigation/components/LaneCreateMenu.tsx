@@ -59,7 +59,7 @@ export function LaneCreateMenu(props: LaneCreateMenuProps): JSX.Element {
 			class={cx("ui-lane-createmenu-pop", props.class)}
 			trigger={(api) => (
 				<LaneCreateButton
-					triggerRef={api.ref as RefObject<HTMLElement>}
+					triggerRef={api.ref as RefObject<HTMLElement | null>}
 					label={props.label}
 					icon={props.icon}
 					ariaHasPopup="menu"

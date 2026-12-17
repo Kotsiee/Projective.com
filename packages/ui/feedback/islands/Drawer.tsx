@@ -39,7 +39,7 @@ export interface DrawerProps {
 	 * Focus this element itself on open instead of the first tabbable — a `tabindex="-1"` reading
 	 * region can take focus without entering the tab order.
 	 */
-	initialFocusRef?: RefObject<HTMLElement>;
+	initialFocusRef?: RefObject<HTMLElement | null>;
 	/**
 	 * Where focus goes when the drawer closes, instead of back to the element that opened it — read
 	 * at close, so set `.current` just before closing (a table-of-contents sheet points it at the

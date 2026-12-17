@@ -164,7 +164,7 @@ export function ConversationMenu(props: ConversationMenuProps): JSX.Element {
 				trigger={(api) => (
 					<button
 						type="button"
-						ref={api.ref as RefObject<HTMLButtonElement>}
+						ref={api.ref as RefObject<HTMLButtonElement | null>}
 						class={props.triggerClass}
 						data-open={api.expanded ? "true" : undefined}
 						aria-haspopup="menu"

@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useDnd, useDraggable, useDroppable } from "@projective/ui/dnd";
 import { Tooltip } from "@projective/ui/feedback";
@@ -76,7 +76,7 @@ export function StageCard(props: StageCardProps): JSX.Element {
 		else toggle.run();
 	};
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>): void => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>): void => {
 		if (e.button === MIDDLE && toggle) {
 			e.preventDefault();
 			return;
@@ -84,7 +84,7 @@ export function StageCard(props: StageCardProps): JSX.Element {
 		if (draggable) drag.listeners.onPointerDown?.(e);
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>): void => {
 		if (e.defaultPrevented || keyboardActive()) return;
 		if (e.key === "Enter" && e.shiftKey && toggle) {
 			e.preventDefault();

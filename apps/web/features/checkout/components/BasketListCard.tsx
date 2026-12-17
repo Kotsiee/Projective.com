@@ -168,7 +168,7 @@ export function BasketListCard(props: BasketListCardProps): JSX.Element {
 								aria-expanded={api.expanded ? "true" : "false"}
 								aria-controls={api.panelId}
 								onClick={api.toggle}
-								ref={api.ref as RefObject<HTMLButtonElement>}
+								ref={api.ref as RefObject<HTMLButtonElement | null>}
 							>
 								<Icon name="bookmark" size="2xs" />
 								<span class="bsk-act__label">Add to List</span>

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { Icon } from "@projective/ui/icons";
@@ -118,7 +118,7 @@ export function UserSearchPopover(props: UserSearchPopoverProps): JSX.Element {
 		triggerRef: controlRef,
 	});
 
-	function onInput(e: JSX.TargetedEvent<HTMLInputElement>): void {
+	function onInput(e: TargetedEvent<HTMLInputElement>): void {
 		const value = e.currentTarget.value;
 		text.value = value;
 		focused.value = true;
@@ -133,7 +133,7 @@ export function UserSearchPopover(props: UserSearchPopoverProps): JSX.Element {
 		inputRef.current?.focus();
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLInputElement>): void {
 		if (!open) {
 			if ((e.key === "ArrowDown" || e.key === "ArrowUp") && text.value.trim()) {
 				e.preventDefault();

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import { pageAllowsEngines } from "@features/inspector/core/page-engines.ts";
 import { FileCard } from "@web/features/projects/components/FileCard.tsx";
@@ -70,7 +70,7 @@ export function AssetCard(props: AssetCardProps): JSX.Element {
 	// whole grid on every pointer press.
 	const modifiers = useRef<AssetActivation>(NO_MODIFIERS);
 
-	function captureModifiers(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function captureModifiers(e: TargetedMouseEvent<HTMLDivElement>): void {
 		// `detail === 0` is a keyboard-driven click; a stale modifier from an earlier pointer press must
 		// not leak into it, so it resolves to a plain select.
 		modifiers.current = e.detail === 0
@@ -78,7 +78,7 @@ export function AssetCard(props: AssetCardProps): JSX.Element {
 			: { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey };
 	}
 
-	function onAux(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onAux(e: TargetedMouseEvent<HTMLDivElement>): void {
 		if (e.button !== 1) return;
 		// Middle-press otherwise starts the browser's autoscroll, which fights the workspace's own
 		// Ctrl+wheel density gesture.

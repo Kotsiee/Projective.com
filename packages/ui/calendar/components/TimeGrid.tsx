@@ -40,7 +40,7 @@
  * never arrive. rAF, CSS transitions and CSS `@keyframes` are all frozen in a hidden or background
  * tab, and a grid that needed one would simply be blank there.
  */
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedMouseEvent, TargetedPointerEvent, VNode } from "preact";
 import type { Signal } from "@preact/signals";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
@@ -1425,7 +1425,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 		globalThis.addEventListener("pointercancel", cancel);
 	}
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const ev = e as unknown as PointerEvent;
 		if (ev.pointerType === "touch") {
 			// Only the FIRST finger. A second one is the browser's — it is arriving for a pinch — and
@@ -1616,7 +1616,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 		});
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		// Hover is not a state a finger has. Without this, a touch DRAG would leave a card stuck in its
 		// hovered state under the moving finger — and the gauge-reveal below is a hover affordance whose
 		// whole premise is a pointer that can rest somewhere without pressing.
@@ -1645,7 +1645,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 	 * A right-click: tell the host what is under it — a single card, or the empty slot snapped to the
 	 * create step. A live gesture (a touch long-press drag) keeps the event, so no menu opens over it.
 	 */
-	function onContextMenu(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onContextMenu(e: TargetedMouseEvent<HTMLDivElement>): void {
 		if (gesture.peek()) {
 			e.preventDefault();
 			return;
@@ -1671,7 +1671,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 	}
 
 	/** A double-click on a single card: close what its first click opened, and hand the entry over. */
-	function onDblClick(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onDblClick(e: TargetedMouseEvent<HTMLDivElement>): void {
 		const report = props.onEventDoubleClick;
 		if (!report || gesture.peek()) return;
 		const { hit } = hitAt(e);

@@ -68,12 +68,12 @@ export interface SnapCarouselOptions {
 	/** How many slides the track holds. */
 	count: number;
 	/** The `.ui-carousel-snap` scroll container. */
-	track: RefObject<HTMLElement>;
+	track: RefObject<HTMLElement | null>;
 	/**
 	 * The region whose focus scope the arrow keys act in — typically the carousel's root, so a key
 	 * pressed on the pager steps it too. Defaults to the track.
 	 */
-	root?: RefObject<HTMLElement>;
+	root?: RefObject<HTMLElement | null>;
 	/** Whether `next()` past the last slide and `prev()` before the first wrap around (default `true`). */
 	loop?: boolean;
 	/**

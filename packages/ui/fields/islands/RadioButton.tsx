@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useMemo } from "preact/hooks";
 import "../styles/radio.css";
 import { cx } from "../../core/cx.ts";
@@ -45,7 +45,7 @@ export function RadioButton(props: RadioButtonProps): JSX.Element {
 	const ctrl = useControllable<boolean>(checked, false, onValueChange);
 	const inputId = useId(id, "radio");
 
-	const onChange = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onChange = (e: TargetedEvent<HTMLInputElement>) => {
 		ctrl.set(e.currentTarget.checked);
 	};
 
@@ -158,7 +158,7 @@ export function RadioGroup(props: RadioGroupProps): JSX.Element {
 		}
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>, i: number) => {
 		switch (e.key) {
 			case "ArrowDown":
 			case "ArrowRight":

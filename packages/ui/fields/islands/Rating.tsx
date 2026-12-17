@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX, VNode } from "preact";
+import type { CSSProperties, JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/rating.css";
@@ -112,7 +112,7 @@ export function Rating(props: RatingProps): JSX.Element {
 		if (index1 >= 1 && index1 <= stars) starRefs.current[index1 - 1]?.focus();
 	};
 
-	const onStarKey = (index1: number) => (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+	const onStarKey = (index1: number) => (e: TargetedKeyboardEvent<HTMLButtonElement>) => {
 		if (locked) return;
 		let next = current || index1;
 		switch (e.key) {

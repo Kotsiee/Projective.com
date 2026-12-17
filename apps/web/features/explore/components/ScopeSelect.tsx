@@ -1,5 +1,5 @@
 import "../styles/scope-select.css";
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { cx } from "@ui/core/cx.ts";
@@ -68,7 +68,7 @@ export function ScopeSelect(
 		optionRefs.current[((index % n) + n) % n]?.focus();
 	};
 	const onOptionKey =
-		(index: number, next: SearchScope) => (e: JSX.TargetedKeyboardEvent<HTMLLIElement>) => {
+		(index: number, next: SearchScope) => (e: TargetedKeyboardEvent<HTMLLIElement>) => {
 			switch (e.key) {
 				case "Enter":
 				case " ":

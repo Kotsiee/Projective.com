@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX } from "preact";
+import type { CSSProperties, JSX, KeyboardEventHandler, TargetedEvent } from "preact";
 import { useState } from "preact/hooks";
 import "../styles/field.css";
 import "../styles/password.css";
@@ -27,7 +27,7 @@ export interface PasswordProps extends BaseFieldProps {
 	/** Surface treatment (§ FieldVariant). */
 	variant?: FieldVariant;
 	/** Key handler on the secret input (see `InputTextProps.onKeyDown`). */
-	onKeyDown?: JSX.KeyboardEventHandler<HTMLInputElement>;
+	onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 	class?: string;
 	style?: CSSProperties;
 }
@@ -101,7 +101,7 @@ export function Password(props: PasswordProps): JSX.Element {
 	const meterId = `${inputId}-strength`;
 	const [visible, setVisible] = useState(false);
 
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		ctrl.set(e.currentTarget.value);
 	};
 
@@ -122,7 +122,7 @@ export function Password(props: PasswordProps): JSX.Element {
 				<input
 					id={inputId}
 					name={name}
-					type={visible ? "text" : "password"}
+					type={(visible ? "text" : "password") as "password"}
 					class="ui-field__input ui-password__input"
 					value={currentValue}
 					placeholder={placeholder}

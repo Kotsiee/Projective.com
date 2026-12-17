@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { DndContext, DropIndicator, useSortable } from "@projective/ui/dnd";
@@ -29,7 +29,7 @@ interface RowProps {
 	only: boolean;
 	register: (index: number, el: HTMLInputElement | null) => void;
 	onText: (text: string) => void;
-	onKey: (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => void;
+	onKey: (e: TargetedKeyboardEvent<HTMLInputElement>) => void;
 	onRemove: () => void;
 }
 
@@ -104,7 +104,7 @@ export function ScopeChecklist(props: ScopeChecklistProps): JSX.Element {
 		}, 0);
 	};
 
-	const onKey = (index: number) => (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKey = (index: number) => (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "Backspace" && e.currentTarget.selectionStart !== 0) return;
 		const step = checklistKey(lines, index, e.key, max);
 		if (!step) return;

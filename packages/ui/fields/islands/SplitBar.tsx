@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/split-bar.css";
@@ -125,7 +125,7 @@ export function SplitBar(props: SplitBarProps): JSX.Element {
 	};
 
 	const endDrag = (
-		event: JSX.TargetedPointerEvent<HTMLButtonElement>,
+		event: TargetedPointerEvent<HTMLButtonElement>,
 		commit: boolean,
 	): void => {
 		if (dragging.value === null) return;
@@ -139,7 +139,7 @@ export function SplitBar(props: SplitBarProps): JSX.Element {
 		if (commit && start !== null && start !== value) props.onCommit?.(value);
 	};
 
-	const onPointerDown = (index: number) => (event: JSX.TargetedPointerEvent<HTMLButtonElement>) => {
+	const onPointerDown = (index: number) => (event: TargetedPointerEvent<HTMLButtonElement>) => {
 		if (readOnly || event.button !== 0 || handleRange(value, index).locked) return;
 		dragging.value = index;
 		dragStart.current = value;
@@ -150,13 +150,13 @@ export function SplitBar(props: SplitBarProps): JSX.Element {
 		event.currentTarget.focus();
 	};
 
-	const onPointerMove = (index: number) => (event: JSX.TargetedPointerEvent<HTMLButtonElement>) => {
+	const onPointerMove = (index: number) => (event: TargetedPointerEvent<HTMLButtonElement>) => {
 		if (dragging.value !== index) return;
 		const boundary = boundaryAtPointer(event.clientX);
 		if (boundary !== null) emit(dragHandleTo(value, index, boundary), "drag");
 	};
 
-	const onKeyDown = (index: number) => (event: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+	const onKeyDown = (index: number) => (event: TargetedKeyboardEvent<HTMLButtonElement>) => {
 		if (event.key === "Escape" && dragging.value !== null) {
 			event.preventDefault();
 			const start = dragStart.current;

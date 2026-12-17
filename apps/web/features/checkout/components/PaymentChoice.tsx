@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent } from "preact";
 import { resolveCardArt } from "@projective/types/finance";
 import { Badge, MetaLine, PaymentCard, PaymentCardOption } from "@projective/ui/display";
 import { useCurrencyView } from "@projective/ui/display/money";
@@ -305,7 +305,7 @@ export function PaymentMethodChooser(props: PaymentMethodChooserProps): JSX.Elem
 		document.getElementById(routeHeadId(route))?.focus();
 	};
 
-	const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const id = (event.target as HTMLElement | null)?.id ?? "";
 		const at = routes.findIndex((route) => routeHeadId(route) === id);
 		if (at < 0) return;
@@ -535,7 +535,7 @@ export function CardChooser(props: CardChooserProps): JSX.Element | null {
 		document.getElementById(cardOptionId(card.id))?.focus();
 	};
 
-	const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const active = (event.target as HTMLElement | null)?.id ?? "";
 		const prefix = cardOptionId("");
 		const cardId = active.startsWith(prefix) ? active.slice(prefix.length) : null;

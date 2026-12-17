@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import { cx } from "../../core/cx.ts";
 import type { MenuItem } from "../../types/mod.ts";
 import { Icon, ICON_PATHS, type IconName } from "../../icons/mod.ts";
@@ -10,9 +10,9 @@ import { isEmptyRow, isSubmenu, opensOnContextMenu, rowAccess } from "../core/me
 // #region Props
 /** Row event handlers, each receiving the row's index within its level. */
 export interface ActionMenuRowHandlers {
-	onKeyDown: (event: JSX.TargetedKeyboardEvent<HTMLElement>, index: number) => void;
-	onKeyUp: (event: JSX.TargetedKeyboardEvent<HTMLElement>) => void;
-	onClick: (event: JSX.TargetedMouseEvent<HTMLElement>, index: number) => void;
+	onKeyDown: (event: TargetedKeyboardEvent<HTMLElement>, index: number) => void;
+	onKeyUp: (event: TargetedKeyboardEvent<HTMLElement>) => void;
+	onClick: (event: TargetedMouseEvent<HTMLElement>, index: number) => void;
 }
 
 /** Props for {@link ActionMenuRows}. */
@@ -121,9 +121,9 @@ export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 			"aria-expanded": parent ? open : undefined,
 			"aria-controls": open && flyoutId ? flyoutId : undefined,
 			"aria-describedby": reasonId,
-			onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => handlers.onKeyDown(e, index),
+			onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => handlers.onKeyDown(e, index),
 			onKeyUp: handlers.onKeyUp,
-			onClick: (e: JSX.TargetedMouseEvent<HTMLElement>) => handlers.onClick(e, index),
+			onClick: (e: TargetedMouseEvent<HTMLElement>) => handlers.onClick(e, index),
 		};
 
 		// Every `url` row is an anchor — a split parent included — so a middle-click opens a new tab.

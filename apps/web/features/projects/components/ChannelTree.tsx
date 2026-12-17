@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedMouseEvent } from "preact";
 import { Avatar } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
 import { Tooltip } from "@projective/ui/feedback";
@@ -270,7 +270,7 @@ export interface ChannelTreeProps {
 	/** Whether the viewer authors stages here (`BoardAccess.canAddStage`, Decision #421). */
 	canCreateStage: boolean;
 	/** Open the Create stage popover on the pressed button. */
-	onCreateStage: (event: JSX.TargetedMouseEvent<HTMLButtonElement>) => void;
+	onCreateStage: (event: TargetedMouseEvent<HTMLButtonElement>) => void;
 	/** Active quick-filter facets (OR-combined); empty → show everything. */
 	filters: ChannelFilterKey[];
 	/** The open channel's route segment — highlights its row; re-derived on Partial navigation. */

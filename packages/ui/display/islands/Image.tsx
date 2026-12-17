@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useRef, useState } from "preact/hooks";
 import "../styles/image.css";
 import { cx } from "../../core/cx.ts";
@@ -90,14 +90,14 @@ export function Image(props: ImageProps): JSX.Element {
 	// the image tracks the pointer 1:1 instead of chasing it.
 	const [panning, setPanning] = useState(false);
 	const stagePress = useBackdropPress(close);
-	const onStagePointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onStagePointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		stagePress.onPointerDown(e);
 		if (zoom <= 1) return;
 		drag.current = { px: e.clientX, py: e.clientY, ox: pan.x, oy: pan.y };
 		setPanning(true);
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	};
-	const onStagePointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onStagePointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!drag.current) return;
 		setPan({
 			x: drag.current.ox + (e.clientX - drag.current.px),
@@ -110,7 +110,7 @@ export function Image(props: ImageProps): JSX.Element {
 	};
 	// #endregion
 
-	const onOverlayKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onOverlayKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (e.key === "+" || e.key === "=") {
 			e.preventDefault();
 			zoomBy(ZOOM_STEP);

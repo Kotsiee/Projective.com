@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedDragEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { calendarTime } from "@projective/ui/calendar";
@@ -101,7 +101,7 @@ export function CalendarImportPopover(props: CalendarImportPopoverProps): JSX.El
 		requestImport(chosen);
 	}
 
-	function onDrop(e: JSX.TargetedDragEvent<HTMLLabelElement>): void {
+	function onDrop(e: TargetedDragEvent<HTMLLabelElement>): void {
 		e.preventDefault();
 		dragging.value = false;
 		const file = e.dataTransfer?.files?.[0];
@@ -132,7 +132,7 @@ export function CalendarImportPopover(props: CalendarImportPopoverProps): JSX.El
 				<Tooltip content="Import calendar" density="compact">
 					<button
 						type="button"
-						ref={api.ref as RefObject<HTMLButtonElement>}
+						ref={api.ref as RefObject<HTMLButtonElement | null>}
 						class={props.triggerClass}
 						aria-label="Import calendar"
 						aria-haspopup="dialog"

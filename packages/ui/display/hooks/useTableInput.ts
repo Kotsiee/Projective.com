@@ -3,7 +3,13 @@
  * virtualized list binds four listeners however many rows it shows. Owns the selection anchor and
  * the roving row focus; the handlers are stable across renders and read the latest rows through a ref.
  */
-import type { JSX, RefObject } from "preact";
+import type {
+	RefObject,
+	TargetedFocusEvent,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	TargetedPointerEvent,
+} from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import { useMemo, useRef } from "preact/hooks";
 import type { SelectionMode } from "../types/data-table.ts";
@@ -16,7 +22,7 @@ const CONTROL =
 export interface TableInputOptions<T> {
 	rows: readonly T[];
 	keys: readonly string[];
-	bodyRef: RefObject<HTMLElement>;
+	bodyRef: RefObject<HTMLElement | null>;
 	selectionMode: SelectionMode;
 	getSelection: () => ReadonlySet<string>;
 	setSelection: (next: ReadonlySet<string>) => void;
@@ -40,12 +46,12 @@ export interface TableInput {
 	select: (gesture: SelectionGesture) => void;
 	/** The row that takes Tab focus (roving tabindex). */
 	tabKey: string | null;
-	onClick: (e: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
-	onMouseDown: (e: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
-	onPointerDown: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-	onDblClick: (e: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
-	onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => void;
-	onFocusIn: (e: JSX.TargetedFocusEvent<HTMLDivElement>) => void;
+	onClick: (e: TargetedMouseEvent<HTMLDivElement>) => void;
+	onMouseDown: (e: TargetedMouseEvent<HTMLDivElement>) => void;
+	onPointerDown: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+	onDblClick: (e: TargetedMouseEvent<HTMLDivElement>) => void;
+	onKeyDown: (e: TargetedKeyboardEvent<HTMLDivElement>) => void;
+	onFocusIn: (e: TargetedFocusEvent<HTMLDivElement>) => void;
 }
 
 interface Hit<T> {
@@ -104,13 +110,13 @@ export function useTableInput<T>(opts: TableInputOptions<T>): TableInput {
 			return key;
 		};
 
-		const onMouseDown = (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+		const onMouseDown = (e: TargetedMouseEvent<HTMLDivElement>) => {
 			if (latest.current.selectionMode !== "none" && e.shiftKey && rowAt(e.target)) {
 				e.preventDefault();
 			}
 		};
 
-		const onClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+		const onClick = (e: TargetedMouseEvent<HTMLDivElement>) => {
 			const o = latest.current;
 			const hit = rowAt(e.target);
 			if (!hit) return;
@@ -139,11 +145,11 @@ export function useTableInput<T>(opts: TableInputOptions<T>): TableInput {
 			else if (selectable) select({ kind: "row", id: hit.key, ctrl: false, shift: false });
 		};
 
-		const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+		const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 			pointerType.current = e.pointerType;
 		};
 
-		const onDblClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+		const onDblClick = (e: TargetedMouseEvent<HTMLDivElement>) => {
 			const o = latest.current;
 			if (o.activateOn !== "dblclick" || !o.onRowActivate) return;
 			if (e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -154,7 +160,7 @@ export function useTableInput<T>(opts: TableInputOptions<T>): TableInput {
 			o.onRowActivate(hit.row, e);
 		};
 
-		const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+		const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 			const o = latest.current;
 			const target = e.target as HTMLElement;
 			if (target.matches("input,textarea,select,[contenteditable]")) return;
@@ -215,7 +221,7 @@ export function useTableInput<T>(opts: TableInputOptions<T>): TableInput {
 			}
 		};
 
-		const onFocusIn = (e: JSX.TargetedFocusEvent<HTMLDivElement>) => {
+		const onFocusIn = (e: TargetedFocusEvent<HTMLDivElement>) => {
 			const hit = rowAt(e.target);
 			if (hit && focusKey.peek() !== hit.key) focusKey.value = hit.key;
 		};

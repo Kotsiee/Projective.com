@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedDragEvent, VNode } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import type { Signal } from "@preact/signals";
@@ -231,13 +231,13 @@ export function FileUpload(props: FileUploadProps): JSX.Element {
 	// #endregion
 
 	// #region DnD
-	const onDrop = (e: JSX.TargetedDragEvent<HTMLElement>) => {
+	const onDrop = (e: TargetedDragEvent<HTMLElement>) => {
 		e.preventDefault();
 		dragging.value = false;
 		if (disabled) return;
 		if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
 	};
-	const onDragOver = (e: JSX.TargetedDragEvent<HTMLElement>) => {
+	const onDragOver = (e: TargetedDragEvent<HTMLElement>) => {
 		e.preventDefault();
 		if (!disabled) dragging.value = true;
 	};

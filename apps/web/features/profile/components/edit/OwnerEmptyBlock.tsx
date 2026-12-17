@@ -25,7 +25,7 @@ export interface OwnerEmptyBlockProps {
 	/** Opens the editor in place. */
 	onAdd?: () => void;
 	/** The control's element, so a closed editor can hand focus back to it. */
-	buttonRef?: RefObject<HTMLButtonElement>;
+	buttonRef?: RefObject<HTMLButtonElement | null>;
 	/** Where the block is filled instead, for one edited off the page. */
 	href?: string;
 	/** `aria-controls` — the block the editor opens in. */

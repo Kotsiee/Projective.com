@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedSubmitEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { Button, InputText } from "@projective/ui/fields";
@@ -34,7 +34,7 @@ export function PdfPasswordPrompt({ request }: PdfPasswordPromptProps): JSX.Elem
 		return () => clearTimeout(timer);
 	}, [request, inputId]);
 
-	const onSubmit = (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
+	const onSubmit = (event: TargetedSubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		if (password.value.length === 0) return;
 		request.submit(password.value);

@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/steps.css";
 import { cx } from "../../core/cx.ts";
@@ -71,7 +71,7 @@ export function Steps(props: StepsProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		let moved = true;
 		if (e.key === "ArrowRight" || e.key === "ArrowDown") nav.move(1);
 		else if (e.key === "ArrowLeft" || e.key === "ArrowUp") nav.move(-1);
@@ -118,7 +118,7 @@ export function Steps(props: StepsProps): JSX.Element {
 						"aria-disabled": disabled || undefined,
 						tabIndex: i === nav.active.value ? 0 : -1,
 						onFocus: () => nav.reset(i),
-						onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
+						onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
 						ref: (el: HTMLElement | null) => {
 							if (el) stepRefs.current.set(i, el);
 							else stepRefs.current.delete(i);

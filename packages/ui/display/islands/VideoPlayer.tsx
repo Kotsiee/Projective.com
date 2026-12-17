@@ -1,4 +1,12 @@
-import type { ComponentChildren, JSX } from "preact";
+import type {
+	ComponentChildren,
+	JSX,
+	TargetedEvent,
+	TargetedFocusEvent,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	TargetedPointerEvent,
+} from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/video-player.css";
@@ -278,7 +286,7 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		return pointerRatio(e.clientX, rect.left, rect.width, rtl);
 	}
 
-	function onSeekPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onSeekPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (e.button !== 0) return;
 		e.stopPropagation();
 		e.preventDefault();
@@ -294,14 +302,14 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		seek(ratio);
 	}
 
-	function onSeekPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onSeekPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (dragging.value !== "seek") return;
 		const ratio = sliderRatio(e, e.currentTarget);
 		scrub.value = ratio;
 		seek(ratio);
 	}
 
-	function onSeekPointerUp(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onSeekPointerUp(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (dragging.value !== "seek") return;
 		const target = e.currentTarget;
 		if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
@@ -310,7 +318,7 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		if (tapped.value && playing.value) scheduleHide();
 	}
 
-	function onSeekKey(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onSeekKey(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		if (e.key === " " || e.key === "Enter") {
 			e.preventDefault();
 			togglePlay();
@@ -322,7 +330,7 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		seek(next);
 	}
 
-	function onVolumePointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onVolumePointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (e.button !== 0) return;
 		e.stopPropagation();
 		e.preventDefault();
@@ -336,12 +344,12 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		setVolume(sliderRatio(e, target));
 	}
 
-	function onVolumePointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onVolumePointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (dragging.value !== "volume") return;
 		setVolume(sliderRatio(e, e.currentTarget));
 	}
 
-	function onVolumePointerUp(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onVolumePointerUp(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (dragging.value !== "volume") return;
 		const target = e.currentTarget;
 		if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
@@ -349,7 +357,7 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		if (tapped.value && playing.value) scheduleHide();
 	}
 
-	function onVolumeKey(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onVolumeKey(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const next = stepRatio(effectiveVolume(), e.key);
 		if (next === null) return;
 		e.preventDefault();
@@ -362,11 +370,11 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 	// #endregion
 
 	// #region Surface — a click toggles playback; on touch a tap reveals
-	function onSurfacePointerDown(e: JSX.TargetedPointerEvent<HTMLVideoElement>): void {
+	function onSurfacePointerDown(e: TargetedPointerEvent<HTMLVideoElement>): void {
 		press.current = { x: e.clientX, y: e.clientY, type: e.pointerType };
 	}
 
-	function onSurfaceClick(e: JSX.TargetedMouseEvent<HTMLVideoElement>): void {
+	function onSurfaceClick(e: TargetedMouseEvent<HTMLVideoElement>): void {
 		const start = press.current;
 		press.current = null;
 		if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_SLOP_PX) return;
@@ -379,11 +387,11 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		togglePlay();
 	}
 
-	function onPointerEnter(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerEnter(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (e.pointerType !== "touch") hover.value = true;
 	}
 
-	function onPointerLeave(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerLeave(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (e.pointerType !== "touch") hover.value = false;
 	}
 
@@ -392,7 +400,7 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 	 * button it lands on, and counting that would pin the controls to a tile after every press even
 	 * once the pointer has left — so the engine's own `:focus-visible` heuristic decides.
 	 */
-	function onFocusIn(e: JSX.TargetedFocusEvent<HTMLDivElement>): void {
+	function onFocusIn(e: TargetedFocusEvent<HTMLDivElement>): void {
 		const target = e.target as Element | null;
 		let visible = true;
 		try {
@@ -403,7 +411,7 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		focusWithin.value = visible;
 	}
 
-	function onFocusOut(e: JSX.TargetedFocusEvent<HTMLDivElement>): void {
+	function onFocusOut(e: TargetedFocusEvent<HTMLDivElement>): void {
 		const next = e.relatedTarget as Node | null;
 		if (next && e.currentTarget.contains(next)) return;
 		focusWithin.value = false;
@@ -441,21 +449,21 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 		props.onError?.();
 	}
 
-	function onMediaTime(e: JSX.TargetedEvent<HTMLVideoElement>): void {
+	function onMediaTime(e: TargetedEvent<HTMLVideoElement>): void {
 		if (dragging.value === "seek") return;
 		current.value = e.currentTarget.currentTime;
 	}
 
-	function onMediaDuration(e: JSX.TargetedEvent<HTMLVideoElement>): void {
+	function onMediaDuration(e: TargetedEvent<HTMLVideoElement>): void {
 		duration.value = e.currentTarget.duration;
 	}
 
-	function onMediaVolume(e: JSX.TargetedEvent<HTMLVideoElement>): void {
+	function onMediaVolume(e: TargetedEvent<HTMLVideoElement>): void {
 		muted.value = e.currentTarget.muted;
 		volume.value = e.currentTarget.volume;
 	}
 
-	function onMediaRate(e: JSX.TargetedEvent<HTMLVideoElement>): void {
+	function onMediaRate(e: TargetedEvent<HTMLVideoElement>): void {
 		rate.value = e.currentTarget.playbackRate;
 	}
 	// #endregion

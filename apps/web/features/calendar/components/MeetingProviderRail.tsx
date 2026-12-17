@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { MEETING_PROVIDER_LABEL, type MeetingProvider } from "@projective/types/scheduling";
@@ -44,7 +44,7 @@ export function MeetingProviderMark(props: { provider: MeetingProvider }): JSX.E
 export function MeetingProviderRail(props: MeetingProviderRailProps): JSX.Element {
 	const checked = RAIL.findIndex((r) => r.value === props.value);
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, i: number): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLButtonElement>, i: number): void {
 		const n = RAIL.length;
 		const next = e.key === "ArrowRight" || e.key === "ArrowDown"
 			? (i + 1) % n

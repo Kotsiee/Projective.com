@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { ProgressiveImage } from "@projective/ui/display/image";
 import { assetMediaSrc, assetPlaceholder } from "@features/files/core/asset-media.ts";
@@ -12,7 +12,7 @@ export interface PreviewTrayProps {
 	index: number;
 	onSelect: (index: number) => void;
 	/** Arrow keys page through the group while focus is in the tray. */
-	onKeyDown?: (event: JSX.TargetedKeyboardEvent<HTMLElement>) => void;
+	onKeyDown?: (event: TargetedKeyboardEvent<HTMLElement>) => void;
 }
 
 function Thumb({ file }: { file: AssetItem }): JSX.Element {

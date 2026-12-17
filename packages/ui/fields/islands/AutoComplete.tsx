@@ -1,4 +1,4 @@
-import type { JSX, RefObject, VNode } from "preact";
+import type { JSX, RefObject, TargetedEvent, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/autocomplete.css";
@@ -105,7 +105,7 @@ export interface AutoCompleteProps extends BaseFieldProps {
 	/** Class for the `<input>` itself (the host's field class in `bare` mode). */
 	inputClass?: string;
 	/** The element the panel aligns to and matches the width of (default: the control). */
-	anchorRef?: RefObject<HTMLElement>;
+	anchorRef?: RefObject<HTMLElement | null>;
 	class?: string;
 }
 // #endregion
@@ -316,7 +316,7 @@ export function AutoComplete(props: AutoCompleteProps): JSX.Element {
 		if (timer.current !== undefined) clearTimeout(timer.current);
 		timer.current = setTimeout(() => onComplete?.(q), delay) as unknown as number;
 	};
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		const q = e.currentTarget.value;
 		query.value = q;
 		if (freeText && !multiple) ctrl.set(q);
@@ -353,7 +353,7 @@ export function AutoComplete(props: AutoCompleteProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		const native = e as unknown as KeyboardEvent;
 		if (e.key === "Backspace" && multiple && query.peek() === "") {
 			const cur = ctrl.get();

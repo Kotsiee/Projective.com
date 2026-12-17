@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { type HrefContext, isModifiedClick, itemHref } from "../core/routing.ts";
 import type { ExploreItem } from "../types/explore-types.ts";
@@ -26,7 +26,7 @@ export function CardLink(
 			href={itemHref(item, ctx)}
 			aria-label={mask(label)}
 			onClick={onSelect
-				? (e: JSX.TargetedMouseEvent<HTMLAnchorElement>) => {
+				? (e: TargetedMouseEvent<HTMLAnchorElement>) => {
 					if (isModifiedClick(e as unknown as MouseEvent)) return;
 					e.preventDefault();
 					onSelect(item);

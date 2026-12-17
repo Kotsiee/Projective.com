@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
@@ -138,7 +138,7 @@ export function SignInChangeDialog(props: SignInChangeDialogProps): JSX.Element 
 										autoComplete="current-password"
 										status={fieldError.value ? "invalid" : "default"}
 										fluid
-										onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+										onKeyDown={(event: TargetedKeyboardEvent<HTMLInputElement>) => {
 											if (event.key === "Enter") {
 												event.preventDefault();
 												void confirm();

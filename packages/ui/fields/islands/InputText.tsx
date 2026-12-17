@@ -1,4 +1,11 @@
-import type { CSSProperties, JSX, VNode } from "preact";
+import type {
+	CSSProperties,
+	FocusEventHandler,
+	JSX,
+	KeyboardEventHandler,
+	TargetedEvent,
+	VNode,
+} from "preact";
 import "../styles/field.css";
 import "../styles/input.css";
 import { cx } from "../../core/cx.ts";
@@ -35,14 +42,14 @@ export interface InputTextProps extends BaseFieldProps {
 	 * been touched yet" is the standard way a form avoids showing a required error before the user
 	 * has had a turn, and a prop that only works by accident is not a contract.
 	 */
-	onBlur?: JSX.FocusEventHandler<HTMLInputElement>;
+	onBlur?: FocusEventHandler<HTMLInputElement>;
 	/** Focus handler (see {@link InputTextProps.onBlur}). */
-	onFocus?: JSX.FocusEventHandler<HTMLInputElement>;
+	onFocus?: FocusEventHandler<HTMLInputElement>;
 	/**
 	 * Key handler. Declared for the same reason as `onBlur`: a form that moves focus on Enter
 	 * (identifier → password) rather than submitting is a contract the field has to honour by name.
 	 */
-	onKeyDown?: JSX.KeyboardEventHandler<HTMLInputElement>;
+	onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 	/**
 	 * The label a virtual keyboard puts on its Enter key — `next` on a field a form walks forward
 	 * from, `go` on the one that submits it. A hint to the keyboard only: what Enter actually DOES
@@ -100,7 +107,7 @@ export function InputText(props: InputTextProps): JSX.Element {
 	const inputId = useId(id, "input");
 	const isFluid = fluid || block;
 
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		ctrl.set(e.currentTarget.value);
 	};
 
@@ -129,7 +136,7 @@ export function InputText(props: InputTextProps): JSX.Element {
 			<input
 				id={inputId}
 				name={name}
-				type={type}
+				type={type as "text"}
 				class="ui-field__input ui-input__input"
 				value={ctrl.signal.value}
 				placeholder={placeholder}

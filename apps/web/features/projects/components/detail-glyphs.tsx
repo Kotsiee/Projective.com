@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, SVGAttributes } from "preact";
 import {
 	type EngagementArchetype,
 	engagementArchetype,
@@ -19,7 +19,7 @@ import { laneHasView } from "../core/view-sets.ts";
  */
 
 // #region Base
-function Svg(props: JSX.SVGAttributes<SVGSVGElement>): JSX.Element {
+function Svg(props: SVGAttributes<SVGSVGElement>): JSX.Element {
 	return <IconShell {...props} />;
 }
 // #endregion

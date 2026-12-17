@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Avatar, MetaLine } from "@projective/ui/display";
@@ -54,7 +54,7 @@ export function WorkInspector(props: WorkInspectorProps): JSX.Element {
 	const close = () => (open.value = false);
 	const go = (dir: 1 | -1) => (index.value = stepIndex(index.peek(), items.length, dir));
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (!many || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
 		const field = (e.target as HTMLElement).closest("input, textarea, [contenteditable]");
 		if (field) return;

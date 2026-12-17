@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX } from "preact";
+import type { CSSProperties, JSX, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/slider.css";
 import { cx } from "../../core/cx.ts";
@@ -156,7 +156,7 @@ export function Slider(props: SliderProps): JSX.Element {
 	// #endregion
 
 	// #region Pointer interaction
-	const onHandleDown = (index: number) => (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHandleDown = (index: number) => (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (locked) return;
 		e.preventDefault();
 		try {
@@ -169,12 +169,12 @@ export function Slider(props: SliderProps): JSX.Element {
 		dragging.current = index;
 	};
 
-	const onHandleMove = (index: number) => (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHandleMove = (index: number) => (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragging.current !== index) return;
 		setHandle(index, valueFromPointer(e.clientX, e.clientY));
 	};
 
-	const onHandleUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHandleUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragging.current === null) return;
 		if (e.currentTarget.hasPointerCapture(e.pointerId)) {
 			e.currentTarget.releasePointerCapture(e.pointerId);
@@ -186,7 +186,7 @@ export function Slider(props: SliderProps): JSX.Element {
 	 * A press on the bare track jumps the nearest handle there AND keeps tracking until release, so
 	 * "click, then drag" is one gesture. A press that started on a handle is the handle's own.
 	 */
-	const onTrackDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onTrackDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (locked || e.button !== 0) return;
 		if ((e.target as HTMLElement).closest?.(".ui-slider__handle")) return;
 		const target = valueFromPointer(e.clientX, e.clientY);
@@ -202,12 +202,12 @@ export function Slider(props: SliderProps): JSX.Element {
 		e.currentTarget.querySelector<HTMLElement>(`[data-handle="${index}"]`)?.focus();
 	};
 
-	const onTrackMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onTrackMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (trackDrag.current === null) return;
 		setHandle(trackDrag.current, valueFromPointer(e.clientX, e.clientY));
 	};
 
-	const onTrackUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onTrackUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (trackDrag.current === null) return;
 		if (e.currentTarget.hasPointerCapture(e.pointerId)) {
 			e.currentTarget.releasePointerCapture(e.pointerId);
@@ -217,7 +217,7 @@ export function Slider(props: SliderProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard interaction
-	const onHandleKey = (index: number) => (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onHandleKey = (index: number) => (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (locked) return;
 		let next: number | undefined;
 		switch (e.key) {

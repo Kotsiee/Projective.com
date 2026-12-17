@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { HintPopover } from "../../../feedback/islands/HintPopover.tsx";
@@ -291,7 +291,7 @@ function MonthDayGrid(props: MonthDayGridProps): JSX.Element {
 		onChange([...next].sort((a, b) => (a < 0 ? 99 - a : a) - (b < 0 ? 99 - b : b)));
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
 		const at = buttons.indexOf(e.target as HTMLButtonElement);
 		if (at < 0) return;

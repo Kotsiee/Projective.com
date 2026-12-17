@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { Avatar } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
 import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
@@ -79,7 +79,7 @@ export function BillingContextSwitcher(props: BillingContextSwitcherProps): JSX.
 	 * Arrow-key navigation with selection following focus — the radiogroup pattern, and the same
 	 * behaviour the retired tab strip implemented, so nothing was lost with it.
 	 */
-	const move = (event: JSX.TargetedKeyboardEvent<HTMLButtonElement>, index: number): void => {
+	const move = (event: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void => {
 		const last = contexts.length - 1;
 		let next = index;
 		if (event.key === "ArrowRight" || event.key === "ArrowDown") {

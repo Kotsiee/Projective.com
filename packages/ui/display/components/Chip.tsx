@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import "../styles/chip.css";
 import { cx } from "../../core/cx.ts";
 import { Icon } from "../../icons/mod.ts";
@@ -31,12 +31,12 @@ export function Chip(props: ChipProps): JSX.Element {
 	const { label, image, icon, removable, onRemove, class: className, "aria-label": ariaLabel } =
 		props;
 
-	const onRemoveClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => {
+	const onRemoveClick = (e: TargetedMouseEvent<HTMLButtonElement>) => {
 		e.stopPropagation();
 		onRemove?.();
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLSpanElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLSpanElement>) => {
 		if (!removable) return;
 		if (e.key === "Backspace" || e.key === "Delete" || e.key === "Enter") {
 			e.preventDefault();

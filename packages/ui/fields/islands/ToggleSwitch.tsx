@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import "../styles/switch.css";
 import { cx } from "../../core/cx.ts";
 import { useControllable } from "../hooks/useControllable.ts";
@@ -49,7 +49,7 @@ export function ToggleSwitch(props: ToggleSwitchProps): JSX.Element {
 		ctrl.set(!ctrl.get());
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLButtonElement>) => {
 		if (e.key === " " || e.key === "Enter") {
 			e.preventDefault();
 			toggle();

@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/menubar.css";
@@ -80,7 +80,7 @@ function MenubarSub(props: SubProps): VNode {
 		}
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		switch (e.key) {
 			case "ArrowDown":
 				e.preventDefault();
@@ -170,7 +170,7 @@ function MenubarSub(props: SubProps): VNode {
 							rowRefs.current[i] = el;
 							anchors.current[i].current = el;
 						},
-						onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
+						onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
 						onMouseEnter: () => {
 							openIndex.value = sub && !item.disabled ? i : -1;
 							rowRefs.current[i]?.focus();
@@ -282,7 +282,7 @@ export function Menubar(props: MenubarProps): JSX.Element {
 				?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus()
 		);
 	};
-	const onTopKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onTopKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		switch (e.key) {
 			case "ArrowRight":
 				e.preventDefault();
@@ -462,7 +462,7 @@ export function Menubar(props: MenubarProps): JSX.Element {
 									topRefs.current[i] = el;
 									topAnchors.current[i].current = el;
 								},
-								onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onTopKeyDown(e, i),
+								onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onTopKeyDown(e, i),
 								onMouseEnter: () => {
 									if (openTop.value >= 0 && sub && !item.disabled) openTop.value = i;
 								},

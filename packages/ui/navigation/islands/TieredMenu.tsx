@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/tieredmenu.css";
@@ -80,7 +80,7 @@ function TieredLevel(props: LevelProps): VNode {
 		}
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		switch (e.key) {
 			case "ArrowDown":
 				e.preventDefault();
@@ -169,7 +169,7 @@ function TieredLevel(props: LevelProps): VNode {
 						rowRefs.current[i] = el;
 						anchorRefs.current[i].current = el;
 					},
-					onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
+					onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
 					onMouseEnter: () => {
 						if (sub && !item.disabled) openIndex.value = i;
 						else openIndex.value = -1;

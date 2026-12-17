@@ -1,4 +1,10 @@
-import type { JSX } from "preact";
+import type {
+	JSX,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	TargetedPointerEvent,
+	TargetedWheelEvent,
+} from "preact";
 import { useRef } from "preact/hooks";
 import "../styles/zoom-slider.css";
 import { cx } from "../../core/cx.ts";
@@ -96,7 +102,7 @@ function ZoomStepButton({ direction, disabled, onStep }: ZoomStepButtonProps): J
 			disabled={disabled}
 			data-holding={hold.holding.value ? "true" : undefined}
 			{...hold.handlers}
-			onClick={(e: JSX.TargetedMouseEvent<HTMLButtonElement>) => {
+			onClick={(e: TargetedMouseEvent<HTMLButtonElement>) => {
 				if (e.detail === 0) onStep(direction, e.ctrlKey || e.metaKey);
 			}}
 		/>
@@ -158,17 +164,17 @@ export function ZoomSlider(props: ZoomSliderProps): JSX.Element {
 		write(min + ratio * (max - min), "drag");
 	};
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (locked || e.button !== 0) return;
 		dragging.current = true;
 		e.currentTarget.setPointerCapture(e.pointerId);
 		setFromClientX(e.clientX);
 	};
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!dragging.current) return;
 		setFromClientX(e.clientX);
 	};
-	const onPointerUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!dragging.current) return;
 		dragging.current = false;
 		if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -176,13 +182,13 @@ export function ZoomSlider(props: ZoomSliderProps): JSX.Element {
 		}
 	};
 
-	const onWheel = (e: JSX.TargetedWheelEvent<HTMLDivElement>) => {
+	const onWheel = (e: TargetedWheelEvent<HTMLDivElement>) => {
 		if (locked || !(e.ctrlKey || e.metaKey) || e.deltaY === 0) return;
 		e.preventDefault();
 		stepBy(e.deltaY < 0 ? 1 : -1, false);
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (locked) return;
 		let next: number | null = null;
 		if (e.key === "ArrowRight" || e.key === "ArrowUp") next = v + step;

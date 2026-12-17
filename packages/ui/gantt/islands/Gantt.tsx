@@ -27,7 +27,7 @@
  * NO FRAME IS EVER REQUIRED: the store's writes are synchronous, the paint runs in a layout effect,
  * and every rAF loop is decoration over geometry that is already correct.
  */
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import type { Signal } from "@preact/signals";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
@@ -716,7 +716,7 @@ export default function Gantt(props: GanttProps): JSX.Element {
 		globalThis.addEventListener("pointercancel", cancel);
 	}
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const ev = e as unknown as PointerEvent;
 		if (ev.pointerType === "touch") {
 			if (ev.isPrimary !== false) beginTouch(ev);
@@ -804,7 +804,7 @@ export default function Gantt(props: GanttProps): JSX.Element {
 		expandSpring.set(wants ? pal.rowExpand : 0);
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const ev = e as unknown as PointerEvent;
 		if (ev.pointerType === "touch") return;
 		if (gesture.peek() || store.fly.peek()) return;
@@ -823,7 +823,7 @@ export default function Gantt(props: GanttProps): JSX.Element {
 		}
 	}
 
-	function onDblClick(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onDblClick(e: TargetedMouseEvent<HTMLDivElement>): void {
 		const report = props.onDoubleClickItem;
 		if (!report || gesture.peek() || store.fly.peek()) return;
 		const { hit } = hitAt(e);
@@ -869,7 +869,7 @@ export default function Gantt(props: GanttProps): JSX.Element {
 	}
 
 	const a11yRef = useRef<HTMLDivElement>(null);
-	function onRegionKey(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onRegionKey(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		const ev = e as unknown as KeyboardEvent;
 		const ctrl = ev.ctrlKey || ev.metaKey;
 		if (ev.key === "Escape") {

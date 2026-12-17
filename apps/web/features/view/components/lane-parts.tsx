@@ -81,7 +81,7 @@ export function LaneMenu(
 			trigger={(api) => (
 				<button
 					type="button"
-					ref={api.ref as RefObject<HTMLButtonElement>}
+					ref={api.ref as RefObject<HTMLButtonElement | null>}
 					class="evp-lane__kebab"
 					aria-label={menuLabel}
 					aria-expanded={api.expanded ? "true" : "false"}

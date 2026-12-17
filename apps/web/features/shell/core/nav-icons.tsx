@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { SVGAttributes, VNode } from "preact";
 import { IconShell } from "@projective/ui/icons";
 import type { IconName } from "./nav-icon-names.ts";
 
@@ -187,7 +187,7 @@ const PATHS: Record<IconName, VNode> = {
  * carries the accessible name). Extra SVG props (e.g. `class`) are forwarded to the root `<svg>`.
  */
 export function NavIcon(
-	{ name, ...svg }: { name: IconName } & JSX.SVGAttributes<SVGSVGElement>,
+	{ name, ...svg }: { name: IconName } & SVGAttributes<SVGSVGElement>,
 ): VNode {
 	return <IconShell {...svg}>{PATHS[name]}</IconShell>;
 }

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { AriaAttributes, JSX, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import "../styles/checkbox.css";
 import { cx } from "../../core/cx.ts";
 import { useControllable } from "../hooks/useControllable.ts";
@@ -64,7 +64,7 @@ export function Checkbox(props: CheckboxProps): JSX.Element {
 	const ctrl = useControllable<boolean>(value, false, onValueChange);
 	const inputId = useId(id, "checkbox");
 
-	const onChange = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onChange = (e: TargetedEvent<HTMLInputElement>) => {
 		if (readOnly) {
 			e.currentTarget.checked = ctrl.get();
 			return;
@@ -185,14 +185,14 @@ export function TriStateCheckbox(props: TriStateCheckboxProps): JSX.Element {
 		ctrl.set(nextTriState(ctrl.get()));
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLButtonElement>) => {
 		if (e.key === " " || e.key === "Enter") {
 			e.preventDefault();
 			cycle();
 		}
 	};
 
-	const ariaChecked: JSX.AriaAttributes["aria-checked"] = state === null
+	const ariaChecked: AriaAttributes["aria-checked"] = state === null
 		? "mixed"
 		: state
 		? "true"

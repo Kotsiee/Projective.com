@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { useDismiss } from "@projective/ui/hooks";
@@ -32,7 +32,7 @@ export interface PreviewHeaderProps {
 	aside: { open: boolean; controls: string; onToggle: () => void } | null;
 	onClose: () => void;
 	/** Arrow keys page through the group while focus is in the header. */
-	onKeyDown?: (event: JSX.TargetedKeyboardEvent<HTMLElement>) => void;
+	onKeyDown?: (event: TargetedKeyboardEvent<HTMLElement>) => void;
 }
 
 const COPIED_MS = 1800;

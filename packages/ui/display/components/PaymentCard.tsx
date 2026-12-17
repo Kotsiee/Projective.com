@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedPointerEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/payment-card.css";
@@ -343,7 +343,7 @@ export function PaymentCard(props: PaymentCardProps): JSX.Element {
 		onFlipChange?.(next);
 	}
 
-	function track(ev: JSX.TargetedPointerEvent<HTMLDivElement>) {
+	function track(ev: TargetedPointerEvent<HTMLDivElement>) {
 		const el = root.current;
 		if (!el) return;
 		const box = el.getBoundingClientRect();

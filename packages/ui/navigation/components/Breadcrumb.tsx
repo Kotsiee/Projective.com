@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedMouseEvent, VNode } from "preact";
 import "../styles/breadcrumb.css";
 import { cx } from "../../core/cx.ts";
 import type { MenuItem } from "../../types/mod.ts";
@@ -116,7 +116,7 @@ export function Breadcrumb(props: BreadcrumbProps): JSX.Element {
 							target={item.target}
 							aria-current={isLast ? "page" : undefined}
 							onClick={item.command
-								? (e: JSX.TargetedMouseEvent<HTMLAnchorElement>) => {
+								? (e: TargetedMouseEvent<HTMLAnchorElement>) => {
 									// Let modified clicks (new tab / download) fall through to the anchor.
 									if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 									e.preventDefault();

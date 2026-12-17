@@ -13,7 +13,7 @@ import type { MenuItem } from "@ui/types/mod.ts";
 export interface StageCardMenuProps {
 	model: MenuItem[];
 	/** The card the right-click opens on. */
-	surface: RefObject<HTMLElement>;
+	surface: RefObject<HTMLElement | null>;
 	/** The menu's accessible name, e.g. "Actions for Design". */
 	label: string;
 }

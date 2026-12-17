@@ -22,7 +22,7 @@ const GLIDE = "ui-flip-glide";
  * rather than jumping.
  */
 export function useFlipReorder(
-	listRef: RefObject<HTMLElement>,
+	listRef: RefObject<HTMLElement | null>,
 	order: string,
 	tokens: { duration?: string; easing?: string } = {},
 ): void {

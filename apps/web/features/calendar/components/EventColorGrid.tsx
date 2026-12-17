@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import "@ui/fields/styles/swatch-picker.css";
 import { cx } from "@ui/core/cx.ts";
@@ -35,7 +35,7 @@ export function EventColorGrid({ value, onPick, onDone }: EventColorGridProps): 
 		if (token !== current) onPick(token);
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLElement>, index: number): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLElement>, index: number): void {
 		if (e.key === "Enter" || e.key === " ") {
 			e.stopPropagation();
 			return;

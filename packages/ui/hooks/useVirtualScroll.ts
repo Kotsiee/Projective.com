@@ -36,7 +36,7 @@ export interface UseVirtualScrollOptions {
 	/** Scroll along the inline axis instead of the block axis (default false). */
 	horizontal?: boolean;
 	/** The scroll container (block that has `overflow:auto`). Required unless `useWindow`. */
-	parentRef?: RefObject<HTMLElement>;
+	parentRef?: RefObject<HTMLElement | null>;
 	/** Use the window/page as the scroll source; `parentRef` then measures the list's page offset. */
 	useWindow?: boolean;
 	/** Distance from the end (px) at which `onReachEnd` fires — for infinite scroll (default 240). */

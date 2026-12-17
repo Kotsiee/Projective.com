@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { cx } from "../../../core/cx.ts";
 import { styleVars } from "../../../core/style.ts";
@@ -90,7 +90,7 @@ export function MonthPreview(): JSX.Element | null {
 	const headingId = `${idBase}-month`;
 	const dateId = (d: string) => `${idBase}-d${d}`;
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const steps: Record<string, number> = {
 			ArrowLeft: -1,
 			ArrowRight: 1,
@@ -175,7 +175,7 @@ export function MonthPreview(): JSX.Element | null {
 										placement="bottom-start"
 										trigger={(api) => (
 											<button
-												ref={api.ref as RefObject<HTMLButtonElement>}
+												ref={api.ref as RefObject<HTMLButtonElement | null>}
 												id={dateId(date)}
 												type="button"
 												tabIndex={date === focusDate ? 0 : -1}

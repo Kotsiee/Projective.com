@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/select-button.css";
@@ -106,7 +106,7 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 		refs[i]?.focus();
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		const target = segmentKey(e.key, i, options.map((_, k) => isEnabled(k)));
 		if (target !== undefined) {
 			e.preventDefault();

@@ -56,7 +56,7 @@ export default function ConsoleHeroActions(props: ConsoleHeroActionsProps) {
 							trigger={(api) => (
 								<Tooltip content={api.expanded ? "" : "More actions"} placement="bottom">
 									<Button
-										triggerRef={api.ref as RefObject<HTMLButtonElement>}
+										triggerRef={api.ref as RefObject<HTMLButtonElement | null>}
 										severity="neutral"
 										variant="outlined"
 										rounded

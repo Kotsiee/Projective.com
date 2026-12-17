@@ -17,8 +17,8 @@ function holding(bar: HTMLElement | null): boolean {
  * while the pointer rests on the toolbar, focus is inside it, or a menu it opened is open.
  */
 export function useIdleWake(
-	bar: RefObject<HTMLElement>,
-	surface?: RefObject<HTMLElement>,
+	bar: RefObject<HTMLElement | null>,
+	surface?: RefObject<HTMLElement | null>,
 ): ReadonlySignal<boolean> {
 	const wake = useMemo(() => createIdleWake({ hold: () => holding(bar.current) }), []);
 

@@ -2,7 +2,7 @@ import type { RefObject } from "preact";
 
 // #region Types
 /** The card or list item a menu binds its right-click to: a ref, or a getter resolved at bind time. */
-export type ContextSurfaceSource = RefObject<HTMLElement> | (() => HTMLElement | null);
+export type ContextSurfaceSource = RefObject<HTMLElement | null> | (() => HTMLElement | null);
 
 /** What a `contextmenu` event carries that decides whether the custom menu takes it. */
 export interface ContextIntent {

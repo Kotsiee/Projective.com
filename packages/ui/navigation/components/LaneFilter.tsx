@@ -75,7 +75,7 @@ export function LaneFilterPopover<S extends string = string>(
 			class={cx("ui-lane-filter-pop", props.class)}
 			trigger={(api) => (
 				<LaneIconButton
-					triggerRef={api.ref as RefObject<HTMLElement>}
+					triggerRef={api.ref as RefObject<HTMLElement | null>}
 					icon={props.icon}
 					label={narrowed ? `${title} (${props.active} active)` : title}
 					tooltip={title}

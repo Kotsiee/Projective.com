@@ -40,9 +40,9 @@ import {
  *   offline, is declined for that one event, so the browser (or the offline guard) owns it as before.
  * - **Hold.** While the surface's `hold` answers `true` (an open money dialog, unsaved edits), its own
  *   clicks are declined too, and Back or Forward onto a swapped entry loads that entry in full.
- * - **Untracked unmount.** Every component's unmount work, its effect cleanups included, runs outside
- *   signal tracking ({@link installUntrackedUnmount}), so the departing body can never stall the next
- *   swap.
+ * - **Untracked unmount.** Every component's unmount work, its layout effect cleanups included, runs
+ *   outside signal tracking ({@link installUntrackedUnmount}), so the departing body can never stall
+ *   the next swap.
  *
  * {@link partialNavChannel} gives a surface its two window events: arrival (`pj:<scope>-nav`, sent by
  * the body's sync island) and start (`pj:<scope>-nav-start`, sent by the host's `onStart`).
@@ -93,8 +93,9 @@ export function isSwapAnswer(entry: { name: string; startTime: number }, began: 
 const UNTRACKED_UNMOUNT = Symbol.for("projective.partial-swap.untracked-unmount");
 
 /**
- * Wrap an `options.unmount` hook so everything it runs (Preact's hooks run every effect cleanup there)
- * reads signals without subscribing whatever is rendering at that moment.
+ * Wrap an `options.unmount` hook so everything it runs (Preact's hooks run every layout effect's
+ * cleanup there; a `useEffect` cleanup runs after the next paint, outside any render) reads signals
+ * without subscribing whatever is rendering at that moment.
  */
 export function untrackedUnmount(
 	previous: ((vnode: VNode) => void) | undefined,

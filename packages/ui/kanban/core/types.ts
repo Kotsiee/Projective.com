@@ -68,6 +68,6 @@ export type KanbanRenderColumnHeader<C> = (ctx: KanbanColumnRenderCtx<C>) => Com
  */
 export type KanbanRenderMenu<X> = (
 	subject: X,
-	surface: RefObject<HTMLElement>,
+	surface: RefObject<HTMLElement | null>,
 ) => ComponentChildren;
 // #endregion

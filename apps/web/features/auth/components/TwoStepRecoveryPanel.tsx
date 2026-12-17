@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Button, FormControl, Password } from "@projective/ui/fields";
@@ -104,7 +104,7 @@ export function TwoStepRecoveryPanel(props: TwoStepRecoveryPanelProps): JSX.Elem
 										autoComplete="current-password"
 										status={error.value ? "invalid" : "default"}
 										fluid
-										onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+										onKeyDown={(event: TargetedKeyboardEvent<HTMLInputElement>) => {
 											if (event.key === "Enter") {
 												event.preventDefault();
 												void sendCode();

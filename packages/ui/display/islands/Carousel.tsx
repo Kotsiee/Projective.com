@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedPointerEvent, VNode } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/carousel.css";
@@ -239,18 +239,18 @@ export function Carousel<T>(props: CarouselProps<T>): JSX.Element {
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const dragStart = useRef<{ x: number; y: number } | null>(null);
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		dragStart.current = { x: e.clientX, y: e.clientY };
 		isDragging.value = true;
 		pause();
 		e.currentTarget.setPointerCapture(e.pointerId);
 	};
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!dragStart.current) return;
 		const delta = vertical ? e.clientY - dragStart.current.y : e.clientX - dragStart.current.x;
 		dragDelta.value = delta;
 	};
-	const endDrag = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const endDrag = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!dragStart.current) return;
 		const size = viewportRef.current
 			? (vertical ? viewportRef.current.clientHeight : viewportRef.current.clientWidth) / numVisible
@@ -270,7 +270,7 @@ export function Carousel<T>(props: CarouselProps<T>): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const forwardKey = vertical ? "ArrowDown" : "ArrowRight";
 		const backKey = vertical ? "ArrowUp" : "ArrowLeft";
 		if (e.key === forwardKey) {

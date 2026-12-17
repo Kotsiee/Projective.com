@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
@@ -262,7 +262,7 @@ export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 		props.onScheduled(res.data.lifecycle, res.data.claimsStale === true);
 	}
 
-	function onEnter(event: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+	function onEnter(event: TargetedKeyboardEvent<HTMLInputElement>): void {
 		if (event.key === "Enter") {
 			event.preventDefault();
 			void confirm();

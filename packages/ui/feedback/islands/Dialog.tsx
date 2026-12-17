@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, RefObject, VNode } from "preact";
+import type { ComponentChildren, JSX, RefObject, TargetedPointerEvent, VNode } from "preact";
 import { useRef, useState } from "preact/hooks";
 import "../styles/dialog.css";
 import { cx } from "../../core/cx.ts";
@@ -73,7 +73,7 @@ export interface DialogProps {
 	 * Element (or scope) that takes focus on open, instead of the first tabbable — which is otherwise
 	 * the header's × button, since the header precedes the body in DOM order.
 	 */
-	initialFocusRef?: RefObject<HTMLElement>;
+	initialFocusRef?: RefObject<HTMLElement | null>;
 	/**
 	 * Where focus lands on open (default `"first"`: `initialFocusRef`, else the first tabbable).
 	 * `"title"` focuses the dialog's title itself (made programmatically focusable, `tabindex="-1"`),
@@ -190,13 +190,13 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 	const canDrag = draggable && !maximized && !asSheet;
 	const canResize = resizable && !maximized && !asSheet;
 
-	const onHeaderPointerDown = (e: JSX.TargetedPointerEvent<HTMLElement>) => {
+	const onHeaderPointerDown = (e: TargetedPointerEvent<HTMLElement>) => {
 		if (!canDrag || (e.target as HTMLElement).closest(".ui-dialog__action")) return;
 		const base = offset ?? { x: 0, y: 0 };
 		drag.current = { px: e.clientX, py: e.clientY, ox: base.x, oy: base.y };
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	};
-	const onHeaderPointerMove = (e: JSX.TargetedPointerEvent<HTMLElement>) => {
+	const onHeaderPointerMove = (e: TargetedPointerEvent<HTMLElement>) => {
 		if (!drag.current) return;
 		setOffset({
 			x: drag.current.ox + (e.clientX - drag.current.px),
@@ -205,14 +205,14 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 	};
 	const endDrag = () => (drag.current = null);
 
-	const onGripPointerDown = (e: JSX.TargetedPointerEvent<HTMLElement>) => {
+	const onGripPointerDown = (e: TargetedPointerEvent<HTMLElement>) => {
 		if (!canResize) return;
 		e.stopPropagation();
 		const rect = panelRef.current?.getBoundingClientRect();
 		grip.current = { px: e.clientX, py: e.clientY, w: rect?.width ?? 0, h: rect?.height ?? 0 };
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	};
-	const onGripPointerMove = (e: JSX.TargetedPointerEvent<HTMLElement>) => {
+	const onGripPointerMove = (e: TargetedPointerEvent<HTMLElement>) => {
 		if (!grip.current) return;
 		setSize({
 			w: Math.max(160, grip.current.w + (e.clientX - grip.current.px)),
@@ -277,7 +277,7 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 							// leave the dialog with no accessible name at all.
 							<div
 								id={titleId}
-								ref={titleRef as RefObject<HTMLDivElement>}
+								ref={titleRef as RefObject<HTMLDivElement | null>}
 								tabIndex={titleFirst ? -1 : undefined}
 								class="ui-dialog__header"
 								onPointerDown={onHeaderPointerDown}
@@ -297,7 +297,7 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 								{header !== undefined && (
 									<h2
 										id={titleId}
-										ref={titleRef as RefObject<HTMLHeadingElement>}
+										ref={titleRef as RefObject<HTMLHeadingElement | null>}
 										tabIndex={titleFirst ? -1 : undefined}
 										class="ui-dialog__title"
 									>

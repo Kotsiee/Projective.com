@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/time-tumbler.css";
@@ -217,7 +217,7 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 	// #endregion
 
 	// #region Pointer drag
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (disabled || readOnly || len === 0) return;
 		const itemH = cellHeight();
 		// An unmeasured cell means the reel is not laid out. Substituting a pixel guess would make the
@@ -238,7 +238,7 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 		};
 	};
 
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const d = drag.current;
 		if (!d || d.pointerId !== e.pointerId) return;
 		const dy = e.clientY - d.startY;
@@ -279,7 +279,7 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 		}
 	};
 
-	const endDrag = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const endDrag = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const d = drag.current;
 		drag.current = null;
 		if (!d || !d.active) return;
@@ -349,7 +349,7 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 	const resolveText = (text: string): number =>
 		resolveEntry ? resolveEntry(text) : resolveTyped(items, text, numeric, width);
 
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		const text = e.currentTarget.value;
 		draft.value = text;
 		const found = resolveText(text);
@@ -365,7 +365,7 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 		draft.value = null;
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (disabled || readOnly) return;
 		switch (e.key) {
 			case "ArrowUp":

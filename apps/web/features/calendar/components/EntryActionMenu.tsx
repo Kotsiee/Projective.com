@@ -23,7 +23,7 @@ const AUTHORING = authoringFor("personal");
 /** Props for {@link EntryActionMenu}. */
 export interface EntryActionMenuProps {
 	/** The region whose right-click opens the menu. */
-	surface: RefObject<HTMLElement>;
+	surface: RefObject<HTMLElement | null>;
 	/** What the right-click landed on: an entry, a slot, or nothing the region could name. */
 	target: CalendarContextTarget | null;
 	tz: string;

@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX } from "preact";
+import type { CSSProperties, JSX, TargetedEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/field.css";
 import "../styles/textarea.css";
@@ -103,7 +103,7 @@ export function Textarea(props: TextareaProps): JSX.Element {
 	}, [autoResize, maxRows]);
 	// #endregion
 
-	const onInput = (e: JSX.TargetedEvent<HTMLTextAreaElement>) => {
+	const onInput = (e: TargetedEvent<HTMLTextAreaElement>) => {
 		ctrl.set(e.currentTarget.value);
 		resize();
 	};

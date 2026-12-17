@@ -7,14 +7,14 @@
 	"exports": "./server.ts",
 	"dependencies": {
 		"@e965/xlsx": "0.20.3",
-		"@preact/signals": "2.9.2",
+		"@preact/signals": "2.11.4",
 		"docx-preview": "0.3.7",
 		"dompurify": "3.5.1",
 		"highlight.js": "11.11.1",
 		"hono": "4.13.23",
 		"marked": "17.0.6",
 		"pdfjs-dist": "6.3.289",
-		"preact": "10.29.8",
+		"preact": "11.2.0",
 		"three": "0.186.0",
 		"zod": "4.6.7"
 	},

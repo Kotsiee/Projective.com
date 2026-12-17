@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import type { Ref } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
@@ -98,7 +98,7 @@ export function SettingsNavigator(props: SettingsNavigatorProps): JSX.Element {
 		};
 	});
 
-	function onKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void {
 		if (event.key !== "Enter") return;
 		const target = topSearchTarget(query.peek(), context);
 		if (!target) return;

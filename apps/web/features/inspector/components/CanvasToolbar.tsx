@@ -10,7 +10,7 @@ export interface CanvasToolbarProps {
 	shell: InspectorShell;
 	viewer: MountedViewer;
 	/** Where pointer activity wakes the toolbar; the toolbar's own parent (the stage box) when omitted. */
-	surface?: RefObject<HTMLElement>;
+	surface?: RefObject<HTMLElement | null>;
 }
 
 /**

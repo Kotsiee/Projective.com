@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import "../styles/tree-nav.css";
 import { cx } from "../../core/cx.ts";
@@ -147,8 +147,7 @@ export function TreeNav(props: TreeNavProps): JSX.Element {
 		Array.from(root?.querySelectorAll<HTMLButtonElement>(rowSelector) ?? []);
 
 	const onKeyDown =
-		(node: TreeNavNode, hasChildren: boolean) =>
-		(e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+		(node: TreeNavNode, hasChildren: boolean) => (e: TargetedKeyboardEvent<HTMLButtonElement>) => {
 			const root = e.currentTarget.closest<HTMLElement>(".ui-treenav");
 			const rows = rowsIn(root);
 			const i = rows.indexOf(e.currentTarget);
@@ -221,7 +220,7 @@ export function TreeNav(props: TreeNavProps): JSX.Element {
 							data-open={open ? "true" : undefined}
 							data-hidden={hasChildren ? undefined : "true"}
 							onClick={hasChildren
-								? (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
+								? (e: TargetedMouseEvent<HTMLSpanElement>) => {
 									e.stopPropagation();
 									toggle(node);
 								}

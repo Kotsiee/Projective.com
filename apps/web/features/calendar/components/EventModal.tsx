@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 /*
@@ -263,7 +263,7 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	// #700). The trap resolves this ref when it places focus, so the two never race for it. It reads
 	// the panel through `modal`, which is assigned by then: the trap places focus after the render.
 	const aim = props.initialFocus;
-	const aimRef = useRef<RefObject<HTMLElement>>({
+	const aimRef = useRef<RefObject<HTMLElement | null>>({
 		get current() {
 			const panel = modal.panelRef.current;
 			return panel && aim && !creating ? fieldFor(panel, aim) : null;
@@ -609,7 +609,7 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	}
 
 	/** Roving-tabindex arrow navigation across the strip (WAI-ARIA tabs pattern). */
-	function onTabKey(e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
+	function onTabKey(e: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
 		const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
 		if (delta === 0) return;
 		e.preventDefault();

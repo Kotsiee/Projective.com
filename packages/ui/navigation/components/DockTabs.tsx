@@ -24,9 +24,9 @@ export interface DockTabsProps {
 	/** Hears a tab pressed, before the browser follows it (to note the reader's place, say). */
 	onNavigate?: (event: MouseEvent, key: string) => void;
 	/** The zero-height sentinel at the bar's natural position, for a host that measures from it. */
-	sentinelRef?: RefObject<HTMLDivElement>;
+	sentinelRef?: RefObject<HTMLDivElement | null>;
 	/** The sticky bar itself, for a host that reads its pinned line. */
-	barRef?: RefObject<HTMLElement>;
+	barRef?: RefObject<HTMLElement | null>;
 	/**
 	 * A signal whose change moves the page without a scroll event — a header band revealing, say. The
 	 * bar re-measures a beat after it changes.

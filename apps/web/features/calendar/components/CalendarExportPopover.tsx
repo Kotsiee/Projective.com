@@ -166,7 +166,7 @@ export function CalendarExportPopover(props: CalendarExportPopoverProps): JSX.El
 					<Tooltip content="Export calendar" density="compact">
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class={props.triggerClass}
 							aria-label="Export calendar"
 							aria-haspopup="dialog"

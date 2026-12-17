@@ -28,7 +28,7 @@ import { forwardWheel, useOverlayScrollbar } from "../hooks/useOverlayScrollbar.
 
 export interface OverlayScrollbarProps {
 	/** The natively-scrolling container this bar mirrors and drives. */
-	scrollRef: RefObject<HTMLElement>;
+	scrollRef: RefObject<HTMLElement | null>;
 	/**
 	 * Read inside a signal effect: touch any signal whose change should re-measure the bar — typically
 	 * the viewport's `scrollTop` + `contentHeight`, so a zoom or a programmatic scroll updates it even

@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import "../styles/field.css";
 import "../styles/select.css";
@@ -255,7 +255,7 @@ export function Select(props: SelectProps): JSX.Element {
 	 * `onClick` from firing twice: a real click on the label bubbles here, so anything already handled
 	 * by a control is skipped rather than toggled again.
 	 */
-	const onSurfaceClick = (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
+	const onSurfaceClick = (e: TargetedMouseEvent<HTMLSpanElement>) => {
 		if (disabled || readOnly) return;
 		const target = e.target as Element | null;
 		if (target?.closest(".ui-select__trigger, .ui-select__clear")) return;
@@ -280,7 +280,7 @@ export function Select(props: SelectProps): JSX.Element {
 		close();
 		triggerRef.current?.focus();
 	};
-	const clear = (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => {
+	const clear = (e: TargetedMouseEvent<HTMLButtonElement>) => {
 		e.stopPropagation();
 		ctrl.set("");
 	};
@@ -319,7 +319,7 @@ export function Select(props: SelectProps): JSX.Element {
 		}
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>) => {
 		if (disabled || readOnly) return;
 		if (!open) {
 			// ArrowUp opens too, which is what the combobox pattern specifies and what a reader who

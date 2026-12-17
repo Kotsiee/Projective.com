@@ -231,7 +231,7 @@ export function ProjectCard(
 						trigger={(api) => (
 							<button
 								type="button"
-								ref={api.ref as RefObject<HTMLButtonElement>}
+								ref={api.ref as RefObject<HTMLButtonElement | null>}
 								class="proj-card__menu"
 								data-open={api.expanded ? "true" : undefined}
 								aria-label="More actions"

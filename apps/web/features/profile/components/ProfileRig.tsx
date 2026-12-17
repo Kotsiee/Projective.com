@@ -303,7 +303,7 @@ export function ProfileRig(props: ProfileRigProps): JSX.Element {
 									// never reaches the DOM node the popover has to measure.
 									<button
 										type="button"
-										ref={api.ref as RefObject<HTMLButtonElement>}
+										ref={api.ref as RefObject<HTMLButtonElement | null>}
 										class={`${filled} pf-rig__cta pf-rig__cta--hire`}
 										aria-haspopup="dialog"
 										aria-expanded={api.expanded ? "true" : "false"}
@@ -337,7 +337,7 @@ export function ProfileRig(props: ProfileRigProps): JSX.Element {
 								trigger={(api) => (
 									<button
 										type="button"
-										ref={api.ref as RefObject<HTMLButtonElement>}
+										ref={api.ref as RefObject<HTMLButtonElement | null>}
 										class={`${filled} pf-rig__cta pf-rig__cta--mono pf-rig__cta--add`}
 										// The visible label, restated: the band folds this control to its glyph on a
 										// phone, and the name must survive the fold.

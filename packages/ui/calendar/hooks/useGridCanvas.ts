@@ -45,9 +45,9 @@ import { watchAvatarLoads } from "../core/avatar-cache.ts";
 // #region Types
 export interface UseGridCanvasOptions {
 	/** The canvas the backdrop is painted into. */
-	canvasRef: RefObject<HTMLCanvasElement>;
+	canvasRef: RefObject<HTMLCanvasElement | null>;
 	/** The hidden swatch subtree the palette is resolved from (`GridCanvas` renders it). */
-	probeRef: RefObject<HTMLElement>;
+	probeRef: RefObject<HTMLElement | null>;
 	/**
 	 * The scene for the NEXT draw. Re-read on every draw — including draws a resize or a theme change
 	 * triggers outside the render cycle — so it must be cheap and free of side effects.

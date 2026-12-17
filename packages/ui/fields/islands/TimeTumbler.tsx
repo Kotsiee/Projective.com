@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import "../styles/time-tumbler.css";
 import { cx } from "../../core/cx.ts";
@@ -116,7 +116,7 @@ function MeridiemSwitch(props: MeridiemSwitchProps): JSX.Element {
 		if (h !== half) onPick(h);
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, h: Meridiem) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLButtonElement>, h: Meridiem) => {
 		switch (e.key) {
 			case "ArrowUp":
 			case "ArrowDown":

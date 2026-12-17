@@ -1,4 +1,10 @@
-import type { JSX, RefObject } from "preact";
+import type {
+	JSX,
+	RefObject,
+	TargetedEvent,
+	TargetedKeyboardEvent,
+	TargetedPointerEvent,
+} from "preact";
 import { useRef } from "preact/hooks";
 import { signal, useSignalEffect } from "@preact/signals";
 import "../styles/colorpicker.css";
@@ -203,8 +209,8 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
 	const stack = useOverlayStack({ active: open.value && !inline, layer: "popover" });
 	const floating = useFloating({
 		open: open.value && !inline,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
-		panelRef: panelRef as RefObject<HTMLElement>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
 		placement: "bottom-start",
 		matchWidth: false,
 	});
@@ -217,8 +223,8 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
 		open: open.value && !inline,
 		enabled: stack.isTop,
 		onDismiss: () => (open.value = false),
-		panelRef: panelRef as RefObject<HTMLElement>,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
 	});
 	// #endregion
 
@@ -251,17 +257,17 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
 		emit({ h: hsb.peek().h, s: Math.round(x * 100), b: Math.round((1 - y) * 100) });
 	};
 
-	const onAreaPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onAreaPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (disabled || readOnly) return;
 		dragging.current = "area";
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		updateAreaFromPointer(e.clientX, e.clientY);
 	};
-	const onAreaPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onAreaPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragging.current !== "area") return;
 		updateAreaFromPointer(e.clientX, e.clientY);
 	};
-	const onAreaPointerUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onAreaPointerUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragging.current === "area") {
 			(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
 			dragging.current = null;
@@ -275,17 +281,17 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
 			wheel ? { ...hsb.peek(), b: Math.round(x * 100) } : { ...hsb.peek(), h: Math.round(x * 360) },
 		);
 	};
-	const onHuePointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHuePointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (disabled || readOnly) return;
 		dragging.current = "hue";
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		updateHueFromPointer(e.clientX, e.currentTarget as HTMLElement);
 	};
-	const onHuePointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHuePointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragging.current !== "hue") return;
 		updateHueFromPointer(e.clientX, e.currentTarget as HTMLElement);
 	};
-	const onHuePointerUp = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onHuePointerUp = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (dragging.current === "hue") {
 			(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
 			dragging.current = null;
@@ -294,7 +300,7 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard interaction
-	const onAreaKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onAreaKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (disabled || readOnly) return;
 		const cur = hsb.peek();
 		let { s, b } = cur;
@@ -335,7 +341,7 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
 		e.preventDefault();
 		emit({ h: cur.h, s: clampInt(s, 0, 100), b: clampInt(b, 0, 100) });
 	};
-	const onHueKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onHueKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (disabled || readOnly) return;
 		const cur = hsb.peek();
 		if (wheel) {
@@ -370,7 +376,7 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
 	// #endregion
 
 	// #region Hex/text input
-	const onTextInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onTextInput = (e: TargetedEvent<HTMLInputElement>) => {
 		const parsed = parseColor(e.currentTarget.value);
 		if (parsed) emit(parsed);
 	};

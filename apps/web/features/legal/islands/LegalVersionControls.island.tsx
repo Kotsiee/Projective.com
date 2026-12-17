@@ -1,5 +1,5 @@
 import "../styles/legal.css";
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useEffect } from "preact/hooks";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { Button, RadioGroup } from "@projective/ui/fields";
@@ -62,7 +62,7 @@ export default function LegalVersionControls(props: LegalVersionControlsProps): 
 		};
 	}, []);
 
-	const onSubmit = (event: JSX.TargetedEvent<HTMLFormElement>) => {
+	const onSubmit = (event: TargetedEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		location.assign(legalDocumentHref(slug, {
 			v: version.value || null,

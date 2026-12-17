@@ -10,8 +10,8 @@ import type { Signal } from "@preact/signals";
 import type { RefObject } from "preact";
 
 export interface IntersectionOptions {
-	targetRef: RefObject<HTMLElement>;
-	root?: RefObject<HTMLElement>;
+	targetRef: RefObject<HTMLElement | null>;
+	root?: RefObject<HTMLElement | null>;
 	rootMargin?: string;
 	threshold?: number | number[];
 	/** Stop observing after the first time it becomes visible (default false). */

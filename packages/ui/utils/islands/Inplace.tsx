@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, VNode } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/inplace.css";
 import { cx } from "../../core/cx.ts";
@@ -78,13 +78,13 @@ export function Inplace(props: InplaceProps): JSX.Element {
 	}, [isActive]);
 	// #endregion
 
-	const onDisplayKey = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+	const onDisplayKey = (e: TargetedKeyboardEvent<HTMLButtonElement>) => {
 		if (e.key === "Enter" || e.key === " ") {
 			e.preventDefault();
 			open();
 		}
 	};
-	const onRegionKey = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onRegionKey = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (e.key === "Escape") {
 			e.preventDefault();
 			close();

@@ -44,7 +44,7 @@ function RuleMenu(
 			trigger={(api) => (
 				<button
 					type="button"
-					ref={api.ref as RefObject<HTMLButtonElement>}
+					ref={api.ref as RefObject<HTMLButtonElement | null>}
 					class="wlt-iconbtn wlt-row__menu"
 					aria-label={`${item.title}: more actions`}
 					aria-haspopup="menu"

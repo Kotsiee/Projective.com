@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedEvent, VNode } from "preact";
 import { useMemo } from "preact/hooks";
 import "../styles/dataview.css";
 import { cx } from "../../core/cx.ts";
@@ -149,7 +149,7 @@ export function DataView<T>(props: DataViewProps<T>): JSX.Element {
 		onLazyLoad?.({ first: nextFirst, last: nextFirst + rows, rows, sort });
 	};
 
-	const onSelectSort = (e: JSX.TargetedEvent<HTMLSelectElement>) => {
+	const onSelectSort = (e: TargetedEvent<HTMLSelectElement>) => {
 		const opt = sortOptions?.[Number(e.currentTarget.value)];
 		const dir: SortDir = opt ? (opt.order ?? "asc") : null;
 		const field = opt?.field ?? "";

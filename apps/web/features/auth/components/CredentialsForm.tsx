@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import {
 	Button,
@@ -113,7 +113,7 @@ export function CredentialsForm(
 			: dest;
 	}
 
-	function onIdentifierKeyDown(e: JSX.TargetedKeyboardEvent<HTMLInputElement>) {
+	function onIdentifierKeyDown(e: TargetedKeyboardEvent<HTMLInputElement>) {
 		if (e.key !== "Enter") return;
 		const next = passwordInputOf(e.currentTarget.form);
 		// The DOM value, not the signal: a manager's autofill can land without an `input` event, and

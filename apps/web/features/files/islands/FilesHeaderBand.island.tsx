@@ -1,4 +1,4 @@
-import type { JSX, Ref } from "preact";
+import type { JSX, Ref, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/files-chrome.css";
@@ -128,7 +128,7 @@ export default function FilesHeaderBand(props: FilesHeaderBandProps): JSX.Elemen
 		}, SEARCH_DEBOUNCE_MS);
 	}
 
-	function onSearchKey(event: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+	function onSearchKey(event: TargetedKeyboardEvent<HTMLInputElement>): void {
 		if (event.key === "Escape") {
 			event.preventDefault();
 			event.stopPropagation();

@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, VNode } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { toChildArray } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import "../styles/accordion.css";
@@ -134,7 +134,7 @@ export function Accordion(props: AccordionProps): JSX.Element {
 	// #region Keyboard — APG accordion: Up/Down/Home/End move focus between headers
 	const focusHeader = (i: number) => headerRefs.current[i]?.focus();
 
-	const onHeaderKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, i: number) => {
+	const onHeaderKeyDown = (e: TargetedKeyboardEvent<HTMLButtonElement>, i: number) => {
 		const n = model.length;
 		if (n === 0) return;
 		switch (e.key) {

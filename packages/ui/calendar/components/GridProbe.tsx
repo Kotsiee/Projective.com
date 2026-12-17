@@ -28,7 +28,7 @@ import { accentPaint, edgeFor, onAccentPaint } from "../core/kinds.ts";
 
 export interface GridProbeProps {
 	/** Attach to read the swatches back. */
-	probeRef: RefObject<HTMLDivElement>;
+	probeRef: RefObject<HTMLDivElement | null>;
 	/**
 	 * Accent custom-property NAMES to resolve a card paint for (e.g. `"--danger"`). Empty for a view
 	 * that paints only the lattice, which is the hybrid Day timeline.

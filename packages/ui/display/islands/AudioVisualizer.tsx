@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent } from "preact";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import "../styles/audio-visualizer.css";
@@ -149,12 +149,12 @@ export function AudioVisualizer(props: AudioVisualizerProps): JSX.Element {
 		if (hasRealSrc && el && Number.isFinite(el.duration)) el.currentTime = clamped * el.duration;
 	}
 
-	function seekFromPointer(event: JSX.TargetedMouseEvent<HTMLCanvasElement>): void {
+	function seekFromPointer(event: TargetedMouseEvent<HTMLCanvasElement>): void {
 		const rect = event.currentTarget.getBoundingClientRect();
 		seekToRatio((event.clientX - rect.left) / rect.width);
 	}
 
-	function seekFromKey(event: JSX.TargetedKeyboardEvent<HTMLCanvasElement>): void {
+	function seekFromKey(event: TargetedKeyboardEvent<HTMLCanvasElement>): void {
 		if (event.key === "ArrowRight") {
 			event.preventDefault();
 			seekToRatio(progress.value + 0.05);

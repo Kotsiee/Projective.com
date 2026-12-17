@@ -111,7 +111,7 @@ export function AddQuestionMenu(
 					icon={<Icon name="plus" size="xs" />}
 					variant="text"
 					size="sm"
-					triggerRef={api.ref as RefObject<HTMLButtonElement>}
+					triggerRef={api.ref as RefObject<HTMLButtonElement | null>}
 					aria-haspopup="menu"
 					aria-expanded={api.expanded}
 					aria-controls={api.panelId}

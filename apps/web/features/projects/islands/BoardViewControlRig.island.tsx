@@ -142,7 +142,7 @@ export default function BoardViewControlRig(props: { query: BoardQuery }): JSX.E
 									placement="top-end"
 									trigger={(api) => (
 										<button
-											ref={api.ref as RefObject<HTMLButtonElement>}
+											ref={api.ref as RefObject<HTMLButtonElement | null>}
 											type="button"
 											class="brd-rig__action"
 											aria-label="Create stage"

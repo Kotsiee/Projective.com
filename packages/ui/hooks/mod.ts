@@ -24,6 +24,7 @@ export { getTabbable, useFocusTrap } from "./useFocusTrap.ts";
 export type { FocusTrapOptions } from "./useFocusTrap.ts";
 export { useOverlayStack } from "./useOverlayStack.ts";
 export type { OverlayLayer, OverlayStackOptions, OverlayStackState } from "./useOverlayStack.ts";
+export { useSyncCleanupEffect } from "./useSyncCleanupEffect.ts";
 export { useVirtualScroll } from "./useVirtualScroll.ts";
 export type {
 	UseVirtualScrollOptions,

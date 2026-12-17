@@ -1,4 +1,4 @@
-import { cloneElement, type JSX, type VNode } from "preact";
+import { cloneElement, type SVGAttributes, type VNode } from "preact";
 import { IconShell } from "@projective/ui/icons";
 
 /**
@@ -23,7 +23,7 @@ import { IconShell } from "@projective/ui/icons";
  */
 
 // #region Base
-function Svg(props: JSX.SVGAttributes<SVGSVGElement>): VNode {
+function Svg(props: SVGAttributes<SVGSVGElement>): VNode {
 	return <IconShell focusable="false" {...props} />;
 }
 

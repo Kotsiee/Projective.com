@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import { useComputed, useSignal } from "@preact/signals";
 import "../styles/slidemenu.css";
@@ -91,7 +91,7 @@ export function SlideMenu(props: SlideMenuProps): JSX.Element {
 			) ?? [],
 		);
 	const onKeyDown = (
-		e: JSX.TargetedKeyboardEvent<HTMLElement>,
+		e: TargetedKeyboardEvent<HTMLElement>,
 		levelIdx: number,
 		item: MenuItem,
 	) => {
@@ -177,7 +177,7 @@ export function SlideMenu(props: SlideMenuProps): JSX.Element {
 						"aria-haspopup": sub ? ("menu" as const) : undefined,
 						"aria-disabled": item.disabled || undefined,
 						"aria-current": item.active || undefined,
-						onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, levelIdx, item),
+						onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, levelIdx, item),
 					};
 					return (
 						<li key={itemKey(item, i)} role="none">

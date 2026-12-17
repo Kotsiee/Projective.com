@@ -76,7 +76,11 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
   files).
 - **The page and island layer is our own (Decision #756 (C)(3)), in `packages/render`
   (`@projective/render`).** It uses Preact's public API only: `render`, `hydrate`, `h`, `Fragment`,
-  the documented `options` hooks and `preact-render-to-string`.
+  the documented `options` hooks (`vnode`, `diffed`, `unmount`) and `preact-render-to-string`, never
+  a mangled internal (`__b`, `__k`, `__H`, `__c`…).
+  - **Versions: `preact` 11.2.0, `@preact/signals` 2.11.4, `preact-render-to-string` 6.8.3**
+    (Decision #773). They move together; their reasons are in the root `package.json`
+    `//dependencies`.
   - **A route file imports `page`, `HttpError`, `createDefine`, `Context` and `RouteConfig` from
     `@projective/render`; an island imports `Partial`, `asset` and `IS_BROWSER` from
     `@projective/render/runtime`.**
@@ -92,6 +96,12 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
     (`core/serialize.ts`). The boot module mounts each range with `render()` over a root fragment
     (`core/boot.ts`, Decision #760 (c)). `hydrate()` waits until the hydration walk
     finds no server/client difference.
+  - **A form control and a signal-bound element keep their state when their vnode comes back
+    unchanged (`core/kept-elements.ts`, Decision #773 (C)).** That happens whenever a component
+    re-renders by itself around the `children` it was given, an island's server HTML included. The
+    boot module's `options.vnode` hook renders each through a component of its tag, so the DOM and the
+    server's HTML are the same. In the browser such a vnode's `type` is therefore that component, not
+    the tag's name: never compare a child's `type` with a tag.
   - **Client navigation is the layer's own (`core/navigation.ts`, Decision #761).** A `<Partial name>` writes `<!--pj:partial:<name>-->` … `<!--/pj:partial-->`, and the
     page reads each range back as a `PartialHost` (`core/revive.ts`), its own root or, as on every
     surface here, part of the `DesignSystemRoot` island's slot. The runtime takes a plain
@@ -173,6 +183,12 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
 - **Signal First:** Use `@preact/signals` (`useSignal`, `useComputed`, `effect`) for all local state
   management to bypass the Preact VDOM. Avoid standard React `useState` or `useEffect` unless
   interacting with external, non-reactive DOM libraries (like QuillJS or Canvas).
+- **Effect cleanups run late (Decision #773 (B)).** When a component unmounts, its `useEffect` and
+  `useSignalEffect` cleanups run after the next paint: its nodes are out of the document, its refs
+  are `null`, and its successor has rendered. So a cleanup uses the element its effect captured, never
+  `ref.current`. One that gives focus back, leaves a stack the page routes keys and presses by, or
+  takes down a third-party widget uses `useSyncCleanupEffect` (`@projective/ui/hooks`), which runs it
+  in the commit that unmounts.
 - **No card-in-card.** Static content is never boxed and boxes never nest. Separate with asymmetric
   spacing, then a **solid** tonal step (`--bg` → `--surface-1` → `--surface-2`), then at most one
   `--hairline`. A region background is never a translucent colour — an alpha wash is unmeasurable,

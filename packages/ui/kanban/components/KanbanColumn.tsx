@@ -23,7 +23,7 @@ export interface KanbanColumnItem {
 	/** Controls drawn beside the card, outside its `role="button"` root; `null` for none. */
 	actions?: ComponentChildren;
 	/** The card's right-click menu, handed the card root as its surface. */
-	menu?: (surface: RefObject<HTMLElement>) => ComponentChildren;
+	menu?: (surface: RefObject<HTMLElement | null>) => ComponentChildren;
 }
 
 /**
@@ -50,7 +50,10 @@ export interface KanbanColumnProps<C> {
 	footer?: (column: KanbanColumnModel<C>) => ComponentChildren;
 	empty?: (column: KanbanColumnModel<C>) => ComponentChildren;
 	/** The column's right-click menu, handed the column root as its surface. */
-	menu?: (column: KanbanColumnModel<C>, surface: RefObject<HTMLElement>) => ComponentChildren;
+	menu?: (
+		column: KanbanColumnModel<C>,
+		surface: RefObject<HTMLElement | null>,
+	) => ComponentChildren;
 }
 
 export function KanbanColumn<C>(props: KanbanColumnProps<C>): JSX.Element {
@@ -101,6 +104,8 @@ export function KanbanColumn<C>(props: KanbanColumnProps<C>): JSX.Element {
 				class={cx("ui-kanban__col-header", canReorder && "ui-kanban__col-header--handle")}
 				{...(canReorder ? colDrag.attributes : {})}
 				{...(canReorder ? colDrag.listeners : {})}
+				// HTML allows no such role on a header, so Preact's types refuse it (Decision #773 flag (a)).
+				role={(canReorder ? colDrag.attributes.role : undefined) as never}
 			>
 				{props.header ? props.header(headerCtx) : (
 					<>

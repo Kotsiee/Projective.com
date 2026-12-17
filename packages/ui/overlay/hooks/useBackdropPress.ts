@@ -1,13 +1,13 @@
-import type { JSX } from "preact";
+import type { TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { isDismissPress, type PressPoint } from "../core/backdrop-press.ts";
 
 /** Event handlers {@link useBackdropPress} returns, spread onto the dismiss surface. */
 export interface BackdropPressHandlers<T extends HTMLElement> {
-	onPointerDown: (e: JSX.TargetedPointerEvent<T>) => void;
+	onPointerDown: (e: TargetedPointerEvent<T>) => void;
 	onPointerLeave: () => void;
 	onPointerCancel: () => void;
-	onClick: (e: JSX.TargetedMouseEvent<T>) => void;
+	onClick: (e: TargetedMouseEvent<T>) => void;
 }
 
 /**
@@ -20,7 +20,7 @@ export interface BackdropPressHandlers<T extends HTMLElement> {
  * return <div class="scrim" {...press} />;
  */
 export function useBackdropPress<T extends HTMLElement = HTMLDivElement>(
-	onDismiss?: (e: JSX.TargetedMouseEvent<T>) => void,
+	onDismiss?: (e: TargetedMouseEvent<T>) => void,
 ): BackdropPressHandlers<T> {
 	const start = useRef<PressPoint | null>(null);
 	const clear = () => {

@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import "../styles/orgchart.css";
 import { cx } from "../../core/cx.ts";
 import { useControllable } from "../../hooks/useControllable.ts";
@@ -76,7 +76,7 @@ export function OrgChart<T = unknown>(props: OrgChartProps<T>): JSX.Element {
 
 	// #region Keyboard
 	const onCardKeyDown = (
-		e: JSX.TargetedKeyboardEvent<HTMLElement>,
+		e: TargetedKeyboardEvent<HTMLElement>,
 		node: TreeNode<T>,
 		hasKids: boolean,
 	) => {

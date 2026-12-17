@@ -1,4 +1,4 @@
-import { type ComponentChildren, h, type JSX } from "preact";
+import { type ComponentChildren, h, type JSX, type TargetedFocusEvent } from "preact";
 import { signal } from "@preact/signals";
 import type { FieldStatus } from "@ui/fields/types/mod.ts";
 import { type ProjectSetup, STAGE_ITEM_LABEL } from "../types/projects-types.ts";
@@ -132,7 +132,7 @@ export function FieldGuard(
 ): JSX.Element {
 	const onFocusCapture = () => markFocused(fieldKey);
 
-	const onBlurCapture = (event: JSX.TargetedFocusEvent<HTMLDivElement>) => {
+	const onBlurCapture = (event: TargetedFocusEvent<HTMLDivElement>) => {
 		const moving = event.relatedTarget as Node | null;
 		if (moving && event.currentTarget.contains(moving)) return;
 		if (focusedKey.value === fieldKey) markFocused(null);

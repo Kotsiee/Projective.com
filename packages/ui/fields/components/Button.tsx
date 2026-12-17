@@ -1,6 +1,7 @@
 import type { JSX, RefObject } from "preact";
 import "../styles/button.css";
 import { cx } from "../../core/cx.ts";
+import type { LinkAttributes } from "../../types/mod.ts";
 import type { ButtonProps } from "../types/button.ts";
 
 export type {
@@ -82,12 +83,12 @@ export function Button(props: ButtonProps): JSX.Element {
 		const inert = disabled || loading;
 		return (
 			<a
-				href={inert ? undefined : href}
+				href={(inert ? undefined : href) as string}
 				class={classes}
 				aria-disabled={inert || undefined}
 				aria-busy={loading || undefined}
 				data-icon-pos={iconPos}
-				{...(rest as JSX.HTMLAttributes<HTMLAnchorElement>)}
+				{...(rest as LinkAttributes)}
 			>
 				{inner}
 			</a>
@@ -97,7 +98,7 @@ export function Button(props: ButtonProps): JSX.Element {
 	return (
 		<button
 			type={type as "button"}
-			ref={triggerRef as RefObject<HTMLButtonElement> | undefined}
+			ref={triggerRef as RefObject<HTMLButtonElement | null> | undefined}
 			class={classes}
 			disabled={disabled || loading}
 			aria-busy={loading || undefined}

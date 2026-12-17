@@ -1,5 +1,6 @@
 import { type ReadonlySignal, type Signal, useComputed, useSignal } from "@preact/signals";
 import { useCallback, useEffect, useRef } from "preact/hooks";
+import { useSyncCleanupEffect } from "@projective/ui/hooks";
 import type { CardSetupConfig } from "@projective/types/finance";
 import { PaymentsService } from "../core/PaymentsService.ts";
 import {
@@ -153,7 +154,7 @@ function useElementGroup(source: GroupSource | null): ElementGroup {
 	const el = node.value;
 	const key = source?.key ?? null;
 
-	useEffect(() => {
+	useSyncCleanupEffect(() => {
 		const current = latest.current;
 		if (!el || !current) return;
 		let element: StripePaymentElement | null = null;

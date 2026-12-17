@@ -28,7 +28,7 @@ export interface RoutineEntriesDialogProps {
 /** The form, remounted each time so a cancelled pick does not come back. */
 function EntriesForm(
 	{ events, routines, tz, now, fieldRef }: RoutineEntriesDialogProps & {
-		fieldRef: RefObject<HTMLDivElement>;
+		fieldRef: RefObject<HTMLDivElement | null>;
 	},
 ): JSX.Element {
 	const asked = routineEntriesFor.peek();

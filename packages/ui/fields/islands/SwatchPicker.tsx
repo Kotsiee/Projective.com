@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/swatch-picker.css";
@@ -89,7 +89,7 @@ export function SwatchPicker(props: SwatchPickerProps): JSX.Element {
 	const draftInk = draftValid ? pickedInk(draft.value) : null;
 	const draftPaint = draftValid ? pickedInkPaint(draft.value) ?? undefined : undefined;
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, index: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLButtonElement>, index: number) => {
 		const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
 		const next = swatchStep(e.key, index, rtl, columnsOf(group.current));
 		if (next === null) return;
@@ -140,7 +140,7 @@ export function SwatchPicker(props: SwatchPickerProps): JSX.Element {
 					trigger={(api) => (
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="ui-swatches__swatch ui-swatches__swatch--custom"
 							data-picked={custom ? "true" : undefined}
 							style={custom

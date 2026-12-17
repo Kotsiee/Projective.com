@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import "../styles/command-palette.css";
 import { cx } from "../../core/cx.ts";
@@ -207,7 +207,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element | null {
 		close();
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (nav.onKeyDown(e as unknown as KeyboardEvent)) return;
 		if (e.key === "Enter") {
 			e.preventDefault();

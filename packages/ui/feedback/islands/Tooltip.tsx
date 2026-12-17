@@ -1,4 +1,10 @@
-import type { ComponentChildren, JSX, VNode } from "preact";
+import type {
+	ComponentChildren,
+	JSX,
+	TargetedFocusEvent,
+	TargetedKeyboardEvent,
+	VNode,
+} from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/tooltip.css";
@@ -9,6 +15,7 @@ import { usePresence } from "../../overlay/core/usePresence.ts";
 import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
 import { useId } from "../../hooks/useId.ts";
 import { pushEscapeLayer } from "../../hooks/escape-stack.ts";
+import { useSyncCleanupEffect } from "../../hooks/useSyncCleanupEffect.ts";
 import type { Placement } from "../../types/mod.ts";
 
 // #region Props
@@ -168,10 +175,10 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 	};
 	// Keyboard focus only: focus a script moves after a click (a popover focusing its first control)
 	// is not a request for the label.
-	const showOnFocus = (e: JSX.TargetedFocusEvent<HTMLSpanElement>) => {
+	const showOnFocus = (e: TargetedFocusEvent<HTMLSpanElement>) => {
 		if ((e.target as Element).matches(":focus-visible")) show("focus");
 	};
-	const hideOnBlur = (e: JSX.TargetedFocusEvent<HTMLSpanElement>) => {
+	const hideOnBlur = (e: TargetedFocusEvent<HTMLSpanElement>) => {
 		const next = e.relatedTarget as Node | null;
 		if (!next || !triggerRef.current?.contains(next)) pressed.current = false;
 		return pinned.current ? close() : hide();
@@ -187,7 +194,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 		pressed.current = true;
 		close();
 	};
-	const dismissOnKey = (e: JSX.TargetedKeyboardEvent<HTMLSpanElement>) => {
+	const dismissOnKey = (e: TargetedKeyboardEvent<HTMLSpanElement>) => {
 		if (e.key === "Enter" || e.key === " ") dismissOnPress();
 	};
 	const togglePinned = () => {
@@ -203,7 +210,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 		open.value = true;
 	};
 
-	useEffect(() => () => {
+	useSyncCleanupEffect(() => () => {
 		clearTimer();
 		releaseEscape.current?.();
 	}, []);

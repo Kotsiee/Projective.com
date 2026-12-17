@@ -1,4 +1,11 @@
-import type { JSX, RefObject, VNode } from "preact";
+import type {
+	JSX,
+	RefObject,
+	TargetedEvent,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	VNode,
+} from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { batch, signal, useSignalEffect } from "@preact/signals";
 import "../styles/datepicker.css";
@@ -374,16 +381,16 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
 	const stack = useOverlayStack({ active: open.value && !inline, layer: "popover" });
 	const floating = useFloating({
 		open: open.value && !inline,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
-		panelRef: panelRef as RefObject<HTMLElement>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
 		placement: "bottom-start",
 		matchWidth: false,
 	});
 	useDismiss({
 		open: open.value && !inline,
 		onDismiss: () => dismissPanel(),
-		panelRef: panelRef as RefObject<HTMLElement>,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
 		// The month/year pickers open their own panels FROM inside this one, so this overlay is not
 		// always the top of the stack. `enabled` gates the ESCAPE channel only, and that channel is
 		// exclusive (its handler calls `stopImmediatePropagation`), so exactly one overlay may own the
@@ -506,7 +513,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
 		});
 	};
 
-	const onPeriodKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+	const onPeriodKeyDown = (e: TargetedKeyboardEvent<HTMLElement>) => {
 		if (!(inline || open.peek())) return;
 		const months = periodStepForKey(e);
 		if (months === null) return;
@@ -739,7 +746,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
 		if (panelHadFocus) focusEntry();
 	};
 
-	const onTriggerClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+	const onTriggerClick = (e: TargetedMouseEvent<HTMLDivElement>) => {
 		if (disabled) return;
 		const target = e.target instanceof Element ? e.target : null;
 		if (open.peek() && target?.closest(".ui-datepicker__icon")) {
@@ -761,7 +768,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
 		if (fm < vmStart || fm > vmStart + numberOfMonths - 1) viewDate.value = startOfMonth(d);
 	};
 
-	const onGridKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onGridKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		const cur = focusedDate.peek();
 		switch (e.key) {
@@ -807,25 +814,25 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
 	// #endregion
 
 	// #region Time change handlers
-	const on24Hour = (e: JSX.TargetedEvent<HTMLSelectElement>) => {
+	const on24Hour = (e: TargetedEvent<HTMLSelectElement>) => {
 		timeH.value = Number(e.currentTarget.value);
 		applyTimeToSelection();
 	};
-	const on12Hour = (e: JSX.TargetedEvent<HTMLSelectElement>) => {
+	const on12Hour = (e: TargetedEvent<HTMLSelectElement>) => {
 		const h12 = Number(e.currentTarget.value);
 		const pm = timeH.peek() >= 12;
 		timeH.value = (h12 % 12) + (pm ? 12 : 0);
 		applyTimeToSelection();
 	};
-	const onMinute = (e: JSX.TargetedEvent<HTMLSelectElement>) => {
+	const onMinute = (e: TargetedEvent<HTMLSelectElement>) => {
 		timeM.value = Number(e.currentTarget.value);
 		applyTimeToSelection();
 	};
-	const onSecond = (e: JSX.TargetedEvent<HTMLSelectElement>) => {
+	const onSecond = (e: TargetedEvent<HTMLSelectElement>) => {
 		timeS.value = Number(e.currentTarget.value);
 		applyTimeToSelection();
 	};
-	const onMeridiem = (e: JSX.TargetedEvent<HTMLSelectElement>) => {
+	const onMeridiem = (e: TargetedEvent<HTMLSelectElement>) => {
 		const wantPm = e.currentTarget.value === "PM";
 		const h = timeH.peek() % 12;
 		timeH.value = wantPm ? h + 12 : h;

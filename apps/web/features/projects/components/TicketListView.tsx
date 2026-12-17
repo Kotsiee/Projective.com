@@ -44,7 +44,8 @@ export function TicketListView({ cards, laneOf, onOpen, payer }: TicketListViewP
 					key={c.id}
 					type="button"
 					class="brd-list__row"
-					role="row"
+					// HTML allows no such role on a button, so Preact's types refuse it (Decision #773 flag (a)).
+					role={"row" as never}
 					onClick={() => onOpen(c)}
 				>
 					<span class="brd-list__cell brd-list__title" role="cell">

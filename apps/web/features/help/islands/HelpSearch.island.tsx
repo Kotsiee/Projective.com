@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useComputed, useSignal } from "@preact/signals";
 import "../styles/help.css";
@@ -245,20 +245,20 @@ export default function HelpSearch(props: HelpSearchProps): JSX.Element {
 	// #endregion
 
 	// #region Handlers
-	const onTriggerSubmit = (e: JSX.TargetedEvent<HTMLFormElement>) => {
+	const onTriggerSubmit = (e: TargetedEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		openOverlay();
 	};
-	const onTriggerInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onTriggerInput = (e: TargetedEvent<HTMLInputElement>) => {
 		openOverlay(e.currentTarget.value);
 	};
-	const onOverlaySubmit = (e: JSX.TargetedEvent<HTMLFormElement>) => {
+	const onOverlaySubmit = (e: TargetedEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		if (active.value >= 0) return choose(active.value);
 		const first = groups.value[0]?.items[0]?.result;
 		if (trimmed.value && first) go(first.href);
 	};
-	const onOverlayKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onOverlayKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (!isNavigationKey(e.key)) return;
 		if ((e.key === "Home" || e.key === "End") && active.value < 0) return;
 		e.preventDefault();
@@ -531,6 +531,7 @@ export default function HelpSearch(props: HelpSearchProps): JSX.Element {
 								id={ids.input}
 								class="hc-palette__input"
 								type="search"
+								list={undefined}
 								role="combobox"
 								aria-autocomplete="list"
 								aria-expanded={expanded}

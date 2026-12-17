@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { Button, InputText } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
@@ -50,7 +50,7 @@ export function PromoField(props: PromoFieldProps): JSX.Element {
 	const { promo, busy } = props;
 	const applied = promo?.valid === true;
 
-	const submit = (event: JSX.TargetedEvent<HTMLFormElement>) => {
+	const submit = (event: TargetedEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		const code = promoDraft.value.trim();
 		if (code === "" || busy) return;

@@ -44,8 +44,8 @@ export interface RoleCanvasProps {
 	busy: boolean;
 	/** One controlled signal per capability the kind renders. */
 	switches: ReadonlyMap<WorkspaceCapability, Signal<boolean>>;
-	titleRef: RefObject<HTMLHeadingElement>;
-	backRef: RefObject<HTMLDivElement>;
+	titleRef: RefObject<HTMLHeadingElement | null>;
+	backRef: RefObject<HTMLDivElement | null>;
 	onToggle: (capability: WorkspaceCapability) => void;
 	onBack: () => void;
 }

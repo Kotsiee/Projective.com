@@ -1,4 +1,4 @@
-import { Fragment, type JSX } from "preact";
+import { Fragment, type JSX, type TargetedDragEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 // Reuse the project chat message chrome (`.msg-row`/`.chat-day`) + composer verbatim.
@@ -313,20 +313,20 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 	// #endregion
 
 	// #region Whole-panel drop zone
-	function onDragEnter(e: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragEnter(e: TargetedDragEvent<HTMLDivElement>): void {
 		e.preventDefault();
 		dragDepth.current += 1;
 		dragActive.value = true;
 	}
-	function onDragOver(e: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragOver(e: TargetedDragEvent<HTMLDivElement>): void {
 		e.preventDefault();
 	}
-	function onDragLeave(e: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDragLeave(e: TargetedDragEvent<HTMLDivElement>): void {
 		e.preventDefault();
 		dragDepth.current = Math.max(0, dragDepth.current - 1);
 		if (dragDepth.current === 0) dragActive.value = false;
 	}
-	function onDrop(e: JSX.TargetedDragEvent<HTMLDivElement>): void {
+	function onDrop(e: TargetedDragEvent<HTMLDivElement>): void {
 		e.preventDefault();
 		dragDepth.current = 0;
 		dragActive.value = false;

@@ -1,4 +1,10 @@
-import type { ComponentChildren, JSX, VNode } from "preact";
+import type {
+	ComponentChildren,
+	JSX,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	VNode,
+} from "preact";
 import { toChildArray } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/tabview.css";
@@ -145,7 +151,7 @@ export function TabView(props: TabViewProps): JSX.Element {
 	};
 	const focusTab = (i: number) => tabRefs.current.get(i)?.focus();
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLButtonElement>, i: number) => {
 		let moved = true;
 		if (e.key === "ArrowRight") nav.move(1);
 		else if (e.key === "ArrowLeft") nav.move(-1);
@@ -207,11 +213,11 @@ export function TabView(props: TabViewProps): JSX.Element {
 									tabIndex={0}
 									class="ui-tabview__tab-close"
 									aria-label="Close tab"
-									onClick={(e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
+									onClick={(e: TargetedMouseEvent<HTMLSpanElement>) => {
 										e.stopPropagation();
 										onTabClose?.(i);
 									}}
-									onKeyDown={(e: JSX.TargetedKeyboardEvent<HTMLSpanElement>) => {
+									onKeyDown={(e: TargetedKeyboardEvent<HTMLSpanElement>) => {
 										if (e.key === "Enter" || e.key === " ") {
 											e.preventDefault();
 											e.stopPropagation();

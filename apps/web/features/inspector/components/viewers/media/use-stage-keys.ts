@@ -25,7 +25,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * plays or pauses, two taps toggle fullscreen, a hold plays at {@link BOOST_RATE}× until let go.
  */
 export function useStageKeys(
-	anchor: RefObject<HTMLElement>,
+	anchor: RefObject<HTMLElement | null>,
 	tools: PlaybackTools,
 	kind: MediaKind,
 	shell: InspectorShell,

@@ -30,7 +30,7 @@ export interface ChatFindOptions {
 	/** Scroll a loaded message into view and flash it. */
 	jumpTo: (id: string) => void;
 	/** The element holding the drawn rows, for the match paint. */
-	viewportRef: RefObject<HTMLElement>;
+	viewportRef: RefObject<HTMLElement | null>;
 	/** The feed's polite live region. */
 	status: Signal<string>;
 }

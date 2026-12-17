@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { InputText } from "@projective/ui/fields";
 import { useId } from "@projective/ui/hooks";
@@ -40,7 +40,7 @@ export function PdfFindBar({ tools }: PdfFindBarProps): JSX.Element {
 		}, 0);
 	};
 
-	const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (event: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (event.key === "Enter") {
 			event.preventDefault();
 			engine?.stepMatch(event.shiftKey ? -1 : 1);

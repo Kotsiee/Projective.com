@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import "../styles/weekday-rail.css";
@@ -137,7 +137,7 @@ export function WeekdayRail(props: WeekdayRailProps): JSX.Element {
 		return [...rail.querySelectorAll(".ui-weekday-rail__day")].indexOf(day);
 	};
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (disabled || e.button !== 0) return;
 		const from = positionAt(e.currentTarget, e.clientX, e.clientY);
 		if (from < 0) return;
@@ -152,7 +152,7 @@ export function WeekdayRail(props: WeekdayRailProps): JSX.Element {
 		};
 	};
 
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const s = sweep.current;
 		if (!s || s.pointerId !== e.pointerId) return;
 		const to = positionAt(e.currentTarget, e.clientX, e.clientY);
@@ -169,7 +169,7 @@ export function WeekdayRail(props: WeekdayRailProps): JSX.Element {
 		if (next) ctrl.set(next);
 	};
 
-	const endSweep = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const endSweep = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const s = sweep.current;
 		if (!s || s.pointerId !== e.pointerId) return;
 		sweep.current = null;
@@ -181,7 +181,7 @@ export function WeekdayRail(props: WeekdayRailProps): JSX.Element {
 		}
 	};
 
-	const onDayClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>, day: number) => {
+	const onDayClick = (e: TargetedMouseEvent<HTMLButtonElement>, day: number) => {
 		if (e.timeStamp <= swallowUntil.current) {
 			swallowUntil.current = 0;
 			return;
@@ -189,7 +189,7 @@ export function WeekdayRail(props: WeekdayRailProps): JSX.Element {
 		toggle(day);
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const buttons = [
 			...e.currentTarget.querySelectorAll<HTMLButtonElement>(".ui-weekday-rail__day"),
 		];

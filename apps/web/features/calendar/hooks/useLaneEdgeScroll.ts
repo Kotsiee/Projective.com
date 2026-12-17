@@ -21,7 +21,7 @@ const EDGE_MAX_SPEED = 900;
  * Pointer drags only: a keyboard drag steps between targets, and each target scrolls into view.
  * Must be called inside the `DndContext` the rows drag in.
  */
-export function useLaneEdgeScroll(scroller: RefObject<HTMLElement>): void {
+export function useLaneEdgeScroll(scroller: RefObject<HTMLElement | null>): void {
 	const drag = useDnd();
 	useEffect(() => {
 		let frame = 0;

@@ -4,9 +4,9 @@
  * container), cycles Tab / Shift+Tab within the tabbable set, marks the rest of the page `inert`, and
  * restores focus to the previously-focused element on deactivate. Client-only; a no-op during SSR.
  */
-import { useEffect } from "preact/hooks";
 import type { RefObject } from "preact";
 import { containerOwnsNode } from "./overlay-registry.ts";
+import { useSyncCleanupEffect } from "./useSyncCleanupEffect.ts";
 
 const FOCUSABLE = [
 	"a[href]",
@@ -35,13 +35,13 @@ const trapStack: HTMLElement[] = [];
 
 export interface FocusTrapOptions {
 	active: boolean;
-	containerRef: RefObject<HTMLElement>;
+	containerRef: RefObject<HTMLElement | null>;
 	/**
 	 * Focus this element on activate instead of the first tabbable. If the referenced element is not
 	 * itself focusable it is treated as a scope and its first tabbable descendant is used, so a caller
 	 * can point at an action group ("start on the safe button") without wiring a ref to the control.
 	 */
-	initialFocusRef?: RefObject<HTMLElement>;
+	initialFocusRef?: RefObject<HTMLElement | null>;
 	/**
 	 * Focus `initialFocusRef` itself even when it is not tabbable — a `tabindex="-1"` reading region
 	 * that keyboard shortcuts act on — instead of resolving it to a descendant (default false).
@@ -115,7 +115,8 @@ export function useFocusTrap(opts: FocusTrapOptions): void {
 		inertBackground = true,
 	} = opts;
 
-	useEffect(() => {
+	// Focus goes back in the commit that closes the overlay, never after something else has taken it.
+	useSyncCleanupEffect(() => {
 		if (!active || typeof document === "undefined") return;
 		const container = containerRef.current;
 		if (!container) return;

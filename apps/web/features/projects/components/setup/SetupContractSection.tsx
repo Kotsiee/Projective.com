@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { Textarea } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
@@ -123,7 +123,7 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 		uploads.send([picked]);
 	};
 
-	const onFileInput = (event: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onFileInput = (event: TargetedEvent<HTMLInputElement>) => {
 		const picked = event.currentTarget.files;
 		if (picked && picked.length > 0) sendContract([picked[0]]);
 		event.currentTarget.value = "";

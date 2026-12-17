@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 
@@ -761,7 +761,7 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	/** Where the last plain press on empty canvas began; `null` when it began anywhere else. */
 	const emptyPress = useRef<{ x: number; y: number } | null>(null);
 
-	function onCanvasPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onCanvasPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		emptyPress.current = plainPress(e) && onEmptyCanvas(e.target)
 			? { x: e.clientX, y: e.clientY }
 			: null;
@@ -772,7 +772,7 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	 * clears the selection. Both ends are checked because a drag from a card that is let go over empty
 	 * space fires its click on the common ancestor, which would otherwise read as a click away.
 	 */
-	function onCanvasClick(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onCanvasClick(e: TargetedMouseEvent<HTMLDivElement>): void {
 		const press = emptyPress.current;
 		emptyPress.current = null;
 		if (!press || !plainPress(e) || !onEmptyCanvas(e.target)) return;

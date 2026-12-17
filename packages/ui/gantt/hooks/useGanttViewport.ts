@@ -69,7 +69,7 @@ export interface UseGanttViewportOptions {
 
 export interface GanttViewport {
 	/** Attach to the element the canvas fills — it is measured, and it carries the input handlers. */
-	hostRef: RefObject<HTMLDivElement>;
+	hostRef: RefObject<HTMLDivElement | null>;
 	/** A pointer's position in LOGICAL viewport space (x from the inline start). */
 	pointerAt: (e: PointerEvent | MouseEvent) => { x: number; y: number };
 	/**

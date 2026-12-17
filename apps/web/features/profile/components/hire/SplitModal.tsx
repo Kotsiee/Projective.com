@@ -44,9 +44,9 @@ export interface SplitModalProps {
 	notice?: ComponentChildren;
 	/** True while the body is being fetched — the columns render their skeleton copy. */
 	loading?: boolean;
-	initialFocusRef?: RefObject<HTMLElement>;
+	initialFocusRef?: RefObject<HTMLElement | null>;
 	/** The scope both columns render in — what a refusal-focus query walks. */
-	bodyRef?: RefObject<HTMLDivElement>;
+	bodyRef?: RefObject<HTMLDivElement | null>;
 	/** The right column's accessible name. Defaults to "Preview". */
 	asideLabel?: string;
 	/** The dialog's width — an `--overlay-w-*` token for a narrower flow; the frame's default else. */

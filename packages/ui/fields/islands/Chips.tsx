@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/chips.css";
@@ -91,7 +91,7 @@ export function Chips(props: ChipsProps): JSX.Element {
 	// #region Keyboard / input
 	const isCommitKey = (key: string) => key === "Enter" || key === "," || key === separator;
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (isCommitKey(e.key)) {
 			e.preventDefault();
 			commit(query.peek());
@@ -105,7 +105,7 @@ export function Chips(props: ChipsProps): JSX.Element {
 			}
 		}
 	};
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		query.value = e.currentTarget.value;
 	};
 	const onBlur = () => {

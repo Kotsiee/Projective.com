@@ -5,7 +5,7 @@
  * graph that reaches CSS is kept out of the unit tests: the tone rules below are type errors by
  * design, and only a CSS-free home lets a test assert that they stay errors.
  */
-import type { ComponentChildren, JSX, RefObject, VNode } from "preact";
+import type { ButtonHTMLAttributes, ComponentChildren, RefObject, VNode } from "preact";
 import type { FieldSize, Severity } from "./mod.ts";
 
 export type ButtonVariant = "filled" | "outlined" | "text" | "link";
@@ -20,7 +20,7 @@ export type ButtonSeverity = Severity | "accent" | "neutral";
 
 /** Props shared by every Button regardless of colour ramp. */
 export interface ButtonBaseProps
-	extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "size" | "icon" | "loading"> {
+	extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "size" | "icon" | "loading"> {
 	/** Button label. Optional for icon-only buttons (pass `aria-label` then). */
 	label?: string;
 	/** Size ramp (default `md`). */
@@ -47,7 +47,7 @@ export interface ButtonBaseProps
 	 * reaches the node the overlay anchors to and returns focus to — the `LaneIconButton.triggerRef`
 	 * seam.
 	 */
-	triggerRef?: RefObject<HTMLElement>;
+	triggerRef?: RefObject<HTMLElement | null>;
 	/**
 	 * The href mode: a navigation dressed as this Button renders an `<a href>` carrying the same classes,
 	 * so a step whose one commit leaves the page (a finished movement's "Back to checkout") is a real

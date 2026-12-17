@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, TargetedPointerEvent } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { useDismiss, useOverlayStack } from "@projective/ui/hooks";
@@ -203,7 +203,7 @@ export function InspectorSheet(props: InspectorSheetProps): JSX.Element | null {
 	// #endregion
 
 	// #region Swipe
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (e.pointerType === "mouse" && e.button !== 0) return;
 		if (e.target instanceof Element && e.target.closest("button, a, input, [role='slider']")) {
 			return;
@@ -219,7 +219,7 @@ export function InspectorSheet(props: InspectorSheetProps): JSX.Element | null {
 		};
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const held = drag.current;
 		const panel = panelRef.current;
 		if (!held || held.id !== e.pointerId || !panel) return;
@@ -241,7 +241,7 @@ export function InspectorSheet(props: InspectorSheetProps): JSX.Element | null {
 		setOffset(sheetDragOffset(snap.peek(), travel));
 	}
 
-	function onPointerEnd(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerEnd(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const held = drag.current;
 		if (!held || held.id !== e.pointerId) return;
 		drag.current = null;

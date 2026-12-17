@@ -91,7 +91,8 @@ export function WorkspaceCard(props: WorkspaceCardProps): JSX.Element {
 		<article
 			ref={cardRef}
 			class="wsp-card"
-			role="listitem"
+			// HTML allows no such role on an article, so Preact's types refuse it (Decision #773 flag (a)).
+			role={"listitem" as never}
 			data-kind={summary.kind}
 			data-acting={summary.isActing ? "true" : undefined}
 			data-status={summary.status}

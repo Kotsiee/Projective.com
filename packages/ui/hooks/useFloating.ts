@@ -44,7 +44,7 @@ export interface BoundaryRect {
  */
 export type BoundarySource =
 	| string
-	| RefObject<HTMLElement>
+	| RefObject<HTMLElement | null>
 	| BoundaryRect
 	| (() => BoundaryRect | null);
 
@@ -103,8 +103,8 @@ export interface FloatingState {
 
 export interface UseFloatingOptions {
 	open: boolean;
-	triggerRef: RefObject<HTMLElement>;
-	panelRef: RefObject<HTMLElement>;
+	triggerRef: RefObject<HTMLElement | null>;
+	panelRef: RefObject<HTMLElement | null>;
 	placement?: Placement;
 	/** Gap between trigger and panel, px (default 4). */
 	offset?: number;

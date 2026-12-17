@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, RefObject } from "preact";
+import type { ComponentChildren, JSX, RefObject, TargetedMouseEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/calendar-chrome.css";
@@ -210,7 +210,7 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 	 * Name what a right-click landed on before the menu reads it: a row is its entry, a routine's own
 	 * row is that routine, and anywhere else is the lane.
 	 */
-	function aim(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function aim(e: TargetedMouseEvent<HTMLDivElement>): void {
 		const el = e.target instanceof Element ? e.target : null;
 		const id = el?.closest<HTMLElement>("[data-event-id]")?.dataset.eventId;
 		const event = id ? all.find((x) => x.id === id) ?? null : null;
@@ -408,7 +408,7 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
  * row held near its edge scrolls it ({@link useLaneEdgeScroll}).
  */
 function LaneScroller(
-	{ scrollRef, children }: { scrollRef: RefObject<HTMLDivElement>; children: ComponentChildren },
+	{ scrollRef, children }: { scrollRef: RefObject<HTMLDivElement | null>; children: ComponentChildren },
 ): JSX.Element {
 	useLaneEdgeScroll(scrollRef);
 	return <div class="cal-lane__scroll" ref={scrollRef}>{children}</div>;

@@ -75,7 +75,7 @@ export interface SearchSuggestProps {
 	/** The input's class in the host pill. */
 	inputClass: string;
 	/** The pill the panel aligns to and matches the width of. */
-	anchorRef: RefObject<HTMLElement>;
+	anchorRef: RefObject<HTMLElement | null>;
 	"aria-label": string;
 	placeholder?: string;
 	name?: string;

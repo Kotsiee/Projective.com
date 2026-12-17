@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { RefObject, TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import { type ReadonlySignal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -39,19 +39,19 @@ export interface LightboxViewportOptions {
 
 /** What the stage binds: its refs, its pointer handlers and the zoom it exposes to the keyboard. */
 export interface LightboxViewport {
-	stageRef: RefObject<HTMLDivElement>;
-	imgRef: RefObject<HTMLImageElement>;
+	stageRef: RefObject<HTMLDivElement | null>;
+	imgRef: RefObject<HTMLImageElement | null>;
 	/** The picture is enlarged past its fit. */
 	zoomed: ReadonlySignal<boolean>;
 	/** The picture has decoded and been placed. */
 	drawn: ReadonlySignal<boolean>;
 	onLoad: () => void;
 	stageHandlers: {
-		onPointerDown: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-		onPointerMove: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-		onPointerUp: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-		onPointerCancel: (e: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
-		onClick: (e: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
+		onPointerDown: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+		onPointerMove: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+		onPointerUp: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+		onPointerCancel: (e: TargetedPointerEvent<HTMLDivElement>) => void;
+		onClick: (e: TargetedMouseEvent<HTMLDivElement>) => void;
 	};
 	/** Scale about the stage centre by `factor`. */
 	zoomBy: (factor: number) => void;
@@ -212,7 +212,7 @@ export function useLightboxViewport(
 		return a && b ? pinchFrame(local(a.x, a.y), local(b.x, b.y)) : null;
 	}
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		swallowClick.current = false;
 		if (!natural.current) return;
 		if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -228,7 +228,7 @@ export function useLightboxViewport(
 		press.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const last = pointers.current.get(e.pointerId);
 		if (!last) return;
 		const f = frame();
@@ -266,7 +266,7 @@ export function useLightboxViewport(
 		} else draw(false, (e.clientX - held.startX) * SWIPE_FOLLOW);
 	}
 
-	function onPointerUp(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerUp(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (!pointers.current.delete(e.pointerId)) return;
 		const el = e.currentTarget;
 		if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
@@ -300,7 +300,7 @@ export function useLightboxViewport(
 		else draw(true);
 	}
 
-	function onClick(e: JSX.TargetedMouseEvent<HTMLDivElement>): void {
+	function onClick(e: TargetedMouseEvent<HTMLDivElement>): void {
 		if (swallowClick.current) {
 			swallowClick.current = false;
 			return;

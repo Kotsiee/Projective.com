@@ -1,8 +1,9 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ButtonHTMLAttributes, ComponentChildren, HTMLAttributes, JSX } from "preact";
 import "../styles/list.css";
 import { cx } from "../../core/cx.ts";
+import type { LinkAttributes } from "../../types/mod.ts";
 
-export interface ListItemProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "children" | "icon"> {
+export interface ListItemProps extends Omit<HTMLAttributes<HTMLElement>, "children" | "icon"> {
 	/** Leading slot (icon/avatar/checkbox). */
 	leading?: ComponentChildren;
 	/** Trailing slot (badge/chevron/action). */
@@ -61,7 +62,7 @@ export function ListItem(props: ListItemProps): JSX.Element {
 							class={controlClass}
 							href={href}
 							aria-disabled={disabled || undefined}
-							{...(rest as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)}
+							{...(rest as LinkAttributes)}
 						>
 							{body}
 						</a>
@@ -71,7 +72,7 @@ export function ListItem(props: ListItemProps): JSX.Element {
 							type="button"
 							class={controlClass}
 							disabled={disabled}
-							{...(rest as JSX.ButtonHTMLAttributes<HTMLButtonElement>)}
+							{...(rest as ButtonHTMLAttributes<HTMLButtonElement>)}
 						>
 							{body}
 						</button>
@@ -83,7 +84,7 @@ export function ListItem(props: ListItemProps): JSX.Element {
 	return (
 		<li
 			class={cx("ui-list__item", disabled && "ui-list__item--disabled", className)}
-			{...(rest as JSX.HTMLAttributes<HTMLLIElement>)}
+			{...(rest as HTMLAttributes<HTMLLIElement>)}
 		>
 			{body}
 		</li>

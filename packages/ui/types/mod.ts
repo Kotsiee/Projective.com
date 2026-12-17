@@ -1,4 +1,4 @@
-import type { VNode } from "preact";
+import type { AnchorHTMLAttributes, VNode } from "preact";
 
 /**
  * @projective/ui shared primitive types — used across sub-packages. Component-specific prop
@@ -32,6 +32,14 @@ export interface MarginProps {
 	mb?: Space;
 	ml?: Space;
 }
+// #endregion
+
+// #region Link
+/** The attributes of an `<a>` that has an `href`, for a component that sets the `href` itself. */
+export type LinkAttributes = Omit<
+	Extract<AnchorHTMLAttributes<HTMLAnchorElement>, { href: unknown }>,
+	"href"
+>;
 // #endregion
 
 // #region Flex

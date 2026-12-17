@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "@web/features/shell/styles/status-picker.css";
@@ -76,7 +76,7 @@ export interface UserStatusTriggerProps {
 	reading: StatusReading | null;
 	/** Whether other people see the status; a hidden one says so under it. */
 	shown: boolean;
-	onClick: (event: JSX.TargetedMouseEvent<HTMLButtonElement>) => void;
+	onClick: (event: TargetedMouseEvent<HTMLButtonElement>) => void;
 	class?: string;
 }
 
@@ -194,7 +194,7 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 		);
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
 		const step = e.key === "ArrowDown" || e.key === "ArrowRight"
 			? 1
 			: e.key === "ArrowUp" || e.key === "ArrowLeft"

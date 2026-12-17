@@ -164,7 +164,7 @@ interface RigIconProps {
 	spec: ActionSpec;
 	disabled?: boolean;
 	onClick: () => void;
-	triggerRef?: RefObject<HTMLElement>;
+	triggerRef?: RefObject<HTMLElement | null>;
 	expanded?: boolean;
 	panelId?: string;
 }
@@ -202,7 +202,7 @@ interface RigFormProps {
 	/** Where a menu row opened it — the press on the row — or `null` for the rig button. */
 	at: PressPoint | null;
 	/** The scope holding the field focus opens on, ahead of its label's "?". */
-	focusRef: RefObject<HTMLElement>;
+	focusRef: RefObject<HTMLElement | null>;
 	/** The rig button opened it: forget any menu's place. */
 	onOpen: () => void;
 	children: ComponentChildren;
@@ -236,7 +236,7 @@ function RigForm(
 						)
 						: !at && (
 							<span
-								ref={api.ref as RefObject<HTMLSpanElement>}
+								ref={api.ref as RefObject<HTMLSpanElement | null>}
 								class="fh-rig__anchor"
 								aria-hidden="true"
 							/>
@@ -549,7 +549,7 @@ export default function FilesFooterRig(props: FilesFooterRigProps): JSX.Element 
 							? <PointAnchor at={folderColorAt.value} anchorRef={api.ref} />
 							: (
 								<span
-									ref={api.ref as RefObject<HTMLSpanElement>}
+									ref={api.ref as RefObject<HTMLSpanElement | null>}
 									class="fh-rig__anchor"
 									aria-hidden="true"
 								/>

@@ -4,7 +4,7 @@ import { registerFindTarget } from "../core/shortcut-host.ts";
 
 export interface FindTargetOptions {
 	/** The surface the finder searches. While it is hidden or behind a modal, Ctrl/Cmd+F is the browser's. */
-	scopeRef: RefObject<HTMLElement>;
+	scopeRef: RefObject<HTMLElement | null>;
 	/** Open the finder, or focus it again when it is already open. */
 	open: () => void;
 	/** Offer the finder at all (default true). */

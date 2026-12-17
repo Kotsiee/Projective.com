@@ -23,7 +23,7 @@ export interface ContactReceiptPanelProps {
 	/** Where the answer goes — a known address, the one the sender gave, or nowhere (anonymous). */
 	reply: ReceiptReply;
 	/** Receives focus when the panel mounts. */
-	headingRef: RefObject<HTMLHeadingElement>;
+	headingRef: RefObject<HTMLHeadingElement | null>;
 	/** Clear the form and start a new request. */
 	onAnother: () => void;
 	/** Say something through the intake's polite live region. */

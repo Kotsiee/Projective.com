@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { RefObject, TargetedMouseEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { ModalStack } from "@projective/ui/overlay";
 import type { AssetItem } from "../types/projects-types.ts";
@@ -38,8 +38,8 @@ export interface FileTilesOptions {
 /** Handlers to spread over the tiles' container, and the `onOpen` the tiles take. */
 export interface FileTiles {
 	onOpen: (file: AssetItem) => void;
-	onClickCapture: (e: JSX.TargetedMouseEvent<HTMLElement>) => void;
-	onAuxClick: (e: JSX.TargetedMouseEvent<HTMLElement>) => void;
+	onClickCapture: (e: TargetedMouseEvent<HTMLElement>) => void;
+	onAuxClick: (e: TargetedMouseEvent<HTMLElement>) => void;
 }
 // #endregion
 
@@ -116,7 +116,7 @@ export function useFileTriggerFocus(
 // #region Tiles
 /** Wire a container of file tiles to the preview, new-tab and focus-return behaviour. */
 export function useFileTiles(
-	containerRef: RefObject<HTMLElement>,
+	containerRef: RefObject<HTMLElement | null>,
 	options: FileTilesOptions,
 ): FileTiles {
 	const { files, preview, frame, locateTrigger } = options;

@@ -1,4 +1,10 @@
-import type { ComponentChildren, JSX, RefObject } from "preact";
+import type {
+	ComponentChildren,
+	JSX,
+	RefObject,
+	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+} from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/media-slot-grid.css";
@@ -455,7 +461,12 @@ export function MediaSlotGrid<T extends MediaSlotGridItem>(
  * not targets — a pointer over one resolves to the nearest filled slot.
  */
 function SlotTargets(
-	props: { listRef: RefObject<HTMLOListElement>; count: number; filled: number[]; type: string },
+	props: {
+		listRef: RefObject<HTMLOListElement | null>;
+		count: number;
+		filled: number[];
+		type: string;
+	},
 ): null {
 	const { store } = useDnd();
 	const filledKey = props.filled.join(",");
@@ -508,8 +519,8 @@ interface FilledCellProps<T extends MediaSlotGridItem> {
 	name: string;
 	disabled?: boolean;
 	clickLift: string | null;
-	onGripClick: (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => void;
-	onGripKey: (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => void;
+	onGripClick: (e: TargetedMouseEvent<HTMLButtonElement>) => void;
+	onGripKey: (e: TargetedKeyboardEvent<HTMLButtonElement>) => void;
 	onCardClick: () => void;
 	renderMedia: MediaSlotGridProps<T>["renderMedia"];
 	renderActions?: MediaSlotGridProps<T>["renderActions"];

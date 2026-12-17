@@ -5,7 +5,7 @@
  * `LazyLoadEvent`, `MenuItem`) live in the package-shared `../../types/mod.ts`. Only the column
  * descriptor of `TreeTable` is defined here; `DataTable`'s contract lives in `./data-table.ts`.
  */
-import type { JSX, VNode } from "preact";
+import type { CSSProperties, VNode } from "preact";
 import type { FilterMatchMode } from "../../types/mod.ts";
 
 // #region Column descriptor
@@ -48,6 +48,6 @@ export interface TableColumn<T> {
 	/** Extra class applied to every header + body cell of this column. */
 	class?: string;
 	/** Custom style hook merged onto each cell of this column. */
-	style?: JSX.CSSProperties;
+	style?: CSSProperties;
 }
 // #endregion

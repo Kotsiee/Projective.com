@@ -148,7 +148,7 @@ export function newTemplateItems(zone: string): MenuItem[] {
 export interface SchedulerMenuProps {
 	store: SchedulerStore;
 	/** The region whose right-click opens the rows. */
-	surface: RefObject<HTMLElement>;
+	surface: RefObject<HTMLElement | null>;
 	/**
 	 * What the grid inside reported (`AvailabilityScheduler.Calendar`'s `onContextTarget`). Cleared
 	 * before each right-click reaches the grid, so a stale target never outlives the press.

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -63,7 +63,7 @@ export function RotationRuler(props: RotationRulerProps): JSX.Element {
 		props.onScrub?.(active);
 	}
 
-	function onPointerDown(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>): void {
 		if (disabled || e.button !== 0) return;
 		e.preventDefault();
 		e.currentTarget.focus();
@@ -72,7 +72,7 @@ export function RotationRuler(props: RotationRulerProps): JSX.Element {
 		setScrub(true);
 	}
 
-	function onPointerMove(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerMove(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const p = pointer.current;
 		if (!p || p.id !== e.pointerId) return;
 		const dx = e.clientX - p.x;
@@ -82,7 +82,7 @@ export function RotationRuler(props: RotationRulerProps): JSX.Element {
 		props.onChange(p.theta);
 	}
 
-	function onPointerUp(e: JSX.TargetedPointerEvent<HTMLDivElement>): void {
+	function onPointerUp(e: TargetedPointerEvent<HTMLDivElement>): void {
 		const p = pointer.current;
 		if (!p || p.id !== e.pointerId) return;
 		pointer.current = null;
@@ -92,7 +92,7 @@ export function RotationRuler(props: RotationRulerProps): JSX.Element {
 		setScrub(false);
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>): void {
 		if (disabled) return;
 		const next = keyRotation(value, e.key, e.shiftKey);
 		if (next === null) return;

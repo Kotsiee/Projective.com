@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { cx } from "../../../core/cx.ts";
@@ -181,7 +181,7 @@ export function WeekCanvas(): JSX.Element | null {
 		: cellId(state.cursor.day, Math.floor(state.cursor.minute / SLOT_MINUTES));
 	const cursorRow = Math.floor(state.cursor.minute / SLOT_MINUTES);
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const command = keyToAction(e, store.state.peek(), { scope: "canvas", inTextInput: false });
 		if (!command) return;
 		e.preventDefault();
@@ -189,7 +189,7 @@ export function WeekCanvas(): JSX.Element | null {
 		run(command);
 	};
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		const grid = gridRef.current;
 		if (e.button !== 0 || !grid) return;
 		const target = e.target as HTMLElement;
@@ -268,7 +268,7 @@ export function WeekCanvas(): JSX.Element | null {
 		globalThis.addEventListener("pointercancel", onCancel);
 	};
 
-	const onDblClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+	const onDblClick = (e: TargetedMouseEvent<HTMLDivElement>) => {
 		const bandEl = (e.target as HTMLElement).closest<HTMLElement>("[data-band]");
 		if (bandEl) store.dispatch({ type: "edit", ruleId: selectionOf(bandEl).ruleId });
 	};

@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { type Signal, signal, useSignal } from "@preact/signals";
 import "../styles/contact.css";
@@ -198,7 +198,7 @@ export default function ContactIntake(props: ContactIntakeProps): JSX.Element {
 		control?.focus();
 	}
 
-	async function onSubmit(e: JSX.TargetedEvent<HTMLFormElement, SubmitEvent>): Promise<void> {
+	async function onSubmit(e: TargetedEvent<HTMLFormElement, SubmitEvent>): Promise<void> {
 		e.preventDefault();
 		if (busy.value) return;
 		alert.value = null;

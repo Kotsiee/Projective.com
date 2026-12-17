@@ -157,7 +157,7 @@ export function SidebarHeader(
 					trigger={(api) => (
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="proj-detail__kebab"
 							data-open={api.expanded ? "true" : undefined}
 							aria-label="More actions"

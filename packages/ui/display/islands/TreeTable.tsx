@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { AriaAttributes, JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useComputed, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import "../styles/treetable.css";
@@ -201,7 +201,7 @@ export function TreeTable<T>(props: TreeTableProps<T>): JSX.Element {
 			sorts.value = dir === null ? [] : [{ field, dir }];
 		}
 	};
-	const ariaSortFor = (field: string): JSX.AriaAttributes["aria-sort"] => {
+	const ariaSortFor = (field: string): AriaAttributes["aria-sort"] => {
 		const s = sorts.value.find((x) => x.field === field);
 		if (!s || !s.dir) return "none";
 		return s.dir === "asc" ? "ascending" : "descending";
@@ -271,7 +271,7 @@ export function TreeTable<T>(props: TreeTableProps<T>): JSX.Element {
 	};
 
 	const onRowKeyDown = (
-		e: JSX.TargetedKeyboardEvent<HTMLDivElement>,
+		e: TargetedKeyboardEvent<HTMLDivElement>,
 		fn: FlatNode<T>,
 		_i: number,
 	) => {

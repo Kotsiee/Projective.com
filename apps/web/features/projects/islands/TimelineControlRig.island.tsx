@@ -146,7 +146,7 @@ export default function TimelineControlRig(): JSX.Element {
 									placement="top-end"
 									trigger={(api) => (
 										<button
-											ref={api.ref as RefObject<HTMLButtonElement>}
+											ref={api.ref as RefObject<HTMLButtonElement | null>}
 											type="button"
 											class="brd-rig__action"
 											aria-label="Create stage"

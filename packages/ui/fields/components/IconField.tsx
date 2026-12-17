@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
 import "../styles/icon-field.css";
 import { cx } from "../../core/cx.ts";
 
@@ -24,7 +24,7 @@ export function IconField(props: IconFieldProps): JSX.Element {
 	);
 }
 
-export interface InputIconProps extends JSX.HTMLAttributes<HTMLSpanElement> {
+export interface InputIconProps extends HTMLAttributes<HTMLSpanElement> {
 	/** Interactive icons (buttons) get pointer events + focus affordance; default is decorative. */
 	interactive?: boolean;
 	children?: ComponentChildren;

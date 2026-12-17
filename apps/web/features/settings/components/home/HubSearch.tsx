@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import type { Ref } from "preact";
 import type { Signal } from "@preact/signals";
 import { Button, InputText } from "@projective/ui/fields";
@@ -46,7 +46,7 @@ export function HubSearch(props: HubSearchProps): JSX.Element {
 						)
 						: undefined}
 					onValueChange={(value: string) => (props.query.value = value)}
-					onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+					onKeyDown={(event: TargetedKeyboardEvent<HTMLInputElement>) => {
 						if (event.key === "Enter") {
 							event.preventDefault();
 							props.onSubmit();

@@ -68,8 +68,30 @@ export class DataTableRow<T> extends Component<DataTableRowProps<T>> {
 		return (prev.actions === null) !== (incoming.actions === null);
 	}
 
-	private readonly surface = (): HTMLElement | null =>
-		(this.base as HTMLElement | undefined) ?? null;
+	private row: HTMLElement | null = null;
+
+	private readonly surface = (): HTMLElement | null => this.row;
+
+	private measure: DataTableRowProps<T>["measure"] = null;
+
+	private attach = (el: HTMLElement | null): void => {
+		this.row = el;
+	};
+
+	/**
+	 * The row element's ref: it keeps the element for {@link surface} and passes it to `measure`. One
+	 * function per `measure`, so the element is attached again only when `measure` changes.
+	 */
+	private rowRef(measure: DataTableRowProps<T>["measure"]): (el: HTMLElement | null) => void {
+		if (measure !== this.measure) {
+			this.measure = measure;
+			this.attach = (el) => {
+				this.row = el;
+				measure?.(el);
+			};
+		}
+		return this.attach;
+	}
 
 	override render(): JSX.Element {
 		const p = this.props;
@@ -77,7 +99,7 @@ export class DataTableRow<T> extends Component<DataTableRowProps<T>> {
 		return (
 			<div
 				{...p.attrs}
-				ref={p.measure ?? undefined}
+				ref={this.rowRef(p.measure)}
 				class="ui-dt__row"
 				role="row"
 				aria-rowindex={p.index + 2}

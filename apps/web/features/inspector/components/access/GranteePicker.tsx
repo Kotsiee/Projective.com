@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Avatar } from "@projective/ui/display";
@@ -167,7 +167,7 @@ export function GranteePicker(props: GranteePickerProps): JSX.Element {
 		if (!targetsAsked.peek()) askTargets(text.peek().trim(), true);
 	}
 
-	function onInput(e: JSX.TargetedEvent<HTMLInputElement>): void {
+	function onInput(e: TargetedEvent<HTMLInputElement>): void {
 		const value = e.currentTarget.value;
 		text.value = value;
 		focused.value = true;
@@ -188,7 +188,7 @@ export function GranteePicker(props: GranteePickerProps): JSX.Element {
 		inputRef.current?.focus();
 	}
 
-	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+	function onKeyDown(e: TargetedKeyboardEvent<HTMLInputElement>): void {
 		if (!open) {
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 				e.preventDefault();

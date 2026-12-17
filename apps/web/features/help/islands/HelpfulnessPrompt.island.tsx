@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/help.css";
@@ -94,7 +94,7 @@ export default function HelpfulnessPrompt(props: HelpfulnessPromptProps): JSX.El
 		}
 	}
 
-	const onChoose = (e: JSX.TargetedMouseEvent<HTMLButtonElement>, helpful: boolean) => {
+	const onChoose = (e: TargetedMouseEvent<HTMLButtonElement>, helpful: boolean) => {
 		e.preventDefault();
 		if (sending.value !== null) return;
 		if (helpful) {
@@ -158,7 +158,7 @@ export default function HelpfulnessPrompt(props: HelpfulnessPromptProps): JSX.El
 							variant="outlined"
 							label="Yes"
 							{...pending("yes")}
-							onClick={(e: JSX.TargetedMouseEvent<HTMLButtonElement>) =>
+							onClick={(e: TargetedMouseEvent<HTMLButtonElement>) =>
 								onChoose(e, true)}
 						/>
 						<Button
@@ -169,7 +169,7 @@ export default function HelpfulnessPrompt(props: HelpfulnessPromptProps): JSX.El
 							variant="outlined"
 							label="No"
 							{...pending(null)}
-							onClick={(e: JSX.TargetedMouseEvent<HTMLButtonElement>) =>
+							onClick={(e: TargetedMouseEvent<HTMLButtonElement>) =>
 								onChoose(e, false)}
 						/>
 					</div>

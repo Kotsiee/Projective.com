@@ -1,9 +1,9 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
 import "../styles/input-group.css";
 import { cx } from "../../core/cx.ts";
 import type { FieldSize } from "../types/mod.ts";
 
-export interface InputGroupProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "size"> {
+export interface InputGroupProps extends Omit<HTMLAttributes<HTMLDivElement>, "size"> {
 	/** Size ramp applied to the group and its addons (default `md`). */
 	size?: FieldSize;
 	/** Stretch to fill the parent's inline size. */
@@ -34,7 +34,7 @@ export function InputGroup(props: InputGroupProps): JSX.Element {
 	);
 }
 
-export interface InputGroupAddonProps extends JSX.HTMLAttributes<HTMLSpanElement> {
+export interface InputGroupAddonProps extends HTMLAttributes<HTMLSpanElement> {
 	/** Render as a tonal/filled addon (default) or a plain transparent one. */
 	variant?: "filled" | "plain";
 	children?: ComponentChildren;

@@ -67,7 +67,7 @@ export function ProfileMoreMenu(props: ProfileMoreMenuProps): JSX.Element {
 					<Tooltip content="More" placement="bottom">
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class={`${trigger} pf-rig__cta pf-rig__cta--neutral pf-rig__cta--icon pf-rig__cta--more`}
 							aria-label={`More for ${block.name}`}
 							aria-haspopup="menu"

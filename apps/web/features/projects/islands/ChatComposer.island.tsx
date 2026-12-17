@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/chat-composer.css";
@@ -648,7 +648,7 @@ export default function ChatComposer(
 			max: Math.max(1, MAX_ATTACHMENTS - attachments.value.length),
 		});
 	}
-	function onFileInput(event: JSX.TargetedEvent<HTMLInputElement>): void {
+	function onFileInput(event: TargetedEvent<HTMLInputElement>): void {
 		const files = event.currentTarget.files;
 		if (files) addFiles(files);
 		event.currentTarget.value = "";

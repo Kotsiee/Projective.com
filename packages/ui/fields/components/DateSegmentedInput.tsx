@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import {
 	adjacentSegment,
@@ -194,7 +194,7 @@ export function DateSegmentedInput(props: DateSegmentedInputProps): JSX.Element 
 	 */
 	const onSegmentKeyDown = (
 		kind: DateSegmentKind,
-		e: JSX.TargetedKeyboardEvent<HTMLInputElement>,
+		e: TargetedKeyboardEvent<HTMLInputElement>,
 	) => {
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
 

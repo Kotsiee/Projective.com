@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/treeselect.css";
@@ -255,7 +255,7 @@ export function TreeSelect(props: TreeSelectProps): JSX.Element {
 		const row = visibleRows[i];
 		if (row) active.value = row.node.key;
 	};
-	const onTreeKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onTreeKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const rows = visibleRows;
 		const idx = rows.findIndex((r) => r.node.key === active.value);
 		const cur = idx >= 0 ? rows[idx] : undefined;

@@ -26,7 +26,7 @@ export interface CalendarDropOptions {
  * always caught on a drop here, whatever it is, and a wrong one is said rather than ignored.
  */
 export function useCalendarDrop(
-	surface: RefObject<HTMLElement>,
+	surface: RefObject<HTMLElement | null>,
 	opts: CalendarDropOptions,
 ): Signal<CalendarDropState> {
 	const state = useSignal<CalendarDropState>(null);

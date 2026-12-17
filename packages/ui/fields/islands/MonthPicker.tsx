@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useMemo, useRef } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/field.css";
@@ -142,16 +142,16 @@ export function MonthPicker(props: MonthPickerProps): JSX.Element {
 	const stack = useOverlayStack({ active: open.value, layer: "popover" });
 	const floating = useFloating({
 		open: open.value,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
-		panelRef: panelRef as RefObject<HTMLElement>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
 		placement: "bottom-start",
 		matchWidth: false,
 	});
 	useDismiss({
 		open: open.value,
 		onDismiss: () => close(true),
-		panelRef: panelRef as RefObject<HTMLElement>,
-		triggerRef: triggerRef as RefObject<HTMLElement>,
+		panelRef: panelRef as RefObject<HTMLElement | null>,
+		triggerRef: triggerRef as RefObject<HTMLElement | null>,
 		enabled: stack.isTop,
 	});
 	// #endregion
@@ -224,7 +224,7 @@ export function MonthPicker(props: MonthPickerProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard
-	const onInputKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onInputKeyDown = (e: TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (e.ctrlKey || e.metaKey) return;
 		if (e.key === "ArrowDown") {
 			e.preventDefault();
@@ -240,7 +240,7 @@ export function MonthPicker(props: MonthPickerProps): JSX.Element {
 		}
 	};
 
-	const onGridKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+	const onGridKeyDown = (e: TargetedKeyboardEvent<HTMLDivElement>) => {
 		const deltas: Record<string, number> = {
 			ArrowLeft: -1,
 			ArrowRight: 1,
@@ -260,7 +260,7 @@ export function MonthPicker(props: MonthPickerProps): JSX.Element {
 
 	// #region Typing and focus
 	/** Hold the typed text, and preview it on the panel as soon as it parses. */
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		const text = e.currentTarget.value;
 		draft.value = text;
 		const parsed = parseMonthText(text);

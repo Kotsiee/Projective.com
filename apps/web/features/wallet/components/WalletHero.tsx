@@ -51,7 +51,7 @@ export interface WalletHeroProps {
 	/** The page's window (`?flow=`), carried when the reader moves to another wallet. */
 	flow: FlowPeriod | null;
 	onAction: (action: ResolvedAction) => void;
-	heroRef?: RefObject<HTMLElement>;
+	heroRef?: RefObject<HTMLElement | null>;
 }
 
 interface Metric {
@@ -224,7 +224,7 @@ function MorePill(
 			trigger={(api) => (
 				<button
 					type="button"
-					ref={api.ref as RefObject<HTMLButtonElement>}
+					ref={api.ref as RefObject<HTMLButtonElement | null>}
 					class={slim ? "wlt-pill wlt-pill--slim" : "wlt-pill"}
 					{...{ [WALLET_MORE_ATTR]: "" }}
 					aria-haspopup="menu"

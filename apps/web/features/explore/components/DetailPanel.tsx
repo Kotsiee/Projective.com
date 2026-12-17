@@ -16,7 +16,7 @@ export function DetailPanel(
 	{ item, titleId, regionRef }: {
 		item: ExploreItem;
 		titleId: string;
-		regionRef?: RefObject<HTMLDivElement>;
+		regionRef?: RefObject<HTMLDivElement | null>;
 	},
 ): JSX.Element {
 	return (

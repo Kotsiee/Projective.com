@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import "../styles/backdrop.css";
 import { cx } from "../../core/cx.ts";
 import { useBackdropPress } from "../hooks/useBackdropPress.ts";
@@ -12,7 +12,7 @@ export interface BackdropProps {
 	 * Invoked when a press starts and ends on the scrim itself (typically dismisses the owning
 	 * overlay). Drags and selections released over the scrim never fire it.
 	 */
-	onClick?: (event: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
+	onClick?: (event: TargetedMouseEvent<HTMLDivElement>) => void;
 	/**
 	 * Which of the two scrim tiers to draw (default `standard`).
 	 *

@@ -16,7 +16,7 @@ import { styleVars } from "../../core/style.ts";
 import { onAccentTokenFor } from "../core/theme-bridge.ts";
 
 export interface GanttProbeProps {
-	probeRef: RefObject<HTMLDivElement>;
+	probeRef: RefObject<HTMLDivElement | null>;
 	/** Accent custom-property NAMES to resolve an item paint for. */
 	accents: readonly string[];
 }

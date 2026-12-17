@@ -1,5 +1,5 @@
 import "../../styles/demos/payments.css";
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useComputed, useSignal } from "@preact/signals";
 import type { DemoComponent, DemoProps } from "@features/landing/core/demos/demo-contract.ts";
@@ -79,7 +79,7 @@ function LivePayments({ fees, resetSignal, announce }: DemoProps): JSX.Element {
 		announce(spoken([JOURNEY_LABEL[next.stopId], ...stopLines(next, fees)]));
 	};
 
-	const scrub = (event: JSX.TargetedEvent<HTMLInputElement>) => {
+	const scrub = (event: TargetedEvent<HTMLInputElement>) => {
 		const next = Number(event.currentTarget.value);
 		if (next === stop.value) return;
 		clearCelebration();

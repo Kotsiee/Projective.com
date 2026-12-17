@@ -65,7 +65,7 @@ export interface EntityEntryMenuProps {
 	 */
 	event?: CalendarEvent;
 	/** The region whose right-click opens the menu. */
-	surface: RefObject<HTMLElement>;
+	surface: RefObject<HTMLElement | null>;
 	/** The grid's: what the right-click landed on. */
 	target?: CalendarContextTarget | null;
 	/** The grid's: New event on the slot under the pointer, where the viewer may author. */

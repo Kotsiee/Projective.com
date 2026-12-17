@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedPointerEvent } from "preact";
 import type { ReadonlySignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { shortcutOn } from "@features/shortcuts/core/shortcut-registry.ts";
@@ -31,7 +31,7 @@ export function voiceStatus(phase: RecorderPhase, durationMs: number): string {
 /** The pointer handlers {@link useVoiceGestures} hands to the mic control. */
 export interface VoiceGestureHandlers {
 	/** Starts a take, or stops a latched one. */
-	onMicPointerDown: (event: JSX.TargetedPointerEvent<HTMLButtonElement>) => void;
+	onMicPointerDown: (event: TargetedPointerEvent<HTMLButtonElement>) => void;
 	/** Ends a hold-to-talk take on release; a quick click leaves it latched. */
 	onMicPointerUp: () => void;
 	/** Ends a held take when the pointer is cancelled. */
@@ -76,7 +76,7 @@ export function useVoiceGestures(
 		};
 	}, []);
 
-	function onMicPointerDown(event: JSX.TargetedPointerEvent<HTMLButtonElement>): void {
+	function onMicPointerDown(event: TargetedPointerEvent<HTMLButtonElement>): void {
 		if (event.button !== 0) return;
 		if (rec.phase.value === "recording") {
 			rec.stop();
@@ -115,7 +115,7 @@ export interface ComposerAudioRecorderProps {
 	/** The composer's recorder. */
 	rec: AudioRecorderApi;
 	/** The waveform canvas the composer's `useWaveform` paints into. */
-	canvasRef: RefObject<HTMLCanvasElement>;
+	canvasRef: RefObject<HTMLCanvasElement | null>;
 }
 
 /**

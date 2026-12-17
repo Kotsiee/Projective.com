@@ -221,7 +221,7 @@ export default function CheckoutStepperBand(props: CheckoutStepperBandProps): JS
 									aria-expanded={api.expanded ? "true" : "false"}
 									aria-controls={api.panelId}
 									onClick={api.toggle}
-									ref={api.ref as RefObject<HTMLButtonElement>}
+									ref={api.ref as RefObject<HTMLButtonElement | null>}
 								>
 									<Icon name="search" />
 									{basketSearch.value !== "" && <span class="cko-band__dot" aria-hidden="true" />}

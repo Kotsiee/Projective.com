@@ -7,7 +7,7 @@
  * `aria-live="polite"`; individual items escalate to `role="alert"`/assertive for `warning`/`danger`.
  * While screen sharing mode is on, every row's text is masked where it is drawn ({@link ToastBody}).
  */
-import type { JSX } from "preact";
+import type { JSX, TargetedPointerEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { signal, useSignal } from "@preact/signals";
 import "../styles/toast.css";
@@ -150,16 +150,16 @@ function ToastRow({ item }: RowProps): JSX.Element {
 		arm();
 	};
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		dragging.current = true;
 		dragStartX.current = e.clientX;
 		e.currentTarget.setPointerCapture(e.pointerId);
 	};
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!dragging.current) return;
 		dragX.value = e.clientX - dragStartX.current;
 	};
-	const endDrag = (e: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+	const endDrag = (e: TargetedPointerEvent<HTMLDivElement>) => {
 		if (!dragging.current) return;
 		dragging.current = false;
 		if (e.currentTarget.hasPointerCapture(e.pointerId)) {

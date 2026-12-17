@@ -32,9 +32,9 @@ import { summaryOnScreen } from "../core/basket-state.ts";
  * line is removed or a notice appears, which moves the card without any scroll.
  */
 export function useSummaryOnScreen(
-	root: RefObject<HTMLElement>,
-	figures: RefObject<HTMLElement>,
-	commit: RefObject<HTMLElement>,
+	root: RefObject<HTMLElement | null>,
+	figures: RefObject<HTMLElement | null>,
+	commit: RefObject<HTMLElement | null>,
 ): void {
 	useEffect(() => {
 		const measure = (): void => {

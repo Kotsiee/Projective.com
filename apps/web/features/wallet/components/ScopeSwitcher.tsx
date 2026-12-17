@@ -158,7 +158,7 @@ export function ScopeSwitcher(props: ScopeSwitcherProps): JSX.Element {
 					trigger={(api) => (
 						<button
 							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
 							class="wlt-scope"
 							aria-haspopup="dialog"
 							aria-expanded={api.expanded}

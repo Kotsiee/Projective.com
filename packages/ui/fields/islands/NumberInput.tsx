@@ -1,4 +1,10 @@
-import type { CSSProperties, JSX } from "preact";
+import type {
+	CSSProperties,
+	JSX,
+	TargetedEvent,
+	TargetedInputEvent,
+	TargetedKeyboardEvent,
+} from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import "../styles/field.css";
@@ -511,7 +517,7 @@ export function NumberInput(props: NumberInputProps): JSX.Element {
 	// #endregion
 
 	// #region Keyboard & text entry
-	const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown = (event: TargetedKeyboardEvent<HTMLInputElement>) => {
 		switch (event.key) {
 			case "ArrowUp":
 				event.preventDefault();
@@ -558,7 +564,7 @@ export function NumberInput(props: NumberInputProps): JSX.Element {
 	 * `1250.00` throws the reader to the far end of the figure on the very keystroke they used to fix
 	 * it.
 	 */
-	const onInput = (event: JSX.TargetedEvent<HTMLInputElement, Event>) => {
+	const onInput = (event: TargetedEvent<HTMLInputElement, Event>) => {
 		const el = event.currentTarget;
 		const raw = el.value;
 		const clean = sanitizeNumericInput(raw, filterOptions);
@@ -573,7 +579,7 @@ export function NumberInput(props: NumberInputProps): JSX.Element {
 	 * While the value is masked, the box keeps showing the fixed mask run: each edit is applied to
 	 * the draft here and cancelled in the DOM, so neither the digits nor their count reach the screen.
 	 */
-	const onBeforeInput = (event: JSX.TargetedInputEvent<HTMLInputElement>) => {
+	const onBeforeInput = (event: TargetedInputEvent<HTMLInputElement>) => {
 		if (!hidden) return;
 		event.preventDefault();
 		const el = event.currentTarget;

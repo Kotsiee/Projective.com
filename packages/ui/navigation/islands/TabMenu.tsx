@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "../styles/tabmenu.css";
 import { cx } from "../../core/cx.ts";
@@ -124,7 +124,7 @@ export function TabMenu(props: TabMenuProps): JSX.Element {
 		ctrl.set(i);
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>, i: number) => {
 		let moved = true;
 		if (e.key === "ArrowRight") nav.move(1);
 		else if (e.key === "ArrowLeft") nav.move(-1);
@@ -187,7 +187,7 @@ export function TabMenu(props: TabMenuProps): JSX.Element {
 							tabIndex: i === nav.active.value ? 0 : -1,
 							"aria-disabled": disabled || undefined,
 							onFocus: () => nav.reset(i),
-							onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
+							onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => onKeyDown(e, i),
 							ref: (el: HTMLElement | null) => {
 								if (el) itemRefs.current.set(i, el);
 								else itemRefs.current.delete(i);

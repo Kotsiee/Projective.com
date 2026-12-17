@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
@@ -174,7 +174,7 @@ export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 							: null}
 						<div
 							ref={codeRef}
-							onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+							onKeyDown={(event: TargetedKeyboardEvent<HTMLDivElement>) => {
 								if (event.key === "Enter") {
 									event.preventDefault();
 									void verify();

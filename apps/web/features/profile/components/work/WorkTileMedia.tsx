@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedPointerEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { ProgressiveImage } from "@projective/ui/display";
@@ -140,12 +140,12 @@ function TileModel({ media, paused, still, onDragged }: WorkTileMediaProps): JSX
 	}, [paused, still, ready.value]);
 
 	// A resting model turns under a mouse or pen drag. A touch is never captured: the page scrolls.
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLCanvasElement>) => {
 		if (!still || e.pointerType === "touch" || !handle.current) return;
 		drag.current = { x: e.clientX, moved: 0, id: e.pointerId };
 		e.currentTarget.setPointerCapture(e.pointerId);
 	};
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLCanvasElement>) => {
 		const d = drag.current;
 		if (!d || d.id !== e.pointerId) return;
 		const dx = e.clientX - d.x;
@@ -153,7 +153,7 @@ function TileModel({ media, paused, still, onDragged }: WorkTileMediaProps): JSX
 		d.moved += Math.abs(dx);
 		handle.current?.turn(dx * DRAG_RAD_PER_PX);
 	};
-	const onPointerUp = (e: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
+	const onPointerUp = (e: TargetedPointerEvent<HTMLCanvasElement>) => {
 		const d = drag.current;
 		drag.current = null;
 		if (d && d.id === e.pointerId && d.moved > 4) onDragged?.();

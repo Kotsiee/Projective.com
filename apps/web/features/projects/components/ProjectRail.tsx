@@ -1,4 +1,4 @@
-import { cloneElement, type JSX } from "preact";
+import { cloneElement, type JSX, type TargetedMouseEvent } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { LaneCollapseButton } from "@projective/ui/navigation";
 import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
@@ -44,7 +44,7 @@ export interface ProjectRailProps {
 	/** Whether the viewer authors stages here (`BoardAccess.canAddStage`, Decision #421). */
 	canCreateStage: boolean;
 	/** Open the Create stage popover on the pressed button. */
-	onCreateStage: (event: JSX.TargetedMouseEvent<HTMLButtonElement>) => void;
+	onCreateStage: (event: TargetedMouseEvent<HTMLButtonElement>) => void;
 }
 
 export function ProjectRail(

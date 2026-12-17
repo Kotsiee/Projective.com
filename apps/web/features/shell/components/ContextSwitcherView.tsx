@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import type { UserContext } from "@projective/types/auth";
 import {
@@ -26,7 +26,7 @@ export interface ContextSwitcherViewProps {
 	enterprises: readonly ActingEnterprise[] | null;
 	switching: boolean;
 	switchError: string | null;
-	onBack: (event: JSX.TargetedMouseEvent<HTMLElement>) => void;
+	onBack: (event: TargetedMouseEvent<HTMLElement>) => void;
 	onPersonal: () => void;
 	onSwitch: (kind: "team" | "business" | "enterprise", id: string, handle: string) => void;
 	onNavigate: () => void;

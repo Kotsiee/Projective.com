@@ -7,7 +7,7 @@ import { cx } from "../../core/cx.ts";
 /** Render context handed to a {@link CaptchaProps.render} slot. */
 export interface CaptchaRenderContext {
 	/** The container element the app mounts the real provider widget into. */
-	container: RefObject<HTMLDivElement>;
+	container: RefObject<HTMLDivElement | null>;
 	/** Provider site key (public). Call this from the app with the verification token. */
 	verify: (token: string) => void;
 }

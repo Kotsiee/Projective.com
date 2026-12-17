@@ -103,7 +103,7 @@ export default function HomeHeaderActions(props: HomeHeaderActionsProps) {
 					aria-label="Switch who you are acting as"
 					trigger={(api) => (
 						<Button
-							triggerRef={api.ref as RefObject<HTMLButtonElement>}
+							triggerRef={api.ref as RefObject<HTMLButtonElement | null>}
 							class="home-switch"
 							severity="neutral"
 							variant="outlined"
@@ -176,7 +176,7 @@ export default function HomeHeaderActions(props: HomeHeaderActionsProps) {
 					trigger={(api) => (
 						<Tooltip content={api.expanded ? "" : "More actions"} placement="bottom">
 							<Button
-								triggerRef={api.ref as RefObject<HTMLButtonElement>}
+								triggerRef={api.ref as RefObject<HTMLButtonElement | null>}
 								severity="neutral"
 								variant="outlined"
 								rounded

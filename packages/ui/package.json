@@ -32,13 +32,13 @@
 	},
 	"dependencies": {
 		"@material/material-color-utilities": "0.3.0",
-		"@preact/signals": "2.9.2",
+		"@preact/signals": "2.11.4",
 		"d3-scale": "4.0.2",
 		"d3-shape": "3.2.0",
-		"preact": "10.29.8",
+		"preact": "11.2.0",
 		"quill": "2.0.3"
 	},
 	"devDependencies": {
-		"preact-render-to-string": "6.7.0"
+		"preact-render-to-string": "6.8.3"
 	}
 }

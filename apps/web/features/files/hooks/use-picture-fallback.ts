@@ -8,7 +8,7 @@ const failed = new Set<string>();
 export interface PictureFallback {
 	/** The address to draw, or `null` when there is none or it already failed on this page. */
 	src: string | null;
-	ref: RefObject<HTMLImageElement>;
+	ref: RefObject<HTMLImageElement | null>;
 	onError: () => void;
 }
 

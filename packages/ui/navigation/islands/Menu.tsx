@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, VNode } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "../styles/menu.css";
@@ -169,7 +169,7 @@ export function Menu(props: MenuProps): JSX.Element {
 		if (found >= 0) nav.reset(found);
 	};
 
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLElement>) => {
 		if (nav.onKeyDown(e as unknown as KeyboardEvent)) return;
 		if (e.key === "Enter" || e.key === " ") {
 			e.preventDefault();

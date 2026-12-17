@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import { useMemo } from "preact/hooks";
 import type { Signal } from "@preact/signals";
 import { InlineNotice } from "@projective/ui/feedback";
@@ -72,7 +72,7 @@ export interface PayoutRuleSectionProps {
 const PLAN_HREF = settingsHref("billing", "plan");
 
 /** Open the plans in the settings modal for a plain click; a modified click follows the link. */
-function openPlans(event: JSX.TargetedMouseEvent<HTMLAnchorElement>): void {
+function openPlans(event: TargetedMouseEvent<HTMLAnchorElement>): void {
 	if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
 		return;
 	}

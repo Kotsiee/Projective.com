@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX } from "preact";
+import type { CSSProperties, JSX, TargetedEvent, TargetedFocusEvent } from "preact";
 import { useMemo } from "preact/hooks";
 import "../styles/field.css";
 import "../styles/input-mask.css";
@@ -112,12 +112,12 @@ export function InputMask(props: InputMaskProps): JSX.Element {
 	const displayValue = ctrl.signal.value ? format(ctrl.signal.value.split(slotChar).join("")) : "";
 	// #endregion
 
-	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onInput = (e: TargetedEvent<HTMLInputElement>) => {
 		const stripped = e.currentTarget.value.split(slotChar).join("");
 		ctrl.set(stripped === "" ? "" : format(stripped));
 	};
 
-	const onFocus = (e: JSX.TargetedFocusEvent<HTMLInputElement>) => {
+	const onFocus = (e: TargetedFocusEvent<HTMLInputElement>) => {
 		if (!ctrl.get()) {
 			ctrl.set(emptyTemplate);
 			const el = e.currentTarget;

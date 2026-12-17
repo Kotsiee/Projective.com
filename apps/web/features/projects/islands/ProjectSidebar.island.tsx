@@ -1,6 +1,6 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { JSX } from "preact";
+import type { JSX, TargetedMouseEvent } from "preact";
 import "../styles/project-sidebar.css";
 import { SidebarHeader, type SidebarMenuAction } from "../components/SidebarHeader.tsx";
 import { ProjectContextCard } from "../components/ProjectContextCard.tsx";
@@ -424,7 +424,7 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 		writeStored("local", LocalKeys.PROJECT_CHANNEL_GROUPS, JSON.stringify(next));
 	}
 
-	function openCreateStage(event: JSX.TargetedMouseEvent<HTMLButtonElement>): void {
+	function openCreateStage(event: TargetedMouseEvent<HTMLButtonElement>): void {
 		const element = event.currentTarget;
 		const same = stageAnchor.value?.kind === "element" && stageAnchor.value.element === element;
 		if (createStageOpen.value && same) {

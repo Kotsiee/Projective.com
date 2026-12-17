@@ -1,4 +1,11 @@
-import type { ComponentChildren, JSX, Ref, RefObject } from "preact";
+import type {
+	ComponentChildren,
+	JSX,
+	Ref,
+	RefObject,
+	TargetedKeyboardEvent,
+	TargetedPointerEvent,
+} from "preact";
 import { useRef } from "preact/hooks";
 import { Icon } from "../../icons/mod.ts";
 import { SelectionCheck } from "../../fields/components/SelectionCheck.tsx";
@@ -50,7 +57,7 @@ export interface DataTableHeadProps<T> {
 	/** The trailing cell's content (the column chooser), or `null` for no tail track. */
 	tail: ComponentChildren | null;
 	hasTail: boolean;
-	headRef: RefObject<HTMLDivElement>;
+	headRef: RefObject<HTMLDivElement | null>;
 	firstColIndex: number;
 }
 
@@ -121,7 +128,7 @@ function ResizeHandle<T>({ column, head }: { column: DataColumn<T>; head: DataTa
 	);
 	const width = () => head.widths[column.id];
 
-	const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLSpanElement>) => {
+	const onPointerDown = (e: TargetedPointerEvent<HTMLSpanElement>) => {
 		if (e.button !== 0) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -135,7 +142,7 @@ function ResizeHandle<T>({ column, head }: { column: DataColumn<T>; head: DataTa
 			frame: 0,
 		};
 	};
-	const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLSpanElement>) => {
+	const onPointerMove = (e: TargetedPointerEvent<HTMLSpanElement>) => {
 		const d = drag.current;
 		if (!d) return;
 		const dx = (e.clientX - d.x) * (d.rtl ? -1 : 1);
@@ -148,7 +155,7 @@ function ResizeHandle<T>({ column, head }: { column: DataColumn<T>; head: DataTa
 			});
 		}
 	};
-	const onPointerUp = (e: JSX.TargetedPointerEvent<HTMLSpanElement>) => {
+	const onPointerUp = (e: TargetedPointerEvent<HTMLSpanElement>) => {
 		const d = drag.current;
 		if (!d) return;
 		if (d.frame) cancelAnimationFrame(d.frame);
@@ -156,7 +163,7 @@ function ResizeHandle<T>({ column, head }: { column: DataColumn<T>; head: DataTa
 		drag.current = null;
 		head.onResize(column.id, d.next, true);
 	};
-	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLSpanElement>) => {
+	const onKeyDown = (e: TargetedKeyboardEvent<HTMLSpanElement>) => {
 		const step = e.shiftKey ? RESIZE_STEP_LARGE : RESIZE_STEP;
 		const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
 		let delta = 0;
