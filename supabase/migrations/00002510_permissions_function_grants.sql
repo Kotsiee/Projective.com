@@ -3643,8 +3643,8 @@ REVOKE ALL ON FUNCTION marketplace.fn_scan_promotions () FROM PUBLIC, anon, auth
 GRANT EXECUTE ON FUNCTION marketplace.fn_scan_promotions () TO service_role;
 REVOKE ALL ON FUNCTION marketplace.fn_roll_up_promotions () FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION marketplace.fn_roll_up_promotions () TO service_role;
-REVOKE ALL ON FUNCTION marketplace.fn_set_promotion_rates () FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION marketplace.fn_set_promotion_rates () TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_set_promotion_rates (date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_set_promotion_rates (date) TO service_role;
 -- #endregion
 
 -- #region Quote requests and offers (00001177, Decision #458)

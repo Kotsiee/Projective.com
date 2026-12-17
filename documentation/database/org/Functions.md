@@ -578,7 +578,10 @@ owner or subject). Columns not listed are not people.
 | `integrations.plugin_versions` |  |  | `reviewed_by` | an operator's action |
 | `integrations.plugins` |  |  | `developer_user_id` | other people's record that names the person |
 | `integrations.user_connections` | `user_id` |  |  | connections and their secrets (deleted; the sealed OAuth tokens wait in `integrations.erased_grants` for the provider's revocation, PRD-C38) |
+| `marketplace.promotion_daily` · `promotion_slots` · `promotion_rate_cards` |  |  |  | no person in them |
 | `marketplace.promoted_placements` |  | `sponsor_user_id`, `entity_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `marketplace.promotion_events` | `viewer_user_id` |  |  | viewing history (blanked in place: a click stays as the seller's count and charge, with nobody named) |
+| `marketplace.promotion_mutes` | `viewer_user_id` |  | `entity_id†` | preferences and saved lists (deleted) |
 | `marketplace.quote_events` |  |  | `actor_user_id` | a quote or sale others negotiated |
 | `marketplace.quote_offers` |  |  | `author_user_id` | a quote or sale others negotiated |
 | `marketplace.quote_requests` |  |  | `host_user_id`, `requester_user_id` | a quote or sale others negotiated |

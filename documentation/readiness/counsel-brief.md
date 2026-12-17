@@ -267,7 +267,9 @@ once per version (LG3, #534). Checkout and an owner's assignment are not asked y
 
 #### E.1.3 Privacy Policy (`privacy`)
 
-- **Newest version:** 1.2, effective 2026-11-30 (the erasure windows, IDENTITY ERA2, #620). 1.1 is
+- **Newest version:** 1.4, effective 2026-12-16 (promoted listings counted, never shown to under-18s,
+  #770). 1.3 (the legal hold and backups) and 1.2 (the erasure windows, IDENTITY ERA2, #620) are
+  effective 2026-11-30. 1.1 is
   effective 2026-11-18 (the self-serve data copy, #450) and 1.0 2026-10-17.
 - **Governs:** what personal data Projective stores, why, who processes it, how long it is kept, and
   the rights over it.
@@ -382,6 +384,8 @@ what waits on counsel's answer. Every switch named there ships off, and no agent
 | E2.7 | May a project invitation be emailed to an address with no account (one transactional message naming the inviter, no reminders)? On what lawful basis? | PROJECTS NO1 (#753) | Recommended: yes, behind a switch. **Ruled by the owner 2026-12-11 (#753):** yes, each mail saying why it came, with a stop and a wrong-recipient report; the switch is on | PROJECTS NO1's platform-param switch · USER_FLOWS PJ-17 |
 | E2.8 | Is the idle-basket reminder lawful on the person's Marketing opt-in alone, or may a signed-in buyer's own basket rely on a soft opt-in? | #492 ruling (1), flag (a) | It is Marketing: sent only with the category on, one-step opt-out, never to a 13–17 account | `comms.basket_nudge` (`security.feature_flags`) · USER_FLOWS MK-18 |
 | E2.25 | Two browser-storage entries are set for every reader, a guest or a 13–17 account included, with no consent: the tab's discovery key, sent with the events that measure and rank search, and the device's list of recently opened items and recent searches. Are they strictly necessary under PECR reg. 6, or does each need consent first? And is a third-party frame loaded on the reader's own click (an article's video, a file preview's provider viewer) consent enough for the cookies that provider sets? | LG1 (#531 (D)); E.1.7 | The Cookie Policy discloses both; no consent surface exists | PRD-M8; the Cookie Policy's `local-storage` and `other-services` clauses |
+| E2.26 | May a signed-in adult's own viewing and search history choose the promoted listings on their Explore home, with a label saying so and an off control in Settings, or does it need consent first (UK GDPR Arts 6 and 21(2), direct marketing)? | Decision #770, flag (c) | Legitimate interest with an opt-out; never a 13–17 account, never on a typed search | `promo_personal_enabled` (off); the Explore home has no promoted slot until then |
+| E2.27 | Before sellers may buy clicks or pay more on a promoted sale: are the terms of sale, the label "Promoted" and the ranking disclosure enough under the DMCC Act 2024 and P2B Regulation Art. 5? Does the 20% rate need its own acceptance? | Decision #770, flag (c) | The label and reason on every slot; the price shown and confirmed before starting; organic rank never sold | `promo_paid_enabled`, `promo_sale_share_enabled` (off) |
 
 #### Safety and moderation
 

@@ -59,10 +59,11 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 			<div class="cat-ws-promo__head">
 				<h2 class="cat-ws-promo__title" id={headingId}>Promotion</h2>
 				<HintPopover label="About promotion">
-					A promotion places this listing in its own slot labelled “Promoted” on searches it matches. It
-					never changes where the listing ranks in results, and it's never shown to under-18s. It runs
-					until enough people have clicked it. One person counts once a week, and clicks from you, your
-					team or anyone signed out never count. You and your team won't see it yourselves.
+					A promotion places this listing in its own slot labelled “Promoted” on searches it
+					matches. It never changes where the listing ranks in results, and it's never shown to
+					under-18s. It runs until enough people have clicked it. One person counts once a week, and
+					clicks from you, your team or anyone signed out never count. You and your team won't see
+					it yourselves.
 				</HintPopover>
 			</div>
 
@@ -80,8 +81,8 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 
 			{state?.kind === "quality" && (
 				<p class="cat-ws-promo__text">
-					Promotions need a stronger record of finished work delivered on time. Ranking and sales aren't
-					affected.
+					Promotions need a stronger record of finished work delivered on time. Ranking and sales
+					aren't affected.
 				</p>
 			)}
 

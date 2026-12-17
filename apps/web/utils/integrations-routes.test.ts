@@ -3,8 +3,9 @@ import type { UserContext } from "@projective/types/auth";
 import { handler as callback } from "../routes/api/integrations/callback.ts";
 import { handler as channels } from "../routes/api/integrations/cron/channels.ts";
 import { handler as refresh } from "../routes/api/integrations/cron/refresh.ts";
-import { handler as webhook } from "../routes/api/integrations/webhooks/[provider].ts";
-import { handler as oldWebhook } from "../routes/api/sessions/webhooks/[provider].ts";
+import * as webhookRoute from "../routes/api/integrations/webhooks/[provider].ts";
+import * as oldWebhookRoute from "../routes/api/sessions/webhooks/[provider].ts";
+import { type ApiContext, handlerLayer, runChain } from "@features/http/core/api-context.ts";
 import { test } from "@projective/testing";
 import process from "node:process";
 
@@ -14,6 +15,9 @@ import process from "node:process";
  */
 
 // #region Harness
+const { handler: webhook } = webhookRoute;
+const { handler: oldWebhook } = oldWebhookRoute;
+
 type Handler = (ctx: unknown) => Response | Promise<Response>;
 
 const SECRET = "c".repeat(32);
@@ -123,14 +127,24 @@ test("webhook: a bad signature is refused as a JSON body, an unknown provider as
 		await unknown.body?.cancel();
 	}));
 
-test("webhook: a body over the cap is a 413, on the header and on the bytes", async () => {
-	const big = "x".repeat(262_145);
-	const res = await call(webhook, "POST", "/api/integrations/webhooks/zoom", {
-		params: { provider: "zoom" },
-		body: big,
-	});
-	assertEquals(res.status, 413);
-	await res.body?.cancel();
+test("webhook: a body over 256 KiB is a 413 on both paths, before the handler", async () => {
+	for (const route of [webhookRoute, oldWebhookRoute]) {
+		const url = new URL("https://app.example.test/api/integrations/webhooks/zoom");
+		const send = (size: number) =>
+			runChain(
+				{
+					req: new Request(url, { method: "POST", body: "x".repeat(size) }),
+					url,
+					params: { provider: "nope" },
+					state: {},
+				} as unknown as ApiContext,
+				[handlerLayer(() => Promise.resolve(route), "webhooks/[provider].ts")],
+				() => Promise.reject(new Error("no handler")),
+			);
+		assertEquals((await send(262_145)).status, 413);
+		// At the limit it reaches the handler, which does not know this provider.
+		assertEquals((await send(262_144)).status, 404);
+	}
 });
 // #endregion
 

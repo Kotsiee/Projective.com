@@ -1,6 +1,7 @@
 import type { Context as HonoContext } from "hono";
 import type { State } from "@web/utils/state.ts";
 import { routeParams, type UrlSegment } from "@features/http/core/route-table.ts";
+import { bodyLimitOf, readWithinLimit } from "@features/http/core/body-limit.ts";
 
 /**
  * The adapter between Hono and the app's `/api` route files (Decision #756 (C)(2)): it builds the
@@ -61,8 +62,12 @@ export const API_CONTEXT_MEMBERS = [
 
 /** The context object a served handler or middleware receives. */
 export interface ApiContext {
-	/** The untouched request: a webhook verifies its signature over this body. */
-	readonly req: Request;
+	/**
+	 * The request. A middleware gets it as it arrived, its body unread; a handler gets one whose body
+	 * {@link handlerLayer} has read within the route's size limit, byte for byte (a webhook verifies its
+	 * signature over it).
+	 */
+	req: Request;
 	readonly url: URL;
 	readonly params: Record<string, string>;
 	readonly state: State;
@@ -128,6 +133,8 @@ export function runChain(
 export interface RouteModule {
 	handler?: unknown;
 	handlers?: unknown;
+	/** The most bytes a request body to this route may hold (`body-limit.ts`); absent, the default. */
+	bodyLimit?: unknown;
 }
 
 type HandlerFn = (ctx: ApiContext) => Response | Promise<Response>;
@@ -136,6 +143,9 @@ type HandlerFn = (ctx: ApiContext) => Response | Promise<Response>;
  * The last layer of a route's chain: pick the module's handler for the request method (the method's own, else `GET` for a `HEAD`; a function handles every method) and
  * call it. A module with no handler for the method runs `ctx.next()`, which reaches {@link
  * ApiBindings.end}: the server's 404.
+ *
+ * The body is read here, after every middleware and before the handler, within the route's size limit
+ * (`body-limit.ts`); one that does not fit is refused and the handler never runs.
  *
  * An `/api` handler answers a `Response`. A page route may return data for its page; this layer
  * has no renderer, so it throws, and the error answer is the server's.
@@ -153,6 +163,9 @@ export function handlerLayer(load: () => Promise<unknown>, file: string): ChainL
 			fn = byMethod[method] ?? (method === "HEAD" ? byMethod.GET ?? null : null);
 		}
 		if (fn === null) return await ctx.next();
+		const req = await readWithinLimit(ctx.req, bodyLimitOf(mod, file));
+		if (req instanceof Response) return req;
+		ctx.req = req;
 		const res = await fn(ctx);
 		if (!(res instanceof Response)) {
 			throw new TypeError(

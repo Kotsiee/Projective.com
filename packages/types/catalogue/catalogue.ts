@@ -16,6 +16,7 @@ import {
 	ListingOfferSchema,
 } from "./offer.ts";
 import { ListingSeoSchema, ListingTagsSchema } from "./seo.ts";
+import { cheapestTicketPrice } from "./ticket-price.ts";
 
 // Re-export the reused delivery-model enum so `@projective/types/catalogue` is self-sufficient for the
 // service delivery model (the catalogue reuses `ServiceType` verbatim — never forked).
@@ -589,7 +590,7 @@ export function money(n: number, currency = "USD"): string {
 /**
  * Resolve a listing's display price projection from its editable pricing config. Mirrors the Entity
  * View `servicePricing` helper (Decision #41/#45) so a catalogue card and the public `/view/[id]` show
- * the SAME figure: a **Pipeline** renders its price per ticket, a **Session** `$X / session`, a **Group Session**
+ * the SAME figure: a **Pipeline** renders its cheapest stage's price per ticket, "From" when the stages differ, a **Session** `$X / session`, a **Group Session**
  * `$X / seat`, everything else the fixed `amount` — each in the listing's currency.
  * Pure — used by the console list and the manage-page preview.
  */
@@ -601,14 +602,19 @@ export function resolveListingPricing(
 		currency?: string;
 		/** A session listing sold by the hour (`SessionOffer.pricingUnit`, SC10); absent = per session. */
 		perHour?: boolean;
+		/** A Pipeline's stages at their own prices, in minor units; `null` takes the baseline ticket. */
+		stagePrices?: readonly (number | null)[];
 	},
 ): z.infer<typeof EntityPricingSchema> {
 	const { kind, serviceType, pricing } = input;
 	const currency = input.currency ?? "USD";
 	if (kind === "service" && serviceType === "Pipeline" && pricing.ticketPrice) {
+		const baseline = toMinorUnits(pricing.ticketPrice, currency);
+		const { minor, varies } = cheapestTicketPrice(input.stagePrices ?? [], baseline);
+		const price = money(toMajorUnits(minor, currency) ?? pricing.ticketPrice, currency);
 		return {
 			mode: "pipeline",
-			display: money(pricing.ticketPrice, currency),
+			display: varies ? `From ${price}` : price,
 			caption: "per ticket",
 		};
 	}

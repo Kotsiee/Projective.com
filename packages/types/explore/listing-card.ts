@@ -1,6 +1,7 @@
 import type { ListingMetrics, ListingPricing } from "../catalogue/catalogue.ts";
 import { coverOf, type ListingMediaSlot } from "../catalogue/media.ts";
 import type { ListingOffer } from "../catalogue/offer.ts";
+import { cheapestTicketPrice } from "../catalogue/ticket-price.ts";
 import { aspectRatioOf } from "../files/aspect.ts";
 import { clientFeeFor } from "../finance/fee.ts";
 import { displayPrice } from "../finance/format.ts";
@@ -119,25 +120,20 @@ function stagePricesOf(source: ListingCardSource): readonly (number | null)[] {
 	return stages.map((stage) => stage.priceCents ?? null);
 }
 
-/**
- * What one ticket of a Pipeline costs: the cheapest of its stages, each at its own price or else the
- * listing's baseline ticket, and whether the stages differ (one still unpriced counts as differing). A
- * Pipeline with no stages yet reads its baseline.
- */
+/** What one ticket of a Pipeline costs ({@link cheapestTicketPrice}), in major units. */
 function ticketPriceOf(
 	source: ListingCardSource,
 	currency: string,
 ): Pick<ServiceItem, "ticketPrice" | "ticketPriceVaries"> {
 	const baseline = source.pricing.ticketPrice ?? undefined;
 	if (source.serviceType !== "Pipeline") return { ticketPrice: baseline };
-	const baselineMinor = toMinorUnits(baseline ?? null, currency);
-	const prices = stagePricesOf(source).map((price) => price ?? baselineMinor);
-	const priced = prices.filter((price): price is number => price !== null && price > 0);
-	if (priced.length === 0) return { ticketPrice: baseline };
-	const lowest = Math.min(...priced);
+	const { minor, varies } = cheapestTicketPrice(
+		stagePricesOf(source),
+		toMinorUnits(baseline ?? null, currency),
+	);
 	return {
-		ticketPrice: toMajorUnits(lowest, currency) ?? baseline,
-		...(prices.some((price) => price !== lowest) ? { ticketPriceVaries: true as const } : {}),
+		ticketPrice: toMajorUnits(minor, currency) ?? baseline,
+		...(varies ? { ticketPriceVaries: true as const } : {}),
 	};
 }
 

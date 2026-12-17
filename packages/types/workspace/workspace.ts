@@ -9,6 +9,8 @@ import { InviteRecipientRefusalSchema } from "../invites/recipients.ts";
 import { OrgInviteLinkSchema, WorkspaceJoinRequestSchema } from "./invite-links.ts";
 import {
 	VerificationState,
+	WORKSPACE_CAPABILITIES_MAX,
+	WORKSPACE_MONEY_MEMBERS_MAX,
 	WorkspaceCapability,
 	WorkspaceKind,
 	WorkspaceRole,
@@ -700,8 +702,8 @@ export const UpdateMemberInputSchema = z.object({
 	workspaceId: z.string().max(64),
 	memberId: z.string().max(64),
 	roleId: z.string().max(64).optional(),
-	granted: z.array(WorkspaceCapability).optional(),
-	revoked: z.array(WorkspaceCapability).optional(),
+	granted: z.array(WorkspaceCapability).max(WORKSPACE_CAPABILITIES_MAX).optional(),
+	revoked: z.array(WorkspaceCapability).max(WORKSPACE_CAPABILITIES_MAX).optional(),
 	title: z.string().max(80).nullable().optional(),
 	/** The member id this one reports to, or `null` to make them a root. */
 	reportsTo: z.string().max(64).nullable().optional(),
@@ -721,7 +723,7 @@ export const UpdateMemberInputSchema = z.object({
 	 * The caller's own seat — owner-reserved rights they were granted and now give up (a business's
 	 * three, a team's billing right). The one change a member may make to their own permissions.
 	 */
-	relinquish: z.array(WorkspaceCapability).optional(),
+	relinquish: z.array(WorkspaceCapability).max(WORKSPACE_CAPABILITIES_MAX).optional(),
 });
 export type UpdateMemberInput = z.infer<typeof UpdateMemberInputSchema>;
 
@@ -759,7 +761,7 @@ export const UpsertRoleInputSchema = z.object({
 	roleId: z.string().max(64).optional(),
 	name: z.string().min(1).max(48),
 	summary: z.string().max(160).default(""),
-	capabilities: z.array(WorkspaceCapability),
+	capabilities: z.array(WorkspaceCapability).max(WORKSPACE_CAPABILITIES_MAX),
 	/** The preset it ranks as. Never `owner`, and never above the author's own rank (server-checked). */
 	basePreset: WorkspaceRole.exclude(["owner"]).default("member"),
 });
@@ -784,7 +786,7 @@ export const UpdatePayoutInputSchema = z.object({
 		memberId: z.string().max(64),
 		shareBp: z.number().int().min(0).max(10_000),
 		held: z.boolean().default(false),
-	})).min(1).optional(),
+	})).min(1).max(WORKSPACE_MONEY_MEMBERS_MAX).optional(),
 	rule: SplitRuleInputSchema.optional(),
 }).refine((input) => input.stakes !== undefined || input.rule !== undefined, {
 	message: "Change the split's template or its stakes.",
@@ -829,9 +831,9 @@ export const UpdateSpendInputSchema = z.object({
 	/** Which of the business's wallets the threshold and limits apply to; the default currency when absent. */
 	currency: z.string().regex(/^[A-Z]{3}$/).optional(),
 	approvalThresholdMinor: z.number().int().min(1).nullable().optional(),
-	approverIds: z.array(z.string().max(64)).optional(),
-	contributorIds: z.array(z.string().max(64)).optional(),
-	limits: z.array(SpendLimitPatchSchema).optional(),
+	approverIds: z.array(z.string().max(64)).max(WORKSPACE_MONEY_MEMBERS_MAX).optional(),
+	contributorIds: z.array(z.string().max(64)).max(WORKSPACE_MONEY_MEMBERS_MAX).optional(),
+	limits: z.array(SpendLimitPatchSchema).max(WORKSPACE_MONEY_MEMBERS_MAX).optional(),
 });
 export type UpdateSpendInput = z.infer<typeof UpdateSpendInputSchema>;
 

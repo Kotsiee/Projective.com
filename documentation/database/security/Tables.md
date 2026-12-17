@@ -179,7 +179,7 @@ Finance-relevant keys:
 | `min_card_payment_minor`           | object  | The smallest card charge, per currency: £20. A smaller purchase is charged this much and the rest stays in the payer's wallet (Decision #764). |
 | `bank_first_minor`                 | object  | The payment from which Pay by Bank is offered first, per currency: £250 / €290, no `default` (Decision #764). |
 | `fx_spread_bp`                     | object  | The disclosed conversion fee in basis points, per currency with a `default`: 250, **2.5%**, paid only when a conversion happens (Decisions #435 (C), #764). |
-| `earned_placement_days`            | `7`     | How many days one Standing-earned Promoted placement runs (Decision #764).         |
+| `promo_*`                          | (35 rows) | Promotions (Decision #770): the numbers, with their defaults, are `finance-model.md` §16.10. `promo_paid_enabled`, `promo_sale_share_enabled` and `promo_personal_enabled` are seeded `false`. |
 | `base_currency`                    | `"GBP"` | **Additive (`20260723090000`).** Internal accounting/FX-bridging base currency.    |
 | `pending_release_days`             | `7`     | **Additive.** Length of the post-release safety ("Pending") window. A client's own Approve of a Trusted, Expert or Elite seller clears sooner (`org.standing_levels.clearing_days`, Decision #764). |
 | `min_withdrawal_minor`             | object  | Smallest withdrawal per currency, in its minor units, with a `default`: £50, and no fee on any withdrawal (Decisions #202, #764; figures in `finance-model.md` §13). |

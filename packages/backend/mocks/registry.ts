@@ -76,6 +76,7 @@ export type MockDomain =
 	| "ops"
 	| "profile"
 	| "projects"
+	| "promotions"
 	| "quotes"
 	| "reviews"
 	| "saved"
@@ -530,6 +531,26 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		schemas: ["projects", "comms", "files"],
 		description:
 			"The project feed and everything inside a project, read under the caller's JWT (live-queries, live-detail, live-board, live-members, live-files, live-submissions, live-messages) and written through live-writes. Some read fields come back neutral rather than invented where no column backs them.",
+	},
+	promotions: {
+		domain: "promotions",
+		label: "Promoted placements",
+		gate: "EXPLORE_BACKEND_LIVE",
+		liveImplemented: true,
+		fixtureRoad: true,
+		production: { road: "refuses", message: "This isn't available right now. Please try again later." },
+		gated: [
+			"recording promoted cards seen, clicked and hidden (off: acknowledged, stored nowhere)",
+			"whether a person's own activity may choose what is promoted to them (off: not offered)",
+		],
+		ungated: [
+			"which promotion a rail shows, and how each slot was used",
+			"saving that choice, and the operator's report",
+		],
+		modules: [],
+		schemas: ["marketplace", "org"],
+		description:
+			"The Promoted slots beside Explore's results (Decision #770): the placement engine, the signed card tokens, and the marketplace doors that meter clicks. Reads the board through the service client, cached for seconds.",
 	},
 	quotes: {
 		domain: "quotes",

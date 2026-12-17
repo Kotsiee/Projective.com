@@ -116,7 +116,14 @@ export function simulatePromotion(
 		case "queued":
 			return {
 				...base,
-				live: { ...flight, state: "queued", pausedReason: null, clicksDelivered: 0, views: 0, clicks: 0 },
+				live: {
+					...flight,
+					state: "queued",
+					pausedReason: null,
+					clicksDelivered: 0,
+					views: 0,
+					clicks: 0,
+				},
 			};
 		case "live":
 			return { ...base, live: { ...flight, state: "live", pausedReason: null } };
@@ -189,7 +196,9 @@ export function promotionOfferNote(
 			commissionBp / 100
 		}% instead of ${PRODUCT_COMMISSION_BP / 100}%. It gets the slots other promotions leave free.`;
 	}
-	const runs = `Runs until ${plural(view.includedClicks, "person clicks", "people click")} it, for up to ${view.maxDays} days.`;
+	const runs = `Runs until ${
+		plural(view.includedClicks, "person clicks", "people click")
+	} it, for up to ${view.maxDays} days.`;
 	if (view.allocation !== "earned") return `${runs} Included with your plan.`;
 	const left = Math.max(0, view.earned.perQuarter - view.earned.used);
 	return left <= 1
@@ -223,7 +232,9 @@ export function flightFigures(flight: ListingPromotionFlight): string[] {
 	if (flight.orders > 0 || flight.allocation === "sale_share") {
 		figures.push(plural(flight.orders, "sale"));
 	}
-	if (flight.spendMinor > 0) figures.push(`${formatMoney(flight.spendMinor, flight.currency)} spent`);
+	if (flight.spendMinor > 0) {
+		figures.push(`${formatMoney(flight.spendMinor, flight.currency)} spent`);
+	}
 	return figures;
 }
 

@@ -98,7 +98,10 @@ test("record — a card drawn for somebody else, or made up, is never stored", a
 	await live(async (writes) => {
 		const token = await card(ANA);
 		for (const actor of [signedIn(BEN), ANONYMOUS_READER]) {
-			const res = await record(actor, { token, kind: "click" }, { token: "v1.e30.e30", kind: "click" });
+			const res = await record(actor, { token, kind: "click" }, {
+				token: "v1.e30.e30",
+				kind: "click",
+			});
 			assertEquals([res.ok, res.data?.accepted], [true, 0]);
 		}
 		assertEquals(writes, []);
@@ -107,7 +110,10 @@ test("record — a card drawn for somebody else, or made up, is never stored", a
 
 test("record — a malformed batch is refused and an unreachable database is a 503", async () => {
 	await live(async (writes) => {
-		const bad = await PromotionsBackendService.record({ sessionId: SESSION, events: [] }, ANONYMOUS_READER);
+		const bad = await PromotionsBackendService.record(
+			{ sessionId: SESSION, events: [] },
+			ANONYMOUS_READER,
+		);
 		assertEquals(bad.status, 422);
 		const kind = await record(ANONYMOUS_READER, { token: await card(""), kind: "buy" });
 		assertEquals([kind.status, writes.length], [422, 0]);

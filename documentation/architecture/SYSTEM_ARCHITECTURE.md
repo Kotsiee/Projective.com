@@ -67,8 +67,9 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
 - **The HTTP layer is Hono (Decision #756 (C)(2)).** `apps/web/server.ts` is the one server entry: a
   Hono app (`apps/web/features/http/core/`) that serves `/api` and the pages from the files under
   `routes/`, and runs their `_middleware.ts` chain. For `/api`, an adapter (`api-context.ts`) hands
-  each file the only context members the files read: `req` (the untouched Request, so webhook
-  signatures still verify), `url`, `params`, `state`, `info` and `next`, plus `route` for the root
+  each file the only context members the files read: `req` (its body read within the route's size
+  limit and handed over byte for byte, so webhook signatures still verify; `security.md` §Runtime &
+  API Security), `url`, `params`, `state`, `info` and `next`, plus `route` for the root
   middleware. `api-context.contract.test.ts` fails on any other member. A path no `/api` file answers
   goes on to the page routes. The layer adds no logic, so routes stay thin. `deploy/server.ts`
   serves the app on Node.js through `@hono/node-server` (`deploy/listen.ts`; ROUTING.md §Special

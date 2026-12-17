@@ -299,11 +299,16 @@ Ref: MK-06","","","",""
 2. Compare Pro and Free sellers' positions","* Warned client's openings rank last
 * No plan buys ranking (discovery_boost retired, #454)
 Ref: MK-06, MK-33","","","",""
-"DISC-10","Discovery & Search","Promoted placement","Built","Seller with a plan-allocated slot (seed has one 7-day placement)","/catalogue/:slug promote panel -> Explore slot","1. Find the seeded promoted listing in Explore
-2. As its seller open the promote panel","* Slot labelled as promoted; one plan-allocated 7-day slot (Home or results); Trusted / Expert / Elite sellers also earn 1 / 2 / 3 a quarter
-* Organic ranking unchanged
-* Pro bought on /pricing
-Ref: MK-07 (#454) | gap: 20% commission tier open","","","",""
+"DISC-10","Discovery & Search","Promoted placement","Built","Seller with a plan promotion (the seed has two running); another signed-in adult; a 13-17 account","/catalogue/:slug promote panel -> Explore slot","1. As the other adult search Explore for something the seeded promoted listing matches
+2. Choose Hide on the slot, then reload
+3. Search as the 13-17 account
+4. As the seller open the promote panel
+5. As an operator open /admin/promotions","* Slot says Promoted and why it is there; the listing keeps its organic place, unmarked
+* Hidden: not promoted to that person again for 90 days
+* A 13-17 account sees no slot anywhere
+* The panel shows clicks delivered of 10, and views; Trusted / Expert / Elite sellers also earn 1 / 2 / 3 a quarter
+* The Explore home has no promoted slot, and neither buying clicks nor paying when it sells is offered
+Ref: MK-07 (#454, #770)","","","",""
 "DISC-11","Discovery & Search","Card menus & ?intent=","Built","Any","Card kebab / right-click -> /view/:id?intent=book|contact|apply","1. Open a card menu on desktop and More on touch
 2. Choose Book, Contact, Apply","* Each lands on /view with the right dialog open
 * A team's or business's Message reaches its owner

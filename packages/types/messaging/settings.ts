@@ -107,11 +107,20 @@ export type NotificationPreferences = z.infer<typeof NotificationPreferencesSche
 // #endregion
 
 // #region Settings projection
+/**
+ * The most auto-responses one person has: what the settings read returns and a save accepts, so a save
+ * can never drop a rule it was not shown.
+ */
+export const AUTO_RESPONSE_CAP = 200;
+
 /** The full Message Settings projection the modal reads + writes. */
 export const MessagingSettingsSchema = z.object({
 	/** Master switch for auto-responses (a rule fires only when this AND the rule are enabled). */
 	autoResponsesEnabled: z.boolean(),
-	autoResponses: z.array(AutoResponseRuleSchema),
+	autoResponses: z.array(AutoResponseRuleSchema).max(
+		AUTO_RESPONSE_CAP,
+		`Keep it to ${AUTO_RESPONSE_CAP} auto-responses or fewer.`,
+	),
 	notifications: NotificationPreferencesSchema,
 	/** Send read receipts to the other party. */
 	readReceipts: z.boolean(),

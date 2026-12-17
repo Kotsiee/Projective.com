@@ -299,6 +299,9 @@ out of a Home feed. It pins `search_path = ''` and carries `fn_nearest`'s HNSW s
 cached per tenant in memory for 5 minutes. `supabase/probes/context_ranking.sql` proves the lean, the
 minimum, the window, the own-entity exclusion, the refusals and that no result column is a vector.
 
+A page opened from a promoted card is left out of the viewer's context
+(`marketplace.fn_is_promoted_view`, Decision #770), so a paid click never moves an organic result.
+
 ### Listing fts and tags (Decision #217(f))
 
 `search.fn_listing_fts(p_title, p_tags, p_body) → tsvector` (IMMUTABLE) is the one recipe for a

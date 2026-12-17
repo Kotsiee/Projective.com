@@ -92,30 +92,47 @@ service as a `422`.
 
 One row per promotion: `sponsor_user_id`, the promoted `entity_type`
 (`service` · `product` · `freelancer` · `team` · `project`) and `entity_id`, the `surface`
-(`explore_home` · `explore_results` · `view_rail`), the flight window `starts_at` → `ends_at`
-(`ends_at > starts_at`), an optional `cancelled_at` inside the window, and `spend_cents` + `currency`.
-`allocation` (text, NOT NULL `DEFAULT 'plan'`, CHECK `plan` · `earned`) is what allotted it: the paid
-plan's slot, or one of the Standing rung's quarterly placements (Decision #764).
-Zod: `PromotedPlacementRowSchema` (`@projective/types/catalogue`).
+(`explore_home` · `explore_results` · `view_rail`), the window `starts_at` → `ends_at`
+(`ends_at > starts_at`), an optional `cancelled_at` not before `starts_at`, and `spend_cents` + `currency`.
+`allocation` (text, NOT NULL `DEFAULT 'plan'`) is what pays for it: `plan` · `earned` · `paid` · `sale_share`
+(a `sale_share` row is always a product). Zod: `PromotedPlacementRowSchema` (`@projective/types/catalogue`).
 
-**Organic ranking is never for sale (Decision #454).** A live placement
-(`cancelled_at IS NULL AND starts_at <= now() < ends_at`) buys a separately labelled "Promoted" slot
-at a fixed position, never a place in the ranked order, and never a mark on the listing's organic
-card. Its only writers are the `marketplace.promote_listing` / `stop_listing_promotion` doors
-([Functions.md](Functions.md)): a seller whose plan holds `promoted_placement` runs **one** live plan
-placement at a time, and one whose Standing earns them may run **one** live earned placement beside it
-(0 / 0 / 1 / 2 / 3 a calendar quarter), each a 7-day flight from now on `explore_home` or
-`explore_results` for a published service or product, `spend_cents` 0 (PRD-F14). A
-stop sets `cancelled_at`; a row is never deleted. `catalogue.listings.promoted` is kept in step by the
-doors as a console hint, and every reader answers from this ledger's window instead. The seed writes
-one 7-day flight per sponsored corpus listing, at most one per seller (Atelier Nova's service on
-`explore_home`, Maris Delacroix's product on `explore_results`).
+A promotion is metered in counted clicks, not days (Decision #770; numbers in `finance-model.md` §16.10):
 
-`surface` is read by the discovery load (`live-catalog.ts`, oldest `starts_at` first) and placed by
-`promoted-slots.ts`: one slot per services / products rail, rotating hourly among live flights, at
-the head of the Home rail (`explore_home`), or of a grouped results rail or before an isolated
-services / products results feed (`explore_results`) — drawn only from listings that already match
-the search, on the first page, and never for a 13–17 viewer. `view_rail` is not sold or rendered.
+| Column | Type | Notes |
+| :-- | :-- | :-- |
+| `niche` | `text` | `<kind>:<category>` (`marketplace.fn_promotion_niche`, mirrored by `promotionNicheOf`): what admission, the share cap and the posted price are worked out over. |
+| `queued_at` / `admitted_at` | `timestamptz` | `admitted_at` NULL is still waiting for room in its niche; admission restarts the window. |
+| `paused_at` / `paused_reason` | `timestamptz` / `text` | Both or neither. `click_rate` (the scan found too many clicks for the views) or `budget` (a recovery took the money set aside). |
+| `clicks_quota` / `clicks_delivered` | `integer` / `numeric(10,2)` | What it must deliver and has. The quota is NULL exactly on `sale_share`. A related search's click counts a half. |
+| `delivered_at` | `timestamptz` | When the quota was reached. |
+| `price_per_click_cents` / `budget_cents` | `bigint` | Set exactly on `paid`: the price it started at and quota × price. |
+| `pot_id` | `uuid` → `finance.wallet_pots` (`00000036`) | Where a `paid` budget is held. |
+| `settled_at` | `timestamptz` | Every click charged or given back, and the unused budget released. |
+| `spend_cents` | `bigint` | What has been charged so far; 0 on every other allocation. |
+
+**Organic ranking is never for sale (Decision #454).** A live placement buys a separately labelled
+"Promoted" slot at a fixed position, never a place in the ranked order, and never a mark on the listing's
+organic card. The state is derived, never stored (`marketplace.fn_promotion_state`; PRODUCT_MANAGEMENT
+§Domain lifecycles). Its writers are the `promote_listing` / `stop_listing_promotion` doors, the event
+door and the jobs ([Functions.md](Functions.md)); a row is never deleted. `catalogue.listings.promoted` is
+kept in step as a console hint, and every reader answers from this ledger instead. The seed writes one
+live promotion per sponsored corpus listing, at most one per seller, on `explore_results`.
+
+`view_rail` is not sold or rendered, and `explore_home` is refused while `promo_personal_enabled` is off.
+
+## What promotions are measured in (Decision #770)
+
+| Table | One row per | Holds |
+| :-- | :-- | :-- |
+| `marketplace.promotion_events` | a promoted card seen, clicked or hidden | `placement_id`, `kind` (`view` · `click` · `hide`), `viewer_user_id` (NULL for a guest), `session_id`, `tier` (`match` · `related` · `personal`), `surface`, the rail's `niche`, `similarity`, `position`, `nonce` (the signed token's, so one card is one view and one click), `counted` (0–1) or `uncounted_reason` (`ended` · `paused` · `guest` · `own` · `repeat`), `charge_cents`, `charge_id`, `reversed_at`. Views and hides are swept after `promo_view_retention_days` (90); clicks stay, because they are what was charged. |
+| `marketplace.promotion_daily` | a promotion, a UTC day and a tier | `views`, `viewers`, `clicks`, `counted_clicks`, `hides`, `orders`, `charge_cents`: the totals that outlive the view rows, rebuilt nightly for the last four days. |
+| `marketplace.promotion_slots` | a UTC day, surface, niche and outcome | `slots`: how every slot on offer was used. Filled (`match` · `related` · `personal`) or empty (`no_supply`, nobody relevant · `held`, a limit held them back · `suppressed`, the search found nothing close). No viewer is in it. Admission reads a niche's traffic here. |
+| `marketplace.promotion_rate_cards` | a niche and a Monday | `price_cents` + `currency` a click, with the `demand_cents` and `weekly_clicks` it came from. |
+| `marketplace.promotion_mutes` | a person and a listing | `reason` (`click` · `hide`) and `muted_until`: not shown to them as promoted until then. Organic results never read it. |
+
+Nothing is recorded for a 13–17 account. Every one of these is written by the server's definer doors only,
+and no client role reads any of them.
 
 ## `marketplace.quote_requests` — "Request a custom quote"
 

@@ -285,6 +285,9 @@ export function projectDetail(input: DetailInputs): ListingDetail {
 			currency: l.currency,
 			perHour: (offer.archetype === "session" || offer.archetype === "cohort") &&
 				offer.pricingUnit === "per_hour",
+			stagePrices: offer.archetype === "pipeline"
+				? offer.stages.map((stage) => stage.priceCents ?? null)
+				: [],
 		}),
 		metrics: input.metrics,
 		updatedAt: new Date(l.updated_at).toISOString(),

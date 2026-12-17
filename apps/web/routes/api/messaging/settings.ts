@@ -37,6 +37,12 @@ const read = defineReadRoute<{ settings: MessagingSettings }>({
 	alsoAllows: ["POST"],
 });
 
+/**
+ * 2 MiB, over the app-wide limit: a save sends every auto-response, and 200 of them at their longest,
+ * each reply once as text and once with its formatting, come to 1 MB.
+ */
+export const bodyLimit = 2 * 1024 * 1024;
+
 export const handler = define.handlers({
 	...read,
 	async POST(ctx) {

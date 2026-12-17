@@ -7,7 +7,7 @@ import {
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { serverEnv } from "../../core/env.ts";
 import { getServiceClient, isAuthBackendLive } from "../../core/supabase.ts";
-import { applyNewsletterProviderEvent } from "../newsletter/provider-events.ts";
+import { applyNewsletterProviderEvent, RESEND_TO_MAX } from "../newsletter/provider-events.ts";
 
 /**
  * DeliveryEventService — the email provider's delivery webhook, `POST /api/comms/webhooks/resend`
@@ -125,7 +125,7 @@ const ResendEventSchema = z.object({
 	created_at: z.string().max(64).optional(),
 	data: z.object({
 		email_id: z.string().max(128).optional(),
-		to: z.union([z.array(z.string().max(320)), z.string().max(320)]).optional(),
+		to: z.union([z.array(z.string().max(320)).max(RESEND_TO_MAX), z.string().max(320)]).optional(),
 		bounce: z.object({ type: z.string().max(64).optional() }).passthrough().optional(),
 	}).passthrough(),
 }).passthrough();

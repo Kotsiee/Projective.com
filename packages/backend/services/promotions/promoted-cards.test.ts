@@ -1,10 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import type { ExploreParams } from "@projective/types/explore";
-import {
-	assemble,
-	type CatalogInputs,
-	primeCatalogForTesting,
-} from "../explore/live-catalog.ts";
+import { assemble, type CatalogInputs, primeCatalogForTesting } from "../explore/live-catalog.ts";
 import { ExploreBackendService } from "../explore/ExploreBackendService.ts";
 import { type PromotionDoor, setPromotionDepsForTesting } from "./placement-board.ts";
 import { placementTokenKey, readPlacementToken } from "./placement-token.ts";
@@ -163,7 +159,11 @@ async function promoted<T>(
 			},
 			flights: live,
 		};
-		const data = name === "promotion_board" ? board : name === "promotion_viewer_state" ? viewer : 1;
+		const data = name === "promotion_board"
+			? board
+			: name === "promotion_viewer_state"
+			? viewer
+			: 1;
 		return Promise.resolve({ data, error: null });
 	};
 	const kept = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -245,7 +245,12 @@ test("a viewer who may not see one — nothing about promotions is read", async 
 });
 
 test("a signed-in viewer — their own limits decide, and are read only when a card could show", async () => {
-	const actor = { userId: OWNER_ID, contextId: "", contextType: "personal" as const, accessToken: "t" };
+	const actor = {
+		userId: OWNER_ID,
+		contextId: "",
+		contextType: "personal" as const,
+		accessToken: "t",
+	};
 	const ask = (viewer: Record<string, unknown>, q = "brand") =>
 		promoted(IDENTITY, async (calls) => {
 			const found = await search(query("services", q), { actor });

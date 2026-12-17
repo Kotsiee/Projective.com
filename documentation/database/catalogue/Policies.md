@@ -77,8 +77,8 @@ The same guards hold a listing's lifecycle. `published_at` and `promoted` are de
 immutable column for a client (`security.fn_guard_immutable_columns`), and `is_published` is derived on
 `marketplace.service_blueprints`; a member article's `status` and `published_at` are held the same
 way. Each is `42501`. Only `set_listing_status` (and the account-lifecycle definers that pause,
-restore and archive a person's listings) moves them, and only `marketplace.promote_listing` /
-`stop_listing_promotion`, past the plan check, move `promoted`.
+restore and archive a person's listings) moves them, and only the promotion doors and their jobs
+(`marketplace.fn_admit_promotions`, `fn_scan_promotions`) move `promoted`.
 
 A published listing's own locks are held on the tables too, by `catalogue.trg_published_locks` and the
 deferred `listing_media_keeps_cover` constraint trigger ([Functions.md](Functions.md)), so a direct

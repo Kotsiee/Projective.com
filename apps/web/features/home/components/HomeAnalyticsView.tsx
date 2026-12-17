@@ -213,7 +213,9 @@ function SellerFigures(
 						<StatTile
 							label="Work in hand"
 							value={workInHandText(data.workInHand, locale, timeZone)}
-							caption="At your usual pace"
+							caption={data.workInHand.until === null
+								? "Nothing left to deliver"
+								: "When it should be finished"}
 							control={<HomeHint label="About work in hand" text={WORK_IN_HAND_HINT} />}
 						/>
 					)

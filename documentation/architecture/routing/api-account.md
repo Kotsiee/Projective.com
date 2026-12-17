@@ -154,6 +154,12 @@ never the body. It adds no page or URL state: the Blocked people list is the `bl
 Settings' `privacy` section, and every other Block control is a menu row or a button that opens a
 dialog.
 
+`/api/user/promotions` is whether the person's own activity may choose the promoted listings on their Explore
+home (Decision #770). `GET` answers `{ ok, offered, personalised }` (`no-store`; `offered` is false while
+nobody's activity is used, and for a 13–17 account); `PATCH { personalised }` saves it (401 · 422 · 503).
+Thin over `PromotionsBackendService`; no URL state: it is the `promotions` anchor of Settings' `privacy`
+section.
+
 The account popover's own reads sit under `/api/user/*`. `GET /api/user/me` answers the whole
 account chrome in one read (O·WP13): `{user, setup}` (`AccountChromeSchema`), the identity
 projection and the PERSON's setup progress (score, completed steps and the next suggested action,

@@ -91,6 +91,9 @@ BEGIN
     PERFORM pg_temp.stand('freelancer', v_free, 1);
     PERFORM pg_temp.stand('team', v_team, 1);
 
+    -- Forget any click already delivered on this database: a plan waits only after one that delivered.
+    UPDATE marketplace.promoted_placements SET clicks_delivered = 0 WHERE clicks_delivered > 0;
+
     -- Start the person's slot empty; the team keeps whatever the seed left live.
     UPDATE marketplace.promoted_placements pp SET cancelled_at = now()
       FROM catalogue.listings l
@@ -431,7 +434,7 @@ END $$;
 -- #endregion
 
 -- #region 6. The promotions a Standing rung earns (Decision #764)
--- finance-model.md §16.7: none below Trusted (L3), then 1, 2 and 3 a calendar quarter, beside the plan's
+-- finance-model.md §16.10: none below Trusted (L3), then 1, 2 and 3 a calendar quarter, beside the plan's
 -- own flight and spent after it.
 
 -- The next quarter's first instant (UTC), worked out from the calendar.

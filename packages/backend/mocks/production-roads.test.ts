@@ -22,6 +22,7 @@ import { LegalAcceptanceBackendService } from "../services/legal/LegalAcceptance
 import { createPublicMetricsService } from "../services/marketing/PublicMetricsService.ts";
 import { MessagingBackendService } from "../services/messaging/MessagingBackendService.ts";
 import { NewsletterBackendService } from "../services/newsletter/NewsletterBackendService.ts";
+import { PromotionsBackendService } from "../services/promotions/PromotionsBackendService.ts";
 import { ProjectBackendService } from "../services/projects/ProjectBackendService.ts";
 import { instantiateDraft, resetDraftStore } from "../services/projects/draft-store.ts";
 import { InterestBackendService } from "../services/search/InterestBackendService.ts";
@@ -180,6 +181,11 @@ const PROBES: Record<string, () => Promise<unknown>> = {
 			captcha: () => Promise.resolve(null),
 		}),
 	projects: () => ProjectBackendService.detail("prj-production-roads", member),
+	promotions: () =>
+		PromotionsBackendService.record({
+			sessionId: "session-production-roads",
+			events: [{ kind: "view", token: "token-production-roads" }],
+		}, member),
 	search: () =>
 		InterestBackendService.record({
 			sessionId: "session-production-roads",

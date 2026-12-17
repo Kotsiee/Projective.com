@@ -31,6 +31,12 @@ import { ProjectBackendService } from "@server/services/projects/ProjectBackendS
  * the reads, which are deliberately reachable by a guest.
  */
 
+/**
+ * 4 MiB, over the app-wide limit: a `PUT` sends the whole setup, and 50 stages with every brief, task
+ * and role written out in full come to 3.8 MB.
+ */
+export const bodyLimit = 4 * 1024 * 1024;
+
 // #region Handlers
 /** The 401 an unattributable write earns, shaped like every other `ProjectsResult` failure. */
 const UNAUTHENTICATED = { ok: false, message: "Sign in to change this project." };

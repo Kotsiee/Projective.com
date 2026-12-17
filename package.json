@@ -123,6 +123,7 @@
 		"typescript": "`npm run check`: tsc over the whole tree, tests and scripts included (tsconfig.json), with no emit.",
 		"oxlint": "`npm run lint` (MIT): the rules .oxlintrc.json names one by one. Exact pin 1.96.0, the newest release at least 14 days old when added.",
 		"dprint, @dprint/typescript, @dprint/json, lax-css": "`npm run fmt:check` (MIT): dprint.json holds the options and which plugin reads which files. Exact pins, the newest releases at least 14 days old when added.",
+		"vite": "vite (MIT) is the dev server and the build (vite.config.ts). Exact pin 7.3.8, the newest 7.x at least 14 days old when it moved from 7.2.2; packages/render pins the same one. On 7.2.2 the dev server gave `.env` (GHSA-v2wj-q39q-566r) and any file on the machine (GHSA-p9ff-h696-f583) to whoever could reach its port, which is the public while a tunnel points at it, and on Windows a web page could pass a crafted file name to cmd through /__open-in-editor (GHSA-587h-7wmj-h5pm). Held on 7.x: 8 bundles with Rolldown, a build change to make on its own.",
 		"vitest": "Every unit test and browser spec runs under it (vitest.config.ts).",
 		"jpeg-js": "jpeg-js (BSD-3-Clause, pure JS, no dependencies) decodes the downscaled Unsplash samples scripts/gen-mock-placeholders.ts hashes into packages/backend/mocks/placeholders.ts. Never loaded by the server or shipped to the browser.",
 		"playwright-core": "playwright-core (Apache-2.0) drives Chromium for the browser specs under apps/web/tests/e2e (the test:e2e scripts) and the hydration walk. Held at 1.56.1: its version picks which Chromium build in the Playwright cache it launches: moving it is a change of its own. Never loaded by the server or shipped to the browser.",
@@ -155,11 +156,9 @@
 		"marked": "17.0.6",
 		"omggif": "1.0.10",
 		"pdfjs-dist": "6.3.289",
-		"pixi.js": "8.19.0",
 		"preact": "10.29.8",
 		"preact-render-to-string": "6.7.0",
 		"quill": "2.0.3",
-		"quill-delta-to-html": "0.12.1",
 		"stripe": "22.6.2",
 		"supabaseClient": "npm:@supabase/supabase-js@2.76.1",
 		"three": "0.186.0",
@@ -187,7 +186,7 @@
 		"supabase": "2.120.0",
 		"tsx": "4.23.15",
 		"typescript": "7.0.2",
-		"vite": "7.2.2",
+		"vite": "7.3.8",
 		"vitest": "5.1.2"
 	},
 	"engines": {

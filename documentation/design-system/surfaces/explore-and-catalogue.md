@@ -42,15 +42,20 @@ The Explore Home's one promo
 surface; it replaces `SponsoredFrame`, `CtaBanner` (both "Become a Freelancer" and "Launch a Team")
 and `HelpArticlesStrip`, which are deleted. One prop, `slot` (the `PromoSlot` union from
 `@projective/types/explore`, discriminated by `variant`): **`sponsored`** — a promoted placement
-read from `marketplace.promoted_placements` (Decision #454: at most one slot per services / products
-rail, rotating hourly among live flights), rendered as a two-cell featured `RailCell` (`featured`
+chosen by the placement engine (Decision #770: at most one a services / products rail), rendered as a
+two-cell featured `RailCell` (`featured`
 prop, `.ex-rail__cell--featured`: `min(2 × --ex-cell-w + gap, 100%)`) at the head of the rail of the
-listing it promotes — on the Home (`explore_home`) and on a grouped results rail (`explore_results`,
-`ResultsGroupRow`'s `promoted` prop), or in `.ex-uni__promoted` (an `expromo` container, 48rem at
+listing it promotes — on a grouped results rail (`explore_results`, `ResultsGroupRow`'s `promoted`
+prop) and, once `promo_personal_enabled` is on, on the Home (`explore_home`) — or in `.ex-uni__promoted` (an `expromo` container, 48rem at
 most) before an isolated services / products results feed. It sits BESIDE the rail's own cells,
 which stay exactly as ranked: the promoted listing keeps its organic cell, unlabelled
 (`promotedInRail`, `core/promo-model.ts`, replaced `featureInRail`, which removed it and so moved
-every later card). The whole slot is one link — a ghost like the cards around it, transparent at
+every later card). The slot is an `<article>` whose link is stretched over it, so the whole face opens the
+listing, with one control above that link: **Hide**, a quiet button that removes the slot, says so through
+the live region and keeps the listing away for 90 days. Beside the label a meta-register reason says why it is
+there: "Matches your search", "Matches your filters", "Related to your search" or "Based on what you've
+viewed" (`promotionReason`). `PromotionTracker` (an island that draws nothing) reports what was seen, opened and
+hidden from the slot's `data-promo-token`. The face is a ghost like the cards around it, transparent at
 rest, a solid `--surface-1` step on hover and the card's inset ring under high contrast — and its
 media is `ProgressiveImage` in the card family's 16:10 `.ex-media` with nothing floating on it: side
 by side (the `expromo` container from 28rem) the tile fills the row's height, held inside the product
@@ -108,6 +113,25 @@ channels (§3 gate 12).
 The same change moves the glass of `.ex-ad` and `.ex-actions__btn` onto a `::before` underlay (§3
 gate 9); `.ex-actions__btn`'s fill is `--ex-actions-fill`, so hosts override the variable, not
 `background`.
+
+## Promotions: the seller's panel, the viewer's choice and the operator's report
+
+_Decision #770. The rules are `PRODUCT_SPEC.md` §Reputation & Discovery 2; the numbers `finance-model.md`
+§16.10._
+
+- **`PromotionPanel`** (`features/catalogue/components/inspector/`, `.cat-ws-promo`): unboxed rows under the
+  publish checklist. One line of `--text-secondary` says what is true now (unpublished, not included, a wait
+  and its date, in use on another listing, waiting for room, running), with figures in `tabular-nums`; a
+  **Promote** button only when one can start, an outlined neutral **Stop promotion** or **Cancel
+  promotion** while one is open. A `SelectButton` appears only where there is more than one way to pay or
+  place to show it; "Clicks to buy" is a `NumberInput`, and the sentence above the button states the price,
+  the total and what comes back unused. The last one's figures stay after it ends. Dev axis
+  `promotionState`.
+- **`PromotionsBlock`** (Settings → Privacy, anchor `promotions`): a `SettingsBlock` that says what promoted
+  listings are. The **Use my activity** switch renders only while activity is used; otherwise a sentence says
+  it is not, since a switch that did nothing would be a control that lies (§3 gate 11).
+- **`/admin/promotions`** (`PromotionReport` island): titled sections of `DataTable`s on the ledger-health
+  styles, a 7 / 28 / 90 day control that is a link each (the window is URL state), counts only.
 
 ## Explore Home shelves and card intent
 

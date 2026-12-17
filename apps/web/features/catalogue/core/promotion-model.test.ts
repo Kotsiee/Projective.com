@@ -112,11 +112,19 @@ test("words — what the next promotion gives and costs", () => {
 	);
 	const earned = { ...REAL, allocation: "earned" as const };
 	assertStringIncludes(
-		promotionOfferNote({ ...earned, earned: { ...REAL.earned, perQuarter: 3, used: 1 } }, "included", 0),
+		promotionOfferNote(
+			{ ...earned, earned: { ...REAL.earned, perQuarter: 3, used: 1 } },
+			"included",
+			0,
+		),
 		"Your Standing earned 2 more this quarter, this one included.",
 	);
 	assertStringIncludes(
-		promotionOfferNote({ ...earned, earned: { ...REAL.earned, perQuarter: 1, used: 0 } }, "included", 0),
+		promotionOfferNote(
+			{ ...earned, earned: { ...REAL.earned, perQuarter: 1, used: 0 } },
+			"included",
+			0,
+		),
 		"It's the last one your Standing earned this quarter.",
 	);
 	const funded = simulatePromotion(REAL, "funded", NOW);
@@ -137,7 +145,10 @@ test("words — where a promotion stands, and what it has delivered", () => {
 		flightStatusNote({ ...FLIGHT, allocation: "sale_share", clicksQuota: null }, where),
 		"Promoted in search results until 14 Dec.",
 	);
-	assertStringIncludes(flightStatusNote({ ...FLIGHT, state: "queued" }, where), "Waiting for room.");
+	assertStringIncludes(
+		flightStatusNote({ ...FLIGHT, state: "queued" }, where),
+		"Waiting for room.",
+	);
 	const paused = { ...FLIGHT, state: "paused" as const };
 	assertStringIncludes(
 		flightStatusNote({ ...paused, pausedReason: "click_rate" }, where),

@@ -130,18 +130,33 @@ How these apply (Decision #178; the concrete dials are in `finance-model.md` §1
 - **The Discovery Boost is earned, never sold.** It goes to a seller who is new or still on the first
   Standing rung, and carries no penalty and no rating below the clean bar. No plan buys it.
 - **Organic ranking is never for sale; a promotion is a labelled slot beside it** (Decision #454).
-  Paid visibility never reorders results, never adds a listing to a search it does not match, and
-  never marks a listing's own card. A promoted listing appears in a separate slot at a fixed
-  position — the head of an Explore rail, or before a services or products results feed — marked
-  "Promoted", and keeps its organic place, unmarked. A slot only ever shows a listing that already
-  matches the search, and is never shown to a 13–17 account (no targeted promotion of a child, under
-  the Children's Code). While plans cannot be bought, promotion is allocated by the seller's plan
-  rather than sold per slot: a seller on Pro (or a team on Pro Team) runs one promotion at a time, on
-  the Explore home or in search results, for a fixed run, and may stop it early. **Standing earns
-  promotions too** (Decision #764): a Trusted, Expert or Elite seller gets one, two or three each calendar
-  quarter, on any plan, one at a time and beside the plan's own. They carry the same "Promoted" label and
-  follow the same slot rules, and they are never sold. The run length and
-  how a contested slot is shared are in `finance-model.md` §16.7.
+  Paid visibility never reorders results, never adds a listing to the organic list, and never marks a
+  listing's own card. A promoted listing appears in a separate slot at a fixed position — the head of an
+  Explore rail, or before a services or products results feed — marked "Promoted", and keeps its organic
+  place, unmarked. A page opened from a promoted card is left out of what later ranks that person's
+  organic results.
+- **What a promoted slot may show** (Decision #770). On a search, in this order: a listing that matches
+  it; else one from the same category that is close to it, which says "Related to your search" beside
+  its label; else nothing, and the slot takes no room. A search with nothing close to show has no slot
+  at all. On the Explore home, only a listing close to what a signed-in adult has been looking at, which
+  says so, and which they can turn off in Settings. Every promotion names why it is there and has a
+  **Hide** control.
+- **Nobody under 18 is ever shown a promotion** (the Children's Code), and the server decides that before
+  it reads one. A crawler is shown none either.
+- **A person is not chased.** One promoted listing is shown to one person a few times a week at most, not
+  again soon after they click it or buy it, and not for 90 days after they hide it. One seller never
+  holds two slots on a rail, and nobody is shown their own.
+- **A promotion is measured in clicks that count**, not in days (Decision #770). It runs until its clicks
+  are delivered, for four weeks at most. A click counts once per person a week, from a signed-in adult
+  who is not the seller or on their team. Sellers with a seat in the same category share the slots by
+  relevance, reliability and who is furthest behind, never by who paid more. A seller whose Reliability
+  Index is too low cannot promote, and one category never takes more promotions than its visitors can
+  serve: the rest wait their turn and lose nothing by waiting.
+- **Where promotions come from.** A plan gives one at a time. **Standing earns them too** (Decision #764):
+  a Trusted, Expert or Elite seller gets one, two or three each calendar quarter, on any plan, beside the
+  plan's own. Buying clicks, and paying a higher commission only on a sale a promotion led to, are built and
+  switched off: they open when the marketplace is busy enough to deliver what they sell. All four carry
+  the same label and follow the same rules. The numbers are in `finance-model.md` §16.10.
 - **Personal rails.** A signed-in person's Explore Home adds "Because you viewed …" — relatives of
   something they recently opened, or, without such history, picks matched to what they have been
   exploring and else to their stated skills and interests: briefs for someone who takes work, what

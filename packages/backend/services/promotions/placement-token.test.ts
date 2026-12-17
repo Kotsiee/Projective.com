@@ -50,7 +50,9 @@ test("token — altered, re-signed, lapsed, early or nonsense tokens say nothing
 		"v1..",
 		"v1.%%%.%%%",
 	];
-	for (const text of bad) assertEquals(await readPlacementToken(text, VIEWER, key, NOW), null, text);
+	for (const text of bad) {
+		assertEquals(await readPlacementToken(text, VIEWER, key, NOW), null, text);
+	}
 	const elsewhere = await placementTokenKey("another root");
 	assertEquals(await readPlacementToken(token, VIEWER, elsewhere, NOW), null);
 	const ttl = PLACEMENT_TOKEN_TTL_SECONDS * 1000;

@@ -89,8 +89,8 @@ test("times are the viewer's: their zone decides the clock and the day", () => {
 	assertEquals(dayLabel("2026-11-30T15:30:00.000Z", NOW, "en-GB", "Europe/London"), "Today");
 	assertEquals(dayLabel("2026-11-30T15:30:00.000Z", NOW, "en-GB", "Asia/Tokyo"), "Tomorrow");
 	const until = { until: "2026-12-20T20:00:00.000Z" };
-	assertEquals(workInHandText(until, "en-GB", "Europe/London"), "Until 20 Dec");
-	assertEquals(workInHandText(until, "en-GB", "Asia/Tokyo"), "Until 21 Dec");
+	assertEquals(workInHandText(until, "en-GB", "Europe/London"), "20 Dec");
+	assertEquals(workInHandText(until, "en-GB", "Asia/Tokyo"), "21 Dec");
 	assertEquals(workInHandText({ until: null }, "en-GB", "Europe/London"), "None");
 });
 // #endregion

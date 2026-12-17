@@ -7,7 +7,12 @@ import {
 	type PromotionEventKind,
 } from "@projective/types/explore";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
-import { FLUSH_AT, FLUSH_EVERY_MS, IMPRESSION_DWELL_MS, IMPRESSION_RATIO } from "../core/discovery-telemetry.ts";
+import {
+	FLUSH_AT,
+	FLUSH_EVERY_MS,
+	IMPRESSION_DWELL_MS,
+	IMPRESSION_RATIO,
+} from "../core/discovery-telemetry.ts";
 import { discoverySessionId, sendPromotionBatch } from "../core/discovery-beacon.ts";
 import { parseHidden, withHidden } from "../core/promotion-telemetry.ts";
 

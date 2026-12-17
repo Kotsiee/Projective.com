@@ -525,11 +525,14 @@ COMMENT ON FUNCTION marketplace.fn_roll_up_promotions() IS
 'Daily (promotions-roll-up): stop flights of unpublished listings, rebuild marketplace.promotion_daily for
 the last four days, and sweep old view rows and mutes (Decision #770).';
 
--- Weekly: the posted price of each niche paid flights compete in, for the week starting today: the lowest
+-- Run daily, does nothing but on a Monday: the posted price of each niche paid flights compete in, for the
+-- week starting that day: the lowest
 -- price at which the clicks the niche delivers could spend every budget still open, rounded up to a penny
 -- and kept between promo_price_min_minor and promo_price_max_minor. A niche nobody is paying for needs no
 -- row: it charges the minimum. Flights already running keep their price. Returns the niches priced.
-CREATE OR REPLACE FUNCTION marketplace.fn_set_promotion_rates()
+CREATE OR REPLACE FUNCTION marketplace.fn_set_promotion_rates(
+    p_day date DEFAULT (pg_catalog.now() AT TIME ZONE 'UTC')::date
+)
 RETURNS integer
 LANGUAGE plpgsql
 VOLATILE
@@ -541,9 +544,12 @@ DECLARE
     v_max bigint := marketplace.fn_promotion_dial('promo_price_max_minor', 60)::bigint;
     v_rows integer;
 BEGIN
+    IF EXTRACT(isodow FROM p_day) <> 1 THEN
+        RETURN 0;
+    END IF;
     INSERT INTO marketplace.promotion_rate_cards AS c
         (niche, effective_from, price_cents, demand_cents, weekly_clicks)
-    SELECT x.niche, (pg_catalog.now() AT TIME ZONE 'UTC')::date,
+    SELECT x.niche, p_day,
            GREATEST(v_min, LEAST(v_max, COALESCE(
                pg_catalog.ceil(x.demand / NULLIF(x.clicks, 0)), CASE WHEN x.demand > 0 THEN v_max ELSE v_min END)))::bigint,
            x.demand, x.clicks
@@ -567,8 +573,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION marketplace.fn_set_promotion_rates() IS
-'Weekly (promotions-rate-card): set each paid niche''s posted price per click from the budgets still open and
+COMMENT ON FUNCTION marketplace.fn_set_promotion_rates(date) IS
+'Daily (promotions-rate-card), acting on Mondays only: set each paid niche''s posted price per click from the budgets still open and
 the clicks it delivers (Decision #770). Returns the niches priced.';
 -- #endregion
 

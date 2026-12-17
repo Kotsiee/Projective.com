@@ -15,19 +15,12 @@ import { PaymentBackendService } from "@server/services/finance/PaymentBackendSe
  * No session, no cookie, no CSRF concern: Stripe is the caller, and the signature is the credential.
  * The status is the contract Stripe acts on — 2xx acknowledges (including an event this endpoint
  * deliberately ignores), 400 rejects a forged or unsigned delivery, 5xx asks Stripe to redeliver.
+ * The app-wide body limit applies (1 MiB, `API_BODY_LIMIT`).
  */
-const MAX_BODY_BYTES = 1_048_576;
 
 export const handler = define.handlers({
 	async POST(ctx) {
-		const declared = Number(ctx.req.headers.get("content-length") ?? "0");
-		if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-			return Response.json({ received: false, message: "Payload too large." }, { status: 413 });
-		}
 		const payload = await ctx.req.text();
-		if (payload.length > MAX_BODY_BYTES) {
-			return Response.json({ received: false, message: "Payload too large." }, { status: 413 });
-		}
 		const result = await PaymentBackendService.handleStripeWebhook(
 			payload,
 			ctx.req.headers.get("stripe-signature"),

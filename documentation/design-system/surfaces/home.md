@@ -166,7 +166,7 @@ an icon-led empty, never a placeholder number (Decision #680 ruling (C)). A sell
 1. **Figures**, an unboxed `StatTileRow` across both columns: Net earnings (30 days) · In escrow ·
    Profile & listing views (distinct viewers, "Under 3" below the floor of three) · Inquiry
    conversion ("1 of 4 became paid work") · for a person, never a team, **Work in hand**: the day it
-   should be finished at their usual pace ("Until 20 Dec", "None"), its meaning behind "?" (Decision #769).
+   should be finished at their usual pace ("20 Dec", "None"), its meaning behind "?" (Decision #769).
 2. **Money in** (`HomeMoneyChart` → the shared `CashFlowChart`, §C.1) over 7D · 30D · 90D · 1Y,
    each window its own address (`?range=`) | **Revenue mix, 30 days** (Staged projects · Services ·
    Digital products, each a `ProgressBar` with its share and `MoneyView`; a line that earned

@@ -76,7 +76,11 @@ test("promotion state — every way to pay that is open is offered, whatever the
 		const state = promotionStateOf({ ...BASE, ...over });
 		return state.kind === "available" ? state.funding : state.kind;
 	};
-	assertEquals(funding({ allocation: "plan", paid, saleShare }), ["included", "paid", "sale_share"]);
+	assertEquals(funding({ allocation: "plan", paid, saleShare }), [
+		"included",
+		"paid",
+		"sale_share",
+	]);
 	assertEquals(funding({ entitled: false, refusal: "not_entitled", paid }), ["paid"]);
 	assertEquals(funding({ refusal: "earned_used", saleShare }), ["sale_share"]);
 });

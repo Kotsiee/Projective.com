@@ -366,9 +366,7 @@ and `personalise.ts`.
 | Context ranking | `context_affinity` 0.25 (Decision #585): a signed-in viewer's own context re-ranks their personal rails, Home's sections and Recommended lists, and an Explore browse with no words in the Recommended order, by the semantic blend's position formula (an item without a vector keeps its place) · from 5 interest events in 90 days (click, view, save, hire, apply, message) · each by its event weight, halving every 14 days · never a typed search, a guest or a promoted slot · the viewer's own entities never return |
 | Best match | A typed search's default order: quality score + `text_relevance` × a 0–1 word match, an exact title first. The match: a BM25 (k1 1.2) over title 3 · skills and category 2 · description 1 · seller name 0.5, weighted 50%; title coverage 35%; the words in the order typed 15% (half inside one skill); a word a longer word begins earns ½, a word inside another 0 (Decision #459) |
 | Reliability | Decision #338, ruling P4; coefficient ruled #587, built #615: the Reliability Index's efficiency composite (§16.3) carries a large weight, `reliability_efficiency` 1.75, as strong as reviews. The efficiency term is `reliability_efficiency` × one 0–1 number per subject, §16.3's efficiency terms at their Standing weights, at §16.3's baseline below its minimum history (a newcomer scores mid-field, never zero), a team at its active members' mean. A freelancer's, a team's and their services' scores carry it; scaled by Standing, never applied to a penalty, which at full strength (2.50) still outweighs its widest gap at Elite (2.10) |
-| Promoted placement: the plan's | A subject holding `promoted_placement` (Pro, Pro Team, Agency) runs **1** live flight at a time (Decision #454) · **7 days** from start (`marketplace.fn_promotion_flight`) · on `explore_home` or `explore_results` · stoppable any time · charged **0** |
-| Promoted placement: earned | The seller's Standing rung gives **0 · 0 · 1 · 2 · 3** placements each **calendar quarter**, UTC (`org.standing_levels.earned_placements`, Decision #764) · **1** live at a time, beside the plan's slot, on another listing · **7 days** each (`earned_placement_days`) · the plan's slot is used first · spent when it starts, stopped early or not, and never carried over · a team's listing uses the team's Standing · never sold · the same Promoted label and slot rules, charged **0** |
-| Promoted slot | One per services / products rail, at its head; several live flights for one rail share it, rotating **hourly** · results: drawn only from listings matching the search, first page only · never for a 13–17 viewer |
+| Promoted placements | §16.10 |
 
 **What never moves the score:** verification (discovery weight comes from Standing alone, §16.5) and
 any plan or payment. Paid visibility is the labelled "Promoted" slot (§1.4), never rank, and never a
@@ -473,3 +471,66 @@ the client a royalty on every sale. **Built.**
   keeps it (#493 (C); §17).
 - A shared-ownership asset carries no royalty. ⚖️ No grant is recorded until counsel has written its
   licence (`sale_grants_enabled`, off).
+
+### 16.10 Promoted placements (Decisions #454, #764, #770)
+
+The rules are `PRODUCT_SPEC.md` §Reputation & Discovery 2. Every number below is a
+`security.platform_params` row, changed live with no deploy, and each is a reasoned starting point: no
+real click has been measured yet. `/admin/promotions` is where they are read against what happens.
+
+**What pays for one.** One unit for all four: the counted click.
+
+| Promotion | What it costs | What it delivers | State |
+| :-- | :-- | :-- | :-- |
+| The plan's (`promoted_placement`: Pro, Pro Team, Agency) | Nothing | 10 clicks (`promo_included_clicks`) · one at a time · the next may start 7 days after the last one did (`promo_plan_interval_days`) | On |
+| Earned by Standing | Nothing | 10 clicks · **0 · 0 · 1 · 2 · 3** a calendar quarter, UTC, by rung (`org.standing_levels.earned_placements`) · one at a time, beside the plan's · spent when it starts · a team's listing uses the team's Standing | On |
+| Bought | The category's posted price a click, £0.15 to £0.60 (`promo_price_min_minor`, `promo_price_max_minor`) · 10 to 200 clicks | What was bought | **Off** (`promo_paid_enabled`) |
+| Pay when it sells, products only | 20% of a sale in place of the 8%, all in (`promo_sale_share_bp`), when the buyer clicked the promotion in the 30 days before (`promo_attribution_days`) · nothing otherwise | Slots no other promotion wants | **Off** (`promo_sale_share_enabled`) |
+
+A plan's or an earned promotion never raises a commission. A service never pays a higher one.
+
+**What a slot may show.**
+
+| Why | When | Counts as |
+| :-- | :-- | :-- |
+| It matches the search | It passes every filter, and its own words match or its similarity is at least 0.34 (`promo_t1_min_similarity`) | 1 click |
+| It is related to the search | Same category, similarity at least 0.30 (`promo_t2_min_similarity`) and at least 0.80 of the best organic result's (`promo_t2_relative`) | ½ a click, at half the price (`promo_t2_price_factor`) |
+| It is close to what the viewer looks at | Explore home only · at least 5 interest events in 90 days · in the nearest 10% of their own listings of that kind (`promo_personal_top_share`) · not opted out | 1 click. **Off** (`promo_personal_enabled`) until counsel has checked profiling and consent; while off, Home has no promoted slot |
+| Nothing | No organic result, or the best one's similarity is under 0.30 | No slot |
+
+With no similarity to read (embeddings off), only a listing whose words match is shown.
+
+**Who shares a slot.** One promoted card a rail, first page only (`promo_slots_per_rail`). Among those that
+may show, one is drawn with a chance in proportion to relevance × (0.5 + Reliability Index) × how far it is
+behind an even seven-day pace (`promo_target_days`). Price never enters it.
+
+| Dial | Value |
+| :-- | :-- |
+| Reliability floor | 0.40 (`promo_quality_floor`); a newcomer stands at 0.50 |
+| Seen by one person | 2 a day, 5 a week (`promo_cap_day`, `promo_cap_week`) |
+| Not shown again after | a click 7 days · a purchase 30 · a hide 90 (`promo_mute_*_days`) |
+| Room in a category | 40 slots a day for each promotion it runs (`promo_min_daily_views`), never under 3 running (`promo_min_live_per_niche`); a third is kept for plan and earned ones while any wait (`promo_included_room`) |
+| Share of a category | Past 15% of its clicks in a week, only the slots nobody else wants (`promo_share_cap`) |
+| Daily ceiling | 1.5 × an even day's share (`promo_pace_ceiling`) |
+| Longest run | 28 days from when it starts to show (`promo_flight_max_days`) |
+| Same listing again | 7 days after a run that delivered a click (`promo_cooldown_days`) |
+
+**What counts.** A click counts once per person per promotion in 7 days, from a signed-in adult. A guest's, a
+repeat, the seller's own and their team's never count and never cost. The card carries a signed token, so
+a click nobody was shown is refused. Above a click rate of 25% on 8 clicks or more
+(`promo_ctr_limit`, `promo_ctr_min_clicks`) the promotion pauses for 24 hours (`promo_review_hours`) and
+the clicks of the last 48 are given back.
+
+**Money, for bought clicks.** The budget is set aside from Available money in the seller's GBP wallet as a pot
+(§7): never escrow, never an overdraft, never topped up by itself. Each day the clicks older than 48
+hours (`promo_fraud_hold_hours`) are charged to `promotion_revenue`. What is left when the promotion ends
+goes back to Available. If a recovery shrinks the pot the promotion pauses, and clicks the pot can no longer
+cover are written off.
+
+**The posted price** is set each Monday for a category somebody is buying in: the budgets still to be spent ÷
+the clicks it delivered in the last 7 days, held between the two limits. A promotion keeps the price it
+started at.
+
+**When to turn the two paid kinds on:** orders above about £67,000 a month for three months. Below that a
+category cannot deliver enough clicks to be worth buying. An auction is not planned until categories are
+dense. The working is `models/promoted-placements-simulation-2026-12.py`.

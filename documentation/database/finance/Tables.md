@@ -416,7 +416,7 @@ fragments (`brand`, `last4`).
 | `finance.deposit_rules`    | Recurring deposit / standing instruction: `wallet_id`, `source_method_id`, `amount_cents`+`currency`, `interval` (weekly/monthly/below_floor), `next_run_at`, `active`, `failure_count`, `last_error`, `created_by` (who authorised the charge), `archived_at` (set once by `update_deposit_rule(p_archive)`; CHECK an archived rule is inactive). Never deleted. Wallet, currency, card and interval never change (`trg_deposit_rules_immutable`). |
 | `finance.payout_schedules` | A standing withdrawal per owner and currency (`(owner, currency)` UNIQUE): `owner_type`/`owner_id`, `mode` (manual/scheduled_weekly/scheduled_monthly/threshold; CHECK a threshold schedule has `threshold_cents`), `threshold_cents`, `destination_method_id`, `next_run_at` (the next Monday or 1st, 00:00 UTC; NULL for manual and threshold), `active`, `created_by` (the author every run withdraws as; re-stamped on each save), `last_run_at`, `last_error`, `failure_count` (refusals in a row; the third sets `active` false). `instant` is reserved: Instant Payouts are **Planned** (Decision #337, ruling P3) and the door refuses it. Written only by `finance.save_payout_schedule` and the scheduler (`fn_claim_due_payout_schedules`); never deleted (manual is the off switch). |
 | `finance.income_smoothing` | AI "Income Smoother" enrolment: `user_id`, `enrolled`, `target_monthly_cents`, `fee_bp` (~0.5%), `eligibility_met`. `(user, currency)` UNIQUE. Eligibility numbers in `finance-model.md` §Money-Movement Rules.                                                                 |
-| `finance.wallet_pots`      | An **earmark** inside a wallet (Decision #337, ruling M6): `wallet_id`, `purpose` (tax/savings/goal/general), `name` (CHECK ≤ 120 characters, as `WalletPotSchema` says; FA Z5), `balance_cents` (the part of the wallet's balance it earmarks), `currency` (the wallet's), `auto_allocate_bp` (the share of each matured income credit it earmarks — the tax-pot auto-set-aside; Σ over a wallet's active pots ≤ 10000, `finance.save_wallet_pot`), `goal_cents` (optional target, `> 0`; never a cap), `active` + `archived_at` (archived once, only empty: `ck_wallet_pots_archived`, `ck_wallet_pots_archived_empty`), `created_at` (`clock_timestamp()`: a recovery shrinks pots newest first). Never deleted. Written only by the pot doors (`00001240` §9) and `fn_wallet_debit`'s recovery. |
+| `finance.wallet_pots`      | An **earmark** inside a wallet (Decision #337, ruling M6): `wallet_id`, `purpose` (tax/savings/goal/general, or `promotion`, which only the promotion doors write, Decision #770), `name` (CHECK ≤ 120 characters, as `WalletPotSchema` says; FA Z5), `balance_cents` (the part of the wallet's balance it earmarks), `currency` (the wallet's), `auto_allocate_bp` (the share of each matured income credit it earmarks — the tax-pot auto-set-aside; Σ over a wallet's active pots ≤ 10000, `finance.save_wallet_pot`), `goal_cents` (optional target, `> 0`; never a cap), `active` + `archived_at` (archived once, only empty: `ck_wallet_pots_archived`, `ck_wallet_pots_archived_empty`), `created_at` (`clock_timestamp()`: a recovery shrinks pots newest first). Never deleted. Written only by the pot doors (`00001240` §9) and `fn_wallet_debit`'s recovery. |
 | `finance.pot_movements`    | A pot's **append-only ledger** (`trg_pot_movements_append_only` / `_no_truncate`, `PL403`): `pot_id`, `wallet_id`, `direction` (`in`/`out`), `amount_cents` (> 0), `currency`, `reason` (`allocation` · `move_in` · `move_out` · `recovery`; `ck_pot_movements_direction` ties each to its direction), `ref_table`/`ref_id` (`transactions` + the matured credit for an allocation, the chargeback or refund debit for a recovery — `ck_pot_movements_ref`), `balance_after_cents` (the pot's balance after the row), `actor_user_id` (who moved it; `NULL` for the engine's rows; `ON DELETE RESTRICT`), `created_at` (`clock_timestamp()`). Σ in − Σ out = the pot's balance (`finance_invariants.sql` §4). `uq_pot_movements_allocation (pot_id, ref_id) WHERE reason = 'allocation'`: one earmark per pot per credit. Clients read it with the wallet (`fn_can_view_wallet`) and never write it. |
 
 ---
@@ -508,12 +508,12 @@ when a plan is bought are billed with it (SBP S4, `55ef2414`), and the seat-sync
 | `businesses_owned`                   | 1                   | 3                       |
 | `teams_joined` / `businesses_joined` | **Uncapped**        | Uncapped                |
 | `storage_megabytes`                  | 25600 (25 GiB)      | 153600 (150 GiB)        |
-| `promoted_placement`                 | —                   | ✅ one live 7-day flight |
+| `promoted_placement`                 | —                   | ✅ one at a time, 10 clicks |
 | `discovery_boost`                    | — (retired)         | — (retired, #454)       |
 
-`promoted_placement` (Individual Pro, Pro Team, Business Pro) allocates the subject's **one** live
-promoted placement, a 7-day flight charged nothing, through `marketplace.promote_listing` (Decision
-#454; Business Pro holds the flag but sells no listing, so it is inert there). `discovery_boost` is
+`promoted_placement` (Individual Pro, Pro Team, Business Pro) gives the subject **one** promotion at a
+time, 10 counted clicks charged nothing, through `marketplace.promote_listing` (Decisions #454, #770;
+Business Pro holds the flag but sells no listing, so it is inert there). `discovery_boost` is
 **retired** by the same decision: organic ranking is never for sale, so the key is kept (never
 dropped) but seeded `false` on every plan and read by nothing. The earned newcomer Discovery Boost is
 the `search.search_weights` coefficient of the same name, which no plan touches.
@@ -867,8 +867,9 @@ door. Partial index `idx_tax_calculations_cache` (`basket_id, input_hash`, uncon
 **`finance.fee_taxes` (LEGAL LG8, Decisions #626, #649).** The tax inside the platform's own fees,
 which are tax-inclusive: one row per fee `charge` (UNIQUE per escrow and per product line, partial
 `uq_fee_taxes_escrow_charge` / `uq_fee_taxes_line_charge`) and one per `reversal` (a fee given back,
-`charge_id` → its charge). `source` `escrow` | `order_line` with exactly that FK (`escrow_id` →
-`finance.escrows`, `order_line_id` → `finance.order_lines`, RESTRICT); `customer_kind` `person` |
+`charge_id` → its charge). `source` `escrow` | `order_line` | `promotion` with exactly that FK (`escrow_id` →
+`finance.escrows`, `order_line_id` → `finance.order_lines`, `promotion_charge_id` →
+`finance.promotion_charges`, RESTRICT); `customer_kind` `person` |
 `team` · `customer_id` (the payee, or the product's seller; no FK, it is either); `currency`; `fee_minor`
 (> 0: the fee the tax sits in, or the fee given back); `state` `requested` · `recorded` (tax > 0) ·
 `not_due` · `unlocated`; `tax_minor` (0 ≤ tax ≤ fee, > 0 exactly when `recorded`); `rate_percent`
@@ -879,6 +880,19 @@ RLS on with no policy; `GRANT ALL` to `service_role` only; written by the `00001
 owner only through `finance.get_fee_statement`. A recorded fee's tax is the `tax_payable` term, not a
 fee term, of `v_conservation_identity`. Indexes also `idx_fee_taxes_due`, `idx_fee_taxes_charge`,
 `idx_fee_taxes_customer` (`00004005`). Zod `FeeTaxRowSchema` (`packages/types/finance/fee-tax.ts`).
+
+**`finance.promotion_charges` (Decision #770).** What a bought promotion's clicks cost, one row per promotion
+per daily run: `placement_id` → `marketplace.promoted_placements` and `wallet_id` → `finance.wallets`
+(RESTRICT), `clicks` (> 0), `amount_cents` (taken from the promotion's pot and debited as
+`promotion_spend`), `shortfall_cents` (what a recovery had already taken from the pot: written off, never
+collected), `currency`, `charged_at`. Written only by `finance.fn_settle_promotions`; RLS on with no policy;
+never changed or deleted. It is the `promotion_revenue` side of the journal's `promotions` tie and the
+`fees_promotions_minor` term of `v_conservation_identity`.
+
+**A promoted sale (Decision #770).** `finance.order_lines.promotion_click_id` (→
+`marketplace.promotion_events`, `SET NULL`) names the promoted click the buyer made on that item in the 30
+days before. It is how a seller sees what a promotion sold; it changes what the sale pays only on a
+pay-when-it-sells promotion.
 
 **The fee on each line (Decision #337, ruling M1).** `finance.order_lines` records what was taken on
 a line when it was bought: `platform_fee_minor` (`bigint`, NOT NULL `DEFAULT 0`, `≥ 0`) and its rate
@@ -1160,7 +1174,7 @@ credits differ in a currency (PL422, `finance.fn_journal_assert_balanced`). Zod
 | Column | Type | Notes |
 | :-- | :-- | :-- |
 | `id` | uuid | PK. |
-| `code` | text | CHECK `ck_journal_accounts_chart`: `stripe_platform_cash` · `receivable_on_account` · `connected_in_transit` · `wallet_liability` · `escrow_liability` · `pending_liability` · `tax_payable` · `fee_revenue` · `fx_spread_revenue` · `subscription_revenue` · `stripe_fees` · `platform_loss` · `fx_position`, each with its `kind`. UNIQUE `(code, currency)`. |
+| `code` | text | CHECK `ck_journal_accounts_chart`: `stripe_platform_cash` · `receivable_on_account` · `connected_in_transit` · `wallet_liability` · `escrow_liability` · `pending_liability` · `tax_payable` · `fee_revenue` · `fx_spread_revenue` · `subscription_revenue` · `promotion_revenue` · `stripe_fees` · `platform_loss` · `fx_position`, each with its `kind`. UNIQUE `(code, currency)`. |
 | `currency` | char(3) | ISO. An account is created by the first posting in its currency (`finance.fn_journal_account`). |
 | `kind` | text | `asset` · `expense` (debit-normal), `liability` · `revenue` (credit-normal), `clearing` (`fx_position`). |
 | `system` | boolean | False exactly for `wallet_liability` and `pending_liability`, the two accounts with a subledger by wallet (`ck_journal_accounts_system`). |

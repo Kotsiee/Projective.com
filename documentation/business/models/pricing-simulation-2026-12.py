@@ -573,7 +573,7 @@ DIALS = [
     ["min_stage_price_minor", "None", '{"GBP": 500, "USD": 640, "EUR": 590, "CHF": 560, "CAD": 870, "AUD": 970, "SGD": 850, "JPY": 960, "ZAR": 12000}', "£5 smallest stage."],
     ["min_platform_fee_minor", "None", '{"GBP": 100, "USD": 130, "EUR": 120, "CHF": 110, "CAD": 170, "AUD": 190, "SGD": 170, "JPY": 190, "ZAR": 2300}', "Optional. £1 smallest stage commission, kept from the first run. It only acts under £12.50. Without it the worst £5 stage still keeps 21p."],
     ["min_card_payment_minor", "None", '{"GBP": 2000, "USD": 2500, "EUR": 2300, "CHF": 2200, "CAD": 3500, "AUD": 3900, "SGD": 3400, "JPY": 3800, "ZAR": 46000}', "Optional. £20 smallest card payment; the rest stays in the client's wallet. Worth £22 a month at Medium."],
-    ["earned_placement_days", "None", "7", "Length of a promoted flight earned by Standing. It matches marketplace.fn_promotion_flight."],
+    ["earned_placement_days", "None", "7", "Length of a promoted flight earned by Standing, as modelled here. Since replaced by counted clicks (Decision #770, finance-model.md 16.10)."],
     ["Leave these rows alone"],
     ["withdrawal_fee_minor, free_withdrawals_per_month", "None", "Don't add them", "Variant A has no withdrawal fee. Variants B and C would need both."],
     ["pending_release_days", "7", "7", "Stays as the standard. org.standing_levels carries the shorter earned windows."],

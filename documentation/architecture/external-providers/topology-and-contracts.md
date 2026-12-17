@@ -117,8 +117,9 @@ Each provider fails in a fixed direction:
 
 The Stripe and Zoom handlers set the house pattern. Every new inbound endpoint copies it:
 
-1. **Read the raw body with a cap** (Zoom: 256 KiB, checked on `Content-Length` and again on the
-   bytes read). A signature covers bytes, so never parse before verifying.
+1. **Read the raw body, under a cap.** The app applies it before the handler runs, on
+   `Content-Length` and on the bytes counted (Decision #771): 1 MiB, or the route's own `bodyLimit`
+   (Zoom and Resend: 256 KiB). A signature covers bytes, so never parse before verifying.
 2. **Verify the signature with a timing-safe comparison**, with a 300 s tolerance on the signed
    timestamp. Answer any challenge or handshake only **after** verification. An unsigned challenge
    answer is a signing oracle (`presence/zoom.ts`). Two providers cannot meet this as written

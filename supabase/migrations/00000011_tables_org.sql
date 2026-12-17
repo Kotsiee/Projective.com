@@ -1325,7 +1325,7 @@ CREATE TABLE org.standing_levels (
     -- (finance.fn_clearing_days).
     clearing_days smallint NOT NULL DEFAULT 7 CHECK (clearing_days BETWEEN 0 AND 60),
     -- Promoted placements the rung earns each calendar quarter, labelled Promoted like any other and
-    -- never moving an organic result (marketplace.promote_listing, finance-model.md §16.7).
+    -- never moving an organic result (marketplace.promote_listing, finance-model.md §16.10).
     earned_placements smallint NOT NULL DEFAULT 0 CHECK (earned_placements BETWEEN 0 AND 50),
     description text,
     created_at timestamptz NOT NULL DEFAULT now()

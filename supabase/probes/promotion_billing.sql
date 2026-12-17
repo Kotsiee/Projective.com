@@ -231,6 +231,7 @@ DECLARE
     v_seller uuid := pg_temp.id('seller');
     f uuid;
     v_niche text;
+    v_monday date := pg_catalog.date_trunc('week', now() AT TIME ZONE 'UTC')::date;
 BEGIN
     UPDATE marketplace.promoted_placements SET starts_at = now() - interval '40 days';
     PERFORM finance.fn_wallet_credit(v_seller, finance.fn_person_wallet_type(v_seller), 'GBP', 5000, 'topup', 'inbound_payments', gen_random_uuid());
@@ -238,15 +239,17 @@ BEGIN
     f := pg_temp.id('flight');
     SELECT niche INTO v_niche FROM marketplace.promoted_placements WHERE id = f;
     DELETE FROM marketplace.promotion_events;
-    PERFORM marketplace.fn_set_promotion_rates();
+    PERFORM pg_temp.ok(marketplace.fn_set_promotion_rates(v_monday + 1) = 0
+        AND NOT EXISTS (SELECT 1 FROM marketplace.promotion_rate_cards WHERE niche = v_niche), '5 only a Monday sets prices');
+    PERFORM marketplace.fn_set_promotion_rates(v_monday);
     PERFORM pg_temp.ok(marketplace.fn_promotion_price(v_niche) = 60, '5 budgets with no clicks to spend them on set the ceiling');
     INSERT INTO marketplace.promotion_events (placement_id, kind, viewer_user_id, session_id, tier, surface, niche, nonce, counted, charge_cents, occurred_at)
     SELECT f, 'click', pg_temp.id('v1'), 'probe-session', 'match', 'explore_results', v_niche, 'probe-rate-' || n, 1, 0, now() - interval '1 day' FROM generate_series(1, 25) n;
-    PERFORM marketplace.fn_set_promotion_rates();
+    PERFORM marketplace.fn_set_promotion_rates(v_monday);
     PERFORM pg_temp.ok(marketplace.fn_promotion_price(v_niche) = 24, '5 600p over 25 clicks a week is 24p');
     PERFORM pg_temp.ok((SELECT price_per_click_cents FROM marketplace.promoted_placements WHERE id = f) = 15, '5 a running flight keeps the price it bought at');
     UPDATE marketplace.promoted_placements SET starts_at = now() - interval '9 days', cancelled_at = now() - interval '8 days' WHERE id = f;
-    PERFORM marketplace.fn_set_promotion_rates();
+    PERFORM marketplace.fn_set_promotion_rates(v_monday);
     PERFORM pg_temp.ok(marketplace.fn_promotion_price(v_niche) = 15, '5 with nobody paying it is back at the floor');
     DELETE FROM marketplace.promotion_events;
     PERFORM finance.fn_settle_promotions();

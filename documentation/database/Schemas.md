@@ -78,7 +78,7 @@ CREATE TYPE finance.kyc_status       AS ENUM ('unverified', 'pending', 'verified
 CREATE TYPE finance.method_role      AS ENUM ('funding', 'payout', 'both');
 CREATE TYPE finance.deposit_interval AS ENUM ('weekly', 'monthly');
 CREATE TYPE finance.payout_mode      AS ENUM ('manual', 'scheduled_weekly', 'scheduled_monthly', 'threshold');
-CREATE TYPE finance.pot_purpose      AS ENUM ('tax', 'savings', 'goal', 'general');
+CREATE TYPE finance.pot_purpose      AS ENUM ('tax', 'savings', 'goal', 'general', 'promotion');
 -- Vault governance
 -- `approve_spend` added 2026-09-28 (Decision #61): deciding an over-limit spend request is its own
 -- grant, because `manage_members` also carries `withdraw`. The whole array is a PROJECTION of

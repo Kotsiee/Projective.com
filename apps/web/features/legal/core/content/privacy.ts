@@ -163,6 +163,27 @@ const HOW_WE_USE_V2: LegalClause = {
 	),
 };
 
+/** The promoted-listing use (Decision #770; `marketplace.promotion_events`, `promotion_mutes`, finance-model.md §16.10). Choosing by a viewer's own activity is off, so nothing is said of it. */
+const PROMOTED_USE =
+	"To show a listing marked \"Promoted\" beside some search results, and to count who saw it, opened it or hid it, so that a seller is only counted the visits that are real and you are not shown the same one again and again. It is chosen by what you searched for. The seller sees totals, never who you are. We keep a record that you saw one for 90 days.";
+
+/** {@link HOW_WE_USE_V2} with the promoted-listing use, for the newest draft (Decision #770). */
+const HOW_WE_USE_V3: LegalClause = {
+	...HOW_WE_USE_V2,
+	body: HOW_WE_USE_V2.body.map((block) =>
+		block.type === "list"
+			? {
+				...block,
+				items: block.items.flatMap((item) =>
+					typeof item === "string" && item.startsWith("To rank search results")
+						? [item, PROMOTED_USE]
+						: [item]
+				),
+			}
+			: block
+	),
+};
+
 /** PRODUCT_SPEC.md §Age guardrails — 13–17 Restricted (high-privacy defaults, the Children's Code) · Under 13 (no retention). */
 const YOUNG_PEOPLE: LegalClause = {
 	id: "young-people",
@@ -555,8 +576,43 @@ const CHANGES: LegalClause = {
 };
 // #endregion
 
+/** {@link YOUNG_PEOPLE} with the promoted-listing rule, for the newest draft (Decision #770). */
+const YOUNG_PEOPLE_V2: LegalClause = {
+	...YOUNG_PEOPLE,
+	body: YOUNG_PEOPLE.body.map((block) =>
+		block.type === "list"
+			? { ...block, items: [...block.items, "An under-18 account is never shown a promoted listing."] }
+			: block
+	),
+};
+
 /** The Privacy Policy, newest version first. */
 export const PRIVACY_VERSIONS = defineLegalVersions([
+	{
+		id: "privacy-policy",
+		slug: "privacy",
+		title: "Privacy Policy",
+		summary:
+			"What personal data Projective stores, why, who processes it for us, how long we keep it and the rights you have over it.",
+		version: "1.4",
+		updatedAt: "2026-12-16",
+		effectiveDate: "2026-12-16",
+		reviewedAt: null,
+		changeSummary:
+			"How we use it: we count who sees, opens and hides listings marked \"Promoted\". Young people: an under-18 account is never shown one.",
+		sections: [
+			WHO_WE_ARE,
+			WHAT_WE_COLLECT,
+			HOW_WE_USE_V3,
+			YOUNG_PEOPLE_V2,
+			SHARING,
+			IDENTITY_DATA,
+			RETENTION_LEGAL_HOLD,
+			YOUR_RIGHTS_ERASE_FREELANCER,
+			SECURITY,
+			CHANGES,
+		],
+	},
 	{
 		id: "privacy-policy",
 		slug: "privacy",

@@ -147,9 +147,32 @@ per (params, the catalogue's `loadedAt`) in an `ArcCache`, and pages 2 and later
 are slices of it, so a page that would rank differently on its own (a semantic page 1, then a
 heuristic page 2) can no longer duplicate or skip a result.
 
+## Promoted placements (Decision #770)
+
+The rules are `PRODUCT_SPEC.md` §Reputation & Discovery 2, the numbers `finance-model.md` §16.10, the tables
+and doors `database/marketplace/`. `services/promotions/` is the server half:
+
+| File | Does |
+| :-- | :-- |
+| `placement-engine.ts` | Pure: given the board, the viewer's state and a rail's organic results, which promotion shows and why, or which kind of empty it is. Tiers, caps, pace, reliability and the weighted draw are all here, and tested without a database. |
+| `placement-board.ts` | Reads `marketplace.promotion_board()` (cached about 30 s) and `promotion_viewer_state()` (per person, for seconds) with the service client, and batches slot outcomes into `record_promotion_slots`. |
+| `promoted-cards.ts` | Turns a rail into its slot: the engine's answer, the card, and its signed token. `ExploreBackendService` calls it for a Home rail, a results rail and an isolated feed's first page. |
+| `placement-token.ts` | The token a card carries: an HMAC over the promotion, the tier, the rail and the viewer it was drawn for, for a day. A browser can only report a card it was given. |
+| `PromotionsBackendService.ts` | `record` (the beacon), `preference` / `savePreference` (the viewer's choice) and `report` (`/admin/promotions`). |
+
+**Order of refusal.** A 13–17 account and an automated agent are answered before the board is read, so no
+promotion is loaded for either. A failed read of the board or the viewer shows no promotion and never fails
+the page.
+
+**What the browser sends.** `PromotionTracker` (mounted by `ExploreScreen`, never for a 13–17 account) watches
+`[data-promo-token]`: a card half on screen for a second is a view, opening it a click, **Hide** a hide. It
+posts `{ sessionId, events: [{ token, kind }] }` to `/api/explore/promotions`. A signed-in person's hide is
+kept on their account for 90 days; a guest's is kept on the device only. Whether a click counts is the
+database's decision.
+
 ## Discovery telemetry & client observability
 
-Four write paths. They share one transport rule and one table discipline, and add no vendor:
+Five write paths. They share one transport rule and one table discipline, and add no vendor:
 web vitals are measured with the browser's own `PerformanceObserver`, not the `web-vitals`
 package.
 
@@ -157,6 +180,7 @@ package.
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | Impressions · card clicks · rail depth (`discovery.*`) | `features/explore/islands/ImpressionTracker.island.tsx` | `POST /api/explore/events` | `services/search/InterestBackendService.ts` → `search.fn_record_interest_events` | `search.interest_events` | `EXPLORE_BACKEND_LIVE` |
 | A listing's page views (`discovery.view`, MARKETPLACE SC5) | `features/view/islands/ListingViewBeacon.island.tsx` (mounted by `EntityViewPage` on service and product pages) | `POST /api/explore/events` | `services/search/InterestBackendService.ts` → `search.fn_record_interest_events` | `search.interest_events` (`event_type = 'view'`), rolled up into `analytics.daily_rollups` and `catalogue.listings.view_count` | `EXPLORE_BACKEND_LIVE` |
+| Promoted cards seen, clicked and hidden (Decision #770) | `features/explore/islands/PromotionTracker.island.tsx` | `POST /api/explore/promotions` | `services/promotions/PromotionsBackendService.ts` → `marketplace.record_promotion_events` | `marketplace.promotion_events` | `EXPLORE_BACKEND_LIVE` |
 | Discovery queries (`discovery.search`) | (server-side) | `/explore` SSR · `GET /api/explore/search` | `ExploreBackendService.search` → `services/search/query-log.ts` → `search.fn_log_query` | `search.query_logs` | `EXPLORE_BACKEND_LIVE` |
 | Production `warn`/`error` logs | `utils/logger.ts` | `POST /api/logs` | `services/logging/LogBackendService.ingest` | `ops.log_entries` | `LOGGING_BACKEND_LIVE` |
 | Core Web Vitals (CLS · LCP · INP) | `features/shell/islands/WebVitalsBridge.island.tsx` (mounted in `_app`) | `POST /api/logs/vitals` | `LogBackendService.ingestVitals` | `ops.log_entries` (`level = 'metric'`) | `LOGGING_BACKEND_LIVE` |

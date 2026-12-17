@@ -38,6 +38,13 @@
 	line-height: var(--leading-normal);
 	color: var(--text-secondary);
 }
+
+.ledger__periods {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	margin-block-start: var(--space-2);
+}
 /* #endregion */
 
 /* #region Sections */

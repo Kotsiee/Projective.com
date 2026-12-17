@@ -13,6 +13,7 @@ import {
 	type ReportWindow,
 	share,
 	slotFill,
+	STATE_LABEL,
 	switchLines,
 	TIER_LABEL,
 	UNCOUNTED_LABEL,
@@ -58,7 +59,12 @@ const TIER_COLUMNS: readonly DataColumn<Report["tiers"][number]>[] = [
 	figure("rate", "Click rate", (r) => share(r.clicks, r.views)),
 	figure("hides", "Hidden", (r) => count(r.hides), 1),
 	figure("orders", "Sales", (r) => count(r.orders), 2),
-	figure("similarity", "Closeness", (r) => r.similarity === null ? "—" : r.similarity.toFixed(2), 3),
+	figure(
+		"similarity",
+		"Closeness",
+		(r) => r.similarity === null ? "—" : r.similarity.toFixed(2),
+		3,
+	),
 ];
 
 const UNCOUNTED_COLUMNS: readonly DataColumn<Report["uncounted"][number]>[] = [
@@ -68,7 +74,7 @@ const UNCOUNTED_COLUMNS: readonly DataColumn<Report["uncounted"][number]>[] = [
 
 const FLIGHT_COLUMNS: readonly DataColumn<Report["flights"][number]>[] = [
 	name("Paid for by", (r) => ALLOCATION_LABEL[r.allocation]),
-	{ id: "state", header: "State", type: "text", width: 112, value: (r) => r.state },
+	{ id: "state", header: "State", type: "text", width: 136, value: (r) => STATE_LABEL[r.state] },
 	figure("flights", "Promotions", (r) => count(r.flights)),
 	figure("delivered", "Clicks given", (r) => count(r.delivered)),
 ];
@@ -119,7 +125,7 @@ export default function PromotionReport({ report, days }: PromotionReportProps):
 				<MetaLine
 					items={switchLines(report).map(({ label, on }) => `${label}: ${on ? "on" : "off"}`)}
 				/>
-				<nav class="ledger-lookup__row" aria-label="Period">
+				<nav class="ledger__periods" aria-label="Period">
 					{REPORT_WINDOWS.map((window) => (
 						<Button
 							key={window}
@@ -214,19 +220,17 @@ function Section<T>(
 		<section class="ledger-section" aria-labelledby={titleId}>
 			<h2 class="ledger-section__title" id={titleId}>{title}</h2>
 			<p class="ledger-section__lede">{lede}</p>
-			{rows.length === 0
-				? <p class="ledger-section__empty">{empty}</p>
-				: (
-					<DataTable
-						rows={rows}
-						rowKey={rowKey}
-						columns={columns}
-						aria-label={title}
-						virtualize={false}
-						columnChooser={false}
-						reorderable={false}
-					/>
-				)}
+			{rows.length === 0 ? <p class="ledger-section__empty">{empty}</p> : (
+				<DataTable
+					rows={rows}
+					rowKey={rowKey}
+					columns={columns}
+					aria-label={title}
+					virtualize={false}
+					columnChooser={false}
+					reorderable={false}
+				/>
+			)}
 		</section>
 	);
 }

@@ -184,13 +184,13 @@ interface RosterCardProps {
 	onOpen: (member: ProjectMemberRow) => void;
 }
 
-/** A person on the roster — role, the stages they hold, the tickets they have in hand and join date. */
+/** A person on the roster — role, the stages they hold, the tickets they have in hand (if any) and join date. */
 export function RosterCard(props: RosterCardProps): JSX.Element {
 	const { member: m, context } = props;
 	const foot: ComponentChildren[] = [];
-	if (props.showTickets) {
+	if (props.showTickets && m.openTickets > 0) {
 		foot.push(
-			<span class="mem-stat" data-has={m.openTickets > 0 ? "true" : undefined} key="tickets">
+			<span class="mem-stat" data-has="true" key="tickets">
 				{ticketsInHandLabel(m.openTickets)}
 			</span>,
 		);

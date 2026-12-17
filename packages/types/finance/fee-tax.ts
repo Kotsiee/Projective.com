@@ -22,8 +22,8 @@ export const FEE_TAX_KINDS = ["charge", "reversal"] as const;
 export const FeeTaxKindSchema = z.enum(FEE_TAX_KINDS);
 export type FeeTaxKind = z.infer<typeof FeeTaxKindSchema>;
 
-/** Which fee: an escrow's stage commission, or a product line's commission. */
-export const FEE_TAX_SOURCES = ["escrow", "order_line"] as const;
+/** Which fee: an escrow's stage commission, a product line's commission, or a promotion's clicks. */
+export const FEE_TAX_SOURCES = ["escrow", "order_line", "promotion"] as const;
 export const FeeTaxSourceSchema = z.enum(FEE_TAX_SOURCES);
 export type FeeTaxSource = z.infer<typeof FeeTaxSourceSchema>;
 
@@ -46,6 +46,7 @@ export const FeeTaxRowSchema = z.object({
 	source: FeeTaxSourceSchema,
 	escrowId: z.string().uuid().nullable(),
 	orderLineId: z.string().uuid().nullable(),
+	promotionChargeId: z.string().uuid().nullable(),
 	customerKind: z.enum(["person", "team"]),
 	customerId: z.string().uuid(),
 	currency: z.string().regex(/^[A-Z]{3}$/),

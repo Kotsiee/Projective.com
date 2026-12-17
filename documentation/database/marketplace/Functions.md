@@ -135,44 +135,64 @@ rolled-back transaction: every refusal by SQLSTATE, three presses making one pro
 briefs, checklists and revision terms, one room and no ticket per stage, no seat or escrow,
 the stranger and direct-write cases, the funded-archive refusal, and replay after an archive.
 
-## Promoted placements — [`00001176_functions_marketplace_promotions.sql`](../../../supabase/migrations/00001176_functions_marketplace_promotions.sql)
+## Promoted placements — [`00001176_functions_marketplace_promotions.sql`](../../../supabase/migrations/00001176_functions_marketplace_promotions.sql), [`00001178_functions_marketplace_promotion_delivery.sql`](../../../supabase/migrations/00001178_functions_marketplace_promotion_delivery.sql)
 
-The only writers of `marketplace.promoted_placements` (Decision #454). Organic ranking is never for
-sale: a placement buys a separately labelled "Promoted" slot outside the ranked order, which the
-discovery reader places (`promoted-slots.ts`). A placement comes from one of two allocations (PRD-F14;
-dials in `finance-model.md` §16.7), each held by the listing's **owning subject**, its team for a team
-listing, else its person, and each running **one** live placement at a time:
+Organic ranking is never for sale: a promotion buys a separately labelled "Promoted" slot outside the
+ranked order (Decision #454), and it is measured in counted clicks (Decision #770). The rules are
+`PRODUCT_SPEC.md` §Reputation & Discovery 2; every number is a `promo_*` row of
+`security.platform_params`, listed in `finance-model.md` §16.10. The money of a bought one is
+[`00001280`](../../../supabase/migrations/00001280_functions_finance_promotions.sql)
+([finance](../finance/Functions.md#paid-promotions-00001280-decision-770)).
 
-- `plan` — the subject holds `promoted_placement` (`finance.fn_has_entitlement`, so an
-  `entitlement_grants` comp counts). Used first when both are free.
-- `earned` (Decision #764) — what the subject's Standing rung gives each calendar quarter, UTC
-  (`org.standing_levels.earned_placements`: 0 / 0 / 1 / 2 / 3). It may run beside the plan's placement
-  on another listing. It is spent when it starts, stopped early or not.
+### The seller's doors (`00001176`)
 
-A buyer sees the same Promoted label on both.
+`EXECUTE`: `authenticated`, `service_role`. All are `SECURITY DEFINER`, and act for the listing's **owning
+subject**: its team for a team listing, else its person.
 
-| Function | Security | Does |
+| Function | Does |
+| :-- | :-- |
+| `promote_listing(p_listing uuid, p_surface text, p_funding text DEFAULT 'included', p_clicks integer DEFAULT NULL, p_price_cents bigint DEFAULT NULL)` | Starts a promotion. `included` spends the plan's, else an earned one; `paid` buys `p_clicks` at `p_price_cents` each (the price the seller was shown) and sets the budget aside; `sale_share` runs a product until it is stopped or 28 days pass. It starts to show at once when its niche has room, else it waits. Refusals: `42501` not signed in, not the listing's manager (`catalogue.fn_manages_listing`), or may not spend the team's money · `22023` an unknown surface, funding or number of clicks · `PB404` no such listing · `PM403` under 18 · `PG422` not published · `PF402` not enough Available money · `PK402` neither plan nor Standing gives one (HINT `promoted_placement`) · `PC409` with a HINT: `promotion_live` · `plan_wait` · `earned_used` · `cooldown` (DETAIL when it is free) · `quality` · `surface_off` · `funding_off` · `price_changed`. |
+| `stop_listing_promotion(p_listing uuid)` | Stops the listing's waiting, live or paused promotion: `cancelled_at`, never a delete. Stopping has no age gate: it only ever reduces exposure. Refusals: `42501` · `PB404` · `PC409` (HINT `promotion_not_live`). |
+| `get_listing_promotion(p_listing uuid)` | What the `/catalogue` Promote control shows: where and how the listing can be promoted, what the next one would spend or why none is free and when, the quality and cooldown gates, the open promotion with what it has delivered, the last finished one, and the seller's promotion on another listing. Refusals: `42501` · `PB404`. |
+| `read_promotion_report(p_days integer DEFAULT 28)` (`00001178`) | `/admin/promotions`: slot use, results by tier, uncounted clicks, promotions by state, niches and what was charged. Counts only. `42501` for anyone but `security.is_admin()`. |
+
+### The server's doors (`00001178`)
+
+`EXECUTE`: `service_role` only. The app server decides what to show (`services/promotions/`) and reports
+what happened; a browser never calls one.
+
+| Function | Does |
+| :-- | :-- |
+| `promotion_board()` | Every promotion that may show now with what weighs it, and the dials that choose between them. Cached for seconds. |
+| `promotion_viewer_state(p_viewer uuid)` | What one person must not be shown: those at their cap, muted, bought within 30 days, and their own and their teams'. `restricted` for a 13–17 account. |
+| `record_promotion_events(p_viewer uuid, p_session text, p_events jsonb)` | The one writer of `promotion_events`, 1 to 20 at a time, from the claims of signed tokens. Decides whether a click counts, meters and prices it, and mutes the listing. Records nothing for a 13–17 account. A malformed batch is refused whole (`22023`). |
+| `record_promotion_slots(p_rows jsonb)` | Adds how a batch of slots was used to today's counts. |
+
+### The jobs
+
+| Function | Job | Does |
 | :-- | :-- | :-- |
-| `promote_listing(p_listing uuid, p_surface text)` | DEFINER | Starts a flight on the allocation `fn_promotion_allocation` answers: `explore_home` or `explore_results`, from `now()` for `fn_promotion_flight()` (7 days; an earned one `fn_earned_promotion_flight()`), `spend_cents` 0 in GBP, sponsored by the caller, `allocation` recorded; sets `catalogue.listings.promoted`. Locks the listing row and takes a per-subject advisory lock, so two listings of one seller cannot both start. Refusals: `42501` not signed in or not the listing's manager (`catalogue.fn_manages_listing`: its owner, or `publish_listings` on its team) · `22023` an unknown surface (`view_rail` included) · `PB404` no such listing · `PM403` the caller is under 18 (`org.fn_assert_adult`) · `PG422` not published · `PK402` neither the subject's plan nor its Standing gives a placement (HINT `promoted_placement`) · `PC409` this listing is already promoted or no allocation is free because one is live (HINT `promotion_live`, DETAIL its placement id), or the quarter's earned placements are spent (HINT `earned_used`). |
-| `stop_listing_promotion(p_listing uuid)` | DEFINER | Stops the listing's live flight now: `cancelled_at` + `updated_at`, never a delete, and clears `catalogue.listings.promoted`. No age gate: stopping only ever reduces exposure. Refusals: `42501` · `PB404` · `PC409` nothing running (HINT `promotion_not_live`). |
-| `get_listing_promotion(p_listing uuid)` | DEFINER | The /catalogue Promote control's read: `{listing_id, entitled, subject ('user'·'team'), published, allocation ('plan'·'earned' \| null: what the next promotion would spend), flight_days, earned {per_quarter, used, renews_at}, live {placement_id, surface, starts_at, ends_at, allocation} \| null, elsewhere {listing_id, slug, title, ends_at} \| null}` — `elsewhere` is the subject's live flight on another of its listings. Refusals: `42501` · `PB404`. |
-| `fn_live_listing_promotions(p_owner_team uuid, p_owner_user uuid)` | STABLE SQL DEFINER (internal) | The live placements on one subject's listings (the team's, else the person's own non-team ones), oldest flight first: driven from the listings' owner indexes into `idx_promoted_placements_entity`. |
-| `fn_promotion_flight()` | IMMUTABLE SQL (internal) | The plan flight's length, `interval '7 days'`, read by the write and by the read's `flight_days`. |
-| `fn_earned_promotion_flight()` | STABLE DEFINER (internal) | An earned flight's length: `security.platform_params.earned_placement_days` (7), else the plan's (Decision #764). |
-| `fn_earned_promotions(p_owner_team uuid, p_owner_user uuid, OUT per_quarter, OUT used, OUT renews_at)` | STABLE DEFINER (internal) | What the subject's Standing gives this calendar quarter and how much is spent: every earned placement started in it counts, a stopped one too (Decision #764). |
-| `fn_promotion_allocation(p_owner_team uuid, p_owner_user uuid, OUT allocation, OUT refusal, OUT live_id)` | STABLE DEFINER (internal) | Which allocation the next promotion spends, `plan` before `earned`, or why none is free: `promotion_live` · `earned_used` · `not_entitled`. The write and the read share it (Decision #764). |
+| `fn_admit_promotions(p_niche text DEFAULT NULL)` | `promotions-admit` | Starts waiting promotions, oldest first, where the niche has room. Also run as each one is started. |
+| `fn_scan_promotions()` | `promotions-scan` | Pauses a promotion with an abnormal click rate and gives its uncharged clicks back, resumes it a day later, pauses one whose pot shrank, and clears stale `listings.promoted` flags. |
+| `fn_roll_up_promotions()` | `promotions-roll-up` | Stops promotions of listings no longer published, rebuilds `promotion_daily`, sweeps old view rows and mutes. |
+| `fn_set_promotion_rates(p_day date DEFAULT today)` | `promotions-rate-card` | On a Monday, sets each bought niche's price a click; any other day does nothing. |
 
-`EXECUTE` (`00002510`): the three doors go to `authenticated` and `service_role`; no client role may
-run an internal one.
+### Internal
 
-**Verified by execution:** `supabase/probes/promoted_placements.sql`, in one rolled-back
-transaction: no guest door and no direct ledger write by either role; a seller without the
-entitlement is refused `PK402` and read `entitled = false`; a stranger can neither promote, read nor
-stop; unknown and unsold surfaces, an unknown listing and an unpublished one are refused; a flight is
-7 days, charged 0 and sponsored by the caller; a second live flight for the seller, on another listing
-or another surface, is `PC409`; a stop keeps the row with its `cancelled_at` and frees the slot; a
-team holds one live flight across its listings; an `entitlement_grants` comp allocates the slot; and
-no plan grants the retired `discovery_boost` flag.
+No client role may run these: `fn_promotion_dial` · `fn_promotion_switch` (a missing row is off) ·
+`fn_promotion_niche` · `fn_promotion_reliability` (a newcomer's 0.5 with no Standing row) ·
+`fn_promotion_flight` · `fn_promotion_price` · `fn_promotion_state` · `fn_earned_promotions` ·
+`fn_open_listing_promotions` · `fn_promotion_allocation` · `fn_promotion_cooldown` ·
+`fn_promotion_daily_slots` · `fn_promotion_view` · `fn_attributed_click` (the click a purchase came from) ·
+`fn_sale_share_bp` (what that sale pays, or NULL) · `fn_is_promoted_view` (so a page opened from a promoted
+card never feeds `search.fn_nearest_for_viewer`).
+
+**Locks.** `catalogue.listings`, then `promoted_placements`; for money, wallet, then pot, then promotion.
+A per-subject advisory lock keeps two listings of one seller from both taking the plan's slot.
+
+**Probes:** `promoted_placements.sql` (the doors and who may use them), `promotion_delivery.sql` (what is
+shown, counted, muted, paused and admitted, and the report), `promotion_billing.sql` (the pot, the daily
+charge, the price, and a pay-when-it-sells sale).
 
 ## Quote requests and offers — [`00001177_functions_marketplace_quotes.sql`](../../../supabase/migrations/00001177_functions_marketplace_quotes.sql)
 

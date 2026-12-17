@@ -635,7 +635,8 @@ The fee taxed is the seller's commission: nothing requests tax on the client's s
     checkout collected, which the platform holds to remit; Decision #490, CK4);
   - fees — `fees_escrows_minor` (released escrows' `platform_fee_cents`, less what a dispute gave back,
     plus every escrow's `client_fee_earned_cents`, #764) · `fees_orders_minor`
-    (`orders.platform_fee_minor`) · `fees_fx_minor` (`fx_conversions.spread_minor` in `from_currency`);
+    (`orders.platform_fee_minor`) · `fees_fx_minor` (`fx_conversions.spread_minor` in `from_currency`) ·
+    `fees_promotions_minor` (`promotion_charges.amount_cents`, Decision #770);
   - losses — `losses_chargebacks_minor` (lost cases' `unrecovered_cents`) ·
     `losses_card_refunds_minor` (`inbound_payments.refund_unrecovered_cents`) · `losses_promos_minor`
     (`order_lines.promo_discount_minor` where `promo_funded_by = 'platform'`: the platform's share of
@@ -643,7 +644,7 @@ The fee taxed is the seller's commission: nothing requests tax on the client's s
 
   Every reason a function writes is one of these classes (external-in `topup`, `on_account_credit`;
   external-out `payout` net of `payout_reversal`, `chargeback`, `refund`, `invoice_payment`; FX
-  `fx_conversion` out of X and into Y, `fx_spread` as revenue; everything else internal: `escrow_hold`,
+  `fx_conversion` out of X and into Y, `fx_spread` and `promotion_spend` as revenue; everything else internal: `escrow_hold`,
   `escrow_release`, `escrow_refund`, `service_fee_refund`, `fair_exit_*`, `team_split`, `team_finder_fee`, both
   `*_vault_retention`, `team_distribution`, `transfer_in` / `transfer_out`, `order_payment`,
   `product_sale`); the simulator's `simulated_*` get none (#423 (A)). A new money flow adds its terms
@@ -3297,6 +3298,28 @@ Probe: `fx_feed` (a full feed records 12 rows exactly as quoted; a replay record
 records nothing and leaves its error row; the grants). The provider is Open Exchange Rates (#573;
 `openExchangeRatesFeed`, test `fx-feed.test.ts`); while `FX_FEED_URL` or `FX_FEED_API_KEY` is unset,
 `configuredFxFeed` answers `null` and each run logs `feed_not_configured`.
+
+## Paid promotions (`00001280`, Decision #770)
+
+Built and switched off (`promo_paid_enabled`). The rules and numbers are `finance-model.md` §16.10; the
+promotion itself is [marketplace](../marketplace/Functions.md). Escrow is never involved.
+
+- **`finance.fn_reserve_promotion_budget(p_team, p_user, p_amount, p_title)` → uuid** (internal to
+  `marketplace.promote_listing`): sets the whole budget aside in a `promotion` pot on the seller's GBP wallet
+  and returns the pot. Available money only. Refusals: `PF402` less than that is Available · `42501` the
+  caller may not spend the team's money (`spend` on its wallet).
+- **`finance.fn_settle_promotions(p_limit DEFAULT 500)` → jsonb** (`service_role`; job
+  `finance-promotion-settle`, daily 03:11): charges each promotion's clicks older than
+  `promo_fraud_hold_hours` out of its pot (one `promotion_spend` debit, one `promotion_charges` row, one
+  journal entry on `promotion_revenue`, and a fee-tax request), then, once a finished promotion has no click
+  left to decide, releases the rest to Available and archives the pot. One that fails is logged and left
+  for tomorrow. Returns `{charged, amount_minor, closed, failed}`.
+- `finance.save_wallet_pot` and `finance.move_pot_funds` refuse a `promotion` pot (`42501`).
+- `finance.place_wallet_order` records the promoted click a product line came from
+  (`order_lines.promotion_click_id`) and, on a pay-when-it-sells promotion, charges `promo_sale_share_bp`
+  in place of the ordinary commission.
+
+Probe: `promotion_billing.sql`.
 
 ## AML monitoring signals and the Safety Hold (`00001240`, LEGAL LG7, Decision #529)
 

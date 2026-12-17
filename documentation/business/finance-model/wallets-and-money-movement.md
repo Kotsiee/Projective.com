@@ -52,6 +52,7 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 > | `fee_revenue` | revenue (Cr) | the Fee Collection Account: the stage commission, the earned part of each client service fee, and the product commission |
 > | `fx_spread_revenue` | revenue (Cr) | the disclosed FX margin (Decision #435) |
 > | `subscription_revenue` | revenue (Cr) | a plan's paid subscription invoices: the platform's own revenue (SBP S4, Decision #618 (2)) |
+> | `promotion_revenue` | revenue (Cr) | what bought promotions' clicks cost their sellers (Decision #770) |
 > | `stripe_fees` | expense (Dr) | Stripe's own fees: in the chart, posted by nothing, because the ledger never holds them (MR5 reads them) |
 > | `platform_loss` | expense (Dr) | unrecovered chargebacks and refunds, and the promo share the platform funds |
 > | `fx_position` | clearing (Dr) | each conversion's two sides: per currency, what conversions brought in less what they took out |
@@ -444,7 +445,6 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   | `platform_fee_bp` | `1200` (12%) | The first bracket's rate: what a surface quotes before it knows the client, and the flat rate in a currency `platform_fee_tiers` does not list |
   | `client_fee_bp` | `350` (3.5%) | The client's service fee |
   | `bank_first_minor` | GBP 250.00 · EUR 290.00 | The payment from which Pay by Bank is offered first (§1.4). No `default` |
-  | `earned_placement_days` | `7` | How long one earned Promoted placement runs (§16.7) |
 
 - **Income Smoother** (`finance.income_smoothing`): buffers earning peaks and tops up troughs into a
   salary-like monthly figure. **Fee ~0.5%** (`income_smoother_fee_bp = 50`). **Eligibility gate:**
@@ -468,7 +468,9 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   conservation identity is unchanged. The wallet's Pots dialog (FBP UI3) saves pots and moves money
   into and out of them, and the wallet states **Available** (balance − Σ active pots) and
   **Earmarked** (Σ active pots) side by side; its total balance still sums every state. Clients read
-  pots and write them only through the doors.
+  pots and write them only through the doors. A bought promotion's budget is a pot of its own purpose
+  (`promotion`, §16.10): only the promotion doors open, draw on and close it, so its owner can neither move
+  money in nor out, and stopping the promotion is what releases it.
 - **Deadline bonus** (Decision #337, ruling M7 (A); Decisions #468 (A), #572; FBP DB13): a client
   may offer a bonus for delivery by a stage's due date, on one-off and pipeline projects alike, of
   **+10%** of the ticket's price in that stage, floored to the minor unit (`deadline_bonus_bp =

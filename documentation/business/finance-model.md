@@ -22,4 +22,4 @@
 | 9, 10 | Stripe and tax handling · KYC / KYB gating | [stripe-tax-and-records](finance-model/stripe-tax-and-records.md) |
 | 11, 12, 13, 14 | Multi-currency and FX · payment methods · money-movement rules and the Safety Hold · vault permissions and caps | [wallets-and-money-movement](finance-model/wallets-and-money-movement.md) |
 | 15, 17 | Invoicing, statements, refunds, reconciliation · record retention and erasure windows | [stripe-tax-and-records](finance-model/stripe-tax-and-records.md) |
-| 16 | Subscriptions, entitlements, proposal allowances, Standing, storage, ranking dials (§16.7), asset protection | [subscriptions-and-standing](finance-model/subscriptions-and-standing.md) |
+| 16 | Subscriptions, entitlements, proposal allowances, Standing, storage, ranking dials (§16.7), asset protection, promoted placements (§16.10) | [subscriptions-and-standing](finance-model/subscriptions-and-standing.md) |

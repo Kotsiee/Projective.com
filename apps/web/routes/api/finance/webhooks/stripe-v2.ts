@@ -12,20 +12,13 @@ import { PaymentBackendService } from "@server/services/finance/PaymentBackendSe
  * business's KYB in step.
  *
  * Same contract as the snapshot endpoint: the body is read RAW (the signature is an HMAC over the exact
- * bytes), 400 rejects a forged delivery, 5xx asks Stripe to redeliver, 2xx acknowledges.
+ * bytes), 400 rejects a forged delivery, 5xx asks Stripe to redeliver, 2xx acknowledges, and the
+ * app-wide body limit applies (1 MiB, `API_BODY_LIMIT`).
  */
-const MAX_BODY_BYTES = 1_048_576;
 
 export const handler = define.handlers({
 	async POST(ctx) {
-		const declared = Number(ctx.req.headers.get("content-length") ?? "0");
-		if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-			return Response.json({ received: false, message: "Payload too large." }, { status: 413 });
-		}
 		const payload = await ctx.req.text();
-		if (payload.length > MAX_BODY_BYTES) {
-			return Response.json({ received: false, message: "Payload too large." }, { status: 413 });
-		}
 		const result = await PaymentBackendService.handleStripeThinWebhook(
 			payload,
 			ctx.req.headers.get("stripe-signature"),

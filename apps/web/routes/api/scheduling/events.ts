@@ -20,6 +20,13 @@ import { ScheduleBackendService } from "@server/services/scheduling/ScheduleBack
  * edit and delete, and the soft removal all live in the service, which writes as the caller under
  * RLS. Signed-in only, for the reason `./rsvp.ts` gives: the sibling GET reads are public.
  */
+
+/**
+ * 2 MiB, over the app-wide limit: a daily series sends its agenda once per entry, so 42 copies of an
+ * 8,000-character one reach 1.1 MB in a script that takes three bytes a character.
+ */
+export const bodyLimit = 2 * 1024 * 1024;
+
 const SIGN_IN = () =>
 	Response.json({ ok: false, message: "Sign in to change your calendar." }, { status: 401 });
 

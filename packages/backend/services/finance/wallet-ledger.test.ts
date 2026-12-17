@@ -150,7 +150,7 @@ test("search words reach reason labels and the viewer's own accounts; families m
 	assertEquals(reasonsMatching("   "), []);
 	assertEquals(reasonsForKinds([]), null);
 	assertEquals(reasonsForKinds(["other"]), null);
-	assertEquals(reasonsForKinds(["platform_fee"]), ["fx_spread"]);
+	assertEquals(reasonsForKinds(["platform_fee"]), ["fx_spread", "promotion_spend"]);
 	assertEquals(ledgerKindOf("fx_conversion"), "transfer");
 	assertEquals(ledgerKindOf("fx_spread"), "platform_fee");
 	assert(reasonsMatching("conversion").includes("fx_conversion"));

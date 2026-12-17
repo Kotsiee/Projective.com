@@ -67,6 +67,10 @@ Parenthesized folders group routes **without** adding a URL segment:
   `ImpressionTracker`'s `discovery.*` batches, and a service or product page's one `discovery.view`
   from `ListingViewBeacon`; a crawler or headless client is answered `202` with nothing stored). See
   SYSTEM_ARCHITECTURE §Discovery telemetry.
+- `/api/explore/promotions` — `POST { sessionId, events: [{ token, kind }] }`, guest-reachable, 1 to 20
+  events: promoted cards seen, opened and hidden, each named only by the token the server signed for it
+  (`PromotionsBackendService.record`; 202 · 422 · 429 · 503). It adds no URL state: a promoted slot is
+  chosen server-side and never addressable.
 - `/api/explore/views` — `POST { id }`, SIGNED-IN only (a guest gets 401): the results drawer's
   in-place open, recorded as a view by a background beacon (`ExploreService.recordView`). A page a
   reader navigates to — `/view/[entity]`, `/[handle]/view/[item]`, `/[handle]` — records itself

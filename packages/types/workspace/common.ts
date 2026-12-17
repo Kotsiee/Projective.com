@@ -109,6 +109,18 @@ export const WorkspaceCapability = z.enum([
 ]);
 export type WorkspaceCapability = z.infer<typeof WorkspaceCapability>;
 
+/** The most entries a list of capabilities in a request holds: each capability once. */
+export const WORKSPACE_CAPABILITIES_MAX = WorkspaceCapability.options.length;
+
+/**
+ * The most members one request about a workspace's money may name.
+ *
+ * Seats are never capped on a paid plan (Decision #252), so no plan sets this. A split does: it divides
+ * 10,000 basis points, so no more than 10,000 members can hold a share of it. A business's approvers,
+ * contributors and limits have no figure of their own and take the same one (Decision #771).
+ */
+export const WORKSPACE_MONEY_MEMBERS_MAX = 10_000;
+
 /** Capabilities that only make sense on the seller side. */
 const TEAM_ONLY: readonly WorkspaceCapability[] = ["bind_seat", "publish_listings"];
 /** Capabilities that only make sense on the buyer side. */

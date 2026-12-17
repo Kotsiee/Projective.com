@@ -1,5 +1,6 @@
 import { actingUserId } from "../../core/acting-user.ts";
 import { serverEnv } from "../../core/env.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { getUserClient, isExploreBackendLive } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
@@ -52,8 +53,11 @@ export class PromotionsBackendService {
 		if (!batchLimiter.take(actor.userId || batch.sessionId).allowed) {
 			return fail(429, { message: "Too many promotion events." });
 		}
+		if (!isExploreBackendLive()) {
+			return refuseFixtures("promotions") ?? ok({ accepted: 0 }, { status: 202 });
+		}
 		const root = serverEnv().supabaseServiceRoleKey;
-		if (!isExploreBackendLive() || !root) return ok({ accepted: 0 }, { status: 202 });
+		if (!root) return ok({ accepted: 0 }, { status: 202 });
 
 		const acting = actor.userId ? await actingUserId(actor) : null;
 		const viewerId = acting?.ok ? acting.userId : null;
@@ -78,7 +82,9 @@ export class PromotionsBackendService {
 	static async preference(actor: ReadActor): Promise<ServiceResult<PromotionPreference>> {
 		const acting = await actingUserId(actor);
 		if (!acting.ok) return fail(401, { message: "Sign in to see your promotion choices." });
-		if (!isExploreBackendLive()) return ok({ offered: false, personalised: true });
+		if (!isExploreBackendLive()) {
+			return refuseFixtures("promotions") ?? ok({ offered: false, personalised: true });
+		}
 		const board = await readBoard();
 		if (!board) return fail(503, { message: "We couldn't load your choice just now." });
 		if (!board.dials.personal) return ok({ offered: false, personalised: true });

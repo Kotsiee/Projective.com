@@ -4,7 +4,13 @@ import { useSignal } from "@preact/signals";
 import { Message } from "@projective/ui/feedback";
 import { Button, ToggleSwitch } from "@projective/ui/fields";
 import type { PromotionPreference } from "@projective/types/explore";
-import { IDLE, type SaveState, SaveStatus, SettingsBlock, SettingsRow } from "../../SettingsParts.tsx";
+import {
+	IDLE,
+	type SaveState,
+	SaveStatus,
+	SettingsBlock,
+	SettingsRow,
+} from "../../SettingsParts.tsx";
 import { SettingsService } from "../../../core/SettingsService.ts";
 
 /**
@@ -64,7 +70,8 @@ export function PromotionsBlock(): JSX.Element {
 	} else if (!now.offered) {
 		body = (
 			<p class="stg-note">
-				Nothing you've looked at or bought is used to choose them, so there's nothing to turn off.
+				They're chosen by your search, not by what you've looked at or bought, so there's nothing to
+				turn off.
 			</p>
 		);
 	} else {

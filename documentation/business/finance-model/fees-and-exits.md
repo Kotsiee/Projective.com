@@ -83,9 +83,9 @@ platform operations, escrow management and the dispute infrastructure.
 - **Standing never changes it.** Decision #764 ended the taper (8% to 6.5%). A rung earns faster
   clearing and Promoted placements instead (§16.3). `finance.standing_commission_tiers` keeps one row a
   rung, every one of them 8%.
-- **The 20% boost tier is Planned** (Decision #337, ruling M1): it waits for paid Search Boosts.
-  Promoted placements exist, allotted by a plan or earned by Standing (§1.4, Decisions #454, #764);
-  whether they start this tier is open (#454 FLAG (a)), and until ruled they do not.
+- **The 20% rate is for one thing only** (Decision #770): a product whose seller chose to pay when it
+  sells, on a sale that followed a click on that promotion. It is the whole commission, in place of the
+  8%. A plan's or an earned promotion never starts it. It is built and switched off (§16.10).
 
 - **Who pays it** (Decision #337, ruling M1): the **seller**, on every product sale. Decision #187's
   payer-rate rule (§16.4) is scoped to escrow fees, so a product sale is charged this commission, never
@@ -171,11 +171,10 @@ adding seats requires the subscription, the same draft-first pattern used everyw
   (Decision #337, ruling P3): the fee stays unset until it is priced.
 - **Search Boosts — promoted placements:** paid visibility on Explore as a separately labelled
   "Promoted" slot, never rank (Decision #454, PRODUCT_SPEC §Dynamic Search & Availability Boost).
-  **Built** for a seller's services and products, allotted two ways: by a plan
-  (`promoted_placement`), and earned by Standing (Decision #764; both in §16.7). A per-slot price, and
-  promotion of profiles or in hiring suggestions,
-  are **not set**. Whether a promoted listing's sales take the 20% tier of §1.2 is open (#454
-  FLAG (a)); until ruled, every sale pays the 8% of §1.2.
+  **Built** for a seller's services and products. A plan gives them (`promoted_placement`) and Standing
+  earns them (Decision #764). Buying clicks at a posted price, and paying 20% on a sale a promotion led
+  to, are built and **switched off** (Decision #770). Every number is in §16.10. Promotion of profiles,
+  and in hiring suggestions, is **not built**.
 
 ### 1.5 Entity Limits (The Scale Ladder)
 

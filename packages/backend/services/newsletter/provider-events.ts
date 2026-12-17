@@ -49,6 +49,9 @@ export type TopicIds = Partial<Record<NewsletterTopic, string>>;
 const address = z.string().trim().min(3).max(320).regex(/^[^\s@]+@[^\s@]+$/);
 const contactId = z.string().trim().min(1).max(128);
 
+/** The most addresses one email has in `to`: Resend's own limit on a send, so on its events too. */
+export const RESEND_TO_MAX = 50;
+
 /** The fields of a Resend event this module reads; the rest of the payload is ignored. */
 const EventSchema = z.object({
 	type: z.string().min(1).max(64),
@@ -56,7 +59,7 @@ const EventSchema = z.object({
 	data: z.object({
 		id: z.string().max(128).optional(),
 		email: z.string().max(320).optional(),
-		to: z.union([z.array(z.string().max(320)), z.string().max(320)]).optional(),
+		to: z.union([z.array(z.string().max(320)).max(RESEND_TO_MAX), z.string().max(320)]).optional(),
 		unsubscribed: z.boolean().optional(),
 		topics: z.array(
 			z.object({

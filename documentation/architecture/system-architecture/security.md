@@ -150,6 +150,20 @@ does not grant.
   422 field error, never a 503 from Postgres (`22P05`) or PostgREST (`PGRST102`); a service that
   still meets either code answers 422 (`isUnstorableInputError`, `packages/backend/core/text.ts`) —
   Decision #296 (A).
+- **Request size (Decision #771):** every `/api` request body is read in one place, before its
+  handler runs, and one over the limit is a **413** (`apps/web/features/http/core/body-limit.ts`,
+  called by `handlerLayer`). `Content-Length` refuses it before a byte is read; the bytes are counted
+  too, because the header can be missing or false. A body that stops part-way is a 400.
+  - The limit is **1 MiB** (`API_BODY_LIMIT`). A route that needs another exports `bodyLimit` beside
+    its handler, with the reason: `projects/[id]` and `projects/board/ticket` 4 MiB,
+    `scheduling/events` and `messaging/settings` 2 MiB, and the Resend and connector webhooks
+    256 KiB. A new route is covered with nothing to register.
+  - The handler runs only on a body that arrived whole. Several read an unreadable body as an empty
+    one, and an empty `DELETE /api/projects/:id` archives the project.
+  - **Every array in a request schema has a `.max()`,** taken from a real limit. Zod checks the length
+    first only when there is one: a 1.9 MiB list of a million bad items kept 353 MB of memory without
+    it.
+  - Page routes outside `/api` are not covered.
 - **Per-IP rate-limit keys:** one helper, `apps/web/utils/client-key.ts` `clientKey(remoteAddr,
   headers)`. The key is the socket's peer. The Vite dev server passes no connection info
   (its placeholder `localhost:1234` for every caller), so the serve-only

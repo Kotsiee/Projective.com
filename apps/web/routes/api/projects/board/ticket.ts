@@ -5,6 +5,12 @@ import { toProjectsResponse } from "@features/projects/core/respond.ts";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 
 /**
+ * 4 MiB, over the app-wide limit: a ticket across 50 stages, each with its brief and 60 tasks, comes to
+ * 1.3 MB, and an edited one also carries who has done each task, with their pictures' addresses.
+ */
+export const bodyLimit = 4 * 1024 * 1024;
+
+/**
  * `POST /api/projects/board/ticket` — thin route: Zod-validate one ticket commit (create or edit)
  * and delegate to the fat {@link ProjectBackendService}, which returns the card as the SERVER sees
  * it.

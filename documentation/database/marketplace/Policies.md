@@ -30,15 +30,16 @@ cascaded into `catalogue.listings`, and named no team check at all. A blueprint 
 
 | Policy                            | Command | Roles               | Rule                                                             |
 | :-------------------------------- | :------ | :------------------ | :--------------------------------------------------------------- |
-| Active placements are public      | SELECT  | anon, authenticated | `cancelled_at IS NULL AND starts_at <= now() AND ends_at > now()` |
 | Sponsors see their own placements | SELECT  | authenticated       | `sponsor_user_id = auth.uid()`                                   |
 
-An active placement is public on purpose — it is what the "Promoted" slot's disclosure is
-answerable from. There is deliberately **no client write policy**: a placement is allocated by the
-seller's plan (Decision #454) or earned by their Standing (Decision #764), so it is written only by the
-checked
-`marketplace.promote_listing` / `stop_listing_promotion` definers, never by a PostgREST insert (the
-probe `promoted_placements.sql` asserts both roles are refused).
+A row holds a seller's budget, price and delivery, so no one else reads it (Decision #770). What a buyer is
+owed is on the card itself: the "Promoted" label and why it is there. There is deliberately **no client
+write policy**: the probe `promoted_placements.sql` asserts both roles are refused.
+
+### `marketplace.promotion_events`, `promotion_daily`, `promotion_slots`, `promotion_rate_cards`, `promotion_mutes`
+
+RLS is on with no policy and no client grant. The server writes them through the `00001178` doors; a seller
+reads their own results through `get_listing_promotion` and an operator through `read_promotion_report`.
 
 ### `marketplace.quote_requests`
 

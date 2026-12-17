@@ -22,7 +22,13 @@ const BOARD = {
 	},
 	flights: [],
 };
-const VIEWER = { restricted: false, personal: true, capped: ["p"], muted: ["e"], owners: ["user:v"] };
+const VIEWER = {
+	restricted: false,
+	personal: true,
+	capped: ["p"],
+	muted: ["e"],
+	owners: ["user:v"],
+};
 
 /** Run with fake doors, a clock the test moves, and the warnings kept. */
 async function withDoors(

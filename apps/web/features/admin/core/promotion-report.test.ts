@@ -22,7 +22,12 @@ test("slots — a search with nothing close was never a slot anybody could fill"
 });
 
 test("words — shares and niches", () => {
-	assertEquals([share(40, 100), share(1, 80), share(0, 5), share(3, 0)], ["40%", "1.3%", "0%", "—"]);
+	assertEquals([share(40, 100), share(1, 80), share(0, 5), share(3, 0)], [
+		"40%",
+		"1.3%",
+		"0%",
+		"—",
+	]);
 	assertEquals(nicheLabel("service:branding"), "Branding, services");
 	assertEquals(nicheLabel("product:ui_kits"), "Ui kits, products");
 	assertEquals(nicheLabel("service:"), "Other, services");

@@ -1,4 +1,5 @@
 import {
+	AUTO_RESPONSE_CAP,
 	type AutoResponseRule,
 	AutoResponseStatus,
 	type AutoResponseTrigger,
@@ -101,16 +102,6 @@ const PREFS_COLUMNS = [
 /** The `comms.auto_responses` columns one rule needs. `user_id` is implied by the predicate. */
 const AUTO_RESPONSE_COLUMNS =
 	"id, enabled, name, trigger, service_id, product_id, keyword, status_condition, starts_at, ends_at, message, message_delta, ai_assist, created_at";
-
-/**
- * A hard ceiling on auto-response rules pulled for the modal.
- *
- * The Zod array is unbounded and the modal renders every rule, so without a bound a user with a
- * pathological rule count would serialise all of them into one settings response. PostgREST's own
- * `max_rows = 1000` would cap it anyway; stating it here makes the number visible to a reader
- * rather than leaving it a property of a config file three directories away.
- */
-const AUTO_RESPONSE_CAP = 200;
 
 /** The `comms.notification_category` member every messaging event belongs to. */
 const MESSAGES_CATEGORY = "messages";

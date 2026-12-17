@@ -58,6 +58,15 @@ moves no money. **Journal** (`finance.get_ledger_health()`'s `journal` key, MR8b
 #607) is the shadow journal tied to the books per currency, its trial balance, the wallets drifting
 from their subledger and the last 30 nightly journal checks; it has no control.
 
+## Operator promotions report (Decision #770)
+
+`/admin/promotions` (`routes/(dashboard)/admin/promotions.tsx` →
+`features/admin/routes/PromotionReportScreen.tsx`) says how promoted listings are doing: slots filled and
+why the rest were empty, what people did, the clicks that did not count and why, promotions by state, and
+each category's room and price. Counts only; nobody is named. **The read is the gate:**
+`marketplace.read_promotion_report` refuses anyone but `security.is_admin()`, and that refusal is a **404**.
+`?days=7|28|90` picks the window (28 when absent or anything else). It writes nothing.
+
 ## Operator two-step resets (Decision #612)
 
 `/admin/two-step` (`routes/(dashboard)/admin/two-step.tsx` → `features/admin/routes/TwoStepResetsScreen.tsx`)

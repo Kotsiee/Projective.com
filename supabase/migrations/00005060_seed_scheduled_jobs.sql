@@ -635,8 +635,9 @@ ON CONFLICT (name) DO NOTHING;
 
 -- #region [marketplace, finance] Promotions (Decision #770)
 -- Every minute of the day already has a job that runs each few minutes, so these take the minutes with the
--- fewest: :21 and :51 each hour; 00:28, after the UTC day it totals has ended; Monday 00:58, after the night's
--- rollup; and 03:11, between the night's scan and the 03:50 conservation check, which then sees the charges.
+-- fewest: :21 and :51 each hour; 00:28, after the UTC day it totals has ended; 00:58, after the night's rollup
+-- (it runs daily and acts on Mondays, because ops.fn_report_stale_jobs watches no cadence longer than a day);
+-- and 03:11, between the night's scan and the 03:50 conservation check, which then sees the charges.
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
     ('promotions-admit', 'sql', '21 * * * *',
         'SELECT marketplace.fn_admit_promotions();', NULL, NULL,
@@ -647,9 +648,9 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
     ('promotions-roll-up', 'sql', '28 0 * * *',
         'SELECT marketplace.fn_roll_up_promotions();', NULL, NULL,
         'Stops promotions of listings no longer published, totals the last four days into marketplace.promotion_daily, and sweeps view rows past promo_view_retention_days and expired mutes.'),
-    ('promotions-rate-card', 'sql', '58 0 * * 1',
+    ('promotions-rate-card', 'sql', '58 0 * * *',
         'SELECT marketplace.fn_set_promotion_rates();', NULL, NULL,
-        'Sets each paid niche''s posted price per click for the week, from the budgets still open and the clicks it delivers.'),
+        'On Mondays, sets each paid niche''s posted price per click for the week, from the budgets still open and the clicks it delivers.'),
     ('finance-promotion-settle', 'sql', '11 3 * * *',
         'SELECT finance.fn_settle_promotions();', NULL, NULL,
         'Charges paid promotions'' clicks once they are past promo_fraud_hold_hours, and gives back what a finished promotion did not spend.')

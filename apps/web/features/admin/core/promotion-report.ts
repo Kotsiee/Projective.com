@@ -37,13 +37,25 @@ export const TIER_LABEL: Readonly<Record<PromotionReport["tiers"][number]["tier"
 };
 
 /** Why a click did not count towards its promotion. */
-export const UNCOUNTED_LABEL: Readonly<Record<PromotionReport["uncounted"][number]["reason"], string>> = {
+export const UNCOUNTED_LABEL: Readonly<
+	Record<PromotionReport["uncounted"][number]["reason"], string>
+> = {
 	guest: "Signed out",
 	repeat: "Same person within a week",
 	own: "The seller or their team",
 	ended: "After the promotion ended",
 	paused: "While it was paused",
 	credited: "Given back after a check",
+};
+
+/** Where a promotion has got to. */
+export const STATE_LABEL: Readonly<Record<PromotionReport["flights"][number]["state"], string>> = {
+	queued: "Waiting",
+	live: "Running",
+	paused: "Paused",
+	delivered: "Delivered",
+	ended: "Ran out of time",
+	stopped: "Stopped",
 };
 
 /** What pays for a promotion. */

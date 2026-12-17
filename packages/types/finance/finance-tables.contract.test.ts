@@ -144,7 +144,7 @@ const ROWS: Readonly<Record<string, RowContract>> = {
 
 /**
  * The finance tables with no row schema: each is read through a definer RPC whose payload is a
- * projection (`disputes.ts`, `basket.ts`, `buyer.ts`, `order.ts`, `payments.ts`), so there is no
+ * projection (`disputes.ts`, `basket.ts`, `buyer.ts`, `order.ts`, `payments.ts`, `catalogue/promotion.ts`), so there is no
  * row shape crossing the boundary to mirror.
  */
 const PROJECTION_ONLY: readonly string[] = [
@@ -155,6 +155,7 @@ const PROJECTION_ONLY: readonly string[] = [
 	"finance.dispute_vaults",
 	"finance.ratings",
 	"finance.promo_codes",
+	"finance.promotion_charges",
 	"finance.baskets",
 	"finance.basket_items",
 	"finance.saved_cards",

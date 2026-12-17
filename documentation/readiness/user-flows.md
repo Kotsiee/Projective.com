@@ -161,7 +161,7 @@ readiness/production-readiness.md.
 | MK-04 | Guest browsing and search-engine indexing | Guest | `/explore`, `/view/:id`, `/:handle/view/:id` | ✅ | High | PROD | #452: the sitemap index lists public listings, posts and profiles; both view routes declare `/view/:id` canonical |
 | MK-05 | Card menus and `?intent=book\|contact\|apply` | Any | Explore cards → `/view/:id?intent=` | ✅ | Normal | UAT | — (DS3: a team's or a business's Message reaches its owner; More (⋯) opens the menu on touch; #422 (b), (e)) |
 | MK-06 | Standing and Reliability shown in discovery | Buyer | cards, `/view`, `/:handle` | 🟡 | Normal | PROD | Reliability Index unbuilt (#338 P4); #454 retired Pro's `discovery_boost` (ranking is not for sale) |
-| MK-07 | Buy a promoted placement | Seller | `/catalogue/:slug` panel → Explore slot | 🟡 | Normal | PROD | #454: one plan-allocated 7-day labelled slot (Home or results), and from Trusted Standing 1 to 3 earned ones a quarter beside it (#764); Pro is bought on `/pricing` (SBP S4); 20% tier open (#454 FLAG (a)) |
+| MK-07 | Promote a listing | Seller | `/catalogue/:slug` panel → Explore slot | 🟡 | Normal | PROD | Built and on (#770): a labelled slot on searches the listing matches, measured in counted clicks, from the plan or Trusted Standing up (#454, #764); the operator reads it at `/admin/promotions`; Pro is bought on `/pricing` (SBP S4). Built and off: buying clicks, paying when it sells, and the Explore home slot (counsel E2.26, E2.27) |
 
 ### Listing view, intents & saves
 

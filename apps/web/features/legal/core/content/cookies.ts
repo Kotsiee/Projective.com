@@ -255,7 +255,7 @@ const LOCAL_STORAGE: LegalClause = {
 			type: "list",
 			items: [
 				"Local storage remembers layout and display choices on this device — your theme, the sidebar and panel sizes, zoom levels, filters — and a copy of your accessibility settings and screen sharing mode.",
-				"It also keeps your basket and the choices of a checkout you have not finished (never an amount or card details), drafts you have not saved yet, your recent searches and the items you recently opened on this device.",
+				"It also keeps your basket and the choices of a checkout you have not finished (never an amount or card details), drafts you have not saved yet, your recent searches, the items you recently opened and the promoted listings you hid on this device.",
 				"Session storage keeps work in progress for one browser tab — a form you have not sent yet, where you were in a list — and is cleared when the tab closes.",
 				"Session storage also keeps a short-lived copy of lists you opened in the tab, such as your saved items, and of your name and photo for the page header, so going back to a page shows them at once while they refresh. The copy belongs to the account and workspace you are using, and it is emptied when you sign out or switch either.",
 				"Session storage also holds a random key for the tab. It is sent with the record of which search results and listings were shown and opened in that tab, so we can measure and improve search and recommendations; on its own it identifies no one.",
@@ -311,7 +311,7 @@ export const COOKIES_VERSIONS = defineLegalVersions([
 		summary:
 			"Every cookie Projective sets, what it is for and how long it lasts — and what the site keeps in your browser's own storage.",
 		version: "1.0",
-		updatedAt: "2026-12-07",
+		updatedAt: "2026-12-16",
 		effectiveDate: "2026-10-17",
 		reviewedAt: null,
 		changeSummary: "First published.",

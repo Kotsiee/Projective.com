@@ -191,7 +191,7 @@ ruling and its consequence. Seed list:
 | "What happens when a client just disappears" | #599 14-day silent-client approval |
 | "Ending a project halfway, fairly" | #338 P1, #594 Fair Exit floor and 48-hour window |
 | "We pay the card fees. Here's why." | #531 (A) processing absorbed |
-| "You can buy a promoted slot. You can't buy rank." | #454 promoted ≠ rank |
+| "You can promote a listing. You can't buy rank." | #454 promoted ≠ rank. Say "buy" only once buying clicks is on (#770) |
 | "Why we'll never sell proposal credits" | [`finance-model.md`](finance-model.md) §16.2 |
 | "No leaderboards, no login streaks: designing against the arcade" | [`finance-model.md`](finance-model.md) §16.5 |
 | "Stay with a client and the fee falls: 12%, 10%, 8%." | #764, [`finance-model.md`](finance-model.md) §1.1, §16.4 |
@@ -365,7 +365,7 @@ editor before Arc 2. The edit is the first thing to slip.
 | **The feared question** | "What happens if your client just… disappears? Here, the work is approved after 14 days." |
 | **Trade-off confession** | "We decided to pay the card fees ourselves. Here's why." |
 | **Inversion** | "Freelancers don't need more clients. They need fewer strangers." |
-| **Earned, not bought** | "You can pay for a promoted slot. You can't pay for rank. Here's the difference." |
+| **Earned, not bought** | "You can promote a listing. You can't pay for rank. Here's the difference." |
 | **Raw reflection** | "`[FOUNDER INPUT]` I almost quit building this the week we…" |
 
 **X thread.** (1) The decision as a question. (2) The naive answer and why it fails. (3–6) The

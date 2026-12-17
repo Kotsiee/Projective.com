@@ -271,15 +271,15 @@ export function formatDate(iso: string, locale: string, timeZone: string): strin
 export const WORK_IN_HAND_HINT =
 	"When the work you hold should be finished, at your usual pace. Clients who need work by a date see sellers who can make it first.";
 
-/** The work-in-hand figure in the viewer's locale and zone: "Until 20 Dec", or "None". */
+/** The work-in-hand figure in the viewer's locale and zone: the day it should be finished, or "None". */
 export function workInHandText(work: HomeWorkInHand, locale: string, timeZone: string): string {
 	const at = work.until === null ? null : new Date(work.until);
 	if (!at || Number.isNaN(at.getTime())) return "None";
 	try {
 		const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone });
-		return `Until ${day.format(at)}`;
+		return day.format(at);
 	} catch {
-		return `Until ${at.toISOString().slice(0, 10)}`;
+		return at.toISOString().slice(0, 10);
 	}
 }
 

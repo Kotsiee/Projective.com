@@ -612,7 +612,10 @@ test("analytics: every tile figure is a MoneyView, masked while sharing; no fill
 	assertFalse(plain.includes(SENTINEL));
 	assert(count(plain, MONEY) >= 3, "the pill's balance, In escrow and the pipeline row");
 	assert(textOf(plain).includes("Couldn't be read just now"), "an unread net figure says so");
-	assert(textOf(plain).includes("Until 20 Dec"), "when the work in hand should be finished");
+	assert(
+		/20 Dec[\s\S]*When it should be finished/.test(textOf(plain)),
+		"when the work in hand should be finished",
+	);
 	assert(plain.includes('aria-label="About work in hand"'), "what that means is one press away");
 	assertEquals(count(regions(plain).body, /ui-button--filled/g), 0);
 	assert(
