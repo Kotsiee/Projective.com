@@ -480,6 +480,8 @@ $$;
 --                  Pipeline first joined more than six months ago
 --   sentiment      rated_4_8: ≥ 4.80 over ≥ 5 reviews · top_reviews: ≥ 4.95 over ≥ 10 ·
 --                  100_percent_recommended: 50 stages and not one review below 5
+--   The two 50-stage badges promise a clean record of disputes and reviews, and a team's are not its
+--   member's, so a person's 50 are the stages in their own seat (Decision #772).
 --   mastery        create_specialist: one CREATE category > 60% of delivered tickets (≥ 5 stages
 --                  in it) · squad_verified: a team with ≥ 10 stages and a payout split ·
 --                  architect_tier: the architect designation
@@ -525,6 +527,15 @@ BEGIN
     WHERE es.subject_type = p_subject_type AND es.subject_id = p_subject_id;
     v_stages := COALESCE(v_stages, 0);
     v_rating := COALESCE(v_rating, 0);
+
+    IF NOT v_team THEN
+        SELECT count(DISTINCT sa.project_stage_id)::integer INTO v_stages
+        FROM projects.stage_assignments sa
+        JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+        WHERE sa.assignee_type = 'freelancer' AND sa.freelancer_profile_id = p_subject_id
+          AND (sa.status = 'completed'
+               OR (ps.completed_at IS NOT NULL AND sa.status IN ('assigned', 'accepted')));
+    END IF;
 
     v_rating_count := COALESCE(CASE WHEN v_team
         THEN (SELECT t.rating_count FROM org.teams t WHERE t.id = p_subject_id)
@@ -947,7 +958,10 @@ $$;
 -- client valued them), and a buyer (`user`) has no delivery record. Returns the deliveries counted.
 -- Never recomputes the score: the Standing sweep calls org.fn_recompute_standing after it.
 --
---   stages_completed      stages the subject held a seat on that completed
+--   stages_completed      completed stages the subject held a seat on; for a person, also completed stages
+--                         a team of theirs held, where they delivered work themselves (a delivered
+--                         org.fn_delivery_legs row). Each stage once. Only this count crosses over: a
+--                         team's disputes, escrows and reviews stay the team's (Decision #772)
 --   completion_rate       delivered ÷ (delivered + dropped + lapsed claims at
 --                         `standing_lapsed_claim_weight`, 0.25). Dropped is work a Fair Exit ended once
 --                         it was overdue with nothing sent (`fair_exit_windows.past_due`), unless it went
@@ -1027,16 +1041,22 @@ BEGIN
         RETURN 0;
     END IF;
 
-    SELECT pg_catalog.count(DISTINCT sa.project_stage_id)::integer INTO v_stages
-      FROM projects.stage_assignments sa
-      JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
-     WHERE CASE WHEN v_team THEN sa.team_id = p_subject_id
-                ELSE sa.assignee_type = 'freelancer' AND sa.freelancer_profile_id = p_subject_id END
-       AND (sa.status = 'completed'
-            OR (ps.completed_at IS NOT NULL AND sa.status IN ('assigned', 'accepted')));
-
     WITH legs AS MATERIALIZED (
         SELECT l.* FROM org.fn_delivery_legs(p_subject_type, p_subject_id) l
+    ),
+    seated AS (
+        SELECT sa.project_stage_id AS stage, sa.status
+          FROM projects.stage_assignments sa
+         WHERE CASE WHEN v_team THEN sa.team_id = p_subject_id
+                    ELSE sa.assignee_type = 'freelancer' AND sa.freelancer_profile_id = p_subject_id END
+        UNION ALL
+        -- A person's work in a team's seat: the stages they delivered on themselves, never the rest of
+        -- the team's (Decision #772). The team keeps its own count, disputes and reviews.
+        SELECT sa.project_stage_id, sa.status
+          FROM legs l
+          JOIN projects.stage_assignments sa ON sa.project_stage_id = l.stage_id
+          JOIN org.team_members tm ON tm.team_id = sa.team_id AND tm.user_id = p_subject_id
+         WHERE NOT v_team AND l.delivered
     ),
     latest AS (
         SELECT pg_catalog.max((l.delivered_at AT TIME ZONE 'UTC')::date) AS day FROM legs l WHERE l.delivered
@@ -1082,6 +1102,12 @@ BEGIN
           FROM sampled s
     )
     SELECT
+        -- DISTINCT: a stage counts once, whosever seat it was done in.
+        (SELECT pg_catalog.count(DISTINCT s.stage)
+           FROM seated s
+           JOIN projects.project_stages ps ON ps.id = s.stage
+          WHERE s.status = 'completed'
+             OR (ps.completed_at IS NOT NULL AND s.status IN ('assigned', 'accepted')))::integer,
         (SELECT CASE WHEN f.measured THEN LEAST(10, GREATEST(0.25, f.promised / f.spent)) ELSE 1 END FROM forecast f),
         (SELECT CASE WHEN f.measured THEN LEAST(4, GREATEST(0.25, f.ratio)) ELSE 1 END FROM forecast f),
         (SELECT pg_catalog.sum(CASE
@@ -1105,7 +1131,7 @@ BEGIN
            FROM paced p WHERE NOT p.concurrent),
         (SELECT (pg_catalog.percentile_cont(0.5) WITHIN GROUP (ORDER BY p.hours))::numeric
            FROM paced p WHERE p.concurrent)
-      INTO v_pace, v_ratio, v_open_days, v_delivered, v_graded, v_on_time, v_score, v_latest, v_done, v_accuracy,
+      INTO v_stages, v_pace, v_ratio, v_open_days, v_delivered, v_graded, v_on_time, v_score, v_latest, v_done, v_accuracy,
            v_single, v_concurrent;
 
     -- Work a Fair Exit ended once it was overdue with nothing sent, one per stage of a ticket. The payee of
@@ -1292,8 +1318,10 @@ END;
 $$;
 
 -- Mark a completed stage's seat holders for the Standing sweep (Decision #609): their stage count and
--- their CREATE mastery move with it. Bound AFTER UPDATE ON projects.project_stages in 00001850, WHEN
--- `completed_at` is first stamped (projects.approve_stage). Only appends queue rows.
+-- their CREATE mastery move with it. A team's seat marks the team and each member who sent work on the
+-- stage or holds a ticket on it, whose own count moves too (Decision #772). Bound AFTER UPDATE ON
+-- projects.project_stages in 00001850, WHEN `completed_at` is first stamped (projects.approve_stage).
+-- Only appends queue rows.
 CREATE OR REPLACE FUNCTION org.fn_mark_stage_standing()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1308,7 +1336,18 @@ BEGIN
       FROM projects.stage_assignments sa
      WHERE sa.project_stage_id = NEW.id
        AND sa.status IN ('assigned', 'accepted', 'completed')
-       AND COALESCE(sa.team_id, sa.freelancer_profile_id) IS NOT NULL;
+       AND COALESCE(sa.team_id, sa.freelancer_profile_id) IS NOT NULL
+    UNION
+    SELECT 'freelancer'::org.standing_subject, tm.user_id
+      FROM projects.stage_assignments sa
+      JOIN org.team_members tm ON tm.team_id = sa.team_id
+     WHERE sa.project_stage_id = NEW.id
+       AND sa.status IN ('assigned', 'accepted', 'completed')
+       AND (EXISTS (SELECT 1 FROM projects.stage_submissions ss
+                     WHERE ss.project_stage_id = NEW.id AND ss.submitted_by = tm.user_id
+                       AND ss.status <> 'draft')
+            OR EXISTS (SELECT 1 FROM projects.tickets tk
+                        WHERE tk.current_stage_id = NEW.id AND tk.current_assignee_id = tm.user_id));
     RETURN NULL;
 END;
 $$;

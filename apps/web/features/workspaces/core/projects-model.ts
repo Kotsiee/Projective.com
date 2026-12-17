@@ -225,7 +225,7 @@ export interface AllowanceMeter {
 	percent: number;
 	/** `12 / 50` — the visible, tabular figure. */
 	figure: string;
-	/** `12 of 50 proposals used this week` — the bar's accessible name. */
+	/** `4 of 15 proposals used this week` — the bar's accessible name. */
 	label: string;
 }
 

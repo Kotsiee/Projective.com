@@ -129,7 +129,7 @@ export type EntitlementGrant = z.infer<typeof EntitlementGrantSchema>;
 /**
  * A row of `finance.allowance_periods` — metered distribution for one subject and key.
  *
- * `bufferUnits` is the anti-burst drip (3 per 10h free / 5 per 10h Pro). A spend needs BOTH a buffer
+ * `bufferUnits` is what the 10-hour cycle still allows (2 on Free, 5 on Pro). A spend needs BOTH a buffer
  * token and weekly headroom, so a week's allowance can never be dumped into one hour of spam. The
  * drip magnitude, the hold cap and the weekly ceiling are all tunable dials — `analytics.events`
  * (`allowance.*`) is the substrate they get re-fitted against.

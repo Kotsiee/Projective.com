@@ -138,13 +138,15 @@ Part of [`SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md). Section names nev
   /api/user/allowance` (thin) → `WalletBackendService.getProposalAllowanceStatus` (logic in
   `services/finance/proposal-allowance.ts`, an in-memory twin with finance off) →
   `resolveProposalAllowance` (`@projective/types/finance`), which owns the one refusal rule: the
-  metered reasons refuse only while `proposal_allowance_enforced` is on, the eligibility reasons
+  metered reasons refuse only while `proposal_allowance_enforced` is on (seeded on since Decision #772), the eligibility reasons
   (no `bind_seat`, an unpublished team, a team under two members — `projects.fn_assert_team_can_apply`'s
   order, Decision #228 (E)) always. `ProjectBackendService.apply` runs the same read as
   a **pre-flight gate** for the subject the application will be metered against and, when it refuses,
   records `entitlement.denied` through `finance.record_proposal_denial` — the app-layer emission
   #58 called for, since the insert trigger never runs. A gate read that FAILS lets the application
-  through; the trigger still meters and, when enforced, still refuses. On the client, one module-level
+  through; the trigger still meters and, when enforced, still refuses, and that refusal (two sends at once,
+  or a gate that could not read) carries the same message, `blockReason` and `retryAt` as the gate's, parsed
+  from `finance.fn_refuse_proposal`'s DETAIL (`proposalLimitRefusal`, `apply-gate.ts`). On the client, one module-level
   store (`features/proposals/core/allowance-state.ts`) feeds the popover meter, the lane disclosure,
   the apply modal and the `/projects` proposal list, so a write re-reads it once and every meter
   moves with no reload; countdowns are measured on the server's clock (`serverNow` + the receipt

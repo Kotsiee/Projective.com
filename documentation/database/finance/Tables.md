@@ -480,7 +480,7 @@ The **PAID ladder**. Zod SSOT: `packages/types/finance/plans.ts` + `entitlements
 | :------------------ | :----------- | :----------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `individual_free`   | individual   | £0                 | The universal baseline. A freelancer is a superset of a client, so this carries the full buyer baseline too — there is **no separate client plan**. |
 | `individual_pro`    | individual   | £12.99/mo · £99/yr | Accelerates footprint + distribution.                                                                                                               |
-| `team_free`         | team         | £0                 | 3 seats, a 50/wk proposal pool the team shares. A team needs ≥ 2 members to send proposals.                                                         |
+| `team_free`         | team         | £0                 | 3 seats, a 15/wk proposal pool the team shares. A team needs ≥ 2 members to send proposals.                                                         |
 | `team_pro`          | team         | £29/mo · £280/yr   | 10 seats included, then £3.50 a seat a month.                                                                                                       |
 | `team_agency`       | team         | £89/mo             | Agency (tier `enterprise`): 15 seats included, then £6 a seat; annual by contract; a finite dedicated proposal pool; never buys capacity or Standing — Decision #252. |
 | `business_free`     | business     | £0                 | Pooled wallet in basic mode; KYB still gates operation.                                                                                             |
@@ -502,8 +502,8 @@ when a plan is bought are billed with it (SBP S4, `55ef2414`), and the seat-sync
 | `private_drafts`                     | **Unlimited**       | Unlimited               |
 | `active_public_projects`             | 3 concurrent        | 15 concurrent           |
 | `published_listings`                 | rung base (10 → 50) | **2×** the rung base    |
-| `weekly_proposals`                   | 50 + rung bonus     | 150 + rung bonus        |
-| `proposal_buffer_per_10h`            | 3                   | 5                       |
+| `weekly_proposals`                   | 15 + rung bonus     | 45 + rung bonus         |
+| `proposal_buffer_per_10h`            | 2                   | 5                       |
 | `teams_owned`                        | 3                   | 6                       |
 | `businesses_owned`                   | 1                   | 3                       |
 | `teams_joined` / `businesses_joined` | **Uncapped**        | Uncapped                |
@@ -522,8 +522,8 @@ the `search.search_weights` coefficient of the same name, which no plan touches.
 | :------------------------ | :---------- | :--------------------------- | :---------------------------- |
 | `team_seats`              | 3           | unlimited (10 included)      | unlimited (15 included)       |
 | `team_public_projects`    | 2           | 15                           | unlimited                     |
-| `weekly_proposals` (pool) | 50 (shared) | 150 (dedicated)              | 300 (dedicated) — finite      |
-| `proposal_buffer_per_10h` | —           | —                            | 18                            |
+| `weekly_proposals` (pool) | 15 (shared) | 45 (dedicated)               | 300 (dedicated) — finite      |
+| `proposal_buffer_per_10h` | 2           | 5                            | 18                            |
 | `split_template_co_op`    | ✅          | ✅                           | ✅                            |
 | `split_template_finders_fee` · `split_template_benevolent_dictator` | — | ✅               | ✅                            |
 | `promoted_placement` · `advanced_analytics` | — | ✅                       | ✅                            |

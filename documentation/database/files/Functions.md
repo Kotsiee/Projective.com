@@ -534,8 +534,8 @@ Probe: [`intake_file_answers.sql`](../../../supabase/probes/intake_file_answers.
 `RETURNS trigger` · `SECURITY DEFINER`. `BEFORE INSERT OR UPDATE OF size_bytes ON files.items`.
 
 > ⚠️ **Ships FAIL-OPEN.** While `security.platform_params.storage_quota_enforced` is `false` — its
-> seeded value — this function returns without raising. It is the third member of the fail-open
-> enforcement family alongside `proposal_allowance_enforced` and `footprint_caps_enforced`. Flipping
+> seeded value — this function returns without raising. It is one of two
+> fail-open enforcement switches left, with `footprint_caps_enforced` (proposals refuse since Decision #772). Flipping
 > it starts **refusing uploads** on a live tenant and is a deliberate human decision, never a side
 > effect of running a migration.
 

@@ -32,6 +32,9 @@ INSERT INTO search.search_weights (key, label, description, scope, weight) VALUE
   ('rating_freelancer','Freelancer rating',   'Historical rating in the freelancer role',         'talent',    1.50),
   ('rating_client',    'Client rating',       'Historical rating in the client role',             'talent',    0.75),
   ('discovery_boost',  'Discovery Boost',     'New or first-rung talent with a clean record (earned, never sold)', 'talent', 1.25),
+  -- Decision #772: on top of discovery_boost, for a newcomer whose identity is checked and who shows enough
+  -- public portfolio pieces. Its dials are security.platform_params starter_boost_* and discovery_turn_hours.
+  ('starter_boost',    'Starter boost',       'Extra for a newcomer with a verified portfolio, fading with their first reviews', 'talent', 0.75),
   -- Opportunity / asset metrics (projects / services) ------------------------
   ('open_seats',       'Open seats',          'Available seats / open roles',                     'opportunity', 1.25),
   ('stage_count',      'Project stages',      'Structured scope depth',                           'opportunity', 0.50),

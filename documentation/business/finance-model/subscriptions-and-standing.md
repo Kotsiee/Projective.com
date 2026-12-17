@@ -31,8 +31,8 @@ superset of a client. There is no separate buyer plan to reconcile.
 | Private draft projects | **Unlimited** | Unlimited |
 | Active public projects | 3 concurrent | 15 concurrent |
 | Published listings (seller) | rung base: 10 → 50 | **2×** the rung base |
-| Weekly proposals | 50 + rung bonus | 150 + rung bonus |
-| Proposal buffer | 3 per 10h | 5 per 10h |
+| Weekly proposals | 15 + rung bonus | 45 + rung bonus |
+| Proposals in each 10-hour cycle | 2 | 5 |
 | Teams owned | 3 | 6 |
 | Businesses owned | 1 | 3 |
 | Teams / businesses **joined** | **Uncapped** | Uncapped |
@@ -45,7 +45,7 @@ superset of a client. There is no separate buyer plan to reconcile.
 | :-- | :-- | :-- | --- | :-- | :-- | :-- |
 | Members / seats | 3 | 10 included, then £3.50/seat/mo | | Concurrent public projects | 3 | 25 |
 | Concurrent public projects | 2 | 15 | | Managers (admins + `manage_projects` holders) | 2 | 10 included, then £4.00/manager/mo |
-| Proposal pool | 50/wk shared | 150/wk dedicated | | Pooled wallet | basic (KYB to operate) | full + caps |
+| Proposal pool | 15/wk shared, 2 a cycle | 45/wk dedicated, 5 a cycle | | Pooled wallet | basic (KYB to operate) | full + caps |
 | Stored assets | 25 GiB | **500 GiB** | | Stored assets | 25 GiB | **500 GiB** |
 | Advanced vault splits | — | ✅ | | Intervaled invoicing | — | ✅ |
 | Plan's Promoted placement | — | ✅ | | Departments | 0 | 5 |
@@ -78,8 +78,8 @@ always enforced when a Business is created — no switch governs it (`org.create
 
 A team must hold **≥ 2 members** before it may send proposals.
 
-**Seeded** (Decision #252, ruling S2; SBP S2): Team Free caps 3 seats and draws on a 50/wk team pool;
-Pro Team's `team_seats` and Business Pro's `business_managers` are uncapped, with 10 included
+**Seeded** (Decision #252, ruling S2; SBP S2): Team Free caps 3 seats and draws on a 15/wk team pool
+(Decision #772); Pro Team's `team_seats` and Business Pro's `business_managers` are uncapped, with 10 included
 (`finance.plans.included_seats`). A seat or manager past the included number is never capped, only
 billed: the seats held when the plan was bought are billed with it, and a job keeps the billed count
 in step every 5 minutes (SBP S4, `581d193a`; #618 (4)) — the owner's choice over a cap (Decision #252 flag (a), ruled
@@ -113,15 +113,19 @@ supply.
 
 ### 16.2 Proposal allowances (distribution, not a paywall)
 
-- **Weekly allowance** — 50 (Free) / 150 (Pro), plus the earned rung bonus (up to +40). Both
-  figures are chosen to be comfortably above real usage: 50 is enough for a freelancer to thrive
-  without ever subscribing, and most will not spend it.
-- **The buffer** — a rolling drip of 3 (Free) / 5 (Pro) proposals returned every 10 hours, capped
-  at `proposal_buffer_hold_multiple` × the drip. A spend needs **both** weekly headroom and a
-  buffer token, so a week's allowance can never be dumped into one hour of spam.
-- **Team pools** (Decision #252, rulings S2, S3): Team Free draws on a **50/wk shared** team pool,
-  Pro Team on a **150/wk** dedicated pool, and Agency on **300/wk** with a buffer of **18 per 10h**
-  (`proposal_buffer_per_10h`) — finite, and never scaled by seats. A team's application spends the
+- **Weekly allowance** — 15 (Free) / 45 (Pro), plus the earned rung bonus (up to +40), reset each Monday
+  at 00:00 UTC. The figures come from the marketplace simulation
+  (`business/models/newcomer-mobility-simulation-2026-12.py`): at 50 and 150 nobody reached the limit, and
+  about three proposals in four were low-effort or outside the sender's field (Decision #772).
+- **The 10-hour cycle** (the buffer) — at most 2 (Free) / 5 (Pro) proposals in each cycle. The clock starts
+  with the first one sent; 10 hours later the cycle is full again. It holds one cycle's worth and no more
+  (`proposal_buffer_hold_multiple` 1), so idle days bank nothing, and Monday's reset leaves it running. A
+  spend needs **both** weekly headroom and room in the cycle.
+- **A raised limit counts at once.** An upgrade or an earned rung lifts the open week and cycle at the next
+  read; a lowered one waits for Monday.
+- **Team pools** (Decisions #252, rulings S2, S3, and #772): Team Free draws on a **15/wk shared** team pool
+  with 2 a cycle, Pro Team on a **45/wk** dedicated pool with 5, and Agency on **300/wk** with **18 per
+  cycle** (`proposal_buffer_per_10h`) — finite, and never scaled by seats. A team's application spends the
   team's own pool, never a member's (`projects.fn_meter_application_allowance`); the pools are
   seeded (SBP S2).
 - **Withdrawing a proposal refunds the unit.** Selectivity should never be punished twice.
@@ -129,9 +133,13 @@ supply.
   pockets can buy raw proposal volume, the anti-spam promise — the entire point of the mechanism
   — is broken, and the platform has rebuilt Upwork Connects.
 
-**Enforcement is fail-open until tuned.** `security.platform_params.proposal_allowance_enforced` and
-`footprint_caps_enforced` both default to `false`: the caps are **metered** from day one but refuse
-nothing until a human flips them. Every magnitude on this page is a dial to be re-fitted against
+**The proposal limits refuse** (Decision #772): `security.platform_params.proposal_allowance_enforced` is
+seeded `true`. An application past a limit is refused with the limit it reached and when the next proposal
+opens. Turning the switch off goes back to metering only. `footprint_caps_enforced` stays `false`: those caps
+are metered and refuse nothing until a human flips it. Every magnitude here is a dial: the weekly and
+per-cycle figures are `finance.plan_entitlements` rows, and the cycle's length
+(`proposal_buffer_window_hours`, 10) and how many cycles it can hold are platform parameters. The pricing
+page writes "every 10 hours" in words, so changing that length means changing its label too. Re-fit them against
 `analytics.events` (`allowance.*`, `entitlement.denied`) — see
 `documentation/database/analytics/`.
 
@@ -153,6 +161,13 @@ Standing is the discretised rung of the Reliability Index ($R_i$) — see `PRODU
 (§1.2), and the stage commission falls only with what one client has paid one seller (§1.1). What a rung
 earns is more listings and proposals, discovery weight, faster clearing of stages the client approved
 themselves (§7), and Promoted placements each calendar quarter (§16.7).
+
+**Min stages counts team work** (Decision #772). A person's count is the completed stages they held a seat
+on, plus the completed stages they delivered work on through a team, each once. A teammate who delivered
+nothing on a stage gains nothing from it, and a member who leaves keeps what they delivered. Only the count
+crosses over: a team's disputes, escrows and reviews
+stay on the team's own index, and the team's count does not change. The two 50-stage trust signals still ask
+for 50 stages in the person's own seat.
 
 Pro **doubles the listing column at every rung** — it multiplies what was earned rather than
 replacing it, so a high-rung free user feels rewarded and Pro reads as an accelerant, not a gate.
@@ -322,7 +337,7 @@ resource** one tenant occupies, which is the only category of thing this platfor
    `deleted_at IS NULL`, so freeing space is immediate for the user while the row survives for audit
    and restore (§Nothing is hard-deleted, `PRODUCT_MANAGEMENT.md` §5.4).
 4. **Enforcement is fail-open until tuned** — `security.platform_params.storage_quota_enforced`
-   defaults to **`false`**, exactly like `proposal_allowance_enforced` and `footprint_caps_enforced`.
+   defaults to **`false`**, exactly like `footprint_caps_enforced`.
    Every figure above is a **dial to be re-fitted against real usage** before anyone is ever refused,
    and flipping the param starts **rejecting uploads on a live tenant**: a deliberate human decision,
    never a migration side effect.
@@ -347,7 +362,7 @@ and `personalise.ts`.
 
 | Dial | Value |
 | :-- | :-- |
-| Coefficients (seeded) | `review_sentiment` 1.75 · `review_count` 1.00 · `reliability_efficiency` 1.75 · `deadline_fit` 0.15 (only when the client gives a date) · `discovery_boost` 1.25 · `penalty` 2.50 · `interest_history` 1.25 · `text_relevance` 6.00 (Best match) · `context_affinity` 0.25 (context ranking, at most 1) |
+| Coefficients (seeded) | `review_sentiment` 1.75 · `review_count` 1.00 · `reliability_efficiency` 1.75 · `deadline_fit` 0.15 (only when the client gives a date) · `discovery_boost` 1.25 · `starter_boost` 0.75 · `penalty` 2.50 · `interest_history` 1.25 · `text_relevance` 6.00 (Best match) · `context_affinity` 0.25 (context ranking, at most 1) |
 | Cold-start prior | 5 pseudo-reviews at the track's corpus mean (delivery reviews and client reviews kept apart) |
 | Review volume | Logarithmic, saturating at 50 reviews |
 | Needed within | 1, 2, 3, 7, 14 or 30 days (`?delivery=`); none is the default and changes nothing (Decision #769) |
@@ -355,6 +370,8 @@ and `personalise.ts`.
 | Likely delivery | max(job × ratio, queue + job ÷ pace) days, rounded up, at least 1. Queue: days until `org.entity_standing.busy_until`. Pace (`delivery_pace`, 0.25–10): promised days delivered ÷ days spent, shared days once. Ratio (`delivery_ratio`, 0.25–4): the median of days taken ÷ days promised. Both over the last 20 dated deliveries (`delivery_forecast_sample`), and 1 below 5 |
 | A job's length | A service's `turnaround_days`, a Pipeline's stages added up, 7 where none is stated; a profile's shortest listed service, or only its queue with none listed. An open job with no due day counts 5 days from its start (`delivery_undated_work_days`) |
 | Discovery Boost | Joined ≤ 90 days **or** still on L1 · no active penalty · no rating below 4.0 |
+| Starter boost | `starter_boost` 0.75 on top of the Discovery Boost, for a person who earns that boost and has a **verified portfolio**: identity check passed and at least 3 public pieces with a picture (`starter_boost_min_pieces`). Fades by an equal step with each review the seller has had and ends at 5 (`starter_boost_fade_reviews`), so a new listing does not restart it. Teams have no portfolio and never get it. `starter_boost_requires_verified` (true) turns the requirement off (Decision #772) |
+| Discovery turns | Every 6 hours (`discovery_turn_hours`; 0 is off) each of those sellers gets between none and twice the starter boost, the same on average, worked out from the seller and the turn, so everybody sees one order until the next. The Discovery Boost never takes turns (Decision #772) |
 | Standing multiplier | The rung's discovery weight, §16.3 (1.00× – 1.20×); never applied to a penalty |
 | Trust penalty | Active `discovery_rank` severity, at full strength from 10 |
 | Client trust warning | `client_trust` 2.50 (scope `opportunity`, the `penalty` term's): subtracted from a warned client's project opening, unscaled by Standing (Decision #486 (C)) |
@@ -368,10 +385,11 @@ and `personalise.ts`.
 | Reliability | Decision #338, ruling P4; coefficient ruled #587, built #615: the Reliability Index's efficiency composite (§16.3) carries a large weight, `reliability_efficiency` 1.75, as strong as reviews. The efficiency term is `reliability_efficiency` × one 0–1 number per subject, §16.3's efficiency terms at their Standing weights, at §16.3's baseline below its minimum history (a newcomer scores mid-field, never zero), a team at its active members' mean. A freelancer's, a team's and their services' scores carry it; scaled by Standing, never applied to a penalty, which at full strength (2.50) still outweighs its widest gap at Elite (2.10) |
 | Promoted placements | §16.10 |
 
-**What never moves the score:** verification (discovery weight comes from Standing alone, §16.5) and
-any plan or payment. Paid visibility is the labelled "Promoted" slot (§1.4), never rank, and never a
-mark on a listing's organic card. Pro's former `discovery_boost` entitlement is retired, unread
-(Decision #454). Verification does decide one thing, and it is not the score: with a verified payout
+**What never moves the score:** any plan or payment, and verification by itself (discovery weight comes
+from Standing alone, §16.5). A verified portfolio opens one thing, the starter boost above, and only while a
+newcomer has fewer than 5 reviews (Decision #772). Paid visibility is the labelled "Promoted" slot (§1.4),
+never rank, and never a mark on a listing's organic card. Pro's former `discovery_boost` entitlement is retired, unread
+(Decision #454). Verification also decides something outside the score: with a verified payout
 account it is part of the curated people rails' gate (Discovery Score, below).
 
 **Client Trust Score v1** (Decision #486 (B); PRODUCT_SPEC §Reputation 3). One score per client

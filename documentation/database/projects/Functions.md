@@ -2963,7 +2963,8 @@ deep-linked to the applicant's DM). The insert fires `trg_meter_application_allo
 one `weekly_proposals` unit (and one buffer token) from the applicant's allowance. Returns
 `{ id, projectId, projectSlug, ownerUserId, stageId, roleId, applicantType, teamId, status, message }`;
 the fat service then posts the note through `comms.send_request_message` into the owner's Requests.
-The app runs the allowance's pre-flight gate before calling it (`ProjectBackendService.apply`).
+The app runs the allowance's pre-flight gate before calling it (`ProjectBackendService.apply`), and
+answers the trigger's own refusal with the same message and details (`proposalLimitRefusal`).
 
 ### `projects.withdraw_application(p_application_id uuid) → jsonb`
 
@@ -3210,9 +3211,10 @@ assignments by pairing their own project id with a foreign stage id. `get_stage_
 
 `trg_meter_application_allowance` — `AFTER INSERT ON projects.project_applications`, bound in
 `00001820`. Spends one `weekly_proposals` unit (`finance.fn_consume_allowance`) from the applicant —
-the team when `applicant_type = 'team'`, else the user. When the allowance is exhausted it emits
-`entitlement.denied` and refuses with `check_violation` **only** when
-`security.platform_params.proposal_allowance_enforced` is true. `search_path = projects, finance,
+the team when `applicant_type = 'team'`, else the user. When the week or the cycle is spent it emits
+`entitlement.denied` and, while `security.platform_params.proposal_allowance_enforced` is true (seeded so
+since Decision #772), refuses through `finance.fn_refuse_proposal`: `check_violation`, naming the limit
+and when the next application opens. `search_path = projects, finance,
 security, analytics, public`; `EXECUTE` moot (a trigger).
 
 ### `projects.fn_refund_withdrawn_application() → trigger`

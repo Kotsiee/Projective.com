@@ -22,15 +22,15 @@ import { useAllowanceClock } from "../hooks/useAllowanceClock.ts";
  * AllowanceMeter — the proposal allowance as a compact bar under the identity block of the header
  * account popover:
  *
- *     Proposals                      38/50
+ *     Proposals                      11/15
  *     ▓▓▓▓▓▓▓▓▓▓▓▓░░░░░
- *     38 of 50 left · Resets Mon 09:00
+ *     11 of 15 left · Resets Mon 09:00
  *
  * The weekly bar is always drawn. A second, pacing bar appears only while the buffer is what blocks a
  * spend — no tokens ready while the week still has room — with when the next token arrives
  * (`showsPacing`, Decision #520). Once the week is spent the meter says so and when it resets; the
  * buffer offers nothing then, so no bar promises it. The heading row links to the viewer's sent
- * proposals, and its portal `Tooltip` explains the drip and the earned bonus. On a free plan running
+ * proposals, and its portal `Tooltip` explains the cycle and the earned bonus. On a free plan running
  * low, the upgrade line opens `/pricing` on the plan the allowance read offers (`pricingHref`, SBP S5).
  */
 export function AllowanceMeter(

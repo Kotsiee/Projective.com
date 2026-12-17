@@ -552,7 +552,7 @@ export const NO_MATCH = "No projects match that.";
 /**
  * A team's proposal allowance as the header band's trailing meta (Decision #724, moved from the
  * former allowance band): the weekly units left of the week's grant, then the anti-burst buffer —
- * `38/50 weekly · 12/12 ready`, each tabular.
+ * `11/15 weekly · 2/2 ready`, each tabular.
  */
 export function allowanceCompact(status: ProposalAllowanceStatus | null): MetaLineEntry[] {
 	if (!status) return [];

@@ -117,7 +117,8 @@ export const WORKSPACE_CAPABILITIES_MAX = WorkspaceCapability.options.length;
  *
  * Seats are never capped on a paid plan (Decision #252), so no plan sets this. A split does: it divides
  * 10,000 basis points, so no more than 10,000 members can hold a share of it. A business's approvers,
- * contributors and limits have no figure of their own and take the same one (Decision #771).
+ * contributors and limits have no figure of their own and take the same one, by the owner's ruling
+ * (Decision #771 flag (a)).
  */
 export const WORKSPACE_MONEY_MEMBERS_MAX = 10_000;
 

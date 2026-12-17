@@ -3,7 +3,9 @@ import {
 	bestMatchScore,
 	byScore,
 	DISCOVERY_BOOST,
+	discoveryTurn,
 	earnsDiscoveryBoost,
+	earnsStarterBoost,
 	FALLBACK_PRIOR_MEAN,
 	NO_WEIGHTS,
 	PENALTY_CAP,
@@ -93,6 +95,7 @@ test("an inactive, negative or absent weight scores as switched off; absent keys
 	assertEquals(missing, [
 		"reliability_efficiency",
 		"discovery_boost",
+		"starter_boost",
 		"penalty",
 		"interest_history",
 		"text_relevance",
@@ -174,6 +177,107 @@ test("the Discovery Boost needs both: newer or first-rung, and clean", () => {
 		"a buyer's or a product's item never boosts",
 	);
 });
+
+// #region Starter boost and turns (Decision #772)
+/** A clean first-rung seller who joined this month, with no reviews. */
+const newcomer = (extra: Partial<RankSignals> = {}) =>
+	seller({ tenureDays: 12, standingLevel: 1, ...extra });
+
+test("the starter boost: a newcomer with a verified portfolio gets it, an empty or unverified one only the base boost", () => {
+	const score = (signals: RankSignals) =>
+		scoreItem(signals, { weights: WEIGHTS, priorMean: PRIOR });
+	const verified = score(newcomer({ verifiedPortfolio: true }));
+	const unverified = score(newcomer({ verifiedPortfolio: false }));
+	assertEquals(WEIGHTS.starter_boost, 0.75);
+	assertAlmostEquals(verified.starter, 0.75);
+	assertEquals(unverified.starter, 0);
+	assertEquals(score(newcomer()).starter, 0, "an owner nobody vouched for reads as unverified");
+	assertEquals(verified.boost, WEIGHTS.discovery_boost, "the base boost is untouched");
+	assertEquals(unverified.boost, WEIGHTS.discovery_boost, "and stays with the unverified");
+	assertAlmostEquals(verified.total - unverified.total, 0.75);
+});
+
+test("the starter boost fades by an equal step with each review and is gone at the dial's count", () => {
+	const at = (count: number) =>
+		scoreItem(newcomer({ verifiedPortfolio: true, rating: { value: 5, count } }), {
+			weights: WEIGHTS,
+			priorMean: PRIOR,
+		}).starter;
+	assertAlmostEquals(at(1), 0.75 * 0.8);
+	assertAlmostEquals(at(4), 0.75 * 0.2);
+	assertEquals(at(5), 0);
+	assertEquals(at(40), 0);
+});
+
+test("a verified portfolio buys nothing without the Discovery Boost: not a settled, a penalised or a poorly rated seller", () => {
+	const verifiedPortfolio = true;
+	assert(earnsStarterBoost(newcomer({ verifiedPortfolio })));
+	assert(!earnsStarterBoost(seller({ verifiedPortfolio, tenureDays: 400, standingLevel: 3 })));
+	assert(!earnsStarterBoost(newcomer({ verifiedPortfolio, penalty: 1 })));
+	assert(!earnsStarterBoost(newcomer({ verifiedPortfolio, rating: { value: 3, count: 1 } })));
+	assert(
+		!earnsStarterBoost(newcomer({ verifiedPortfolio, talent: false })),
+		"not a listing to buy",
+	);
+});
+
+test("the verification dial: switched off, every newcomer who earns the Discovery Boost gets the starter", () => {
+	const open = { requiresVerified: false, fadeReviews: 5 };
+	assert(earnsStarterBoost(newcomer(), open));
+	assert(!earnsStarterBoost(seller({ tenureDays: 400, standingLevel: 3 }), open));
+	assertAlmostEquals(
+		scoreItem(newcomer(), { weights: WEIGHTS, priorMean: PRIOR, starter: open }).starter,
+		0.75,
+	);
+	assertAlmostEquals(
+		scoreItem(newcomer({ verifiedPortfolio: true, rating: { value: 5, count: 5 } }), {
+			weights: WEIGHTS,
+			priorMean: PRIOR,
+			starter: { requiresVerified: true, fadeReviews: 10 },
+		}).starter,
+		0.375,
+		1e-9,
+		"the fade dial",
+	);
+});
+
+test("turns move only a verified newcomer's starter boost, and nobody else's score", () => {
+	const score = (signals: RankSignals) => total(signals);
+	const low = score(newcomer({ verifiedPortfolio: true, turn: 0 }));
+	const high = score(newcomer({ verifiedPortfolio: true, turn: 2 }));
+	assertAlmostEquals(high - low, 2 * WEIGHTS.starter_boost);
+	assertAlmostEquals(low, score(newcomer()), 1e-9, "the worst turn is the base boost alone");
+	for (
+		const signals of [
+			newcomer(),
+			seller({ verifiedPortfolio: true, tenureDays: 400, standingLevel: 3 }),
+		]
+	) assertEquals(score({ ...signals, turn: 0 }), score({ ...signals, turn: 2 }));
+});
+
+test("a turn is the same for every reader until the next one, and averages the full starter boost", () => {
+	const hour = 3_600_000;
+	const owners = Array.from(
+		{ length: 4_000 },
+		(_, i) => `a0000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+	);
+	const slot = 1_000 * 6 * hour;
+	assertEquals(discoveryTurn(owners[0], slot, 6), discoveryTurn(owners[0], slot + 6 * hour - 1, 6));
+	assert(discoveryTurn(owners[0], slot, 6) !== discoveryTurn(owners[0], slot + 6 * hour, 6));
+	const draws = owners.map((id) => discoveryTurn(id, slot, 6));
+	const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+	assert(draws.every((d) => d >= 0 && d <= 2));
+	assertAlmostEquals(mean(draws), 1, 0.03);
+	assertAlmostEquals(draws.filter((d) => d < 0.5).length, 1_000, 120, "evenly spread");
+	assertAlmostEquals(
+		mean(Array.from({ length: 4_000 }, (_, i) => discoveryTurn(owners[7], slot + i * 6 * hour, 6))),
+		1,
+		0.03,
+		"one owner, over the turns of two years",
+	);
+	assertEquals(discoveryTurn(owners[0], slot, 0), 1, "no turns");
+});
+// #endregion
 
 test("Standing scales the earned terms by its rung multiplier and never shields a penalty", () => {
 	const base = { rating: { value: 4.7, count: 30 }, efficiency: 0.8, penalty: 6 };

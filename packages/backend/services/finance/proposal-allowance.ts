@@ -10,7 +10,7 @@ import { assertFixtureRoad } from "../../core/fixture-road.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 
 /**
- * proposal-allowance — the caller's proposal allowance (weekly quota + anti-burst buffer), the read the
+ * proposal-allowance — the caller's proposal allowance (weekly quota + cycle limit), the read the
  * account popover's meter, the conversion lane's disclosure and the apply modal's pre-flight gate share.
  *
  * ## The door
@@ -80,7 +80,8 @@ async function readLive(
 }
 
 /**
- * Record a refusal the pre-flight gate made (`finance.record_proposal_denial` → `entitlement.denied`).
+ * Record a refused application (`finance.record_proposal_denial` → `entitlement.denied`), whether the
+ * pre-flight refused it or the database did: the trigger's own transaction is rolled back with it.
  * Telemetry only: it never throws and never delays the refusal it reports.
  */
 export async function recordProposalDenial(
@@ -104,15 +105,15 @@ export async function recordProposalDenial(
 
 // #region Fixture twin
 /*
- * One free-tier week per caller (and per team), in memory. The magnitudes are the seeded Free plan's —
- * 50 a week, 3 back every 10 hours, banked to 12 — so the fixture meter reads like a real one. The
- * drip runs on the same rule as `fn_current_allowance` (whole windows, the clock advanced by what was
- * paid out), against the server clock.
+ * One free-tier week per caller (and per team), in memory. The magnitudes are the seeded Free plan's
+ * (Decision #772) — 15 a week, 2 each cycle of 10 hours, nothing banked — so the fixture meter reads
+ * like a real one. The drip runs on the same rule as `fn_current_allowance` (whole windows, the clock
+ * advanced by what was paid out, a new week keeping the cycle it opens in), against the server clock.
  */
-const STUB_WEEKLY = 50;
-const STUB_DRIP = 3;
+const STUB_WEEKLY = 15;
+const STUB_DRIP = 2;
 const STUB_WINDOW_HOURS = 10;
-const STUB_CAP = STUB_DRIP * 4;
+const STUB_CAP = STUB_DRIP;
 
 interface StubPeriod {
 	weekStart: number;
@@ -137,7 +138,12 @@ function stubPeriod(key: string, now: number): StubPeriod {
 	const weekStart = weekStartOf(now);
 	let period = stubPeriods.get(key);
 	if (!period || period.weekStart !== weekStart) {
-		period = { weekStart, consumed: 0, buffer: STUB_CAP, refreshedAt: now };
+		period = {
+			weekStart,
+			consumed: 0,
+			buffer: period?.buffer ?? STUB_CAP,
+			refreshedAt: period?.refreshedAt ?? now,
+		};
 		stubPeriods.set(key, period);
 	}
 	const windowMs = STUB_WINDOW_HOURS * 3_600_000;
@@ -169,9 +175,9 @@ function stubRow(actor: ReadActor, teamId: string | null, now: number): Proposal
 		plan_audience: teamId ? "team" : "individual",
 		upgrade_plan_code: teamId ? "team_pro" : "individual_pro",
 		upgrade_plan_label: teamId ? "Pro Team" : "Pro",
-		upgrade_weekly_units: 150,
+		upgrade_weekly_units: 45,
 		standing_level: 1,
-		enforced: false,
+		enforced: true,
 		// The fixture world has no rosters; a named team reads as an eligible, published two-person team.
 		team_status: teamId ? "active" : null,
 		team_member_count: teamId ? 2 : null,

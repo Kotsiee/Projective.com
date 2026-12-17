@@ -833,6 +833,10 @@ the refresh and the sweep are also granted to `service_role`. Probes:
   delivered ÷ (delivered + dropped + lapsed claims × `standing_lapsed_claim_weight`), dropped being a
   Fair Exit with `past_due` set and no dispute; `on_time_score` is the mean `fn_lateness_credit`; both
   weigh each event by `fn_recency_weight`, and `on_time_rate` is the unweighted share sent on time.
+  `stages_completed` counts the completed stages the subject held a seat on; a person's also counts the
+  completed stages a team of theirs held a seat on where they have a delivered leg of their own, each stage
+  once (Decision #772). Nothing else of the team's crosses over: `dispute_rate` reads only the escrows paid
+  to the subject itself. Probe: `team_stage_credit.sql`.
   Writes `stages_completed`, `completion_rate`, `on_time_rate`, `on_time_score`, `dispute_rate`, `tenure_days`, `penalty_severity` (from
   `security.fn_standing_penalty`, the same sum the penalty trigger writes, Decision #629),
   `delivery_samples`, `on_time_samples`, `estimate_accuracy`, `load_resilience`, `busy_until`,
@@ -861,7 +865,8 @@ the refresh and the sweep are also granted to `service_role`. Probes:
   holder, stage or archive changed, or a held ticket whose due date changed, appends its holder before and after, and every team seated on its stage,
   to the queue. A personal project marks nothing.
 - **`org.fn_mark_stage_standing()`** (trigger, `trg_stage_mark_standing`) — a stage's first
-  `completed_at` appends its seat holders.
+  `completed_at` appends its seat holders and, for a team's seat, each member who sent work on the stage or
+  holds a ticket on it (Decision #772).
 - **`org.fn_refresh_marked_standing(limit) → integer`** — the sweep: for up to `limit` (200) marked
   subjects, oldest first, refresh the delivery inputs, record settled mastery and recompute, then
   delete exactly the marks it read. A transaction-scoped advisory lock holds one subject per sweep; a
@@ -877,7 +882,9 @@ every recompute (the stamp for a `freelancer` subject only), so the sweep keeps 
 - **`org.fn_refresh_active_adornments(subject_type, subject_id) → text[]`** — derives the earned
   trust signals from the delivery record (thresholds in [Tables.md](Tables.md#orgentity_standing)),
   stores the highest tier per dimension on `entity_standing.active_adornments` (only when it changed)
-  and returns them. A `user` subject is cleared and returns `{}` — buyers are not gamified.
+  and returns them. A `user` subject is cleared and returns `{}` — buyers are not gamified. The two
+  50-stage signals count a person's stages from their own seats, not `stages_completed`: they promise a
+  clean record of disputes and reviews, and a team's are not its member's (Decision #772).
 - **`org.fn_verification_stamp(user_id) → text`** — `STABLE`. `vault_verified` when
   `freelancer_profiles.kyc_status = 'verified'` AND `payout_ready`; `id_verified` on KYC alone; else
   `none` (also for a person with no seller row).

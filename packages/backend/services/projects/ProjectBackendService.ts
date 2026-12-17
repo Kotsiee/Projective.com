@@ -301,7 +301,11 @@ import {
 } from "@projective/types/projects";
 import { intakeRefusal, normaliseIntakeAnswers } from "@projective/types/services";
 import { plainTextToHtml, sanitizeRichText } from "@projective/types/richtext";
-import { isSettlementCurrency, PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
+import {
+	isSettlementCurrency,
+	METERED_BLOCK_REASONS,
+	PLATFORM_BASE_CURRENCY,
+} from "@projective/types/finance";
 import { allowanceRefusal } from "./apply-gate.ts";
 import {
 	AllowanceAccessError,
@@ -778,8 +782,8 @@ function requireIdentity<T>(actor: ReadActor, action: string): ServiceResult<T> 
  *
  * It reads the SAME subject the application will be metered against — the team named on the request,
  * else the person — through `finance.get_proposal_allowance`, and refuses only what that status says
- * refuses: eligibility always, the meters only while `proposal_allowance_enforced` is on (Decision
- * #58's fail-open switch; #154) — and a team's eligibility (`missing_permission`, `team_not_active`,
+ * refuses: eligibility always, the meters while `proposal_allowance_enforced` is on, as it has been since
+ * Decision #772 (#58, #154) — and a team's eligibility (`missing_permission`, `team_not_active`,
  * `team_too_small`, Decision #228 (E)) never waits on the switch. A refusal here happens before the
  * insert, so the metering trigger never runs, and the gate records `entitlement.denied` itself.
  *
@@ -2957,7 +2961,13 @@ export class ProjectBackendService {
 			"Application sent.",
 			async (a) => {
 				const outcome = await applyLive(a, input);
-				if (outcome === null || "refusal" in outcome) return outcome;
+				if (outcome === null) return outcome;
+				if ("refusal" in outcome) {
+					// A limit reached after the pre-flight read it: the trigger's own record went with its rollback.
+					const reason = METERED_BLOCK_REASONS.find((r) => r === outcome.refusal.errors?.allowance);
+					if (reason) void recordProposalDenial(a, reason, input.teamId, input.projectId);
+					return outcome;
+				}
 				const row = outcome.data;
 				return {
 					data: {
@@ -2996,7 +3006,7 @@ export class ProjectBackendService {
 			},
 			Date.now(),
 		);
-		// The fixture twin of `trg_meter_application_allowance`: meter it, never refuse it here.
+		// The fixture twin of `trg_meter_application_allowance`; the pre-flight above has already refused.
 		stubConsumeAllowance(actor, input.teamId);
 		return ok(
 			{

@@ -286,6 +286,20 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'How long each shown and hidden card is kept before only the daily totals remain. Clicks are kept: they are what was charged. Decision #770; finance-model.md §16.10.')
 ON CONFLICT (key) DO NOTHING;
 
+-- The starter boost (Decision #772): who gets it and how its turns are dealt. Its size is the coefficient
+-- search.search_weights 'starter_boost' (00005050), and search.fn_starter_boost_inputs (00001400) is the one
+-- reader of these four.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('starter_boost_requires_verified', 'true'::jsonb,
+        'Whether a newcomer needs a verified portfolio (identity checked, and starter_boost_min_pieces pieces on show) for the starter boost and its turns. False gives both to every newcomer who earns the Discovery Boost. Decision #772.'),
+    ('starter_boost_min_pieces', '3'::jsonb,
+        'How many public portfolio pieces with a picture a verified portfolio shows. Decision #772.'),
+    ('starter_boost_fade_reviews', '5'::jsonb,
+        'The starter boost shrinks by an equal step with each review and is gone at this many. Decision #772.'),
+    ('discovery_turn_hours', '6'::jsonb,
+        'How long one discovery turn lasts: each newcomer with the starter boost gets between none and twice of it, redrawn every turn, the same on average. 0 gives everyone the same all the time. Decision #772.')
+ON CONFLICT (key) DO NOTHING;
+
 -- Withdrawals (Decision #202). The minimum is per currency, in each currency's own minor units (JPY has
 -- none), so one flat figure would be a floor of ₹50 in INR and ¥5,000 in JPY; each is roughly £50. There is no
 -- withdrawal fee, and the last of a closing account's balance leaves whatever its size (Decision #764).
@@ -453,14 +467,14 @@ ON CONFLICT (key) DO NOTHING;
 
 -- from 20260724113000
 INSERT INTO security.platform_params (key, value, description) VALUES
-    ('proposal_allowance_enforced', 'false'::jsonb,
-        'When false the proposal allowance is METERED but never blocks (fail-open). Flip to true only after the caps have been tuned against analytics.events.'),
+    ('proposal_allowance_enforced', 'true'::jsonb,
+        'While true, a proposal past the week''s total or the cycle''s limit is refused. False meters only and never blocks. On since Decision #772 (the limits: finance.plan_entitlements, weekly_proposals and proposal_buffer_per_10h).'),
     ('footprint_caps_enforced', 'false'::jsonb,
         'When false active-public-project caps are METERED but never block (fail-open). Same tuning discipline as proposal_allowance_enforced.'),
     ('proposal_buffer_window_hours', '10'::jsonb,
-        'Rolling window over which buffered proposals are replenished (the "3 per 10 hours" drip).'),
-    ('proposal_buffer_hold_multiple', '4'::jsonb,
-        'Buffer hold cap as a multiple of the per-window drip — how many proposals may be banked for a burst.'),
+        'Length of one proposal cycle in hours: every one returns the plan''s proposal_buffer_per_10h (2 on Free, 5 on Pro). The pricing page says "every 10 hours" in words (packages/types/finance/pricing.ts): change it with this.'),
+    ('proposal_buffer_hold_multiple', '1'::jsonb,
+        'How many cycles'' worth of proposals the buffer holds. 1 = nothing is banked, so a cycle never gives more than its own limit (Decision #772).'),
     ('subscription_grace_days', '7'::jsonb,
         'Days a past_due subscription retains its paid entitlements before falling back to the free plan.')
 ON CONFLICT (key) DO NOTHING;
@@ -468,8 +482,8 @@ ON CONFLICT (key) DO NOTHING;
 -- files: the storage quota gate (00001160 files.fn_check_storage_quota).
 --
 -- ⚠️ SEEDED FALSE, DELIBERATELY, and FLIPPING IT IS A HUMAN DECISION — never a side effect of
--- running a migration. It is the third member of the fail-open enforcement family
--- (`proposal_allowance_enforced`, `footprint_caps_enforced`) and follows the same discipline: while
+-- running a migration. It belongs to the enforcement-switch family (`proposal_allowance_enforced`, on
+-- since Decision #772, and `footprint_caps_enforced`, off) and follows the same discipline: while
 -- false, an upload that would exceed the plan's `storage_megabytes` entitlement is allowed through
 -- untouched. Turning it on starts REFUSING uploads on a live tenant, which is a visible product
 -- behaviour change and needs the ladder tuned against real usage first.

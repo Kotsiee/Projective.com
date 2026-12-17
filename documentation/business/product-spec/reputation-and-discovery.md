@@ -82,7 +82,8 @@ says when they need the work, on who is likely to have it ready by then.
   your date". Below is how the date is predicted. **With no date given, how busy someone is changes
   nothing**: it never moves their place and is never shown.
 - **The Fighting Chance:** Newer or less experienced freelancers with a clean (even if short) track
-  record receive a "Discovery Boost."
+  record receive a "Discovery Boost." Those with a verified portfolio also get a starter boost until their
+  first few reviews, shared out in turns (below, Decision #772).
 - **Recommender Logic:** For freelancers browsing the "Explore" page, the system utilises their
   project history and "Saved" preferences to surface Pipelines and One-Offs that match their
   demonstrated skill set. _How a save weighs in the ranking is not yet specified, so the saved
@@ -126,9 +127,19 @@ How these apply (Decision #178; the concrete dials are in `finance-model.md` §1
   enough of them to speak for themselves, so a newcomer starts at the average and never at zero;
   review volume with diminishing returns; the Reliability Index's efficiency measures; the
   Discovery Boost; the Standing rung's discovery weighting; and any active discovery-rank penalty,
-  which a rung never offsets. Verification and payment never move it.
+  which a rung never offsets. Payment never moves it, and verification does in one case only: the
+  starter boost below.
 - **The Discovery Boost is earned, never sold.** It goes to a seller who is new or still on the first
   Standing rung, and carries no penalty and no rating below the clean bar. No plan buys it.
+- **The starter boost is for newcomers who show their work** (Decision #772). A person who earns the
+  Discovery Boost gets more on top while two things hold: they have passed the identity check, and their
+  profile shows at least three public portfolio pieces. An unverified or empty profile gets only the
+  Discovery Boost. It shrinks with each review and ends at the fifth, counted across everything they sell.
+  It proves who they are, not that the work is theirs, so reports and takedowns still matter. A team has
+  no portfolio, so it never gets it.
+- **Newcomers take turns.** Every few hours the starter boost is dealt again, so each of them has some turns
+  near the top and some lower down, the same on average. Everybody sees the same order until the next turn.
+  Nobody else's place is dealt, and the Discovery Boost itself never changes between turns.
 - **Organic ranking is never for sale; a promotion is a labelled slot beside it** (Decision #454).
   Paid visibility never reorders results, never adds a listing to the organic list, and never marks a
   listing's own card. A promoted listing appears in a separate slot at a fixed position — the head of an
@@ -479,6 +490,11 @@ reaches the top rung. **Never raw earnings and never raw proposal counts.** Rank
 pay-to-win trap the ladder exists to avoid. A volume floor also applies at each rung, so a single
 flawless engagement cannot vault a newcomer to the top.
 
+**Work done through a team counts towards that floor** (Decision #772). A completed stage counts for the
+person who delivered work on it, whether the seat was theirs or their team's, and once either way. They
+keep it if they leave the team. It is the count alone: a team's disputes, dispute-free record and reviews stay with the team, and a member's
+stay with the member (Decision #489).
+
 #### CREATE mastery
 
 Because every stage is typed against the CREATE framework, a freelancer's specialisation is
@@ -517,9 +533,10 @@ enterprise profile, _Corporate verified_ (KYB). The crest shows the STRONGEST au
 profile and moves the moment the provider's verdict lands. A verification landing or profile setup
 reaching 100% is congratulated in place — a brief animation and one notification that says only
 what the milestone unlocks — never a blocking screen and never a claim the platform does not honour
-(no discovery boost is attached to verification; discovery weight comes from Standing alone).
-Verification does decide one thing in discovery: with a verified payout account it is part of the
-curated people rails' gate (§2, Discovery Score, Decisions #670, #675), which never moves a rank.
+(discovery weight comes from Standing alone). Verification decides two things in discovery. With a verified
+payout account it is part of the curated people rails' gate (§2, Discovery Score, Decisions #670, #675),
+which never moves a rank. With three public portfolio pieces it opens the starter boost, until a
+newcomer's fifth review (§2, Decision #772).
 
 **Profile setup progress** is a buyer's setup rule (Decision #155): computed in one place on the
 server, it is the account details, a confirmed email and chosen skills or interests (the 40% a

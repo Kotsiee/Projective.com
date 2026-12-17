@@ -112,7 +112,8 @@ The discovery catalogue reads it through `search.ranking_weights()` (key · weig
 Decision #178) uses `review_sentiment`, `review_count`, `reliability_efficiency` (scope
 `talent`, seeded 1.75: a seller's delivery-efficiency composite from `org.profiles_index`, a team at
 its active members' mean; Decisions #587, #615), `discovery_boost` (seeded 1.25 for the newcomer
-Discovery Boost — earned, never sold), `penalty` and `interest_history`; a typed
+Discovery Boost — earned, never sold), `starter_boost` (scope `talent`, seeded 0.75: on top of it for a
+person with a verified portfolio, until their fifth review; Decision #772), `penalty` and `interest_history`; a typed
 search's Best match order adds `text_relevance` (seeded 6.00) × how well the item matches the words
 (Decision #459). When the client gives a date, `deadline_fit` (scope `universal`, seeded 0.15; Decision
 #769) is the share of a result's score that each predicted day past the date takes off on a two-day
@@ -123,7 +124,8 @@ reviews, `reviews.client_trust_scores`) loses `client_trust` (scope `opportunity
 rails, Home sections and a no-words Recommended browse at `context_affinity` (scope `universal`,
 seeded 0.25, `max_value` 1; Decision #585, `services/explore/personalise.ts`). The other keys
 belong to the SQL ranking RPCs. `verification` is deliberately NOT read by the catalogue's score:
-discovery weight comes from Standing alone (PRODUCT_SPEC §Reputation & Discovery 5).
+discovery weight comes from Standing alone (PRODUCT_SPEC §Reputation & Discovery 5), and a verified
+portfolio only opens `starter_boost`.
 
 ## `search.user_affinity` — a person's topic affinity
 

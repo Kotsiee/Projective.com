@@ -10,7 +10,7 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  * and in a test.
  *
  * ```
- * total = standing × (sentiment + volume + efficiency + boost) + penalty + clientTrust
+ * total = standing × (sentiment + volume + efficiency + boost + starter) + penalty + clientTrust
  * ```
  *
  * - **Sentiment, with a cold-start prior.** An item's rating is shrunk toward the corpus mean by
@@ -27,9 +27,13 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  *   client gives a date, through `./deadline.ts` (Decision #769).
  * - **Discovery Boost.** The "fighting chance": new or first-rung talent with a clean (even if short)
  *   record — {@link earnsDiscoveryBoost}.
+ * - **Starter boost.** On top of the Discovery Boost, for a newcomer with a verified portfolio
+ *   ({@link earnsStarterBoost}). It fades with their first reviews and is dealt in turns: every few hours
+ *   each of them gets between none and twice of it ({@link discoveryTurn}), the same on average, so the
+ *   first screen is shared between them. The Discovery Boost itself never takes turns (Decision #772).
  * - **Standing.** The rung's discovery multiplier (`org.standing_levels.discovery_weight_bp`) scales
- *   the positive terms. Verification is deliberately not a term: discovery weight comes from Standing
- *   alone (§Reputation & Discovery 5), and nothing here can be bought.
+ *   the positive terms. Verification is never a term of its own: it only opens the starter boost, which
+ *   ends with the first reviews (§Reputation & Discovery 5, Decision #772), and nothing here can be bought.
  * - **Trust penalty.** Active discovery-rank penalties (`search.profiles_index.discovery_penalty`)
  *   subtract, unscaled by Standing, so a rung never shields a penalised owner. The catalogue reads that
  *   cache with the service role: no guest or other user can read a person's penalty (G15, #629).
@@ -54,6 +58,7 @@ export const RANKING_WEIGHT_KEYS = [
 	"deadline_fit",
 	"reliability_efficiency",
 	"discovery_boost",
+	"starter_boost",
 	"penalty",
 	"interest_history",
 	"text_relevance",
@@ -98,6 +103,7 @@ export function resolveWeights(rows: readonly RankingWeightRow[]): ResolvedWeigh
 			deadline_fit: weightOf("deadline_fit"),
 			reliability_efficiency: weightOf("reliability_efficiency"),
 			discovery_boost: weightOf("discovery_boost"),
+			starter_boost: weightOf("starter_boost"),
 			penalty: weightOf("penalty"),
 			interest_history: weightOf("interest_history"),
 			text_relevance: weightOf("text_relevance"),
@@ -143,6 +149,20 @@ export const DISCOVERY_BOOST = Object.freeze({
 	cleanRating: 4,
 });
 
+/** What decides the starter boost besides its coefficient (`security.platform_params`, Decision #772). */
+export interface StarterDials {
+	/** Whether a newcomer needs a verified portfolio for it. */
+	requiresVerified: boolean;
+	/** The review count at which it has faded to nothing. */
+	fadeReviews: number;
+}
+
+/** The dials a score reads when none are handed to it: the strict ones, so an omission grants nothing. */
+export const STARTER_DIALS: Readonly<StarterDials> = Object.freeze({
+	requiresVerified: true,
+	fadeReviews: 5,
+});
+
 /** `discovery_weight_bp`'s unit: 10,000 basis points = 1.0×. */
 export const BASIS_POINTS = 10_000;
 
@@ -184,6 +204,12 @@ export interface RankSignals {
 	clientWarned?: boolean;
 	/** Whole days since the owner joined. */
 	tenureDays: number;
+	/** The owner's identity is checked and their public portfolio shows enough pieces. */
+	verifiedPortfolio?: boolean;
+	/** Reviews the owner has had as a seller, on anything: a new listing starts with none of its own. */
+	ownerReviews?: number;
+	/** How much of the starter boost this turn deals the owner, 0 to 2; absent is 1, its average. */
+	turn?: number;
 }
 
 /** What a score is computed against. */
@@ -191,6 +217,8 @@ export interface RankContext {
 	weights: RankingWeights;
 	/** The mean the cold-start prior shrinks this item's rating toward — {@link priorMeanOf} its track. */
 	priorMean: number;
+	/** The starter boost's dials; absent is {@link STARTER_DIALS}. */
+	starter?: Readonly<StarterDials>;
 }
 
 /** One item's score, term by term. */
@@ -200,7 +228,9 @@ export interface ScoreBreakdown {
 	/** `reliability_efficiency` × the owner's efficiency composite; zero where none is carried. */
 	efficiency: number;
 	boost: number;
-	/** The Standing multiplier applied to the four terms above (1 = no effect). */
+	/** `starter_boost` × what is left of it after the owner's reviews × this turn's share. */
+	starter: number;
+	/** The Standing multiplier applied to the five terms above (1 = no effect). */
 	standing: number;
 	/** The weighted trust penalty — zero or negative, never scaled by Standing. */
 	penalty: number;
@@ -246,6 +276,43 @@ export function earnsDiscoveryBoost(signals: RankSignals): boolean {
 	return newer || lessExperienced;
 }
 
+/**
+ * The reviews the starter boost fades over: the owner's, or the item's own if it has more. Counted on the
+ * owner so that a seller with a record cannot start again with each new listing.
+ */
+function starterReviews(signals: RankSignals): number {
+	return Math.max(0, signals.rating?.count ?? 0, signals.ownerReviews ?? 0);
+}
+
+/**
+ * Whether an item earns the starter boost: it earns the Discovery Boost, its owner has fewer reviews than
+ * the boost fades over, and their portfolio is verified (unless the dial asks for none).
+ */
+export function earnsStarterBoost(
+	signals: RankSignals,
+	dials: Readonly<StarterDials> = STARTER_DIALS,
+): boolean {
+	return (signals.verifiedPortfolio === true || !dials.requiresVerified) &&
+		starterReviews(signals) < dials.fadeReviews && earnsDiscoveryBoost(signals);
+}
+
+/**
+ * How much of the starter boost an owner gets in the turn running at `now`: 0 to 2, averaging 1 over
+ * owners and over turns. It depends on the owner and the turn alone, so every server and every visitor
+ * sees one order until the next turn. With no turns (`turnHours` 0) everyone gets 1.
+ */
+export function discoveryTurn(ownerId: string, now: number, turnHours: number): number {
+	if (!(turnHours > 0)) return 1;
+	// FNV-1a over the pair, then Murmur3's finaliser: neighbouring turns must not look alike.
+	let hash = 0x811c9dc5;
+	for (const char of `${ownerId}:${Math.floor(now / (turnHours * 3_600_000))}`) {
+		hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+	}
+	hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+	hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+	return ((hash ^ (hash >>> 16)) >>> 0) / 0xffffffff * 2;
+}
+
 /** Score one item. See the module header for the model. */
 export function scoreItem(signals: RankSignals, context: RankContext): ScoreBreakdown {
 	const w = context.weights;
@@ -260,6 +327,11 @@ export function scoreItem(signals: RankSignals, context: RankContext): ScoreBrea
 		? 0
 		: w.reliability_efficiency * clamp(signals.efficiency, 0, 1);
 	const boost = earnsDiscoveryBoost(signals) ? w.discovery_boost : 0;
+	const dials = context.starter ?? STARTER_DIALS;
+	const starter = earnsStarterBoost(signals, dials)
+		? w.starter_boost * (1 - starterReviews(signals) / dials.fadeReviews) *
+			clamp(signals.turn ?? 1, 0, 2)
+		: 0;
 	const standing = clamp(signals.standingWeightBp ?? BASIS_POINTS, 0, 10 * BASIS_POINTS) /
 		BASIS_POINTS;
 	const penalty = -(w.penalty * clamp(signals.penalty, 0, PENALTY_CAP)) / PENALTY_CAP || 0;
@@ -270,10 +342,11 @@ export function scoreItem(signals: RankSignals, context: RankContext): ScoreBrea
 		volume,
 		efficiency,
 		boost,
+		starter,
 		standing,
 		penalty,
 		clientTrust,
-		total: standing * (sentiment + volume + efficiency + boost) + penalty + clientTrust,
+		total: standing * (sentiment + volume + efficiency + boost + starter) + penalty + clientTrust,
 	};
 }
 

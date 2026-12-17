@@ -8,8 +8,8 @@ subscription / Standing / allowance systems.
 Zod SSOT: **`@projective/types/analytics`** (`packages/types/analytics/events.ts`).
 
 > **Why it exists.** Every allowance magnitude, entitlement cap and Standing threshold in the
-> subscription system is an explicitly **tunable dial**, not a law — 50 proposals/week, the
-> 3-per-10h drip, the listing ladder, the rung thresholds. Those dials can only be re-fitted if the
+> subscription system is an explicitly **tunable dial**, not a law — 15 proposals/week, the
+> 2-per-10h cycle, the listing ladder, the rung thresholds. Those dials can only be re-fitted if the
 > platform records what actually happened. Allowance grants and consumption, entitlement denials,
 > rung transitions and achievement awards therefore all write here.
 

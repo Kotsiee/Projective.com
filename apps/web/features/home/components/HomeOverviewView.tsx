@@ -266,7 +266,7 @@ function HomeProjectRow({ project }: { project: HomeActiveProject }) {
 	);
 }
 
-/** The allowance in the account popover's words — "Proposals: 38/50 weekly · 12/12 ready". */
+/** The allowance in the account popover's words — "Proposals: 11/15 weekly · 2/2 ready". */
 function allowanceFacts(allowance: HomeProposalAllowance) {
 	return [
 		{

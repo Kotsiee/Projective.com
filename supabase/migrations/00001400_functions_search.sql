@@ -502,6 +502,56 @@ AS $$
 $$;
 
 -- -----------------------------------------------------------------------------
+-- fn_starter_boost_inputs — what the catalogue decides the starter boost on (Decision #772): the dials,
+-- and the people whose portfolio counts as verified. That is a passed identity check (the same
+-- kyc_status the verification stamp reads) and at least starter_boost_min_pieces public pieces, each
+-- with a picture a guest can see: the pieces org.get_profile_portfolio shows. It proves who they are, not
+-- that the work is theirs. A team has no portfolio, so a team is never on the list. Server only.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION search.fn_starter_boost_inputs()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH dials AS (
+        SELECT
+            COALESCE(bool_or((p.value #>> '{}')::boolean) FILTER (WHERE p.key = 'starter_boost_requires_verified'), true) AS requires_verified,
+            GREATEST(1, COALESCE(max((p.value #>> '{}')::numeric) FILTER (WHERE p.key = 'starter_boost_min_pieces'), 3)) AS min_pieces,
+            GREATEST(1, COALESCE(max((p.value #>> '{}')::numeric) FILTER (WHERE p.key = 'starter_boost_fade_reviews'), 5)) AS fade_reviews,
+            GREATEST(0, COALESCE(max((p.value #>> '{}')::numeric) FILTER (WHERE p.key = 'discovery_turn_hours'), 6)) AS turn_hours
+        FROM security.platform_params p
+        WHERE p.key IN ('starter_boost_requires_verified', 'starter_boost_min_pieces', 'starter_boost_fade_reviews', 'discovery_turn_hours')
+    )
+    SELECT jsonb_build_object(
+        'requires_verified', d.requires_verified,
+        'fade_reviews', d.fade_reviews,
+        'turn_hours', d.turn_hours,
+        'verified_ids', COALESCE((
+            SELECT jsonb_agg(fp.user_id ORDER BY fp.user_id)
+            FROM org.freelancer_profiles fp
+            WHERE fp.kyc_status = 'verified'::finance.kyc_status
+              AND (
+                  SELECT count(*)
+                  FROM org.portfolios pf
+                  WHERE pf.user_id = fp.user_id
+                    AND pf.is_public
+                    AND pf.archived_at IS NULL
+                    AND CASE
+                        WHEN EXISTS (SELECT 1 FROM org.portfolio_media m WHERE m.portfolio_id = pf.id) THEN EXISTS (
+                            SELECT 1 FROM org.portfolio_media m
+                            WHERE m.portfolio_id = pf.id AND files.fn_public_media_ref (m.file_id) IS NOT NULL
+                        )
+                        ELSE files.fn_public_media_ref (pf.cover_file_id) IS NOT NULL
+                    END
+              ) >= d.min_pieces
+        ), '[]'::jsonb)
+    )
+    FROM dials d;
+$$;
+
+-- -----------------------------------------------------------------------------
 -- trending_entities — what the marketplace is opening right now: per entity, the
 -- distinct people who viewed it (org.recent_views) or saved it (org.user_bookmarks)
 -- inside the window, a save counting double. AGGREGATES ONLY, and only past a floor

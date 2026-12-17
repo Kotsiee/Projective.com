@@ -244,9 +244,11 @@ BEGIN
             AND (pg_temp.ent('enterprise_free', 'enterprise_seats')).limit_value = 3,
         format('team_free %s, business_free %s, enterprise_free %s', (pg_temp.ent('team_free', 'team_seats')).limit_value,
             (pg_temp.ent('business_free', 'business_managers')).limit_value, (pg_temp.ent('enterprise_free', 'enterprise_seats')).limit_value));
-    PERFORM pg_temp.check('3d Team Free draws on a 50/wk shared team pool; Pro Team on 150/wk',
-        (pg_temp.ent('team_free', 'weekly_proposals')).limit_value = 50
-            AND (pg_temp.ent('team_pro', 'weekly_proposals')).limit_value = 150,
+    PERFORM pg_temp.check('3d Team Free draws on a 15/wk shared team pool, 2 a cycle; Pro Team on 45/wk, 5 a cycle (#772)',
+        (pg_temp.ent('team_free', 'weekly_proposals')).limit_value = 15
+            AND (pg_temp.ent('team_free', 'proposal_buffer_per_10h')).limit_value = 2
+            AND (pg_temp.ent('team_pro', 'weekly_proposals')).limit_value = 45
+            AND (pg_temp.ent('team_pro', 'proposal_buffer_per_10h')).limit_value = 5,
         format('team_free %s, team_pro %s', (pg_temp.ent('team_free', 'weekly_proposals')).limit_value,
             (pg_temp.ent('team_pro', 'weekly_proposals')).limit_value));
     PERFORM pg_temp.check('3e the seeded Pro Team resolves its seats NULL and is never refused a seat',

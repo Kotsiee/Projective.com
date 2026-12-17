@@ -17,11 +17,17 @@
   "cSpell.words": ["normalise", "PROJECTIVE", "supabase", "tabler"],
   "editor.defaultFormatter": "dprint.dprint",
   "files.exclude": {
-    "node_modules": true
+    "**/node_modules/**": true,
+    "**/.claude/worktrees": true
+  },
+  "search.exclude": {
+    "**/.claude/worktrees": true
   },
   "files.watcherExclude": {
     "**/.git/objects/**": true,
     "**/node_modules/**": true,
+    "**/_fresh/**": true,
+    "**/.claude/worktrees/**": true,
     "**/dist/**": true,
     "**/.venv/**": true
   },

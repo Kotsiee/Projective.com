@@ -14,7 +14,7 @@ Declared in `00001400_functions_search.sql`; the triggers that fire them are in
 
 Documented here: the **index-sync triggers**, `fn_log_query`, its retention sweep
 `fn_prune_query_logs` (declared in `00001060`, not here), the **discovery-signal** functions
-(`ranking_weights`, `trending_entities`, `record_view`) and the **embedding** functions
+(`ranking_weights`, `fn_starter_boost_inputs`, `trending_entities`, `record_view`) and the **embedding** functions
 (`fn_set_embedding`, `fn_nearest`, `fn_nearest_to_entity` — Decision #179 — and the viewer-scoped
 `fn_nearest_for_viewer`, Decision #585). The other query and
 admin RPCs (`fn_search_analytics`, `fn_get_weights`, `fn_set_weight`, `is_admin`) are not yet
@@ -188,10 +188,22 @@ projects only what is safe to show anyone. The viewer's own signals are read und
 by `anon`, `authenticated`, `service_role`. Every `search.search_weights` row's coefficient and
 switch, nothing else — the table itself stays admin-read (its rows also carry labels and
 `updated_by`). The catalogue resolves the keys `ranking.ts` reads (`review_sentiment`,
-`review_count`, `reliability_efficiency`, `discovery_boost`, `penalty`, `interest_history`,
+`review_count`, `reliability_efficiency`, `discovery_boost`, `starter_boost`, `penalty`, `interest_history`,
 `deadline_fit` when the client gives a date, Decision #769, and `text_relevance`
 for Best match, Decision #459): an inactive key scores
 0, and a missing one scores 0 and is logged once per process.
+
+### `search.fn_starter_boost_inputs()`
+
+`RETURNS jsonb`: `STABLE SECURITY DEFINER`, `search_path = ''`; `EXECUTE`: `service_role` only, because its list
+says who has passed an identity check (Decision #772). What the catalogue decides the starter boost on:
+`requires_verified`, `fade_reviews` and `turn_hours` from `security.platform_params`
+(`starter_boost_requires_verified`, `starter_boost_fade_reviews`, `discovery_turn_hours`), and
+`verified_ids`, the people whose portfolio counts as verified: `org.freelancer_profiles.kyc_status` is
+`verified` and at least `starter_boost_min_pieces` of their `org.portfolios` rows are public, not archived and
+have a picture `files.fn_public_media_ref` shows. A team has no portfolio, so no team id is ever on it.
+Parsed by `StarterBoostInputsSchema` (`@projective/types/explore`); scored by `earnsStarterBoost` and
+`discoveryTurn` in `ranking.ts`. Probe: `starter_boost_inputs.sql`.
 
 ### `search.trending_entities(p_days integer DEFAULT 7, p_limit integer DEFAULT 24)`
 

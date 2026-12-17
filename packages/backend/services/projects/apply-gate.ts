@@ -2,22 +2,43 @@ import {
 	type AllowanceBlockReason,
 	allowanceNotice,
 	allowanceNoticeText,
+	allowanceRetryAt,
+	limitsFromDetail,
 	type ProposalAllowanceStatus,
+	ProposalLimitDetailSchema,
+	type ProposalLimits,
 	TEAM_NOT_ACTIVE_NOTICE,
 } from "@projective/types/finance";
-import { fail, type ServiceResult } from "../ServiceResult.ts";
+import { fail, type FailureDetails, type ServiceResult } from "../ServiceResult.ts";
 import type { WriteRefusal } from "./live-writes.ts";
 
 /**
  * apply-gate — the pure halves of the application pre-flight: the `422` a refusing allowance status
- * answers with, and the same envelope for the database's own `team_not_active` refusal, so a request
- * that slips past the pre-flight (a stale read, a status flipped mid-flight) is told in the same words
- * and the same shape.
+ * answers with, and the same envelope for the database's own refusals (`team_not_active`, and a limit
+ * reached between the read and the write), so a request that slips past the pre-flight is told in the
+ * same words and the same shape.
  *
- * The envelope is `errors.allowance` + `details.blockReason`, the machine reason the apply modal reads.
- * Eligibility reasons (`missing_permission`, `team_not_active`, `team_too_small`) always refuse; the
- * meters refuse only while `proposal_allowance_enforced` is on (Decisions #58, #154, #228 (E)).
+ * The envelope is `errors.allowance` + `details.blockReason`, the machine reason the apply modal reads,
+ * with `details.retryAt` (when an application can be sent again) and the figures behind it. Eligibility
+ * reasons (`missing_permission`, `team_not_active`, `team_too_small`) always refuse; the meters refuse
+ * while `proposal_allowance_enforced` is on, as it is since Decision #772 (#58, #154, #228 (E)).
  */
+
+/** What a refusal tells the caller besides its sentence: the reason, when to try again, and the figures. */
+function refusalDetails(limits: ProposalLimits): FailureDetails {
+	return {
+		blockReason: limits.blockReason ?? null,
+		retryAt: allowanceRetryAt(limits),
+		weeklyRemaining: Math.max(limits.weeklyGranted - limits.weeklyConsumed, 0),
+		weeklyGranted: limits.weeklyGranted,
+		weeklyResetsAt: limits.weeklyResetsAt,
+		bufferUnits: limits.bufferUnits,
+		bufferCap: limits.bufferCap,
+		bufferDrip: limits.bufferDrip,
+		bufferWindowHours: limits.bufferWindowHours,
+		nextBufferRefillAt: limits.nextBufferRefillAt,
+	};
+}
 
 // #region Pre-flight
 /** The `422` a refusing status answers with, or `null` when the application may proceed. */
@@ -29,15 +50,7 @@ export function allowanceRefusal<T>(status: ProposalAllowanceStatus): ServiceRes
 			? allowanceNoticeText(notice, Date.parse(status.serverNow))
 			: "You can't apply right now.",
 		errors: { allowance: status.blockReason },
-		details: {
-			blockReason: status.blockReason,
-			weeklyRemaining: status.weeklyRemaining,
-			weeklyGranted: status.weeklyGranted,
-			bufferUnits: status.bufferUnits,
-			bufferCap: status.bufferCap,
-			nextBufferRefillAt: status.nextBufferRefillAt,
-			weeklyResetsAt: status.weeklyResetsAt,
-		},
+		details: refusalDetails(status),
 	});
 }
 // #endregion
@@ -61,6 +74,33 @@ export function teamNotActiveRefusal(
 		message: TEAM_NOT_ACTIVE_NOTICE,
 		errors: { allowance: TEAM_NOT_ACTIVE },
 		details: { blockReason: TEAM_NOT_ACTIVE },
+	};
+}
+
+/**
+ * The pre-flight's envelope for the metering trigger's refusal (`finance.fn_refuse_proposal`, `23514` with
+ * its figures as JSON in `DETAIL`), or `null` for any other error.
+ */
+export function proposalLimitRefusal(
+	error: { code?: string; message: string; details?: string | null },
+): WriteRefusal | null {
+	if (error.code !== "23514" || !/^(weekly|buffer)_exhausted:/.test(error.message)) return null;
+	let raw: unknown;
+	try {
+		raw = JSON.parse(error.details ?? "");
+	} catch {
+		return null;
+	}
+	const detail = ProposalLimitDetailSchema.safeParse(raw);
+	if (!detail.success) return null;
+	const limits = limitsFromDetail(detail.data);
+	const notice = allowanceNotice(limits);
+	if (!notice) return null;
+	return {
+		status: 422,
+		message: allowanceNoticeText(notice, Date.parse(detail.data.server_now)),
+		errors: { allowance: notice.reason },
+		details: refusalDetails(limits),
 	};
 }
 // #endregion

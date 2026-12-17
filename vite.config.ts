@@ -516,6 +516,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
 					"**/coverage/**",
 					"**/dist/**",
 					"**/.git/**",
+					// Whole checkouts of this repo. Anchored to ROOT, so a dev server started inside one
+					// of them still watches its own files.
+					`${normalizePath(ROOT)}/.claude/worktrees/**`,
 				],
 			},
 		},

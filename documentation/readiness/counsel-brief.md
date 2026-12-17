@@ -363,8 +363,7 @@ unsettled or only counsel or the owner can answer:
 
 Product observations, no text change: every money door refuses a 13–17 account but
 `finance.fn_ensure_wallet` does not (PRODUCTION_READINESS §C); the 10-invitations-in-10-minutes cap
-is an in-memory limiter per server instance; proposal allowances are metered but not enforced
-(`proposal_allowance_enforced` false); an erased account's handle is not held.
+is an in-memory limiter per server instance; an erased account's handle is not held.
 
 ### E.2 Every open ⚖️ item not in Part D
 

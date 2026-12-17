@@ -371,6 +371,10 @@ export const EntityStandingSchema = z.object({
 	subjectId: z.string(),
 	level: StandingLevelValue,
 	score: z.number().min(0).max(100),
+	/**
+	 * Completed stages the subject held a seat on. A person's include the ones they delivered work on
+	 * through a team, each once; the team's disputes, escrows and reviews stay the team's (Decision #772).
+	 */
 	stagesCompleted: z.number().int().min(0),
 	completionRate: z.number().min(0).max(1),
 	/** The plain share sent by the end of the due day, which a profile shows. */

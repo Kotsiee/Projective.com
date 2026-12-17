@@ -4,8 +4,9 @@ import { timestamp, uuid } from "./common.ts";
 import { WorkspaceStatus } from "../workspace/common.ts";
 
 /**
- * finance allowance — the proposal allowance as the product reads it: the weekly quota, the anti-burst
- * buffer, when the next token drips back, and whether an application would be accepted right now.
+ * finance allowance — the proposal allowance as the product reads it: the weekly quota, the cycle limit
+ * (the buffer, refilled every `proposal_buffer_window_hours`), when the next cycle opens, and whether an
+ * application would be accepted right now.
  *
  * It is a READ PROJECTION over `finance.allowance_periods`, produced by the caller-scoped door
  * `finance.get_proposal_allowance(p_team_id)` (which opens the week and pays out the lazy drip on
@@ -13,13 +14,14 @@ import { WorkspaceStatus } from "../workspace/common.ts";
  * this is the shape the meter, the countdown and the pre-flight gate share, so the account popover,
  * the conversion lane and the apply modal can never disagree about what "3 ready" means.
  *
- * Two rules shape it (PRODUCT_SPEC §Proposal allowances; Decision #154):
+ * Two rules shape it (PRODUCT_SPEC §Proposal allowances; Decisions #154, #772):
  *
- * - **A spend needs both a weekly unit AND a buffer token.** Either one at zero stops an application.
- * - **Metering is not enforcement.** The over-cap reasons (`weekly_exhausted`, `buffer_exhausted`) only
- *   REFUSE while `security.platform_params.proposal_allowance_enforced` is on (Decision #58's fail-open
- *   switch); while it is off the meter still reads empty, the UI says so, and the application goes
- *   through. The eligibility reasons (`missing_permission`, `team_not_active`, `team_too_small`) are
+ * - **A spend needs both a weekly unit AND a buffer token.** Either one at zero stops an application:
+ *   Free sends 15 a week, at most 2 each cycle of 10 hours; Pro 45, at most 5.
+ * - **Metering is not enforcement.** The over-cap reasons (`weekly_exhausted`, `buffer_exhausted`) REFUSE
+ *   while `security.platform_params.proposal_allowance_enforced` is on, as it has been since #772. If it
+ *   is switched off the meter still reads empty, the UI says so, and the application goes through. The
+ *   eligibility reasons (`missing_permission`, `team_not_active`, `team_too_small`) are
  *   rules, not meters, and always refuse — in the order `projects.fn_assert_team_can_apply` checks them.
  */
 
@@ -88,15 +90,15 @@ export const ProposalAllowanceStatusSchema = z.object({
 	weeklyRemaining: z.number().int().min(0),
 	/** When the weekly quota resets (Monday 00:00 UTC — the period's end). */
 	weeklyResetsAt: timestamp,
-	/** Tokens banked in the anti-burst buffer right now. */
+	/** Tokens left in the buffer: how many more applications this cycle takes. */
 	bufferUnits: z.number().int().min(0),
-	/** The most the buffer holds (the drip × `proposal_buffer_hold_multiple`). */
+	/** The most the buffer holds (the drip × `proposal_buffer_hold_multiple`, seeded 1: one cycle's worth). */
 	bufferCap: z.number().int().min(0),
-	/** Tokens returned per replenish window (3 free / 5 Pro). */
+	/** Tokens one cycle returns (`proposal_buffer_per_10h`: 2 on Free, 5 on Pro). */
 	bufferDrip: z.number().int().min(0),
-	/** The replenish window, in hours (`proposal_buffer_window_hours`). */
+	/** The length of a cycle, in hours (`proposal_buffer_window_hours`). */
 	bufferWindowHours: z.number().int().min(1),
-	/** When the next drip lands; `null` while the buffer is full (nothing is dripping). */
+	/** When the next cycle opens; `null` while the buffer is full (nothing to return). */
 	nextBufferRefillAt: timestamp.nullable(),
 	/** Whether an application sent now would be accepted. */
 	canApply: z.boolean(),
@@ -161,6 +163,42 @@ export const ProposalAllowanceRowSchema = z.object({
 	server_now: timestamp,
 });
 export type ProposalAllowanceRow = z.infer<typeof ProposalAllowanceRowSchema>;
+
+/**
+ * The `DETAIL` of the database's own refusal (`finance.fn_refuse_proposal`, SQLSTATE `23514`): the figures
+ * behind it and when an application can be sent again. It answers the application the pre-flight let
+ * through, such as the second of two sent at once.
+ */
+export const ProposalLimitDetailSchema = z.object({
+	block_reason: AllowanceBlockReason.extract(["weekly_exhausted", "buffer_exhausted"]),
+	retry_at: timestamp,
+	weekly_granted: z.number().int(),
+	weekly_consumed: z.number().int(),
+	weekly_resets_at: timestamp,
+	buffer_units: z.number().int(),
+	buffer_cap: z.number().int(),
+	buffer_drip: z.number().int(),
+	buffer_window_hours: z.number().int(),
+	next_buffer_refill_at: timestamp.nullable(),
+	server_now: timestamp,
+});
+export type ProposalLimitDetail = z.infer<typeof ProposalLimitDetailSchema>;
+
+/** The figures a refusal is explained by, whichever side refused. */
+export type ProposalLimits = Pick<
+	ProposalAllowanceStatus,
+	| "weeklyGranted"
+	| "weeklyConsumed"
+	| "weeklyResetsAt"
+	| "bufferUnits"
+	| "bufferCap"
+	| "bufferDrip"
+	| "bufferWindowHours"
+	| "nextBufferRefillAt"
+	| "canApply"
+	| "blockReason"
+	| "upgrade"
+>;
 // #endregion
 
 // #region Pure resolution (mirrors fn_consume_allowance's guard + the eligibility rules)
@@ -276,6 +314,39 @@ export function resolveProposalAllowance(row: ProposalAllowanceRow): ProposalAll
 }
 // #endregion
 
+// #region Limits reached
+/** The database's refusal as the figures every surface explains a refusal from. */
+export function limitsFromDetail(detail: ProposalLimitDetail): ProposalLimits {
+	return {
+		weeklyGranted: detail.weekly_granted,
+		weeklyConsumed: detail.weekly_consumed,
+		weeklyResetsAt: detail.weekly_resets_at,
+		bufferUnits: detail.buffer_units,
+		bufferCap: detail.buffer_cap,
+		bufferDrip: detail.buffer_drip,
+		bufferWindowHours: detail.buffer_window_hours,
+		nextBufferRefillAt: detail.next_buffer_refill_at,
+		canApply: false,
+		blockReason: detail.block_reason,
+		upgrade: null,
+	};
+}
+
+/**
+ * When an application can be sent again: the next cycle for the cycle's limit; for the week's, its reset,
+ * or the next cycle when that opens later and this one is spent too. `null` for an eligibility rule, which
+ * waiting does not lift.
+ */
+export function allowanceRetryAt(limits: ProposalLimits): string | null {
+	if (limits.blockReason === "buffer_exhausted") return limits.nextBufferRefillAt;
+	if (limits.blockReason !== "weekly_exhausted") return null;
+	const cycle = limits.bufferCap > 0 && limits.bufferUnits <= 0 ? limits.nextBufferRefillAt : null;
+	return cycle && Date.parse(cycle) > Date.parse(limits.weeklyResetsAt)
+		? cycle
+		: limits.weeklyResetsAt;
+}
+// #endregion
+
 // #region Copy — one wording for the 422 refusal and the in-app notices
 /** `04h 12m 30s` — the live countdown, zero-padded and never negative. */
 export function formatCountdown(ms: number): string {
@@ -308,20 +379,20 @@ export interface AllowanceNotice {
 }
 
 /** The notice for a status that is out, or `null` when nothing stands in the way. */
-export function allowanceNotice(status: ProposalAllowanceStatus): AllowanceNotice | null {
+export function allowanceNotice(status: ProposalLimits): AllowanceNotice | null {
 	const reason = status.blockReason;
 	if (!reason) return null;
 	const blocking = !status.canApply;
 	const soft = blocking
 		? ""
-		: " Pacing isn't enforced yet, so an application will still go through.";
+		: " The limit isn't enforced right now, so an application will still go through.";
 	switch (reason) {
 		case "buffer_exhausted":
 			return {
 				reason,
 				blocking,
 				lead:
-					`Pacing limit reached (max ${status.bufferDrip} applications per ${status.bufferWindowHours} hours to prevent spam). Next proposal token available in `,
+					`Limit reached: ${status.bufferDrip} applications every ${status.bufferWindowHours} hours. The next cycle opens in `,
 				countdownTo: status.nextBufferRefillAt,
 				tail: `.${soft}`,
 			};

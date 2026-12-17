@@ -4,8 +4,8 @@ import { z } from "zod";
  * explore.signals — the Zod SSOT for the DISCOVERY SIGNAL rows the ranking and the personalised Home
  * feed read (PRODUCT_SPEC §Reputation & Discovery): a person's viewing history (`org.recent_views`),
  * their saves (`org.user_bookmarks`), their topic affinity (`search.user_affinity`), the scoring
- * coefficients (`search.ranking_weights()`) and the k-anonymous Trending aggregate
- * (`search.trending_entities()`). Migrations 00000011 · 00001400 · 00002010 · 00004001; documented in
+ * coefficients (`search.ranking_weights()`), what the starter boost is decided on
+ * (`search.fn_starter_boost_inputs()`) and the k-anonymous Trending aggregate (`search.trending_entities()`). Migrations 00000011 · 00001400 · 00002010 · 00004001; documented in
  * `documentation/database/{org,search}/*`.
  *
  * These are ROW shapes, keyed by the database's entity vocabulary and uuids. Discovery addresses items
@@ -85,6 +85,22 @@ export const RankingWeightRowSchema = z.object({
 	is_active: z.boolean(),
 });
 export type RankingWeightRow = z.infer<typeof RankingWeightRowSchema>;
+
+/**
+ * `search.fn_starter_boost_inputs()`: the starter boost's dials and the people whose portfolio counts as
+ * verified (Decision #772). Service role only; its size is the `starter_boost` row of the coefficients.
+ */
+export const StarterBoostInputsSchema = z.object({
+	/** Whether a newcomer needs a verified portfolio for it (`starter_boost_requires_verified`). */
+	requires_verified: z.boolean(),
+	/** The review count at which it has faded to nothing (`starter_boost_fade_reviews`). */
+	fade_reviews: z.number().min(1),
+	/** How long one turn lasts; 0 deals no turns (`discovery_turn_hours`). */
+	turn_hours: z.number().min(0),
+	/** Identity checked, with enough public pieces on show (`starter_boost_min_pieces`). */
+	verified_ids: z.array(z.string().uuid()),
+});
+export type StarterBoostInputs = z.infer<typeof StarterBoostInputsSchema>;
 
 /** One row of `search.trending_entities()` — an entity three or more people opened or saved lately. */
 export const TrendingEntityRowSchema = z.object({
