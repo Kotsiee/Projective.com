@@ -16,7 +16,7 @@ import {
 	type ProjectReadFailureView,
 	readFailureView,
 } from "@features/projects/core/project-read-failure.ts";
-import { previewAllowed } from "@projective/types/projects";
+import { outstandingSteps } from "@projective/types/projects";
 import { EntityViewPage } from "@features/view/components/EntityViewPage.tsx";
 import { resolveProjectPreview } from "@features/view/core/view-ssr.ts";
 import ViewStyleAnchor from "@features/view/islands/ViewStyleAnchor.island.tsx";
@@ -39,19 +39,17 @@ import ViewStyleAnchor from "@features/view/islands/ViewStyleAnchor.island.tsx";
  *      preview route that rendered for whatever a middleware let through would be a guard that held
  *      only as long as an unrelated file did.
  *   2. Review authority — the owner, or an active member of the paying client business
- *      (`projects.can_review_project`, mirrored as `canConfigure`) — when the engagement may preview
- *      (`previewAllowed`, Decision #144). A DRAFT must have
- *      finished its required setup steps (`previewReady`, the setup ladder's "every required step
- *      done" — the same value that renders the band's Preview tab LOCKED, so a control locked in the
- *      interface is locked at its URL too). A PUBLISHED engagement always previews: its listing is
- *      already public, and the old rule locked the owner out of their own live brief the moment a
- *      stage added later had no price.
+ *      (`projects.can_review_project`, mirrored as `canConfigure`) — on any engagement that is not
+ *      personal. **A draft previews at any time** (Decision #777, replacing #144's ladder lock): the
+ *      listing's Preview opens on a draft, and an owner is better served seeing a half-written brief as
+ *      applicants would than being told to finish it first. The notice in the frame's first row names
+ *      the required steps still open (`outstandingSteps`) and links to Details; it never blocks.
  *
  * Anyone without review authority is sent to the engagement's root, `/projects/{slug}`, whose own
- * dispatch then places them (a participant on the Overview, a prospect on the listing). An owner who
- * may not preview yet is sent to `/details`, where the outstanding steps are. Every exit is a
- * 303 returned from `define.handlers`, never from the page component: a `Response` returned by a
- * `define.page` component is dead code (root CLAUDE.md §8 Decision #61).
+ * dispatch then places them (a participant on the Overview, a prospect on the listing). An owner whose
+ * configuration cannot be read is sent to `/details`. Every exit is a 303 returned from
+ * `define.handlers`, never from the page component: a `Response` returned by a `define.page` component
+ * is dead code (root CLAUDE.md §8 Decision #61).
  */
 export const handler = define.handlers({
 	async GET(ctx) {
@@ -70,17 +68,16 @@ export const handler = define.handlers({
 		const actor = readActor(ctx);
 		const { setup, failure } = await resolveProjectSetup(slug, actor);
 		if (!setup && failure) return failedPreview(ctx, slug, failure, here);
-		if (!setup || !previewAllowed(resolved.status, setup.previewReady)) {
-			return seeOther(projectDetailsHref(slug));
-		}
+		if (!setup) return seeOther(projectDetailsHref(slug));
 
 		const { view, status } = await resolveProjectPreview(setup.slug, actor);
-		ctx.state.title = `Preview ${setup.title} · Projective`;
+		ctx.state.title = `Preview ${setup.title || "Untitled project"} · Projective`;
 		const data: PreviewData = {
 			slug: setup.slug,
 			view,
 			unavailable: status >= 500,
 			failure: null,
+			gaps: setup.status === "draft" ? outstandingSteps(setup.steps).map((s) => s.label) : [],
 		};
 		return page(data);
 	},
@@ -89,6 +86,8 @@ export const handler = define.handlers({
 /** What the preview page renders from. */
 interface PreviewData {
 	slug: string;
+	/** A draft's required setup steps still open, by label: the notice states them; nothing blocks. */
+	gaps: string[];
 	view: Awaited<ReturnType<typeof resolveProjectPreview>>["view"];
 	/** The marketplace composition failed (a `5xx`), as opposed to a brief that isn't a listing yet. */
 	unavailable: boolean;
@@ -109,6 +108,7 @@ function failedPreview(
 		view: undefined,
 		unavailable: true,
 		failure: readFailureView(failure, here),
+		gaps: [],
 	};
 	return page(data, { status: failure.status });
 }
@@ -170,6 +170,7 @@ export default define.page<typeof handler>(function ProjectPreviewPage({ data })
 			authed
 			mode="preview"
 			editHref={editHref}
+			previewGaps={data.gaps}
 		/>
 	);
 });

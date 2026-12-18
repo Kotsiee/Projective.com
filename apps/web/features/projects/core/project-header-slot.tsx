@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
 import type { UserContext } from "@projective/types/auth";
-import { previewAllowed } from "@projective/types/projects";
 import type { State } from "@web/utils/state.ts";
 import ProjectSetupHeader from "../islands/ProjectSetupHeader.island.tsx";
 import { ProjectOverviewHeader } from "../components/overview/ProjectOverviewHeader.tsx";
@@ -69,11 +68,6 @@ export async function projectHeaderFor(
 		// The configuring side, not the client side: a service's seller configures it, its client only
 		// reads it (Decision #427).
 		const configures = resolved.canConfigure;
-		// A published engagement always previews; only a draft needs its ladder, which only the setup
-		// read carries — so the read is paid for in the one state that asks the question.
-		const ladderDone = configures && resolved.status === "draft"
-			? (await resolveProjectSetup(slug, actor)).setup?.previewReady ?? false
-			: true;
 		// The client side may cancel an engagement that has not ended (Decision #467). The band offers it
 		// only below the lane breakpoint, where the lane's own Cancel is not rendered.
 		const ended = resolved.status === "completed" || resolved.status === "cancelled" ||
@@ -91,12 +85,14 @@ export async function projectHeaderFor(
 		// A linked project's origin (Decision #678), read under the viewer's JWT: absent unless they may
 		// read the pipeline, and on any refusal.
 		const provenance = (await ProjectBackendService.provenance(slug, actor)).data ?? null;
+		// Preview opens on any engagement but a personal one, draft or not (Decision #777).
+		const canPreview = configures && !resolved.personal;
 		return (
 			<ProjectOverviewHeader
 				slug={slug}
 				title={resolved.title}
 				owner={configures}
-				canPreview={configures && !resolved.personal && previewAllowed(resolved.status, ladderDone)}
+				canPreview={canPreview}
 				cancelLabel={cancelLabel}
 				completeLabel={completeLabel}
 				reopenLabel={reopenLabel}

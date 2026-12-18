@@ -292,19 +292,35 @@ Both messaging hosts gate through `useSkeletonGate`'s `pending` form (Decision #
   (Decision #705). Each failure sentence stays as it was.
 
 **The project configuration's live preview, stage structures and contract (feature components,
-Decision #671).** Four parts of `/projects/[slug]/details` (`apps/web/features/projects/`).
+Decisions #671, #777).** Four parts of `/projects/[slug]/details` (`apps/web/features/projects/`).
 **`SetupLivePanel`** (island, `styles/setup-live-panel.css`) is the middle-nav frame's right panel
 on that one address (`projectPanelFor`, a #129 consumer), docked from 1280px and a right `Drawer`
 below it, both opened and closed by the header band's `psu-panel-toggle` (`aria-controls`,
-`aria-expanded`). Nothing in it is boxed: a caption and a small `SelectButton` (Client ·
-Freelancer) head it (the caption is dropped in the drawer, whose own header names it); the snapshot
-is the title (`--text-lg`), one middot meta line and the total in `MoneyView` (`exact`,
-`tabular-nums`); the stages are an ordered rail of `--space-6` numbered markers joined by one
-hairline connector, the markers of stages held before work starts filled `--primary` / `--on-primary`
-(the panel's one brand fill) and the rest `--surface-2`; the start line and the protection list sit
-under one hairline each. Protections are icon + bold name + sentence rows; the agreement row ends in
-an underlined `--primary-ink` "View terms" text button (press `scale`, removed under both motion
-channels). **`SetupStagePresets`** sits atop the Stages section: a money `NumberInput` for the total,
+`aria-expanded`). It is the client's money view (Decision #777), with no Client · Freelancer switch.
+A `--text-xs` caption heads it (dropped in the drawer, whose own header names it). The live card is
+the title (`--text-lg`), one middot meta line and the total in `MoneyView` (`exact`, `tabular-nums`)
+in a `--surface-2` well (`--radius-lg`, `--space-4` padding): a tonal step, the same well the
+listing inspector's card sits in, never a border. High contrast flattens the ramp, so there the well
+keeps its edge as an inset `--hairline-strong-color` contour (`CanvasText` under forced colours). On
+a draft the **Before you publish** checklist follows: the ladder's steps minus Publish, a check or
+an empty circle each, "Optional" as middot meta, and an undone row a text button that closes the
+drawer and jumps to its section (press `scale`). Then the money, as one `dl` of groups split by a
+hairline: Pay now, Pay later (only when a later stage exists), Base price you set, Service fees and
+the total, each a `--text-sm` name over a `--text-xs` `--text-secondary` note with its figure in
+`tabular-nums`. The stages are an ordered rail of `--space-6` numbered markers joined by one
+hairline connector, the markers of stages held before work starts filled `--primary` /
+`--on-primary` (the panel's one brand fill) and the rest `--surface-2`. The fees are rows split by a
+hairline: the commission row carries a small `SelectButton` ("They pay it" · "I cover it") and, when
+covering, each stage's base → covered price, a lock line on a seated stage and one outlined neutral
+`sm` **Use these prices** `Button`. Pressing it returns the switch to "They pay it" and fills an
+always-mounted `role="status"` line with an Undo text button, which takes focus; Undo hands focus
+back to the switch's chosen option. A figure and the full stop after it never wrap apart. Card
+processing is a lock glyph and "Covered by Projective", stated, not chosen. **Protections** is a
+native `<details>`: its summary is the name over one middot meta line (agreement · No hold, no work
+· Fair Exit), a caret that turns 180° when open (no turn under either reduced-motion channel), and
+its body the agreement line with an underlined `--primary-ink` "View terms" text button and the two
+protection sentences. **`SetupStagePresets`** sits atop the Stages section: a money `NumberInput`
+for the total,
 then the three structures as hairline pill buttons (label + `--text-secondary` shares) and a
 `psu-add--sm` "Split total evenly"; one that cannot apply is `aria-disabled` under a `Tooltip` giving
 the reason, a press on it says the reason, and every outcome is said in one polite status line. After

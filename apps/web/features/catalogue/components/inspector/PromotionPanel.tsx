@@ -24,6 +24,7 @@ import {
 	watchPromotionSim,
 } from "../../core/promotion-store.ts";
 import {
+	canEverPromote,
 	chosenOf,
 	clicksToBuy,
 	flightFigures,
@@ -32,7 +33,6 @@ import {
 	PROMOTION_FUNDING_LABEL,
 	promotionEndLabel,
 	promotionOfferNote,
-	promotionPlanName,
 	showsLastFlight,
 } from "../../core/promotion-model.ts";
 
@@ -41,8 +41,16 @@ import {
  * seller's plan or Standing, clicks they buy, or one that costs a share of what it sells, started or
  * stopped, with what it has delivered while it runs and the reason it cannot start when it cannot. Unboxed
  * rows under the publish checklist; a choice is offered only when there is more than one thing to choose.
+ *
+ * **A seller with no way to promote sees no section at all** (Decision #777, `canEverPromote`): no plan
+ * that includes promotion, no Standing that earns one, nothing for sale and no flight open. The rail is
+ * for what this seller can do to this listing, and a heading over a sentence about a plan they do not
+ * have was an upsell in the middle of their work. Nothing renders while the state is still being read
+ * either, so such a seller never sees the section appear and vanish. A seller who can promote but is
+ * held back by the record, a cooldown or a wait still sees the section and the reason, because those
+ * are about this listing and they pass.
  */
-export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Element {
+export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Element | null {
 	useEffect(() => {
 		void loadPromotion(props.slug);
 	}, [props.slug]);
@@ -53,6 +61,8 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 	const state = promotionState.value;
 	const busy = promotionBusy.value;
 	const error = promotionError.value;
+
+	if ((state === null && !error) || (view && !canEverPromote(view))) return null;
 
 	return (
 		<section class="cat-ws-promo" aria-labelledby={headingId} aria-busy={busy || undefined}>
@@ -67,16 +77,12 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 				</HintPopover>
 			</div>
 
-			{state === null && !error && <p class="cat-ws-promo__text">Checking your promotions…</p>}
-
 			{state?.kind === "unpublished" && (
 				<p class="cat-ws-promo__text">Publish this listing to promote it.</p>
 			)}
 
 			{state?.kind === "not_entitled" && (
-				<p class="cat-ws-promo__text">
-					Promotion comes with {promotionPlanName(state.subject)}, or from Trusted Standing up.
-				</p>
+				<p class="cat-ws-promo__text">No promotion is open to this listing right now.</p>
 			)}
 
 			{state?.kind === "quality" && (

@@ -60,8 +60,9 @@ The routed tab body + `ChatComposer` flow in the canvas beneath it:
   `/businesses`), the catalogue `CatalogueHeader` (Listings · Analytics · Clients) /
   `ListingHeader` (Edit · Preview · Analytics · Clients, Clients dotted while buyers wait) on
   `/catalogue`, `/catalogue/[id]` and `/teams/:h/catalogue*`, and the owner's `ProjectSetupHeader`
-  (Details · Preview on `/projects/[slug]/details|preview`, Preview locked by its `lockedReason`
-  until the required setup steps are done — Decisions #144, #366). The strip sits
+  (Details · Preview on `/projects/[slug]/details|preview`; Preview always opens, and on a draft
+  with required setup steps left it carries their count as its `hint` — Decisions #144, #366,
+  #777). The strip sits
   centred between two equal flex tracks. When it would meet the trailing tray it collapses to ONE
   ghost dropdown — the active tab's glyph, label and a caret, a tier-5 `Button` (`text` · `secondary`
   · `sm` · `rounded`, the active ink over `--btn-accent: var(--on-surface)`, so its `--tint` hover

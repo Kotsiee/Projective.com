@@ -90,6 +90,30 @@ test("the buyer total is the whole of what they fund, with the service fees insi
 	assertEquals(preview.typeLabel, "Pipeline");
 });
 
+test("pay now and pay later split the total, and the base and the fees make it (#777)", () => {
+	const preview = escrowPreviewOf(setupOf({
+		stages: [
+			stage("1", { unitPriceCents: 30_000 }),
+			stage("2", { unitPriceCents: 200_000 }),
+			stage("3", { unitPriceCents: 30_000, chainReaction: false }),
+		],
+	}));
+	// Now: £300 + £10.50. Later: £2,000 + £50 (capped, not £70) and £300 + £10.50.
+	assertEquals([preview.startCents, preview.laterCents], [31_050, 236_050]);
+	assertEquals(preview.laterClientFeeCents, 6_050);
+	assertEquals(preview.startCents! + preview.laterCents!, preview.totalCents);
+	assertEquals(preview.baseTotalCents, 260_000);
+	assertEquals(preview.baseTotalCents! + preview.clientFeeTotalCents!, preview.totalCents);
+	assertEquals(preview.cappedFeeCount, 1);
+});
+
+test("with one band there is nothing to pay later, and nothing priced has no base", () => {
+	const single = escrowPreviewOf(setupOf({ stages: [stage("1", { unitPriceCents: 10_000 })] }));
+	assertEquals([single.laterCents, single.laterClientFeeCents], [null, null]);
+	assertEquals(single.cappedFeeCount, 0);
+	assertEquals(escrowPreviewOf(setupOf()).baseTotalCents, null);
+});
+
 test("a later stage's commission starts where the stages before it left the same freelancer", () => {
 	const preview = escrowPreviewOf(setupOf({
 		stages: [

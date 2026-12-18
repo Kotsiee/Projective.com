@@ -50,6 +50,15 @@ const STATUS_META: Record<
 	active: { icon: "clock", word: "In progress" },
 	upcoming: { icon: "hourglass", word: "Upcoming" },
 };
+
+/**
+ * A stage's own terms, as the facts line words them (Decision #777). Metadata, so inline text beside the
+ * turnaround and the seats, never a tag.
+ */
+const FLAG_WORDS: Record<NonNullable<ProjectStage["flags"]>[number], string> = {
+	nda: "NDA required",
+	funded_on_arrival: "Funded as the stage before is approved",
+};
 // #endregion
 
 export interface StageProgressLedgerProps {
@@ -67,10 +76,16 @@ export interface StageProgressLedgerProps {
 	showSeats?: boolean;
 	/** The viewer's display currency, threaded from the lane so both regions agree. */
 	currency?: string;
+	/**
+	 * What a stage with no price yet says in place of its figure. A project draft previews before every
+	 * stage is priced (Decision #777), and "£0.00 / ticket" would read as free; a service never sets it,
+	 * so its stages print their figure as before.
+	 */
+	unpricedLabel?: string;
 }
 
 export function StageProgressLedger(
-	{ stages, hideOrdinals, showSeats, currency }: StageProgressLedgerProps,
+	{ stages, hideOrdinals, showSeats, currency, unpricedLabel }: StageProgressLedgerProps,
 ): JSX.Element | null {
 	if (!stages.length) return null;
 
@@ -113,9 +128,11 @@ export function StageProgressLedger(
 							: `${stage.openSeats} of ${stage.seatsTotal} seats open`,
 					);
 				}
+				for (const flag of stage.flags ?? []) facts.push(FLAG_WORDS[flag]);
+				const unpriced = unpricedLabel !== undefined && !(stage.price.max > 0);
 
 				const expandable = !!stage.deliverables?.length || !!stage.skills.length ||
-					(hasSeats && stage.seatKind === "roles");
+					(hasSeats && stage.seatKind === "roles") || !!stage.description || facts.length > 0;
 
 				return (
 					<li class="evp-track__item" key={stage.id} id={`stage-${stage.id}`}>
@@ -155,13 +172,17 @@ export function StageProgressLedger(
 								*/
 								}
 								<span class="evp-track__price">
-									<MoneyView
-										minor={toMinorUnits(stage.price.min, currency ?? "USD") ?? 0}
-										currency={currency ?? "USD"}
-										size="key"
-										hideOrigin
-									/>
-									<span class="evp-track__priceunit">/ ticket</span>
+									{unpriced ? <span class="evp-track__priceunit">{unpricedLabel}</span> : (
+										<>
+											<MoneyView
+												minor={toMinorUnits(stage.price.min, currency ?? "USD") ?? 0}
+												currency={currency ?? "USD"}
+												size="key"
+												hideOrigin
+											/>
+											<span class="evp-track__priceunit">/ ticket</span>
+										</>
+									)}
 								</span>
 								{expandable && (
 									<Icon
@@ -182,7 +203,7 @@ export function StageProgressLedger(
 							}
 							<div class="evp-track__reveal">
 								<div class="evp-track__detail">
-									<p class="evp-track__desc">{stage.description}</p>
+									{stage.description && <p class="evp-track__desc">{stage.description}</p>}
 									{facts.length > 0 && <MetaLine items={facts} class="evp-track__facts" />}
 
 									{stage.revisions && (

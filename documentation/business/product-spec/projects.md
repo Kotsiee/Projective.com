@@ -331,34 +331,52 @@ say "Starts when <stage> completes", then "Opens <date>" once the day is known.
 
 A stepper would impose an order on decisions that have none, and would hide from the client how
 much is left. The setup ladder measures progress instead, and its **required** subset (title, type,
-pricing, one staffing answer) is the narrower gate that opens Preview — so a project can read well
-short of 100% and still be previewable.
+pricing, one staffing answer) is the narrower gate that opens Publish — so a project can read well
+short of 100% and still be published. Preview is never gated: the client may see the brief as
+freelancers will at any point of the draft, and the preview names the required steps still open,
+without blocking (Decision #777).
 
 **A one-off without milestones relaxes the staffing answer** (2026-09-21). A one-off that does not
 break into stages — a Direct Deliverable staffed by roles, or a flat one-off priced on its single
 stage — is one fixed piece of work, and a client may hire a single freelancer against the brief
 with no team assembled at all. So its **Team roles are optional**: the ladder keeps the row (its
-length does not change with the shape) but no longer gates Preview on it, and the section says so
+length does not change with the shape) but no longer gates Publish on it, and the section says so
 rather than implying an omission. The project-level **Timeline preset** is absent on that shape for
 the same reason — it describes how stages run against one another, and there is no run. A pipeline
 that merely has one stage so far is not this: it is a run that has not been built yet, and the form
 keeps asking (`teamRolesRequired` / `timelinePresetApplies`, `packages/types/projects/setup.ts`).
 
-**The live preview and escrow panel** (Decision #671). Beside the configuration, a panel shows the
-engagement as its two sides will meet it, redrawn from the draft on every edit before anything is
-saved: the title with its type, currency and visibility; the price per ticket (or for the
-engagement); each stage on a vertical escrow timeline with its price and when its money is held
-(before work starts, as it opens under the Chain Reaction, or when the client funds it); the sum
-held before any work starts; and the protections that always apply — the agreement in force, No
-hold no work, and Fair Exit. A **Client / Freelancer** switch reads the same figures from either
-side: the client funds each stage's price plus the 3.5% service fee, shown as one total with the fee
-inside it, and the payee is released that price less the stage commission (12%, 10%, then 8% as work with
-the same client adds up), truncated to the minor unit (`finance-model.md` §1.1). The
-Freelancer side adds one line on team splits: a team is paid as one payee and divides its net by its
-own split rule, which the client's form never sets, so the panel states the rule and invents no
-split. It is a view and edits nothing. From 1280px it is docked in the frame's right panel, whose
-toggle in the header collapses it (the frame remembers the choice); below that the same toggle opens
-it as a drawer. A personal project, having no money, has no panel.
+**The live preview and escrow panel** (Decisions #671, #777). Beside the configuration, a panel shows
+the engagement as the client will pay for it, redrawn from the draft on every edit before anything is
+saved. It is the client's own view: it carries no switch to the freelancer's side, which would read
+as a different editor. In order:
+
+- **The live card**: the title with its type, currency and visibility, and the price per ticket (or
+  for the engagement) with the service fee inside it.
+- **Before you publish**, on a draft: the setup ladder's steps, each done or not, the optional ones
+  said to be optional. An open step takes the client to its section.
+- **What you pay**: **Pay now**, the sum held in escrow before any work starts; **Pay later**, held as
+  each later stage opens under the Chain Reaction or when the client funds it, and released only when
+  the client approves that stage's work; the **base price** the client set; the **service fees**
+  (3.5% of each stage, at most £50, how many stages reach the cap); and the total. Every figure
+  already includes the fee (`finance-model.md` §1.1).
+- **Each stage** on a vertical escrow timeline with its price and when its money is held.
+- **Fees**. The payee is released each price less the stage commission (12%, 10%, then 8% as work with
+  the same client adds up, at least £1 a stage), truncated to the minor unit. Card processing is
+  stated as covered by Projective: it is never passed to the client or the freelancer, so it offers
+  no choice. The commission offers one aid, not a choice of who pays it: **I cover it** shows, stage
+  by stage, the price at which a freelancer new to this client still receives the base price after
+  the commission, what the client would then fund, and **Use these prices**, which writes those
+  prices into the draft (with Undo). The commission is still taken from the payee at release; the
+  aid only raises the price. A stage whose price is frozen by an onboarded seat (§Stage Management 4)
+  keeps it. A team is paid as one payee and divides its net by its own split rule, which the client's
+  form never sets, so the panel invents no split.
+- **Protections** that always apply, folded into one line until opened: the agreement in force, No
+  hold no work, and Fair Exit.
+
+From 1280px the panel is docked in the frame's right panel, whose toggle in the header collapses it
+(the frame remembers the choice); below that the same toggle opens it as a drawer. A personal
+project, having no money, has no panel.
 
 **One-press stage structures** (Decision #671). Above the stages the client may type one total and
 press a structure — **Single delivery** (100%), **Kickoff and delivery** (50 / 50) or **Three

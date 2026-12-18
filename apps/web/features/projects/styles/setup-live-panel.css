@@ -1,12 +1,13 @@
 /*
- * setup-live-panel.css — the owner's live escrow preview on `/projects/[slug]/details`
+ * setup-live-panel.css — the owner's live preview on `/projects/[slug]/details`
  * (`SetupLivePanel.island.tsx`), docked in the middle-nav frame's right panel from 1280px and in a
- * drawer below.
+ * drawer below. The listing inspector's counterpart (Decision #777): live card, checklist, money.
  *
- * Pure CSS + strict BEM, token-only. The panel sits on the frame's own panel surface, so nothing in it
- * is boxed (§B.4 anti-card): regions are separated by spacing, the stage rail by its own connector,
- * and the protection list and the start line by one hairline each. Figures are tabular so a price
- * changing under the owner's typing never shifts its neighbours.
+ * Pure CSS + strict BEM, token-only. The panel sits on the frame's own panel surface. One region is
+ * set apart by tone, the live card, because it is a picture of the engagement rather than a fact about
+ * it (separation by tonal tint, §B.4); nothing else is boxed. The breakdown's groups, the stage rail and
+ * the fees are separated by spacing and one hairline each. Figures are tabular so a price changing under
+ * the owner's typing never shifts its neighbours.
  */
 
 /* #region Panel */
@@ -23,13 +24,6 @@
 	gap: var(--space-6);
 }
 
-.psu-live__head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-}
-
 .psu-live__caption {
 	color: var(--text-secondary);
 	font-size: var(--text-xs);
@@ -37,42 +31,13 @@
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 }
-/* #endregion */
 
-/* #region Snapshot */
-.psu-live__snapshot {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-}
-
-.psu-live__title {
-	margin: 0;
+.psu-live__section {
+	margin: 0 0 var(--space-3);
 	color: var(--on-surface);
-	font-size: var(--text-lg);
+	font-size: var(--text-sm);
 	font-weight: var(--fw-semibold);
 	line-height: var(--leading-tight);
-	overflow-wrap: anywhere;
-}
-
-.psu-live__title[data-empty],
-.psu-live-step__name[data-empty] {
-	color: var(--text-secondary);
-}
-
-.psu-live__meta {
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
-}
-
-.psu-live__total {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	margin-block-start: var(--space-3);
-	font-variant-numeric: tabular-nums;
 }
 
 .psu-live__label {
@@ -93,17 +58,220 @@
 	font-size: var(--text-xs);
 	white-space: nowrap;
 }
+
+.psu-live__note {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+}
+
+.psu-live__breakdown {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1);
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A figure and the punctuation after it, kept on one line. */
+.psu-live__keep {
+	white-space: nowrap;
+}
+
+/* An inline text action (View terms, Undo): a word in the sentence, pressed by scale alone. */
+.psu-live__action {
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--on-surface);
+	font: inherit;
+	font-weight: var(--fw-medium);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+	cursor: pointer;
+}
+
+.psu-live__action:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+/* #endregion */
+
+/* #region Live card */
+/*
+ * The live card stands on a tonal well one step up the ramp from the panel, the same separation the
+ * listing inspector gives its live card: a solid tone, no border, no shadow.
+ */
+.psu-live-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--surface-2);
+}
+
+/* High contrast flattens the surface ramp, so the well keeps its edge as a firm contour instead. */
+:root[data-contrast="high"] .psu-live-card {
+	box-shadow: inset 0 0 0 1px var(--hairline-strong-color);
+}
+
+@media (forced-colors: active) {
+	.psu-live-card {
+		border: 1px solid CanvasText;
+	}
+}
+
+.psu-live-card__title {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-lg);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-tight);
+	overflow-wrap: anywhere;
+}
+
+.psu-live-card__title[data-empty],
+.psu-live-step__name[data-empty] {
+	color: var(--text-secondary);
+}
+
+.psu-live-card__meta {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.psu-live-card__total {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin-block-start: var(--space-3);
+	font-variant-numeric: tabular-nums;
+}
+/* #endregion */
+
+/* #region Checklist */
+/* The listing inspector's publish checklist (`cat-ws-ready`), row for row. */
+.psu-live-ready__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.psu-live-ready__item,
+.psu-live-ready__jump {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.psu-live-ready__item[data-done="true"] {
+	color: var(--on-surface);
+}
+
+.psu-live-ready__jump {
+	inline-size: 100%;
+	padding: 0;
+	border: none;
+	background: transparent;
+	font-family: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.psu-live-ready__jump:hover .psu-live-ready__label {
+	color: var(--on-surface);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
+.psu-live-ready__jump:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.psu-live-ready__meta {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+}
+
+.psu-live-ready__meta::before {
+	content: "· ";
+}
+/* #endregion */
+
+/* #region What you pay */
+.psu-live-pay {
+	display: flex;
+	flex-direction: column;
+}
+
+.psu-live-pay__group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.psu-live-pay__group + .psu-live-pay__group {
+	margin-block-start: var(--space-3);
+	padding-block-start: var(--space-3);
+	border-block-start: var(--hairline);
+}
+
+.psu-live-pay__row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.psu-live-pay__label {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.psu-live-pay__name {
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.psu-live-pay__row[data-total] .psu-live-pay__name {
+	font-weight: var(--fw-medium);
+}
+
+.psu-live-pay__note {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+}
+
+.psu-live-pay__figure {
+	flex: none;
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.psu-live-pay > .psu-live__note {
+	margin-block-start: var(--space-2);
+}
 /* #endregion */
 
 /* #region Stage rail */
-.psu-live__section {
-	margin: 0 0 var(--space-3);
-	color: var(--on-surface);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-semibold);
-	line-height: var(--leading-tight);
-}
-
 .psu-live-rail {
 	display: flex;
 	flex-direction: column;
@@ -182,107 +350,191 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.psu-live-step__meta,
-.psu-live__note {
+.psu-live-step__meta {
 	margin: 0;
 	color: var(--text-secondary);
 	font-size: var(--text-xs);
 	line-height: var(--leading-snug);
 }
+/* #endregion */
 
-.psu-live-step__breakdown {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--space-1);
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-	font-variant-numeric: tabular-nums;
-}
-
-.psu-live__start {
+/* #region Fees */
+.psu-live-fees {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
+}
+
+.psu-live-fee {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+}
+
+.psu-live-fee + .psu-live-fee {
+	margin-block-start: var(--space-3);
 	padding-block-start: var(--space-3);
 	border-block-start: var(--hairline);
 }
 
-.psu-live__start-row {
+.psu-live-fee__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	inline-size: 100%;
+}
+
+.psu-live-fee__name {
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+/* A fee nobody can choose about: a fact with a lock, never a control drawn disabled. */
+.psu-live-fee__fixed {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+}
+
+.psu-live-cover {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.psu-live-cover__row {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
 	gap: var(--space-3);
+	font-size: var(--text-xs);
+}
+
+.psu-live-cover__name {
+	min-inline-size: 0;
+	color: var(--on-surface);
+	overflow-wrap: anywhere;
+}
+
+.psu-live-cover__figures {
+	display: inline-flex;
+	flex: none;
+	align-items: baseline;
+	gap: var(--space-1);
+	color: var(--text-secondary);
 	font-variant-numeric: tabular-nums;
+}
+
+.psu-live-cover__locked {
+	color: var(--text-secondary);
 }
 /* #endregion */
 
 /* #region Protections */
-.psu-live__protections {
-	display: flex;
-	flex-direction: column;
-	margin: 0;
-	padding: 0;
-	list-style: none;
+.psu-live-terms {
 	border-block-start: var(--hairline);
 }
 
-.psu-live-guard {
+.psu-live-terms__summary {
 	display: flex;
+	align-items: flex-start;
 	gap: var(--space-2);
 	padding-block: var(--space-3);
+	list-style: none;
+	cursor: pointer;
 }
 
-.psu-live-guard__icon {
+.psu-live-terms__summary::-webkit-details-marker {
+	display: none;
+}
+
+.psu-live-terms__icon {
 	flex: none;
 	display: inline-flex;
 	color: var(--text-secondary);
-	font-size: var(--icon-sm);
 }
 
-.psu-live-guard__text {
-	margin: 0;
+.psu-live-terms__heads {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
+.psu-live-terms__title {
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+.psu-live-terms__meta {
 	color: var(--text-secondary);
 	font-size: var(--text-xs);
 	line-height: var(--leading-snug);
 }
 
-.psu-live-guard__name {
-	color: var(--on-surface);
-	font-weight: var(--fw-medium);
+.psu-live-terms__caret {
+	flex: none;
+	color: var(--text-secondary);
+	transition: transform var(--dur-medium) var(--spring-standard);
 }
 
-.psu-live-guard__action {
-	padding: 0;
-	border: none;
-	background: transparent;
-	color: var(--on-surface);
-	font: inherit;
-	font-weight: var(--fw-medium);
-	text-decoration: underline;
-	text-underline-offset: 0.15em;
-	cursor: pointer;
+.psu-live-terms[open] .psu-live-terms__caret {
+	transform: rotate(180deg);
 }
 
-.psu-live-guard__action:active {
-	transform: scale(var(--btn-press-scale));
-	transition-duration: var(--dur-press);
+.psu-live-terms__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0 0 var(--space-3) calc(var(--icon-sm) + var(--space-2));
+	list-style: none;
+}
+
+.psu-live-terms__item {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
 }
 /* #endregion */
 
 /* #region Motion */
 @media (prefers-reduced-motion: reduce) {
-	.psu-live-guard__action,
-	.psu-live-guard__action:active {
+	.psu-live__action,
+	.psu-live__action:active,
+	.psu-live-ready__jump,
+	.psu-live-ready__jump:active {
 		transform: none;
+		transition: none;
+	}
+
+	.psu-live-terms__caret {
 		transition: none;
 	}
 }
 
-:root[data-motion="reduced"] .psu-live-guard__action,
-:root[data-motion="reduced"] .psu-live-guard__action:active {
+:root[data-motion="reduced"] .psu-live__action,
+:root[data-motion="reduced"] .psu-live__action:active,
+:root[data-motion="reduced"] .psu-live-ready__jump,
+:root[data-motion="reduced"] .psu-live-ready__jump:active {
 	transform: none;
+	transition: none;
+}
+
+:root[data-motion="reduced"] .psu-live-terms__caret {
 	transition: none;
 }
 /* #endregion */

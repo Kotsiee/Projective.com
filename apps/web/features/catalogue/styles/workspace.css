@@ -184,9 +184,28 @@
 	text-transform: uppercase;
 }
 
+/*
+ * The live card stands on a tonal well one step up the ramp from the panel (Decision #777): it is a
+ * picture of the feed card, so it is set apart from the rail's own facts by tone, never by a border or
+ * a shadow around a card. The project setup rail's live card (`psu-live-card`) stands on the same well.
+ */
 .cat-ws-card__frame {
+	padding: var(--space-3);
+	border-radius: var(--radius-lg);
+	background: var(--surface-2);
 	pointer-events: none;
 	user-select: none;
+}
+
+/* High contrast flattens the surface ramp, so the well keeps its edge as a firm contour instead. */
+:root[data-contrast="high"] .cat-ws-card__frame {
+	box-shadow: inset 0 0 0 1px var(--hairline-strong-color);
+}
+
+@media (forced-colors: active) {
+	.cat-ws-card__frame {
+		border: 1px solid CanvasText;
+	}
 }
 
 .cat-ws-ready {

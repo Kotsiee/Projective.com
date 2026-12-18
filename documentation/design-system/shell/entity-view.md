@@ -145,7 +145,12 @@ role headline. Then title · one inline meta line (live stage · classification 
 summary · the seller line, whose score jumps to the client reviews below.
 The body is a two-column details ledger (type · current stage · stage count · open seats · posted
 by), the roles being hired as ONE inline meta line, and the stage run on the §D.8.1 timeline track
-with its seat facts and open roles shown. The conversion rail is `ProjectLane` in the END column,
+with its seat facts and open roles shown. Each stage's disclosure opens on its scope, its
+deliverables (the stage's default checklist) and its skills, and its facts line adds the stage's own
+terms as middot text, never tags: "NDA required", "Funded as the stage before is approved", and "Runs
+alongside X" for a parallel stage. A stage with no price yet reads "Price not set" in the price slot
+rather than a zero, since the owner's preview opens any draft (Decision #777); the preview's notice
+names the required setup steps still open and links back to Details. The conversion rail is `ProjectLane` in the END column,
 the SAME `.evp-card` as `EntityLane` (D.7.1–D.7.2, Decision #523), built from the same lane parts
 (`lane-parts.tsx`) and carrying no identity band — the client is named once, in the seller line: the
 per-ticket price (the floor, "From", for a pipeline; the fixed amount for a one-off) with the kebab

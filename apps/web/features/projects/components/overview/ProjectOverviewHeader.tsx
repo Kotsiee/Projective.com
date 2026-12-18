@@ -15,9 +15,9 @@ import type { ProjectProvenance } from "../../types/projects-types.ts";
  *
  * Details and Preview are plain links, not the Details ⇄ Preview tab pair `/details` carries: the
  * Overview is not one of those two modes, so drawing it as a tab strip would mark neither as current
- * and imply the page is a third tab of a configuration it is not part of. Preview is drawn only when
- * the engagement may preview (`previewAllowed`); a locked control that does nothing is worse than its
- * absence (root CLAUDE.md §3 gate 11), and `/details` already says what is missing.
+ * and imply the page is a third tab of a configuration it is not part of. Preview is drawn for the
+ * configuring side of any engagement that is not personal, draft or not (Decision #777): it always
+ * opens, and on a draft its own notice says what is still missing.
  *
  * Star stays in the lane header, where it already lives: an action gets one home. Cancel lives there
  * too, and the shell does not render the lane below `--bp-md`, so below it Cancel MOVES into this band

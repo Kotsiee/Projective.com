@@ -273,8 +273,19 @@ export const ProjectStageSchema = z.object({
 	deliverables: z.array(z.string()).optional(),
 	/** The stage's stated delivery time (`5 days`), shown as a stage fact. */
 	turnaround: z.string().optional(),
-	/** A human dependency note (`After Discovery`) — the preceding stage this one follows. */
+	/**
+	 * A human dependency note — the preceding stage this one follows (`After Discovery`), or the one it
+	 * runs alongside (`Runs alongside Discovery`).
+	 */
 	dependency: z.string().optional(),
+	/**
+	 * The stage's own terms an applicant weighs before applying (Decision #777), stated as facts in the
+	 * expanded stage: `nda` — an NDA must be signed for it (the stage's override, else the project's);
+	 * `funded_on_arrival` — its escrow is held the moment the stage before it is approved (the Chain
+	 * Reaction), so the work never waits on the client to fund it. Optional so a fixture or a service
+	 * stage that predates it still parses; absent reads as none.
+	 */
+	flags: z.array(z.enum(["nda", "funded_on_arrival"])).optional(),
 	/**
 	 * The stage's revision allowance (§Stages). Optional so a project pipeline that has never declared
 	 * one simply renders no revision row, rather than claiming zero included rounds.

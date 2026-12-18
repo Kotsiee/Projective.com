@@ -776,9 +776,10 @@ export type ProjectSetupStepKey = z.infer<typeof ProjectSetupStepKey>;
 /**
  * One requirement on the setup ladder — the progress bar's unit.
  *
- * `required` is the narrower set the Preview toggle waits on (Title · Format · Pricing · one staffing
- * step), so a project can read well short of 100% and still be previewable. Conflating the two would
- * make the bar the gate, and an owner would be blocked from previewing by an optional field.
+ * `required` is the narrower set Publish waits on (Title · Format · Pricing · one staffing step), so a
+ * project can read well short of 100% and still be published. Conflating the two would make the bar
+ * the gate, and an owner would be blocked from publishing by an optional field. Preview waits on
+ * nothing (Decision #777): it opens on a draft at any time and names the required steps still open.
  *
  * Named with the domain prefix because `packages/types/workspace/workspace.ts` already exports a
  * DIFFERENT `SetupStep` — an onboarding checklist row, keyed `logo | bio | …` and carrying `note`
@@ -792,7 +793,7 @@ export const ProjectSetupStepSchema = z.object({
 	label: z.string().min(1).max(60),
 	/** Whether this step is satisfied. */
 	done: z.boolean(),
-	/** Whether the Preview toggle waits on it. */
+	/** Whether Publish waits on it. */
 	required: z.boolean(),
 	/** What to do about it, when not done. Shown as the step's hint; `""` once there is nothing to do. */
 	hint: z.string().max(160),
@@ -954,7 +955,10 @@ export const ProjectSetupSchema = z.object({
 	steps: z.array(ProjectSetupStepSchema),
 	/** 0..100, integer. Server-computed so the bar and the gate cannot disagree. */
 	completeness: z.number().int().min(0).max(100),
-	/** Whether every `required` step is done — the Preview toggle's enable gate. */
+	/**
+	 * Whether every `required` step is done — Publish's enable gate. Named for the Preview lock it was
+	 * until Decision #777 opened Preview at any time; nothing gates Preview on it now.
+	 */
 	previewReady: z.boolean(),
 });
 export type ProjectSetup = z.infer<typeof ProjectSetupSchema>;
@@ -1674,7 +1678,7 @@ export function setupCompleteness(steps: readonly ProjectSetupStep[]): number {
 	return Math.round((done / steps.length) * 100);
 }
 
-/** Whether every `required` step is done — the Preview toggle's enable gate. */
+/** Whether every `required` step is done — Publish's enable gate (Preview waits on nothing, #777). */
 export function previewReady(steps: readonly ProjectSetupStep[]): boolean {
 	return steps.every((step) => !step.required || step.done);
 }

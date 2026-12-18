@@ -112,18 +112,6 @@ export function workspaceExitFor(
 	return status === "draft" ? "missing" : "listing";
 }
 
-/**
- * Whether the owner may open `/projects/[slug]/preview`.
- *
- * A draft must finish its required setup steps first — the listing it previews does not exist yet,
- * and a half-configured brief previews as a broken page. A PUBLISHED engagement always previews: the
- * public can already read its listing, so locking the owner out of it (because a stage added later has
- * no price yet) would be the strictest gate exactly where the risk is lowest.
- */
-export function previewAllowed(status: ProjectStatus, previewReady: boolean): boolean {
-	return status === "draft" ? previewReady : true;
-}
-
 /** Whether an engagement has stopped running — its Overview reads as a record, not a queue. */
 export function isClosedStatus(status: ProjectStatus): boolean {
 	return status === "completed" || status === "cancelled";

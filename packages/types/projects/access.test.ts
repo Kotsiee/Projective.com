@@ -3,7 +3,6 @@ import {
 	accessOf,
 	isClosedStatus,
 	landingFor,
-	previewAllowed,
 	type ProjectAccess,
 	workspaceExitFor,
 } from "./access.ts";
@@ -83,15 +82,6 @@ test("only a prospect is moved off a workspace sub-path, and the root agrees wit
 		assertEquals(workspaceExitFor("participant", status), null);
 		const exit = workspaceExitFor("prospect", status);
 		assertEquals(exit, landingFor("prospect", status).kind);
-	}
-});
-
-test("a draft previews only once its ladder is done; a published project always previews", () => {
-	assertFalse(previewAllowed("draft", false));
-	assert(previewAllowed("draft", true));
-	for (const status of PUBLISHED) {
-		assert(previewAllowed(status, false), status);
-		assert(previewAllowed(status, true), status);
 	}
 });
 

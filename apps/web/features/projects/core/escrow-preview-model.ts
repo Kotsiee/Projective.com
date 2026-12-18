@@ -1,5 +1,7 @@
 import {
+	CLIENT_FEE_BP,
 	clientFeeFor,
+	platformFeeFor,
 	publishedFeeTerms,
 	stageFeeBp,
 	stageFeeFor,
@@ -42,9 +44,6 @@ import type { ProjectSetup, ProjectVisibility, StageSetup } from "../types/proje
 // #region Types
 /** The docked panel's element id, which the header band's toggle names in `aria-controls`. */
 export const LIVE_PANEL_ID = "psu-live-panel";
-
-/** Which side of the money the panel is showing. */
-export type PreviewSide = "buyer" | "earner";
 
 /** When a stage's escrow is held, in the panel's own terms. */
 export type StageFunding =
@@ -115,6 +114,17 @@ export interface EscrowPreview {
 	startClientFeeCents: number | null;
 	/** The first band's nets, summed; `null` if unpriced. */
 	startNetCents: number | null;
+	/**
+	 * What the buyer funds for every LATER stage, held as each one opens, service fees included; `null`
+	 * while none of them is priced. With {@link startCents} it makes {@link totalCents}.
+	 */
+	laterCents: number | null;
+	/** The service fees inside {@link laterCents}; `null` while none of those stages is priced. */
+	laterClientFeeCents: number | null;
+	/** The prices the owner set, summed, before any service fee: the base of both fees. */
+	baseTotalCents: number | null;
+	/** How many priced stages pay the capped service fee rather than the full rate. */
+	cappedFeeCount: number;
 	/** How many stages still have no price. */
 	unpricedCount: number;
 }
@@ -201,6 +211,7 @@ export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
 	});
 
 	const first = stages.filter((s) => s.funding === "before_start");
+	const later = stages.filter((s) => s.funding !== "before_start");
 	const type = projectTypeOf(setup.format, setup.structure);
 	const draft = setup.status === "draft";
 
@@ -219,8 +230,18 @@ export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
 		startCents: sumPriced(first.map((s) => s.buyerCents)),
 		startClientFeeCents: sumPriced(first.map((s) => s.clientFeeCents)),
 		startNetCents: sumPriced(first.map((s) => s.netCents)),
+		laterCents: sumPriced(later.map((s) => s.buyerCents)),
+		laterClientFeeCents: sumPriced(later.map((s) => s.clientFeeCents)),
+		baseTotalCents: sumPriced(stages.map((s) => s.priceCents)),
+		cappedFeeCount: stages.filter((s) => feeIsCapped(s.priceCents, s.clientFeeCents)).length,
 		unpricedCount: stages.filter((s) => s.priceCents === null).length,
 	};
+}
+
+/** Whether a stage's service fee is the per-stage cap rather than the full rate on its price. */
+function feeIsCapped(priceCents: number | null, clientFeeCents: number | null): boolean {
+	if (priceCents === null || clientFeeCents === null) return false;
+	return clientFeeCents < platformFeeFor(priceCents, CLIENT_FEE_BP);
 }
 // #endregion
 

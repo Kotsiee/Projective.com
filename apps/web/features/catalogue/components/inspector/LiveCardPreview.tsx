@@ -14,7 +14,9 @@ const noop = () => {};
  * `ProductCard` (explore's own stylesheet), fed by the same `listingCardItem` adapter discovery
  * uses, so it changes on every keystroke and cannot drift from the feed. It is a picture, not a
  * control: the card is `aria-hidden` and inert, every link and button in it leaves the tab order,
- * selecting it does nothing, and a visually hidden sentence says what it shows.
+ * selecting it does nothing, and a visually hidden sentence says what it shows. It stands on a tonal
+ * well, so the picture reads apart from the rail's own facts (Decision #777); the project setup rail's
+ * live card stands on the same one.
  */
 export function LiveCardPreview(
 	props: { item: ServiceItem | ProductItem; idBase: string },

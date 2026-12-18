@@ -273,8 +273,9 @@ Each new `@projective/ui` component lands with its `DESIGN_SYSTEM.md` §C.1 rost
    listing.
 2. **Live card.** `LiveCardPreview` renders the real `ServiceCard` / `ProductCard` from
    `listingCardItem(workspace.draft.value)`, so it updates on every keystroke. It lives in the
-   **panel**, never a third sticky column. Below 1280 the header's "Card" button opens the same body
-   in a `Drawer`.
+   **panel**, never a third sticky column, in a `--surface-2` well that sets the card off from the
+   panel without a border (Decision #777; the project setup rail's card sits in the same well).
+   Below 1280 the header's "Card" button opens the same body in a `Drawer`.
 3. **Full buyer simulation.**
    - `/catalogue/[id]/simulate` is a dashboard route with `chrome: "bare"`. It reads
      `CatalogueBackendService.previewView(slug, actor)`, an owner-RLS read of the **draft** built

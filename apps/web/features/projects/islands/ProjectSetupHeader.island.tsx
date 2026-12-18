@@ -6,7 +6,7 @@ import { Icon } from "@projective/ui/icons";
 import { TabStrip, type TabStripLinkItem, useMediaQuery } from "@projective/ui/navigation";
 import { outstandingSteps } from "../types/projects-types.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
-import { previewAllowed, pricedStages } from "@projective/types/projects";
+import { pricedStages } from "@projective/types/projects";
 import { currentSetup, setupDraft } from "../core/setup-state.ts";
 import { jumpToStep, nextSetupStep, remainingSteps, stepHref } from "../core/setup-progress.ts";
 import { LIVE_PANEL_ID } from "../core/escrow-preview-model.ts";
@@ -39,13 +39,11 @@ import {
  * surface at the matching section instead. At 100% it has nothing left to do and says so, so it is
  * `aria-disabled` rather than a press that silently does nothing (root CLAUDE.md §3 gate 11).
  *
- * **On a draft, Preview is rendered and LOCKED, not hidden, while the required steps are outstanding**
- * (`previewAllowed`; a published engagement always previews, its listing being public already). Removing
- * it would hide the path to publishing; locking it and naming what is missing teaches that path. The
- * lock is `aria-disabled` rather than the native `disabled` attribute deliberately: a natively
- * disabled control is unfocusable and, in most engines, suppresses the pointer events its own tooltip
- * needs — so the one explanation of why it cannot be used would be unreachable by exactly the people
- * who need it most. Activation is refused in the handler instead.
+ * **Preview always opens** (Decision #777, replacing #144's lock on a draft), as the listing
+ * workspace's does: an owner learns more from their half-written brief as applicants would read it than
+ * from a locked tab. What is still missing is stated, never enforced: the ring beside it, the tab's
+ * accessible name ("3 required steps left") and the preview page's own notice, which links back here.
+ * Publish is the step that waits on the required ones (`ProjectSetupRig`).
  *
  * **On Details, the band ends with the live preview's toggle** (`SetupLivePanel`, the frame's right
  * panel). From 1280px it docks and undocks the panel and the choice is remembered (the shell's one
@@ -76,11 +74,10 @@ export default function ProjectSetupHeader(
 	const remaining = remainingSteps(live.steps);
 	const next = nextSetupStep(live.steps);
 	const complete = next === null;
-	// A published engagement always previews — its listing is already public (Decision #144).
-	const locked = !previewAllowed(live.status, live.previewReady);
-	const lockReason = outstanding.length > 0
-		? `Preview opens once you finish: ${outstanding.map((s) => s.label).join(" · ")}`
-		: "Preview is not available yet.";
+	// Preview opens at any time (Decision #777); on a draft the tab's name says what is still open.
+	const previewHint = live.status === "draft" && outstanding.length > 0
+		? `${outstanding.length} required ${outstanding.length === 1 ? "step" : "steps"} left`
+		: undefined;
 	// Once published, completeness stops being a percentage and becomes the list of what to fix.
 	const published = live.status !== "draft";
 	const fixes = published ? outstandingFixes(live) : [];
@@ -91,8 +88,8 @@ export default function ProjectSetupHeader(
 			key: "preview" as const,
 			label: "Preview",
 			href: `${base}/preview`,
-			icon: <Icon name={locked ? "lock" : "eye"} />,
-			lockedReason: locked ? lockReason : undefined,
+			icon: <Icon name="eye" />,
+			hint: previewHint,
 		}]),
 	];
 

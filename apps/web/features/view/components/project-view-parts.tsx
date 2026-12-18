@@ -80,15 +80,29 @@ export function ProjectHero(
  * `eye` glyph and a link back to Details. No fill, no border, no dismiss — it is a fact about the
  * page, not an alert, and a box around it would be static content in a container (§B.9.7). It is a
  * `role="note"` rather than a live region: it is there on arrival and never changes.
+ *
+ * Preview opens on a draft at any time (Decision #777), so on a draft with required steps still open
+ * the same sentence says what the page is still missing — a completeness note that never holds the
+ * brief back, in the same register, linked to Details where those steps are.
  */
-export function PreviewNotice({ editHref }: { editHref?: string }): JSX.Element {
+export function PreviewNotice(
+	{ editHref, gaps = [] }: { editHref?: string; gaps?: readonly string[] },
+): JSX.Element {
 	return (
 		<p class="evp-previewnote" role="note">
 			<Icon name="eye" size="sm" class="evp-previewnote__icon" aria-hidden />
 			<span class="evp-previewnote__text">
-				This is how freelancers and applicants evaluate your project brief.
+				{gaps.length > 0
+					? `A draft: this is how freelancers will see your brief. Before you can publish it, finish ${
+						gaps.join(" · ")
+					}.`
+					: "This is how freelancers and applicants evaluate your project brief."}
 			</span>
-			{editHref && <a class="evp-previewnote__link" href={editHref}>Edit details</a>}
+			{editHref && (
+				<a class="evp-previewnote__link" href={editHref}>
+					{gaps.length > 0 ? "Finish in Details" : "Edit details"}
+				</a>
+			)}
 		</p>
 	);
 }
@@ -98,7 +112,10 @@ export function PreviewNotice({ editHref }: { editHref?: string }): JSX.Element 
 /**
  * The project's evaluation body, in the order every archetype keeps after the hero: the
  * classification-tailored details ledger (the roles the brief is hiring for are one of its rows), then
- * the stage run on the shared timeline track (§D.8.1) with its seat facts shown.
+ * the stage run on the shared timeline track (§D.8.1): each stage a native disclosure holding its scope,
+ * its deliverables (the stage's default checklist), its seats or roles, and its own terms — an NDA, and
+ * escrow held as the stage before is approved (Decision #777). A stage not priced yet says so rather
+ * than printing a zero, since a draft previews before it is finished.
  *
  * It carries NO price and NO apply control on desktop — the offer has exactly one home (§D.7.3).
  */
@@ -127,6 +144,7 @@ export function ProjectBody(
 						hideOrdinals={isOneOff && project.stages.length === 1}
 						showSeats
 						currency={projectCurrency(project)}
+						unpricedLabel="Price not set"
 					/>
 				</Section>
 			)}

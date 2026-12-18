@@ -126,6 +126,12 @@ export interface EntityViewPageProps {
 	/** The owner's Details page — where the preview notice sends them to change what they see. */
 	editHref?: string;
 	/**
+	 * A draft's required setup steps still open, by label (Decision #777). Preview opens at any time, so
+	 * the notice says what the page is still missing and the brief is never held back by it; empty or
+	 * absent once nothing is outstanding.
+	 */
+	previewGaps?: readonly string[];
+	/**
 	 * The viewer is a restricted (13–17) account (Decision #192): the lane and its body block say why
 	 * there is nothing to buy, book or apply for, instead of offering it.
 	 */
@@ -155,6 +161,7 @@ export function EntityViewPage(
 		unavailable = false,
 		mode = "public",
 		editHref,
+		previewGaps,
 		restricted = false,
 		simulation = false,
 		intent = null,
@@ -244,7 +251,7 @@ export function EntityViewPage(
 					{simulation
 						? <SimulationBanner />
 						: preview
-						? <PreviewNotice editHref={editHref} />
+						? <PreviewNotice editHref={editHref} gaps={previewGaps} />
 						: <BackLink ctx={ctx} placement="page" />}
 					{!project && <MetaLine items={meta} />}
 				</div>

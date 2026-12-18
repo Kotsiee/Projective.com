@@ -304,7 +304,9 @@ with one job:
    refuses Save and Publish with one sentence for an empty project name, an unnamed stage, an empty
    task-list step or an unnamed role. Autosave-on-blur skips silently instead of painting the form.
 3. **The publish gate.** The setup ladder's `required` rows (§4, Readiness ladder): `previewReady`
-   must be true before `publishSetup` sends `status: 'active'`, and the same flag unlocks Preview.
+   must be true before `publishSetup` sends `status: 'active'`. It keeps its historical name but no
+   longer gates Preview, which opens any draft and names the required steps still open (Decision
+   #777).
 
 Severity is never a colour key. The theme has token backing for exactly two gate ramps
 (`--fld-required-*` danger, `--fld-gate-*` warning); inventing more breaches `DESIGN_SYSTEM.md`

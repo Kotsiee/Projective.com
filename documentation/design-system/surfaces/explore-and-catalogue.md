@@ -125,8 +125,12 @@ _Decision #770. The rules are `PRODUCT_SPEC.md` §Reputation & Discovery 2; the 
   **Promote** button only when one can start, an outlined neutral **Stop promotion** or **Cancel
   promotion** while one is open. A `SelectButton` appears only where there is more than one way to pay or
   place to show it; "Clicks to buy" is a `NumberInput`, and the sentence above the button states the price,
-  the total and what comes back unused. The last one's figures stay after it ends. Dev axis
-  `promotionState`.
+  the total and what comes back unused. The last one's figures stay after it ends. The panel renders
+  nothing, not even a heading, until its read answers, and nothing at all when no route to a
+  promotion is open (`canEverPromote`: no live one, no plan entitlement, no earned allowance, no paid
+  clicks, no sale share), so a seller never meets a section they cannot use (Decision #777). Dev axis
+  `promotionState`. The live card above it sits in a `--surface-2` well (`.cat-ws-card__frame`), which
+  gains an inset `--hairline-strong-color` contour under high contrast.
 - **`PromotionsBlock`** (Settings → Privacy, anchor `promotions`): a `SettingsBlock` that says what promoted
   listings are. The **Use my activity** switch renders only while activity is used; otherwise a sentence says
   it is not, since a switch that did nothing would be a control that lies (§3 gate 11).

@@ -997,6 +997,43 @@ function acceptsApplications(
 		(stage.status === "open" || stage.status === "assigned" || stage.status === "in_progress");
 }
 
+/**
+ * The stage's own terms an applicant weighs (Decision #777): an NDA (the stage's override, else the
+ * project's), and its escrow held the moment the stage before it is approved — a Chain Reaction on a
+ * stage that follows another, since the first band is held before any work starts.
+ */
+function stageFlags(
+	stage: {
+		nda_required?: boolean | null;
+		chain_reaction?: boolean | null;
+		parallel: boolean | null;
+	},
+	project: { nda_required?: boolean | null },
+	index: number,
+): NonNullable<ProjectStage["flags"]> {
+	const flags: NonNullable<ProjectStage["flags"]> = [];
+	if (stage.nda_required ?? project.nda_required ?? false) flags.push("nda");
+	if (index > 0 && !stage.parallel && stage.chain_reaction !== false) {
+		flags.push("funded_on_arrival");
+	}
+	return flags;
+}
+
+/**
+ * A stage's default checklist as the deliverables its expanded row lists: the text of each
+ * `{ id, text }` the column holds. The column is `jsonb` with no shape constraint, so anything else is
+ * skipped rather than trusted. The text is public copy already: `security.tg_refuse_public_pii` guards
+ * the column on every write.
+ */
+function stageDeliverables(tasks: unknown): string[] | undefined {
+	if (!Array.isArray(tasks)) return undefined;
+	const texts = tasks
+		.map((task) => (task && typeof task === "object" ? (task as { text?: unknown }).text : null))
+		.filter((text): text is string => typeof text === "string" && text.trim() !== "")
+		.map((text) => text.trim());
+	return texts.length > 0 ? texts : undefined;
+}
+
 function projectViewFor(
 	catalog: Catalog,
 	item: Extract<ExploreItem, { type: "projects" }>,
@@ -1060,7 +1097,13 @@ function projectViewFor(
 			roles: roleList,
 			price,
 			skills: (s.skills ?? []).map(resolveSkill),
-			dependency: i > 0 && !s.parallel ? `After ${stages[i - 1].name}` : undefined,
+			deliverables: stageDeliverables(s.default_tasks),
+			dependency: i === 0
+				? undefined
+				: s.parallel
+				? `Runs alongside ${stages[i - 1].name}`
+				: `After ${stages[i - 1].name}`,
+			flags: stageFlags(s, row, i),
 		};
 	});
 

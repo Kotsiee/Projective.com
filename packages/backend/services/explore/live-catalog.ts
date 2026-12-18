@@ -332,6 +332,8 @@ export interface ProjectRow {
 	currency: string;
 	budget_type: string | null;
 	budget_amount_cents: number | null;
+	/** Whether an NDA governs the work — the default a stage's own `nda_required` overrides. */
+	nda_required?: boolean | null;
 	created_at: string;
 }
 
@@ -351,6 +353,12 @@ export interface StageRow {
 	parallel: boolean | null;
 	/** Whether the stage is hiring at all — `projects.apply_to_project` refuses a stage with it off. */
 	hire_trigger_active: boolean | null;
+	/** The stage's NDA override: `null` inherits the project's. Optional so an older fixture parses. */
+	nda_required?: boolean | null;
+	/** The Chain Reaction: hold this stage's escrow the moment the one before it is approved. */
+	chain_reaction?: boolean | null;
+	/** The stage's default checklist, `[{ id, text }]`: what a ticket on it delivers. */
+	default_tasks?: unknown;
 }
 
 /** A named staffing role on a public project's stage. */
@@ -997,9 +1005,9 @@ export function setCatalogBudgetForTesting(
  * mirror the first time one of them gained a column.
  */
 const PROJECT_COLUMNS =
-	"id, slug, owner_user_id, owner_team_id, client_business_id, title, description_text, format, structure_variation, currency, budget_type, budget_amount_cents, created_at";
+	"id, slug, owner_user_id, owner_team_id, client_business_id, title, description_text, format, structure_variation, currency, budget_type, budget_amount_cents, nda_required, created_at";
 const STAGE_COLUMNS =
-	"id, project_id, name, slug, description_text, sort_order, status, skills, unit_price_cents, seat_count, seat_limit, parallel, hire_trigger_active";
+	"id, project_id, name, slug, description_text, sort_order, status, skills, unit_price_cents, seat_count, seat_limit, parallel, hire_trigger_active, nda_required, chain_reaction, default_tasks";
 const STAFFING_ROLE_COLUMNS =
 	"id, project_stage_id, role_title, quantity, budget_amount_cents, skills, allow_proposals";
 const OPEN_SEAT_COLUMNS =

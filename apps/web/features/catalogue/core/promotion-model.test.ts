@@ -5,6 +5,7 @@ import {
 	promotionStateOf,
 } from "@projective/types/catalogue";
 import {
+	canEverPromote,
 	chosenOf,
 	clicksToBuy,
 	flightFigures,
@@ -178,6 +179,39 @@ test("words — a date, and the plan a seller needs", () => {
 	assertEquals(promotionEndLabel("not a date"), "");
 	assertEquals(promotionPlanName("team"), "Pro Team");
 	assertEquals(promotionPlanName("user"), "Pro");
+});
+
+test("canEverPromote — no plan, Standing, offer or open flight means no section (#777)", () => {
+	// The fixture is a seller on no plan, below Trusted, with nothing for sale: hidden, draft or not.
+	assertEquals(canEverPromote(REAL), false);
+	assertEquals(canEverPromote({ ...REAL, published: true }), false);
+	assertEquals(canEverPromote({ ...REAL, entitled: true }), true);
+	assertEquals(canEverPromote({ ...REAL, earned: { ...REAL.earned, perQuarter: 1 } }), true);
+	assertEquals(
+		canEverPromote({
+			...REAL,
+			paid: { priceMinor: 30, currency: "GBP", minClicks: 20, maxClicks: 500 },
+		}),
+		true,
+	);
+	assertEquals(
+		canEverPromote({ ...REAL, saleShare: { commissionBp: 2000, withinDays: 30 } }),
+		true,
+	);
+	// A flight already open stays stoppable after a plan lapses.
+	assertEquals(canEverPromote({ ...REAL, live: FLIGHT }), true);
+	// The Dev Context Switcher's states agree: only its not_entitled hides the section.
+	const sims: PromotionSimulation[] = [
+		"not_entitled",
+		"available",
+		"earned",
+		"quality",
+		"plan_wait",
+	];
+	assertEquals(
+		sims.map((sim) => canEverPromote(simulatePromotion(REAL, sim, NOW))),
+		[false, true, true, true, true],
+	);
 });
 
 test("the last promotion — shown once it ran, and never under an open one", () => {

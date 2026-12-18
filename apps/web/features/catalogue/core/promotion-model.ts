@@ -243,6 +243,18 @@ export function promotionPlanName(subject: ListingPromotion["subject"]): string 
 	return subject === "team" ? "Pro Team" : "Pro";
 }
 
+/**
+ * Whether this seller has any way to promote a listing at all: a plan that includes promotion, a
+ * Standing that earns some each quarter, clicks for sale or a sale-share offer, or a flight already
+ * open (which must stay stoppable). Without one the inspector shows no Promotion section (Decision
+ * #777). Asked of the listing as published, so a draft does not hide the section from a seller who
+ * will be able to promote it.
+ */
+export function canEverPromote(view: ListingPromotion): boolean {
+	return view.live !== null || view.entitled || view.earned.perQuarter > 0 ||
+		view.paid !== null || view.saleShare !== null;
+}
+
 /** Whether an offer needs a chooser at all: one option is stated, not asked. */
 export function offersChoice(options: readonly unknown[]): boolean {
 	return options.length > 1;
