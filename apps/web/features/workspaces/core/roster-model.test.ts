@@ -115,7 +115,10 @@ interface LaneApi {
 		canCreate: boolean;
 		createBlockedReason?: string | null;
 		firstRun?: boolean;
-	}): { footer: { create: { action: string; label: string } | null; note: string | null } };
+	}): {
+		context: { create: { action: string; label: string } | null };
+		footer: { note: string | null };
+	};
 	ROSTER_PARTITIONS: readonly { value: string; label: string }[];
 	statusTag(status: string): { label: string; severity: string };
 }
@@ -295,9 +298,11 @@ test("roster: the address carries a non-resting sort and drops the resting one",
 });
 
 test("roster: the toolbar is drawn only when there is something to filter", () => {
-	const shown = (["error", "first-run", "invitations", "empty", "populated"] as const)
-		.filter(rosterToolsShown);
+	const states = ["error", "first-run", "invitations", "empty", "populated"] as const;
+	const shown = states.filter((state) => rosterToolsShown(state, 3));
 	assertEquals(shown, ["invitations", "empty", "populated"]);
+	// No entity of the kind (an invitation alone): nothing to search, partition or sort.
+	assertEquals(states.filter((state) => rosterToolsShown(state, 0)), []);
 });
 // #endregion
 
@@ -314,7 +319,7 @@ test("roster: each state's canvas controls, at their tiers", () => {
 			filtered: extra.filtered ?? false,
 			readError: extra.readError ?? false,
 		}).map((c) => [c.key, c.label, c.tier]);
-	assertEquals(controls("first-run"), [["create", "Create a team", 2]]);
+	assertEquals(controls("first-run"), [["create", "Create a team", 3]]);
 	assertEquals(controls("first-run", { canCreate: false }), []);
 	assertEquals(controls("populated"), []);
 	assertEquals(controls("empty", { filtered: true }), [["clear", "Clear filters", 5]]);
@@ -334,7 +339,7 @@ test("roster: each state's canvas controls, at their tiers", () => {
 	);
 });
 
-test("roster: one filled control per decision region in every state, beside the lane and without it — one on the page until an invitation waits — and one create in first run", () => {
+test("roster: one filled control per decision region and ONE create per page in every state, beside the lane and without it", () => {
 	type Scene = {
 		state: RosterCanvasState;
 		/** What the lane's SSR roster would hold; `null` when the read failed and the lane got none. */
@@ -418,7 +423,7 @@ test("roster: one filled control per decision region in every state, beside the 
 							invitationCount: scene.lane.invitations,
 						})
 						: false;
-					const laneFooter = lane.laneZones({
+					const zones = lane.laneZones({
 						view: "roster",
 						kind,
 						liveCount: scene.lane?.entities ?? 0,
@@ -426,12 +431,12 @@ test("roster: one filled control per decision region in every state, beside the 
 						canCreate: chromeCanCreate,
 						createBlockedReason: chromeCanCreate ? null : REASON,
 						firstRun,
-					}).footer;
-					// What the reader sees of the lane: the rail draws its create but no reason
-					// (`WorkspaceRail`), and nothing is left once the frame hides it.
-					const laneCreate = place === "off-canvas" ? null : laneFooter.create;
-					const laneNote = place === "expanded" ? laneFooter.note : null;
-					const laneFills = laneCreate ? 1 : 0; // LaneCreateButton is tier 2 — filled
+					});
+					// What the reader sees of the lane: the rail leads with its create but says no reason
+					// (`WorkspaceRail`), and nothing is left once the frame hides it. The create is the
+					// head's accent icon (Decision #775) — a create, but no fill.
+					const laneCreate = place === "off-canvas" ? null : zones.context.create;
+					const laneNote = place === "expanded" ? zones.footer.note : null;
 					// The footer band's rig reads the same first-run rule (the slot's SSR read, then the
 					// canvas's published reading).
 					const rig = rigModel({
@@ -456,29 +461,30 @@ test("roster: one filled control per decision region in every state, beside the 
 							Array.from({ length: scene.invites }, (_, i) => ({ id: `inv-${i}` })),
 						),
 					);
-					const total = canvasFills + stripFills + laneFills + rigFills;
 					const where =
 						`${kind} ${scene.state} canCreate=${canCreate} readError=${scene.readError} invites=${scene.invites} lane=${place}`;
 					// Each decision region holds at most one fill (§B.8.1): the canvas with its strip, and the
-					// chrome — the lane's footer and the footer band's rig.
+					// footer band's rig.
 					assert(canvasFills + stripFills <= 1, `the canvas holds two fills: ${where}`);
-					assert(laneFills + rigFills <= 1, `the chrome holds two fills: ${where}`);
-					if (scene.invites === 0) {
-						// A plan that admits no entity draws no create anywhere; otherwise exactly one fills.
-						assertEquals(total, chromeCanCreate ? 1 : 0, where);
-					} else {
-						// An invitation waiting: the strip's tier-3 Accept AND the lane's tier-2 create — one per
-						// region, two on the page. Measured on noor's page; left to the owner, Decision #245 (j).
-						assertEquals(stripFills, 1, where);
-						assertEquals(total, 1 + (chromeCanCreate ? 1 : 0), where);
-					}
-					// Outside first run the chrome's fill is the lane's (or its rail's) beside it and the rig's
-					// without it, never both, and never neither while the plan admits one.
+					assert(rigFills <= 1, `the band holds two fills: ${where}`);
+					// The page offers exactly ONE create while the plan admits one, and none when it does not:
+					// the canvas's in first run, else the lane's head beside the lane and the rig's without it.
+					const canvasCreates = rosterCanvasControls({
+						kind,
+						state: scene.state,
+						canCreate,
+						filtered: scene.filtered,
+						readError: scene.readError,
+					}).filter((c) => c.key === "create").length;
+					const rigCreates = rig.actions.filter((a) => a.key === "create").length;
+					const laneCreates = laneCreate ? 1 : 0;
 					if (scene.state !== "first-run") {
 						const bare = place === "off-canvas";
-						assertEquals(laneFills, !bare && chromeCanCreate ? 1 : 0, where);
-						assertEquals(rigFills, bare && chromeCanCreate ? 1 : 0, where);
+						assertEquals(canvasCreates, 0, where);
+						assertEquals(laneCreates, !bare && chromeCanCreate ? 1 : 0, where);
+						assertEquals(rigCreates, bare && chromeCanCreate ? 1 : 0, where);
 					}
+					if (scene.invites > 0) assertEquals(stripFills, 1, where);
 					// A plan that refuses the create says why exactly once on screen: the lane's line beside
 					// the expanded lane, the rig's same line beside the rail or without the lane — the
 					// canvas's empty state in first run.
@@ -488,20 +494,12 @@ test("roster: one filled control per decision region in every state, beside the 
 					} else {
 						assertEquals(notes, [], where);
 					}
-					// In first run the one fill is the canvas's, never the lane's — and it is the page's ONLY
-					// create at any tier: the rig's New is withheld too, in either layout.
+					// In first run the one create is the canvas's, never the lane's — the page's ONLY create
+					// at any tier: the rig's New is withheld too, in every layout.
 					if (scene.state === "first-run") {
-						assertEquals(laneFills, 0, where);
-						const creates = rosterCanvasControls({
-							kind,
-							state: scene.state,
-							canCreate,
-							filtered: scene.filtered,
-							readError: scene.readError,
-						}).filter((c) => c.key === "create").length +
-							(laneCreate ? 1 : 0) +
-							rig.actions.filter((a) => a.key === "create").length;
-						assertEquals(creates, canCreate ? 1 : 0, where);
+						assertEquals(laneCreates + rigCreates, 0, where);
+						assertEquals(canvasCreates, canCreate ? 1 : 0, where);
+						assertEquals(canvasFills + stripFills, canCreate ? 1 : 0, where);
 					}
 				}
 			}
@@ -568,7 +566,7 @@ test("roster: a business's first run lists three plain points; a team's lists no
 		filtered: false,
 		readError: false,
 	});
-	assertEquals(controls.map((c) => [c.label, c.tier]), [["Create a business", 2]]);
+	assertEquals(controls.map((c) => [c.label, c.tier]), [["Create a business", 3]]);
 	assertEquals(filledCount(controls), 1);
 });
 

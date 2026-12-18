@@ -25,7 +25,8 @@ import type { PressPoint } from "./press-point.ts";
  *  - the **lane** (the folder / drive tree + the scope switch),
  *  - the **header band** (identity, breadcrumbs, search, the sort + type/sharing/source refinements),
  *  - the **body** (the asset grid ⁄ table — the only region that owns data and fetches),
- *  - the **footer rig** (zoom, upload, the selection action bar).
+ *  - the **footer rig** (zoom, the upload report, the selection action bar) — the library's actions
+ *    close the body's crumb bar (`FilesActions`, Decision #775).
  *
  * Each is a separate hydration root resolved by its own SSR slot, so they cannot share props. They
  * share this module instead — the pattern the board footer↔body (`board-state.ts`) and the inbox's
@@ -260,7 +261,7 @@ export function inspectSelection(): void {
 }
 // #endregion
 
-// #region Action layer (the footer rig mounts it; any region opens it)
+// #region Action layer (the crumb bar's `FilesActions` mounts it; any region opens it)
 /** A write over listed rows is in flight, from whichever region raised it. */
 export const busy = signal(false);
 

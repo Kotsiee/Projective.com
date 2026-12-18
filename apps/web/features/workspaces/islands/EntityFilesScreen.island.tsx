@@ -66,7 +66,10 @@ export default function EntityFilesScreen(props: EntityFilesScreenProps): JSX.El
 	return (
 		<div class="wsp" data-kind={props.kind}>
 			<div class="wsp__stack">
-				<section class="wsp-band wsp-band--plain wsp-band--tail" aria-label={`${props.name}'s drive`}>
+				<section
+					class="wsp-band wsp-band--plain wsp-band--tail"
+					aria-label={`${props.name}'s drive`}
+				>
 					<div class="wsp-band__inner">
 						<FilesFrame
 							class="wsp-drive"
@@ -91,6 +94,7 @@ export default function EntityFilesScreen(props: EntityFilesScreenProps): JSX.El
 								emptyNote={view.emptyNote}
 								readOnlyNote={view.readOnlyNote}
 								canUpload={view.canUpload}
+								actions={{ ownerType: props.kind, ownerId: props.entityId, connectDrive: false }}
 							/>
 						</FilesFrame>
 					</div>

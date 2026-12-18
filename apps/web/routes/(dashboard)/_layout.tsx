@@ -73,6 +73,7 @@ import { MoneyFlowMount } from "@web/features/checkout/components/MoneyFlowMount
 import { settingsHeaderFor, settingsLaneFor } from "@web/features/settings/core/settings-slots.tsx";
 import { notificationsLaneFor } from "@web/features/notifications/core/notifications-lane.tsx";
 import { savedLaneFor } from "@web/features/saved/core/saved-lane.tsx";
+import { routeEntranceFor } from "@web/features/shell/core/surface-entrance.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";
 
 /**
@@ -291,7 +292,9 @@ async function laneFor(
 		]);
 		// The SSR archetype baseline (from the engagement format); the island re-derives it live from
 		// the dev Context Switcher so a simulated session swaps the sidebar body without a reload.
-		const sessionKind = detail ? resolveSessionKind(detail.format, null, detail.sessionKind) : "none";
+		const sessionKind = detail
+			? resolveSessionKind(detail.format, null, detail.sessionKind)
+			: "none";
 		// A session's sidebar is built from its real cohorts, sittings and seat (Decision #171).
 		const sessionWorkspace = detail && sessionKind !== "none"
 			? (await SessionBackendService.workspace(detail.slug, actor, {
@@ -375,6 +378,7 @@ export default define.page(async function DashboardLayout(ctx) {
 			middleNavFooter={middleNavFooter}
 			middleNavPanel={middleNavPanel}
 			middleNavPanelDock={filesPanelDockFor(ctx.url) ?? workspacePanelDockFor(ctx.url)}
+			entrance={routeEntranceFor(ctx.url, ctx.req.headers.get("referer"))}
 		>
 			{
 				/* The floating hosts are the framing page's, never a `bare` page's: a same-origin frame

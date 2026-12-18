@@ -631,6 +631,12 @@
 .ui-splitter[data-mode="collapsed"] .proj-lane .ui-lane-collapse-slot {
 	order: 1;
 }
+
+/* With the search folded away the head's bar keeps Filter and the create (Decision #775), stacked on
+   the rail's one column like the footer's icons. */
+.ui-splitter[data-mode="collapsed"] .proj-lane .ui-lane-bar {
+	flex-direction: column;
+}
 /* #endregion */
 
 /* #region Loading */

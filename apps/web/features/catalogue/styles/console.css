@@ -36,85 +36,10 @@
 }
 /* #endregion */
 
-.cat-state {
-	--cat-press-scale: var(--btn-press-scale);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-8) var(--space-4);
-	text-align: center;
-}
-
-.cat-state__glyph {
-	display: inline-flex;
-	color: var(--on-surface-variant);
-}
-
-.cat-state--error .cat-state__glyph {
+/* The console's non-list states are the shared `EmptyState` (Decision #775); a failed read only tints
+   its glyph. */
+.cat-state--error .ui-empty__icon {
 	color: var(--warning);
-}
-
-.cat-state__title {
-	margin: 0;
-	font-size: var(--text-lg);
-	font-weight: var(--fw-semibold);
-	line-height: var(--leading-snug);
-	color: var(--on-surface);
-}
-
-.cat-state__note {
-	max-inline-size: 26rem;
-	margin: 0;
-	font-size: var(--text-md);
-	line-height: var(--leading-relaxed);
-	color: var(--text-secondary);
-}
-
-.cat-state__cta {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	margin-block-start: var(--space-2);
-	padding: var(--space-2) var(--space-4);
-	border: var(--hairline);
-	border-radius: var(--radius-full);
-	background: transparent;
-	color: var(--on-surface);
-	font: inherit;
-	font-size: var(--text-md);
-	font-weight: var(--fw-semibold);
-	cursor: pointer;
-	transition:
-		background-color var(--dur-fast) var(--ease-standard),
-		border-color var(--dur-fast) var(--ease-standard),
-		transform var(--dur-fast) var(--ease-standard);
-}
-
-.cat-state__cta:hover {
-	background: var(--surface-2);
-	border-color: var(--outline);
-}
-
-.cat-state__cta:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring-shadow);
-}
-
-.cat-state__cta:active {
-	transform: scale(var(--cat-press-scale));
-	transition-duration: var(--dur-press);
-}
-
-.cat-state__cta--primary {
-	border-color: transparent;
-	background: var(--primary);
-	color: var(--on-primary);
-}
-
-.cat-state__cta--primary:hover {
-	border-color: var(--on-primary);
-	background: var(--primary);
 }
 
 /*
@@ -266,19 +191,15 @@
 	color: var(--danger);
 }
 
-.cat-rig {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	inline-size: 100%;
-	min-inline-size: 0;
-	block-size: 100%;
-	padding-inline: var(--space-4);
-}
-
-.cat-rig__zoom {
-	flex: 1 1 auto;
-	min-inline-size: 0;
+/*
+ * The band's one control is the shared rig, drawn at the size Files, Teams and Businesses draw it
+ * (Decision #775): shrink-to-fit on the same 9rem floor, its own padding the inset their rigs pad, so
+ * the mode glyph, the track, its ticks and the thumb land on the same pixels on all four surfaces. The
+ * band grows every direct child (`middle-nav.css`), so the rig opts out of the growth by name.
+ */
+.ui-middle-nav__footer > .cat-rig__zoom {
+	flex: none;
+	min-inline-size: 9rem;
 }
 
 .cat-batch {
@@ -377,11 +298,6 @@
 		inline-size: auto;
 		min-inline-size: 7rem;
 	}
-
-	.cat-rig__zoom {
-		flex: 0 1 auto;
-		overflow: hidden;
-	}
 }
 
 .cat-create__body {
@@ -424,14 +340,4 @@
 	margin: 0;
 	font-size: var(--text-sm);
 	color: var(--danger);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.cat-state__cta:active {
-		transform: none;
-	}
-}
-
-:root[data-motion="reduced"] .cat-state__cta:active {
-	transform: none;
 }

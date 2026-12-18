@@ -111,14 +111,11 @@ export default function BusinessVerificationScreen(
 	}
 	// #endregion
 
-	let band = 0;
-	const next = () => band++;
-
 	return (
 		<div class="wsp" data-kind="business">
 			<div class="wsp__stack">
 				{/* #region Status */}
-				<section class="wsp-band wsp-band--head" data-i={next()} aria-label="Verification status">
+				<section class="wsp-band wsp-band--head" aria-label="Verification status">
 					<div class="wsp-band__inner wsp-kyb">
 						<div class="wsp-kyb__status">
 							<span class="wsp-kyb__badges">
@@ -133,7 +130,7 @@ export default function BusinessVerificationScreen(
 
 				{/* #region What is due, and the next step */}
 				{(due.length > 0 || action) && (
-					<section class="wsp-band wsp-band--plain" data-i={next()} aria-labelledby="wsp-kyb-due">
+					<section class="wsp-band wsp-band--plain" aria-labelledby="wsp-kyb-due">
 						<div class="wsp-band__inner wsp-kyb">
 							<div class="wsp-band__head">
 								<h2 class="wsp-band__title" id="wsp-kyb-due">
@@ -210,7 +207,6 @@ export default function BusinessVerificationScreen(
 				{/* #region What verification unlocks */}
 				<section
 					class="wsp-band wsp-band--plain wsp-band--tail"
-					data-i={next()}
 					aria-labelledby="wsp-kyb-unlocks"
 				>
 					<div class="wsp-band__inner wsp-kyb">

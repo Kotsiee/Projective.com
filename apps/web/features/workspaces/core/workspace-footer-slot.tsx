@@ -25,7 +25,6 @@ import ViewControlRig from "@web/features/projects/islands/ViewControlRig.island
 import { channelTabOfPath } from "./channel-model.ts";
 import FilesFooterRig from "@features/files/islands/FilesFooterRig.island.tsx";
 import CalendarFooterRig from "@features/calendar/islands/CalendarFooterRig.island.tsx";
-import { folderSegmentsOfQuery } from "@projective/types/files";
 import { entityDriveView } from "./files-module-model.ts";
 
 /**
@@ -96,22 +95,16 @@ export async function workspaceFooterFor(url: URL, actor: ReadActor): Promise<Co
 		);
 	}
 
-	// On Files the band is the `/files` hub's rig, which also mounts the drive's upload queue (Decision
-	// #315). A connection is the person's, never the entity's, so the drive offers no Connect drive. The
-	// entity's allowance is the ring in its centre (Decision #317) — the handler's own drive read, from
-	// the request memo, so the ring paints in the first byte at no second read.
+	// On Files the band is the `/files` hub's rig: the zoom, the read-only note and the entity's
+	// allowance as the ring in its centre (Decision #317) — the handler's own drive read, from the
+	// request memo, so the ring paints in the first byte at no second read. The drive's actions and its
+	// upload queue close the card's crumb bar instead (Decision #775, `EntityFilesScreen`).
 	if (bootstrap.activeModule === "files") {
 		const ws = bootstrap.workspace;
 		const view = entityDriveView(ws);
 		const drive = await resolveEntityDrive(ws, actor, url);
 		return (
 			<FilesFooterRig
-				scope="workspace"
-				subjectId={ws.id}
-				segments={folderSegmentsOfQuery(url.search)}
-				ownerType={ws.kind}
-				ownerId={ws.id}
-				connectDrive={false}
 				lockedNote={view.readOnlyNote}
 				quota={drive.page?.quota ?? null}
 				quotaOwner={ws.name}

@@ -223,86 +223,6 @@ here and there must never be one. */
 
 /* #endregion */
 
-/* #region Band entrance — first paint only, over-damped, staggered in band order */
-/*
- * The stagger index arrives as a `data-i` ATTRIBUTE and this ladder turns it into `--wsp-i`, so no
- * component writes an inline `style` for it (root CLAUDE.md §3). Capped at twelve steps: any index
- * past 11 — the bare `[data-i]` rule, which the exact matches below override — enters with the last
- * delay, so a long stack never makes its tail wait for a beat nobody can see.
- */
-[data-i] {
-    --wsp-i: 11;
-}
-
-[data-i="0"] {
-    --wsp-i: 0;
-}
-
-[data-i="1"] {
-    --wsp-i: 1;
-}
-
-[data-i="2"] {
-    --wsp-i: 2;
-}
-
-[data-i="3"] {
-    --wsp-i: 3;
-}
-
-[data-i="4"] {
-    --wsp-i: 4;
-}
-
-[data-i="5"] {
-    --wsp-i: 5;
-}
-
-[data-i="6"] {
-    --wsp-i: 6;
-}
-
-[data-i="7"] {
-    --wsp-i: 7;
-}
-
-[data-i="8"] {
-    --wsp-i: 8;
-}
-
-[data-i="9"] {
-    --wsp-i: 9;
-}
-
-[data-i="10"] {
-    --wsp-i: 10;
-}
-
-[data-i="11"] {
-    --wsp-i: 11;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .wsp-band {
-        animation: wsp-band-in var(--dur-medium) var(--ease-standard) both;
-        animation-delay: calc(var(--wsp-i, 0) * var(--dur-stagger));
-    }
-}
-
-@keyframes wsp-band-in {
-    from {
-        opacity: 0;
-        transform: translateY(var(--space-2));
-    }
-
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
-/* #endregion */
-
 /* #region Responsive */
 @media (max-width: 79.9375rem) {
     .wsp {
@@ -322,20 +242,6 @@ here and there must never be one. */
     .wsp-band--tail {
         padding-block-end: calc(var(--space-8) + var(--shell-bottomnav-h));
     }
-}
-
-/* #endregion */
-
-/* #region Reduced motion */
-@media (prefers-reduced-motion: reduce) {
-
-    .wsp-band {
-        animation: none;
-    }
-}
-
-:root[data-motion="reduced"] .wsp-band {
-    animation: none;
 }
 
 /* #endregion */

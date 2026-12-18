@@ -5,7 +5,7 @@ import { cx } from "../../core/cx.ts";
 import { Popover } from "../../feedback/islands/Popover.tsx";
 import type { BoundarySource } from "../../hooks/useFloating.ts";
 import type { Placement } from "../../types/mod.ts";
-import { LaneCreateButton } from "./LaneChrome.tsx";
+import { LaneCreateButton, type LaneCreatePresentation } from "./LaneChrome.tsx";
 
 /**
  * Lane create menu — the ONE popover a lane's {@link LaneCreateButton} opens when the lane can create
@@ -39,6 +39,12 @@ export interface LaneCreateMenuProps {
 	items: readonly LaneCreateMenuItem[];
 	/** The caption above the rows (default `"Create"`). */
 	heading?: string;
+	/**
+	 * The trigger's presentation (see {@link LaneCreatePresentation}): `icon` in the lane's head opens
+	 * the menu below it (`bottom-end`), `pill` in a footer above it (`top-end`). Default `pill`.
+	 */
+	presentation?: LaneCreatePresentation;
+	/** Overrides the placement the presentation implies. */
 	placement?: Placement;
 	/** Layout zones the panel must not slide under (default: the app shell's sidebar). */
 	avoid?: readonly BoundarySource[];
@@ -46,22 +52,25 @@ export interface LaneCreateMenuProps {
 }
 
 /**
- * LaneCreateMenu — the lane footer's {@link LaneCreateButton} and the menu of create choices it opens.
+ * LaneCreateMenu — a lane's {@link LaneCreateButton} and the menu of create choices it opens: in the
+ * lane's head as an accent icon (Decision #775), or as the footer pill where a lane keeps one.
  */
 export function LaneCreateMenu(props: LaneCreateMenuProps): JSX.Element {
 	const heading = props.heading ?? "Create";
+	const inHead = props.presentation === "icon";
 	return (
 		<Popover
 			open={props.open}
-			placement={props.placement ?? "top-end"}
+			placement={props.placement ?? (inHead ? "bottom-end" : "top-end")}
 			avoid={props.avoid ?? SHELL_AVOID}
-			allowOverflow={["top"]}
+			allowOverflow={[inHead ? "bottom" : "top"]}
 			class={cx("ui-lane-createmenu-pop", props.class)}
 			trigger={(api) => (
 				<LaneCreateButton
 					triggerRef={api.ref as RefObject<HTMLElement | null>}
 					label={props.label}
 					icon={props.icon}
+					presentation={props.presentation}
 					ariaHasPopup="menu"
 					ariaExpanded={api.expanded}
 					ariaControls={api.panelId}

@@ -138,6 +138,7 @@ test("gate: open only for a valid name + an AVAILABLE handle + nothing in flight
 // #region One filled control
 test("tiers: each renders the ui's tone for it — 2 structural, 4 neutral outlined, 5 text", () => {
 	assertEquals(tierProps(2), { structural: true });
+	assertEquals(tierProps(3), { severity: "primary" });
 	assertEquals(tierProps(4), { severity: "neutral", variant: "outlined" });
 	assertEquals(tierProps(5), { variant: "text" });
 	assertEquals([isFilled(2), isFilled(4), isFilled(5)], [true, false, false]);

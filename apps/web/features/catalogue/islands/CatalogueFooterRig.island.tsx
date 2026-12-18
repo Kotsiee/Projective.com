@@ -21,15 +21,15 @@ export default function CatalogueFooterRig(): JSX.Element {
 
 	if (selection.value.size > 0) return <BatchBar />;
 
+	// The shared rig alone, as on Files, Teams and Businesses (Decision #775): the same inset, track,
+	// ticks and thumb on every zoom band, so the strip reads as one control across the four surfaces.
 	return (
-		<div class="cat-rig">
-			<ViewZoomRig
-				store={catalogueZoom}
-				label="Catalogue view zoom"
-				class="cat-rig__zoom"
-				listIcon={<Icon name="list" />}
-				gridIcon={<Icon name="grid" />}
-			/>
-		</div>
+		<ViewZoomRig
+			store={catalogueZoom}
+			label="Catalogue view zoom"
+			class="cat-rig__zoom"
+			listIcon={<Icon name="list" />}
+			gridIcon={<Icon name="grid" />}
+		/>
 	);
 }

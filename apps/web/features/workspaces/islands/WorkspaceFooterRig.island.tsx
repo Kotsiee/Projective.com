@@ -52,20 +52,20 @@ import { cloneGlyph, InviteGlyph, PlusGlyph, SettingsGlyph } from "../core/works
  *     chart, which has no density, the density zoom gives way to the chart's own viewport zoom: the
  *     shared `ZoomSlider` and a Fit button, which ASK the canvas (`requestChartZoom` ·
  *     `requestChartFit`) and read back the zoom it settled on (`chartZoom`), Decision #319.
- *   - Trailing — tier-4 utilities (New — not in the roster's first run, whose empty state carries the
- *     one create — and Invite), Settings as a ui `Link` (a navigation is a link,
+ *   - Trailing — tier-4 utilities (Invite), Settings as a ui `Link` (a navigation is a link,
  *     never a button-styled anchor), then the policy editor's Discard (tier 5) and Save (tier 3, the
  *     rig's one filled control) — both ONLY while the editor holds unsaved changes. The status line
  *     says why before the buttons do.
- *   - The roster's New in two layouts (Decision #245 (k)): beside the lane it is the tier-4 utility,
- *     because the lane's `LaneCreateButton` is the tier-2 create. Below `--bp-md`, where the frame
- *     hides the lane, it is the tier-2 structural `Button`, or, where the plan admits none, the
- *     lane's reason as meta text. Beside the collapsed rail, which keeps the create but has no room
+ *   - The roster's New in one layout (Decision #245 (k), #775): beside the lane or its rail there is
+ *     none, because the lane's head `LaneCreateButton` is the create and the band is the zoom alone.
+ *     Below `--bp-md`, where the frame hides the lane, it is the tier-3 teal `Button`, or, where the
+ *     plan admits none, the lane's reason as meta text (never in first run, whose empty state carries
+ *     the one create). Beside the collapsed rail, which keeps the create but has no room
  *     for the reason, the rig says the reason too. `rigLayouts` answers every layout. The island
  *     draws the lane's and the phone's inside `data-lane` wrappers, with the rail's reason in the
  *     first, and the stylesheet paints one with the frame's own lane query and the splitter's
  *     `data-mode`. No server read knows the viewport or the splitter, so this keeps SSR and hydration
- *     on the same first frame and never shows two tier-2 creates.
+ *     on the same first frame and never shows two creates.
  *
  * **It talks to the body through signals, never props.** The rig is a separate hydration root mounted
  * into a shell slot; it cannot receive a callback from a page it does not contain. `requestSave()` /
@@ -338,20 +338,16 @@ function RigControl(
 	const { action } = props;
 	switch (action.key) {
 		case "create":
-			// Tier 2 only with the lane off-canvas: the lane's LaneCreateButton, moved, in Button terms.
-			return action.tier === 2
-				? (
-					<Button
-						class="wsp-footerrig__create"
-						structural
-						rounded
-						size="sm"
-						icon={cloneGlyph(PlusGlyph)}
-						label={action.label}
-						onClick={props.onCreate}
-					/>
-				)
-				: <Utility label={action.label} glyph={PlusGlyph} onClick={props.onCreate} />;
+			// Only with the lane off-canvas: the lane's head create, moved, in Button terms (tier 3).
+			return (
+				<Button
+					class="wsp-footerrig__create"
+					size="sm"
+					icon={cloneGlyph(PlusGlyph)}
+					label={action.label}
+					onClick={props.onCreate}
+				/>
+			);
 		case "invite":
 			return <Utility label={action.label} glyph={InviteGlyph} onClick={() => openInvite()} />;
 		case "settings":

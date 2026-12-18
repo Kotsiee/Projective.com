@@ -49,25 +49,28 @@ import { type PublishAction, publishAction } from "./publish-model.ts";
  * The lane has exactly four zones, top to bottom, and the same order is its Tab order (Decision #307
  * put the context controls above the views, as `/projects` puts its search and filters above its list):
  *
- *   1. **Header strip** — on the roster index the kind's title and a count line; inside a console Back,
- *      the entity's mark, name, `@handle`, verification crest and lifecycle `Tag`, and its kebab
- *      (`ActionMenu`).
+ *   1. **Header strip** — on the roster index the kind's title and a count line, withheld while the
+ *      count is 0, where "0 teams" above an empty lane says nothing the canvas's empty state does not
+ *      (Decision #775); inside a console Back, the entity's mark, name, `@handle`,
+ *      verification crest and lifecycle `Tag`, and its kebab (`ActionMenu`).
  *   2. **Context controls** — always drawn, the find-in-lane search FIRST: on the index it filters the
  *      lane's own list, beside it the Invitations toggle (the one partition that lists invitations
- *      rather than entities, so it is set apart from the segmented control), then the All · Owned ·
- *      Member segments; inside a console it searches views, channels, projects and members, and holds
- *      nothing else — a console view's readings are switched in its footer rig (Decision #319).
+ *      rather than entities, so it is set apart from the segmented control) and the lane's ONE create
+ *      ("New team", the head's accent icon — Decision #775 moved it up from the footer), then the
+ *      All · Owned · Member segments; inside a console it searches views, channels, projects and
+ *      members, and holds nothing else — a console view's readings are switched in its footer rig
+ *      (Decision #319).
  *   3. **Views** — the viewer's entities (owned first) on the index; inside a console the registry's
  *      hubs in labelled sections: Core operations (Decision #332), then Channels (the read's entity
  *      channels and a create) last, as `/projects` closes its lane on its channel tree.
- *   4. **Docked footer rig** — on the index at most ONE create action (the tier-2 `LaneCreateButton`
- *      "New team"), never a control that cannot act; a roster the viewer may not add to says why in
- *      its place, as one line of meta text. In the roster's FIRST RUN the rig holds neither: the
- *      canvas's empty state carries the one structural create (Teams R1). Below `--bp-md` the frame
- *      hides the lane, and the roster's footer rig takes over this zone's create, or its reason
- *      (`rig-model.ts`, Decision #245 (k)). Inside a console the rig is the acting switch as a pill,
- *      then the circular icon-only Invite member (for an `invite_members` holder) and Settings (for a
- *      viewer who may open a Settings hub module).
+ *   4. **Docked footer rig** — the shared `LaneFooterSlots` contract (Decision #775): the collapse
+ *      toggle, then utilities, never a create. On the index a roster the viewer may not add to says why
+ *      there, as one line of meta text, since the head then draws no create. In the roster's FIRST RUN
+ *      the lane holds neither create nor reason: the canvas's empty state carries the one create
+ *      (Teams R1). Below `--bp-md` the frame hides the lane, and the roster's footer band takes over
+ *      the create (`rig-model.ts`, Decision #245 (k)). Inside a console the rig is the acting switch as
+ *      a pill, then the circular icon-only Invite member (for an `invite_members` holder) and Settings
+ *      (for a viewer who may open a Settings hub module).
  *
  * Everything that decides those zones lives here and nowhere in the island, so the expanded lane, the
  * collapsed rail and the tests all read one answer. The capabilities are always the server-resolved
@@ -102,6 +105,11 @@ export interface RosterHeaderZone {
 	title: string;
 	/** `3 teams · 1 invitation` — every figure tabular; the invitation part only when one is waiting. */
 	meta: MetaLineEntry[];
+	/**
+	 * Whether the strip is drawn: not while the roster holds no live entity (Decision #775), where the
+	 * canvas's empty state carries the page and a "0 teams" block would only repeat it.
+	 */
+	shown: boolean;
 }
 
 /**
@@ -268,9 +276,14 @@ export interface LaneContextZone {
 	partition: LanePartitionControl | null;
 	/** The roster's Invitations toggle; `null` inside a console. */
 	invitations: LaneInvitationsToggle | null;
+	/**
+	 * The roster's one create ("New team"), drawn as the head's accent icon at the end of the search
+	 * row (Decision #775); `null` in first run, when the plan admits none, and inside a console.
+	 */
+	create: Extract<LaneCreate, { action: "create" }> | null;
 }
 
-/** The one create action Z4 can hold. */
+/** A create action the lane can hold: the roster's New entity, or a console's Invite member. */
 export type LaneCreate =
 	| { action: "create"; label: string }
 	| {
@@ -282,9 +295,8 @@ export type LaneCreate =
 		label: string;
 	};
 
-/** Z4 — the docked footer rig. The collapse toggle is always there; the create action may not be. */
+/** Z4 — the docked footer rig: the collapse toggle always, and never a create (Decision #775). */
 export interface LaneFooterZone {
-	create: LaneCreate | null;
 	/**
 	 * Why the roster offers no create action — the plan's own reason — set exactly when the viewer may
 	 * not add another entity. The button is withheld (never a dead control), so this line is the only
@@ -416,6 +428,7 @@ export function laneZones(input: RosterLaneInput | ConsoleLaneInput): LaneZones 
 				mode: "roster",
 				title: copy.Plural,
 				meta,
+				shown: input.liveCount > 0,
 			},
 			views: { mode: "roster" },
 			context: {
@@ -426,6 +439,7 @@ export function laneZones(input: RosterLaneInput | ConsoleLaneInput): LaneZones 
 					options: [...ROSTER_PARTITIONS],
 				},
 				invitations: { label: "Invitations", waiting: input.invitationCount },
+				create: rosterCreate(input),
 			},
 			footer: rosterFooter(input),
 		};
@@ -464,9 +478,9 @@ export function laneZones(input: RosterLaneInput | ConsoleLaneInput): LaneZones 
 			search: { label: `Search ${input.name}`, placeholder: "Find views, channels, people…" },
 			partition: null,
 			invitations: null,
+			create: null,
 		},
 		footer: {
-			create: null,
 			note: null,
 			actAs: contextSwitchCopy(input.kind, input.name, input.acting),
 			invite: consoleInvite(input),
@@ -545,15 +559,22 @@ function catalogueZone(input: ConsoleLaneInput, row: LaneHubRow): LaneCatalogueZ
 }
 
 /**
- * Z4 on the roster index: New entity while the plan admits one, else the plan's reason — and in first
- * run neither, because the canvas's empty state carries the one structural create (and that reason)
- * then; a second create beside it would put two structural commits on one page.
+ * Z2's create on the roster index: New entity while the plan admits one — and never in first run,
+ * because the canvas's empty state carries the one create then, and a second beside it would put two
+ * creates on one page.
+ */
+function rosterCreate(input: RosterLaneInput): Extract<LaneCreate, { action: "create" }> | null {
+	if (input.firstRun || !input.canCreate) return null;
+	return { action: "create", label: `New ${kindCopy(input.kind).noun}` };
+}
+
+/**
+ * Z4 on the roster index: the plan's reason when it admits no new entity, since the head then draws no
+ * create — and in first run nothing, because the canvas's empty state says that reason.
  */
 function rosterFooter(input: RosterLaneInput): LaneFooterZone {
-	if (input.firstRun) return { create: null, note: null };
-	return input.canCreate
-		? { create: { action: "create", label: `New ${kindCopy(input.kind).noun}` }, note: null }
-		: { create: null, note: rosterCreateNote(input.kind, input.createBlockedReason) };
+	if (input.firstRun || input.canCreate) return { note: null };
+	return { note: rosterCreateNote(input.kind, input.createBlockedReason) };
 }
 
 /** The footer's Invite member, for an `invite_members` holder only. */
@@ -595,8 +616,9 @@ export function contextSwitchCopy(
  * children, one zone per entry, so it is also the Tab order (the source scan in `lane-model.test.ts`
  * pins that each zone's controls live in its own entry).
  */
-export function laneZoneOrder(_zones: LaneZones): LaneZoneId[] {
-	return ["header", "context", "views", "footer"];
+export function laneZoneOrder(zones: LaneZones): LaneZoneId[] {
+	const header = zones.header.mode === "roster" && !zones.header.shown ? [] : ["header" as const];
+	return [...header, "context", "views", "footer"];
 }
 // #endregion
 
@@ -697,7 +719,10 @@ export type ModuleSignals = Partial<Record<ModuleKey, ModuleSignal>>;
  * because it holds a lot.
  */
 export function laneSignals(
-	detail: Pick<WorkspaceDetail, "invites" | "spend" | "verification" | "kind" | "viewerCapabilities">,
+	detail: Pick<
+		WorkspaceDetail,
+		"invites" | "spend" | "verification" | "kind" | "viewerCapabilities"
+	>,
 ): ModuleSignals {
 	const out: ModuleSignals = {};
 	if (detail.invites.length > 0) out.invitations = { count: detail.invites.length };

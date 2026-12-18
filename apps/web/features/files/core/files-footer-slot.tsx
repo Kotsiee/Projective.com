@@ -6,13 +6,12 @@ import { filesLocationOf } from "./files-lane-slot.tsx";
 /**
  * files-footer-slot — the middle-nav FOOTER band on EVERY `/files*` route.
  *
- * The region contract puts every ACTION in the footer and nothing but data in the body, so — unlike
- * the page-scoped channel/board rigs — this resolver is not narrowed to one page: a library without its action bar has no way to take a file in at all.
+ * The band is the zoom alone, as on every zoomed surface (Decision #775), so — unlike the page-scoped
+ * channel/board rigs — this resolver is not narrowed to one page: every library view zooms.
  *
- * The rig is also where the ACTION LAYER mounts. That is not incidental: `/wallet` shipped its layer
- * inside one body screen while the rig that opens it renders on eight routes, so every footer action on
- * the other seven opened nothing. The layer belongs to whatever triggers it, and the trigger is the
- * rig — one mount, one owner, the same dialogs wherever the band appears.
+ * The library's actions and their ACTION LAYER no longer ride this band: they close the card's crumb
+ * bar (`FilesActions`, mounted by `FilesHub`), so the layer still belongs to whatever triggers it —
+ * one mount, one owner, the same dialogs wherever the library is drawn.
  *
  * ## Naming
  *
@@ -29,13 +28,5 @@ export function filesFooterFor(url: URL, context: UserContext): ComponentChildre
 	// The rig's zoom and view options act on the library body, which neither the purchases view nor Shared
 	// with me mounts.
 	if (!loc || loc.purchases || loc.shared) return null;
-	return (
-		<FilesFooterRig
-			scope={loc.scope}
-			subjectId={loc.subjectId}
-			segments={loc.segments}
-			ownerType={loc.ownerType}
-			ownerId={loc.ownerId}
-		/>
-	);
+	return <FilesFooterRig />;
 }

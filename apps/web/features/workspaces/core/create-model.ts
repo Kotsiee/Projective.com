@@ -133,11 +133,11 @@ export function createGateOpen(input: CreateGateInput): boolean {
 // #region Actions and their tiers
 /**
  * A button's tier in the Button Interaction Matrix (DESIGN_SYSTEM §B.8.1): 2 the monochrome
- * structural fill (primary creation), 4 the neutral outlined utility (a retry — "Try again" is the
- * matrix's own example), 5 a text button (Cancel, escape hatches, one-tap fixes). The dialog uses no
- * other tier.
+ * structural fill (the dialog's commit), 3 the teal primary (an empty state's create, as on every
+ * surface — Decision #775), 4 the neutral outlined utility (a retry — "Try again" is the matrix's own
+ * example), 5 a text button (Cancel, escape hatches, one-tap fixes). No other tier is drawn.
  */
-export type CreateTier = 2 | 4 | 5;
+export type CreateTier = 2 | 3 | 4 | 5;
 
 /** The Button tone props one tier renders with — exactly one of the ui's colour-ramp contracts. */
 export type CreateTierProps = ButtonStructuralTone | ButtonNeutralTone | ButtonSemanticTone;
@@ -150,6 +150,8 @@ export function tierProps(tier: CreateTier): CreateTierProps {
 	switch (tier) {
 		case 2:
 			return { structural: true };
+		case 3:
+			return { severity: "primary" };
 		case 4:
 			return { severity: "neutral", variant: "outlined" };
 		case 5:

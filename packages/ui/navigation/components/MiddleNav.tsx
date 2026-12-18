@@ -38,6 +38,12 @@ export interface MiddleNavProps {
 	panel?: ComponentChildren;
 	/** See {@link ShellFrame.flushBottom}. */
 	flushBottom?: boolean;
+	/**
+	 * Play the route entrance (`ui-route-in`, Decision #775) on the lane's content — for the request
+	 * that ARRIVES on a surface, so moving between a surface's own pages never slides its lane again.
+	 * Off by default; the host decides. Both reduced-motion channels drop it.
+	 */
+	laneEntrance?: boolean;
 	/** Nested content — a PageCanvas (Green). */
 	children?: ComponentChildren;
 }
@@ -54,7 +60,8 @@ export interface MiddleNavProps {
  * `auto` column — collapses to 0, so the content simply fills that edge (no empty bar).
  */
 export function MiddleNav(
-	{ lane, header, footer, panel, flushBottom = true, children }: MiddleNavProps,
+	{ lane, header, footer, panel, flushBottom = true, laneEntrance = false, children }:
+		MiddleNavProps,
 ): JSX.Element {
 	return (
 		<ShellFrame
@@ -67,7 +74,13 @@ export function MiddleNav(
 				!!panel && "ui-middle-nav--has-panel",
 			)}
 		>
-			{lane ? <div class="ui-middle-nav__lane">{lane}</div> : null}
+			{lane
+				? (
+					<div class="ui-middle-nav__lane" data-entrance={laneEntrance ? "route" : undefined}>
+						{lane}
+					</div>
+				)
+				: null}
 			{header ? <div class="ui-middle-nav__header">{header}</div> : null}
 			<div class="ui-middle-nav__content">{children}</div>
 			{footer ? <div class="ui-middle-nav__footer">{footer}</div> : null}

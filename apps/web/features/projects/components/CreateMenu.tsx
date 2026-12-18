@@ -1,7 +1,11 @@
 import type { JSX, VNode } from "preact";
 import type { Signal } from "@preact/signals";
 import { Icon, type IconName } from "@projective/ui/icons";
-import { LaneCreateMenu, type LaneCreateMenuItem } from "@projective/ui/navigation";
+import {
+	LaneCreateMenu,
+	type LaneCreateMenuItem,
+	type LaneCreatePresentation,
+} from "@projective/ui/navigation";
 import { PROJECT_TYPE_LABEL, ProjectTypeChoice } from "../types/projects-types.ts";
 
 /**
@@ -41,15 +45,25 @@ export interface CreateMenuProps {
 	/** The trigger's glyph. */
 	icon: VNode;
 	onPick: (kind: ProjectTypeChoice) => void;
+	/** Where the trigger sits: the lane head's accent icon (`icon`, Decision #775) or a footer pill. */
+	presentation?: LaneCreatePresentation;
 }
 
 /** Render the Create project trigger; each choice picks a preselected type for the create modal. */
-export function CreateMenu({ open, icon, onPick }: CreateMenuProps): JSX.Element {
+export function CreateMenu({ open, icon, onPick, presentation }: CreateMenuProps): JSX.Element {
 	const items: LaneCreateMenuItem[] = CREATE_OPTIONS.map((kind) => ({
 		key: kind,
 		label: PROJECT_TYPE_LABEL[kind],
 		icon: <Icon name={TYPE_ICON[kind]} size="md" />,
 		onSelect: () => onPick(kind),
 	}));
-	return <LaneCreateMenu open={open} label="Create project" icon={icon} items={items} />;
+	return (
+		<LaneCreateMenu
+			open={open}
+			label="Create project"
+			icon={icon}
+			items={items}
+			presentation={presentation}
+		/>
+	);
 }

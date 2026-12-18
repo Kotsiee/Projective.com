@@ -7,8 +7,7 @@ import {
 	LaneBar,
 	LaneCollapseButton,
 	LaneEmpty,
-	LaneFooter,
-	LaneFooterActions,
+	LaneFooterSlots,
 	LaneHead,
 	LaneList,
 	type MenuItem,
@@ -471,16 +470,16 @@ export default function FilesLane(props: FilesLaneProps): JSX.Element {
 					</div>
 				)}
 
-				<LaneFooter>
-					<LaneCollapseButton
-						collapsed={collapsed.value}
-						icon={<SidebarToggleIcon />}
-						onToggle={() => setLaneCollapsed(!collapsed.value)}
-					/>
-					<LaneFooterActions>
-						<SettingsGear />
-					</LaneFooterActions>
-				</LaneFooter>
+				<LaneFooterSlots
+					collapse={
+						<LaneCollapseButton
+							collapsed={collapsed.value}
+							icon={<SidebarToggleIcon />}
+							onToggle={() => setLaneCollapsed(!collapsed.value)}
+						/>
+					}
+					utilities={<SettingsGear />}
+				/>
 			</div>
 		</div>
 	);

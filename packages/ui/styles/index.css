@@ -60,6 +60,10 @@
 	--dur-fast: 150ms;
 	--dur-medium: 250ms;
 	--dur-slow: 350ms;
+	/* The route entrance (Decision #775): one surface's canvas, and its lane when the surface changes,
+	arriving on `ui-route-in`. Between --dur-fast and --dur-medium: long enough to read as the page
+	settling into place, short enough that a reader who navigates and starts reading never waits on it. */
+	--dur-route: 200ms;
 	--dur-highlight: 1800ms;
 	/* The per-item entrance offset: item `i` of a staggered list waits `i × --dur-stagger`. Short
 	enough that a ten-row list has fully landed inside one --dur-slow, long enough that the eye reads
@@ -1354,6 +1358,24 @@
 	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 
+/* The route entrance (§B.5, Decision #775): a surface's canvas body, and its lane when the reader
+   arrives from another surface, slides in from the inline-end side by --space-2 while it fades in, on
+   the over-damped standard spring. `translate`, not `transform`, so it composes with an element's own
+   transform; a host applies it with `backwards` fill only, so nothing is left on the element once it
+   lands (a held translate would make it the containing block of every fixed descendant). Mirrored
+   under `dir="rtl"`, where the inline-end side is the left. Both reduced-motion channels zero
+   --dur-route and drop the animation outright (below). */
+@keyframes ui-route-in {
+	from {
+		opacity: 0;
+		translate: var(--route-enter-x, var(--space-2)) 0;
+	}
+}
+
+[data-entrance="route"]:dir(rtl) {
+	--route-enter-x: calc(-1 * var(--space-2));
+}
+
 /* `translate`, not `transform`, so the rise composes with a panel's own transform. A panel opening
    upward sets `--menu-enter-y: var(--space-2)`. */
 @keyframes ui-menu-fade {
@@ -1661,6 +1683,7 @@
 		--dur-fast: 0ms;
 		--dur-medium: 0ms;
 		--dur-slow: 0ms;
+		--dur-route: 0ms;
 		--dur-highlight: 0ms;
 		--dur-stagger: 0ms;
 		--dur-ambient: 0ms;
@@ -1682,6 +1705,7 @@
 	--dur-fast: 0ms;
 	--dur-medium: 0ms;
 	--dur-slow: 0ms;
+	--dur-route: 0ms;
 	--dur-highlight: 0ms;
 	--dur-stagger: 0ms;
 	--dur-ambient: 0ms;

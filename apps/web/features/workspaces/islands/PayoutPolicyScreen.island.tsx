@@ -274,7 +274,7 @@ export default function PayoutPolicyScreen(props: PayoutPolicyScreenProps): JSX.
 		<div class="wsp" data-kind="team">
 			<div class="wsp__stack">
 				{(!editable || notice.value) && (
-					<section class="wsp-band wsp-band--head" data-i={0} aria-label="Payouts">
+					<section class="wsp-band wsp-band--head" aria-label="Payouts">
 						<div class="wsp-band__inner">
 							{!editable && (
 								<p class="wsp-payout__meta">
@@ -298,7 +298,7 @@ export default function PayoutPolicyScreen(props: PayoutPolicyScreenProps): JSX.
 					</section>
 				)}
 
-				<div class="wsp-band wsp-band--page wsp-band--tail" data-i={1}>
+				<div class="wsp-band wsp-band--page wsp-band--tail">
 					<div class="wsp-band__inner">
 						<div class="wsp-payout">
 							{sections.map((key) => {

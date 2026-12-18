@@ -1,6 +1,8 @@
 import type { JSX } from "preact";
 import { Skeleton, SkeletonRegion } from "@projective/ui/feedback";
+import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { EmptyState } from "@projective/ui/utils";
 import { Grid } from "@projective/ui/layout";
 import { scopeNoun } from "../core/catalogue-model.ts";
 import { displayZoom, gridColWidth } from "../core/view-state.ts";
@@ -11,6 +13,10 @@ import type { CatalogueTypeFilter } from "../types/catalogue-types.ts";
  * failed read (named, with the recovery, and saying plainly when the list on screen is stale), an
  * empty catalogue or an empty filter.
  * Every state ends in a control: a state that names a next step must let the reader take it.
+ *
+ * The three non-loading states are the shared `EmptyState` with shared `Button`s, the empty state
+ * of every workspace surface (Decision #775): the first-run create is the teal primary on the radius
+ * ramp, Try again and Clear filters the tier-4 neutral outlined utility.
  */
 
 // #region Loading
@@ -88,20 +94,23 @@ export interface ConsoleErrorProps {
 /** A read that failed. */
 export function ConsoleError({ message, stale, onRetry }: ConsoleErrorProps): JSX.Element {
 	return (
-		<div class="cat-state cat-state--error" role="alert">
-			<span class="cat-state__glyph" aria-hidden="true">
-				<Icon name="refresh" size="lg" />
-			</span>
-			<p class="cat-state__title">{message}</p>
-			<p class="cat-state__note">
-				{stale
-					? "The listings below are from the last load that worked, so they may not match your filters."
-					: "Nothing was lost. Your listings are safe; this view just couldn't reach them."}
-			</p>
-			<button type="button" class="cat-state__cta" onClick={onRetry}>
-				<Icon name="refresh" /> Try again
-			</button>
-		</div>
+		<EmptyState
+			class="cat-state cat-state--error"
+			icon={<Icon name="refresh" size="xl" />}
+			title={message}
+			description={stale
+				? "The listings below are from the last load that worked, so they may not match your filters."
+				: "Nothing was lost. Your listings are safe; this view just couldn't reach them."}
+			actions={
+				<Button
+					severity="neutral"
+					variant="outlined"
+					label="Try again"
+					icon={<Icon name="refresh" size="sm" />}
+					onClick={onRetry}
+				/>
+			}
+		/>
 	);
 }
 
@@ -121,26 +130,37 @@ export function ConsoleEmpty(
 	const noun = scopeNoun(type);
 	if (filtered) {
 		return (
-			<div class="cat-state" role="status">
-				<span class="cat-state__glyph" aria-hidden="true">
-					<Icon name="filter-off" size="lg" />
-				</span>
-				<p class="cat-state__title">No {noun} match these filters</p>
-				<p class="cat-state__note">Your other {noun} are still here. Only the view is narrowed.</p>
-				<button type="button" class="cat-state__cta" onClick={onClear}>Clear filters</button>
-			</div>
+			<EmptyState
+				class="cat-state"
+				icon={<Icon name="filter-off" size="xl" />}
+				title={`No ${noun} match these filters`}
+				description={`Your other ${noun} are still here. Only the view is narrowed.`}
+				actions={
+					<Button
+						severity="neutral"
+						variant="outlined"
+						size="sm"
+						label="Clear filters"
+						onClick={onClear}
+					/>
+				}
+			/>
 		);
 	}
 	return (
-		<div class="cat-state" role="status">
-			<span class="cat-state__glyph" aria-hidden="true">
-				<Icon name="catalogue" size="lg" />
-			</span>
-			<p class="cat-state__title">Create your first {noun.slice(0, -1)}</p>
-			<p class="cat-state__note">Draft it, price it and publish it, all from here.</p>
-			<button type="button" class="cat-state__cta cat-state__cta--primary" onClick={onCreate}>
-				<Icon name="plus" /> New {noun.slice(0, -1)}
-			</button>
-		</div>
+		<EmptyState
+			class="cat-state"
+			size="lg"
+			icon={<Icon name="catalogue" size="xl" />}
+			title={`Create your first ${noun.slice(0, -1)}`}
+			description="Draft it, price it and publish it, all from here."
+			actions={
+				<Button
+					label={`New ${noun.slice(0, -1)}`}
+					icon={<Icon name="plus" size="sm" />}
+					onClick={onCreate}
+				/>
+			}
+		/>
 	);
 }

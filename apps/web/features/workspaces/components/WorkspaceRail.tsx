@@ -45,8 +45,9 @@ import { ContextSwitchControl, isActingEntity } from "./ContextSwitchControl.tsx
  *   3. **Context controls** → none: a segmented control has no glyph form, and the expanded lane is one
  *      press away. For the same reason the roster rail ignores the partition and the search — a filter
  *      the reader cannot see would hide entities for no visible reason.
- *   4. **Footer rig** → on the index the same `LaneCreateButton`; inside a console the circular Invite
- *      member and Settings; then the expand toggle.
+ *   4. **Footer rig** → inside a console the circular Invite member and Settings; then the expand
+ *      toggle. On the index the lane's create leads the rail instead, as the expanded head's accent "+"
+ *      (Decision #775), so a collapsed lane keeps its create where the expanded one has it.
  *
  * It is rendered **alongside** the expanded lane at all times and CSS reveals exactly one, keyed off
  * `.ui-splitter[data-mode="collapsed"]` (`workspace-chrome.css`). No client width observer: an
@@ -110,7 +111,7 @@ export interface WorkspaceRailProps {
 /** The collapsed workspace rail. See the module header for the zone folding. */
 export function WorkspaceRail(props: WorkspaceRailProps): JSX.Element {
 	const copy = kindCopy(props.kind);
-	const create = props.zones.footer.create;
+	const create = props.zones.context.create;
 	const target = props.createTarget;
 
 	return (
@@ -127,20 +128,21 @@ export function WorkspaceRail(props: WorkspaceRailProps): JSX.Element {
 				/>
 			)}
 
+			{create && target && (
+				<LaneCreateButton
+					presentation="icon"
+					label={create.label}
+					icon={cloneGlyph(PlusGlyph)}
+					tooltipPlacement="right"
+					{...target}
+				/>
+			)}
+
 			<div class="wsp-rail__items">
 				{props.entity ? <RailModules {...props} /> : <RailEntities {...props} />}
 			</div>
 
 			<div class="wsp-rail__bottom">
-				{create && target && (
-					<Tooltip content={create.label} placement="right">
-						<LaneCreateButton
-							label={create.label}
-							icon={cloneGlyph(create.action === "invite" ? InviteGlyph : PlusGlyph)}
-							{...target}
-						/>
-					</Tooltip>
-				)}
 				{props.entity && <RailUtilities {...props} />}
 				<LaneCollapseButton
 					collapsed

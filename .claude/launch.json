@@ -2,6 +2,17 @@
 	"version": "0.0.1",
 	"configurations": [
 		{
+			"name": "web-shellstd",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14775'; npm run dev -- --port 14775 --strictPort"
+			],
+			"port": 14775,
+			"autoPort": false
+		},
+		{
 			"name": "web-meetings700",
 			"runtimeExecutable": "powershell",
 			"runtimeArgs": [

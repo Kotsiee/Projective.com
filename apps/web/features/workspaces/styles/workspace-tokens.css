@@ -32,8 +32,7 @@
  *
  * DATA-carrying custom properties (`--wsp-share`, `--wsp-fill`, `--wsp-progress`) are delivered by
  * `styleVars()` from `@ui/core/style.ts`. That is a value channel, not a style declaration — no
- * component in this feature writes a CSS property inline. The entrance stagger index `--wsp-i` is NOT
- * one of them: it is a `data-i` attribute resolved by the selector ladder in `workspace-console.css`.
+ * component in this feature writes a CSS property inline.
  */
 
 :root {

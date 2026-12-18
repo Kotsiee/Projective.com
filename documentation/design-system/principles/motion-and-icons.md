@@ -22,8 +22,9 @@ Two rhythm tokens sit beside the ramp, so a list entrance or a live loop never c
 | :-- | :-- | :-- |
 | `--dur-stagger` | `40ms` | per-item entrance offset — item `i` waits `calc(i * var(--dur-stagger))` |
 | `--dur-ambient` | `2400ms` | one period of an ambient loop — a live dot's pulse, a pending mark's breathe |
+| `--dur-route` | `200ms` | the route entrance — a split surface's canvas, and its lane when it arrives from another surface |
 
-Both collapse to `0ms` with the rest of the ramp under **both** reduced-motion channels
+All three collapse to `0ms` with the rest of the ramp under **both** reduced-motion channels
 (`prefers-reduced-motion: reduce` and `:root[data-motion="reduced"]`), where `animation: none` also
 stops the loop itself. An ambient loop is still bounded where it signals something live (WCAG 2.2.2,
 below).
@@ -109,6 +110,28 @@ which is why the watchdog is a timer — the same reason §B.10.5 requires one b
 	--ease-exit: cubic-bezier(0.4, 0, 1, 1); /* exits/dismiss */
 }
 ```
+
+### The route entrance (Decision #775)
+
+The six split surfaces — Catalogue, Messages, Projects, Files, Teams and Businesses — enter one way.
+`@keyframes ui-route-in` (`packages/ui/styles/index.css`) fades the canvas in from `opacity: 0`
+while it slides `--space-2` (8px) along the inline axis to rest, over `--dur-route` on
+`--spring-standard` (the brief's `cubic-bezier(0.22, 1, 0.36, 1)`, no overshoot); under `:dir(rtl)`
+it slides from the other side. It is the `translate` property, never `transform`, so it never fights
+a press's `scale()`.
+
+- **The canvas** — `PageCanvas entrance` marks `<main>` `data-entrance="route"` on every request to
+  one of the six (`routeEntranceFor`, `apps/web/features/shell/core/surface-entrance.ts`).
+- **The lane** — `MiddleNav laneEntrance` animates the lane's content only when the request's
+  `Referer` is another surface (or none), so moving within a surface — one conversation to the
+  next, one folder to the next — never re-plays the lane the reader is using.
+- It is server-decided from the URL and the `Referer`, so the first paint carries it: no script,
+  no flash of the settled state.
+- `animation-fill-mode: backwards` only, so nothing is held after the entrance; focus mode draws
+  none.
+- **One entrance per page.** A surface's own regions draw no entrance on top of it: the workspaces'
+  staggered band rise (`wsp-band-in`, `data-i`) is retired, and `styles.gate.test.ts` keeps it out.
+- Both reduced-motion channels set `--dur-route: 0ms` and `animation: none` on both targets.
 
 ### Simultaneous theme transition (no staggered redraw)
 

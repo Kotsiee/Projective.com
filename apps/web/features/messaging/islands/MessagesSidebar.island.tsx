@@ -10,8 +10,7 @@ import {
 	LaneCreateButton,
 	LaneEmpty,
 	LaneFilterPopover,
-	LaneFooter,
-	LaneFooterActions,
+	LaneFooterSlots,
 	LaneHead,
 	LaneIconButton,
 	LaneList,
@@ -525,7 +524,12 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	async function toggleStar(id: string): Promise<void> {
 		const c = merged.value.find((x) => x.id === id);
 		if (!c) return;
-		const out = await toggleSaved("conversation", id, !c.starred, (v) => (stars.value = { ...stars.value, [id]: v }));
+		const out = await toggleSaved(
+			"conversation",
+			id,
+			!c.starred,
+			(v) => (stars.value = { ...stars.value, [id]: v }),
+		);
 		invalidateMessagesCache();
 		if (out.ok) said.value = out.message;
 		else if (out.message) error.value = out.message;
@@ -640,6 +644,14 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 								}}
 							/>
 						</LaneFilterPopover>
+
+						{/* The lane's one create, in its head (Decision #775): the footer keeps utilities only. */}
+						<LaneCreateButton
+							presentation="icon"
+							label="New message"
+							icon={<MessagingIcon name="compose" />}
+							onClick={() => openNewConversation()}
+						/>
 					</LaneBar>
 
 					<LaneToggleRow
@@ -709,26 +721,23 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 						)}
 				</LaneList>
 
-				<LaneFooter>
-					<LaneCollapseButton
-						collapsed={collapsed.value}
-						icon={<SidebarToggleIcon />}
-						onToggle={() => setLaneCollapsed(!collapsed.value)}
-					/>
-					<LaneFooterActions>
+				<LaneFooterSlots
+					collapse={
+						<LaneCollapseButton
+							collapsed={collapsed.value}
+							icon={<SidebarToggleIcon />}
+							onToggle={() => setLaneCollapsed(!collapsed.value)}
+						/>
+					}
+					utilities={
 						<LaneIconButton
 							icon={<MessagingIcon name="settings" />}
 							label="Message settings"
 							tooltipPlacement="top"
 							onClick={() => openSettings("messaging")}
 						/>
-						<LaneCreateButton
-							label="New message"
-							icon={<MessagingIcon name="compose" />}
-							onClick={() => openNewConversation()}
-						/>
-					</LaneFooterActions>
-				</LaneFooter>
+					}
+				/>
 			</div>
 
 			{/* The new-conversation modal (driven by the shared messaging-state signal). Message settings open in the contextual Settings modal (Decision #150). */}

@@ -27,14 +27,15 @@ import { FIND_PROJECTS_HREF } from "./projects-model.ts";
  * policies (Payouts, Spend, Billing), a team's Settings name and visibility (Teams C6) and the Roles
  * matrix's custom-role columns (Teams C3).
  *
- * On the roster index the rig's New is that tier-4 utility only while the lane is on the canvas, whose
- * `LaneCreateButton` is then the page's tier-2 create. Below `--bp-md` the frame takes the lane
- * off-canvas, and the lane's duty moves into the rig (Decision #245 (k)): New becomes the tier-2
- * structural create, or, where the plan admits none, the rig says the lane's reason. The collapsed
- * rail keeps the lane's create but has no room for its reason, so beside the rail the rig says that
- * too. The viewport and the splitter decide which, and no server read knows either, so
- * {@link rigLayouts} answers for every layout and the stylesheet paints the one that holds. The page
- * never shows two tier-2 creates.
+ * On the roster index the rig draws no New while the lane is on the canvas: the lane's head carries
+ * the create, and its collapsed rail leads with it (Decision #775), so the band is the zoom alone, as
+ * on Catalogue and Files. Below `--bp-md` the frame takes the lane off-canvas, and the lane's duty
+ * moves into the rig (Decision #245 (k)): New becomes the page's create, teal as every create is
+ * (tier 3), or, where the plan admits none, the rig says the lane's reason. The collapsed rail keeps
+ * the lane's create but has no room for its reason, so beside the rail the rig says that too. The
+ * viewport and the splitter decide which, and no server read knows either, so {@link rigLayouts}
+ * answers for every layout and the stylesheet paints the one that holds. The page never shows two
+ * creates.
  *
  * A navigation is a link (the rig renders a ui `Link`), never a button that assigns `location`; an
  * action that opens something on this page is a button.
@@ -65,7 +66,7 @@ export const ROLES_EDITOR_MODULE = "roles";
 
 /**
  * Where the middle-nav lane is, beside the rig (Decision #245 (k)): `expanded`, the lane with its
- * footer's `LaneCreateButton` or its reason line; `rail`, the splitter collapsed to `WorkspaceRail`,
+ * head's `LaneCreateButton` or its footer's reason line; `rail`, the splitter collapsed to `WorkspaceRail`,
  * which keeps the create but says no reason; `off-canvas`, below `--bp-md`, where the frame hides the
  * lane (`middle-nav.css`) and the lane's create and reason go with it.
  */
@@ -118,11 +119,11 @@ export interface RigInput {
 }
 
 /**
- * One trailing control. The roster's New is a tier-4 utility beside the lane or its rail, and the
- * tier-2 structural create when the lane is off-canvas ({@link RigInput.lane}).
+ * One trailing control. The roster's New is drawn only when the lane is off-canvas, as the page's
+ * tier-3 create ({@link RigInput.lane}); beside the lane or its rail, the lane carries it.
  */
 export type RigAction =
-	| { key: "create"; control: "button"; tier: 2 | 4; label: string }
+	| { key: "create"; control: "button"; tier: 3; label: string }
 	| { key: "invite"; control: "button"; tier: 4; label: string }
 	| { key: "settings"; control: "link"; label: string; href: string }
 	| { key: "browse"; control: "link"; label: string; href: string }
@@ -230,7 +231,7 @@ export function rigModel(input: RigInput): RigModel {
 
 	if (!input.handle) {
 		const lane = input.lane ?? "expanded";
-		// In first run the canvas's tier-2 create is the page's one, and its empty state says the plan's
+		// In first run the canvas's create is the page's one, and its empty state says the plan's
 		// reason; a New or a note here would be a second.
 		const offered = !input.firstRun;
 		return {
@@ -239,15 +240,10 @@ export function rigModel(input: RigInput): RigModel {
 			chart: null,
 			statusLine: false,
 			status: null,
-			// Beside the lane or its rail, their LaneCreateButton is the region's tier-2 create, so New is
-			// a utility. Without the lane, New is the create.
-			actions: offered && input.canCreate
-				? [{
-					key: "create",
-					control: "button",
-					tier: lane === "off-canvas" ? 2 : 4,
-					label: `New ${copy.noun}`,
-				}]
+			// Beside the lane or its rail, their head's LaneCreateButton is the region's create, so the
+			// band draws none (Decision #775). Without the lane, New is the create.
+			actions: offered && input.canCreate && lane === "off-canvas"
+				? [{ key: "create", control: "button", tier: 3, label: `New ${copy.noun}` }]
 				: [],
 			// Only the expanded lane says the reason itself; the rail has no room for it.
 			note: offered && !input.canCreate && lane !== "expanded"

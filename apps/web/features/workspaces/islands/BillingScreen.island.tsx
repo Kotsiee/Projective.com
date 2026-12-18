@@ -79,14 +79,28 @@ const PROJECT_OVERRIDES = "A project can override this in its details.";
 
 /** What each mode does, in one sentence. */
 const AUTO_FUND_SENTENCE: Record<AutoFundMode, string> = {
-	off: "When a ticket can't start for want of money, the project owner is told and funds it by hand.",
-	add_to_basket: "When a ticket can't start for want of money, it is added to the business basket, ready to pay.",
+	off:
+		"When a ticket can't start for want of money, the project owner is told and funds it by hand.",
+	add_to_basket:
+		"When a ticket can't start for want of money, it is added to the business basket, ready to pay.",
 	from_wallet:
 		"When a ticket can't start for want of money, it is queued and funded from the wallet as soon as the wallet covers it — inside each owner's spending limit, with approvals above the threshold.",
 };
 
-const STATUS_SEVERITY = { issued: "info", overdue: "danger", paid: "success", draft: "secondary", void: "secondary" } as const;
-const STATUS_LABEL = { issued: "Due", overdue: "Overdue", paid: "Paid", draft: "Draft", void: "Void" } as const;
+const STATUS_SEVERITY = {
+	issued: "info",
+	overdue: "danger",
+	paid: "success",
+	draft: "secondary",
+	void: "secondary",
+} as const;
+const STATUS_LABEL = {
+	issued: "Due",
+	overdue: "Overdue",
+	paid: "Paid",
+	draft: "Draft",
+	void: "Void",
+} as const;
 
 // #region Tables
 /** A money figure in a cell: the table's own tabular class, isolated left-to-right (§A Figures). */
@@ -419,7 +433,11 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 	const shownMode: AutoFundMode = forcedAutoFund.value && forcedAutoFund.value !== "auto"
 		? forcedAutoFund.value
 		: autoFund.value;
-	const belowFloor = forcedLow.value === "below" ? true : forcedLow.value === "above" ? false : view.value.belowFloor;
+	const belowFloor = forcedLow.value === "below"
+		? true
+		: forcedLow.value === "above"
+		? false
+		: view.value.belowFloor;
 	const v = view.value;
 	const autoFundHint = `${AUTO_FUND_SENTENCE[shownMode]} ${PROJECT_OVERRIDES}`;
 	const floorHint =
@@ -475,9 +493,8 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 	return (
 		<div class="wsp" data-kind="business">
 			<div class="wsp__stack">
-
 				{belowFloor && (
-					<section class="wsp-band wsp-band--plain" data-i={1} aria-label="Wallet balance">
+					<section class="wsp-band wsp-band--plain" aria-label="Wallet balance">
 						<div class="wsp-band__inner">
 							<div class="wsp-billing">
 								<div class="wsp-billing__gate">
@@ -505,7 +522,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 					</section>
 				)}
 
-				<section class="wsp-band wsp-billing__section" data-i={2}>
+				<section class="wsp-band wsp-billing__section">
 					<div class="wsp-band__inner">
 						<div class="wsp-band__head">
 							<h2 class="wsp-band__title" ref={invoicesHead} tabIndex={-1}>Invoices</h2>
@@ -587,7 +604,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 					</div>
 				</section>
 
-				<section class="wsp-band wsp-billing__section" data-i={3}>
+				<section class="wsp-band wsp-billing__section">
 					<div class="wsp-band__inner">
 						<div class="wsp-band__head">
 							<h2 class="wsp-band__title">Statements</h2>
@@ -596,7 +613,11 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 						</div>
 						<div class="wsp-band__body">
 							{v.statements.length === 0
-								? <p class="wsp-pagehead__meta">No statements yet — the first arrives on the 1st of next month.</p>
+								? (
+									<p class="wsp-pagehead__meta">
+										No statements yet — the first arrives on the 1st of next month.
+									</p>
+								)
 								: (
 									<DataTable
 										rows={v.statements}
@@ -614,7 +635,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 					</div>
 				</section>
 
-				<section class="wsp-band wsp-band--tail wsp-billing__section" data-i={4}>
+				<section class="wsp-band wsp-band--tail wsp-billing__section">
 					<div class="wsp-band__inner">
 						<div class="wsp-band__head">
 							<h2 class="wsp-band__title">How billing works</h2>

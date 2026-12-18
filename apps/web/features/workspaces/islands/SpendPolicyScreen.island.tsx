@@ -558,8 +558,6 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 	const onlyOwn = policy.limits.length > 0 &&
 		policy.limits.every((l) => l.memberId === ws.viewerMemberId);
 	const thresholdLocked = policy.limitsPlanGated && policy.approvalThresholdMinor === null;
-	/** The KYB lock band draws until verified; the bands below it stagger in after it. */
-	const lockShown = policy.verification !== "verified";
 	const refusal = saveError.value;
 	/**
 	 * A refused save that names no field, said at the top of the section it concerns — a limits row it
@@ -589,7 +587,6 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 	return (
 		<div class="wsp" data-kind="business">
 			<div class="wsp__stack">
-
 				{
 					/*
 					 * The KYB lock: rendered and actionable, never hidden. Configuration below stays editable —
@@ -603,10 +600,9 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 					href={workspaceHref(ws.kind, ws.handle, "verification")}
 					canManage={canOpenVerification(ws.kind, caps)}
 					tone="band"
-					i={1}
 				/>
 
-				<section class="wsp-band wsp-band--money" data-i={lockShown ? 2 : 1}>
+				<section class="wsp-band wsp-band--money">
 					<div class="wsp-band__inner">
 						<div class="wsp-spend">
 							{/* #region 1. Approval threshold */}
@@ -790,7 +786,7 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 					</div>
 				</section>
 
-				<section class="wsp-band wsp-band--ledger wsp-band--tail" data-i={lockShown ? 3 : 2}>
+				<section class="wsp-band wsp-band--ledger wsp-band--tail">
 					<div class="wsp-band__inner">
 						<div class="wsp-band__head">
 							<h2 class="wsp-band__title">Contributions and spending</h2>

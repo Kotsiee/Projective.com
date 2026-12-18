@@ -19,6 +19,13 @@ export interface PageCanvasProps {
 	 * foot. Omitted → no slot is rendered.
 	 */
 	footer?: ComponentChildren;
+	/**
+	 * Play the route entrance on the main landmark (`ui-route-in`, Decision #775): the body slides in
+	 * from the inline-end side by `--space-2` while it fades in, on `--dur-route` and the
+	 * over-damped `--spring-standard`. Off by default; the host decides which routes take it. Both
+	 * reduced-motion channels drop it.
+	 */
+	entrance?: boolean;
 	/** The actual page — feeds, boards, master-detail views. */
 	children?: ComponentChildren;
 }
@@ -41,11 +48,19 @@ export interface PageCanvasProps {
  * pane.
  */
 export function PageCanvas(
-	{ flushBottom = true, mainId = PAGE_CANVAS_MAIN_ID, footer, children }: PageCanvasProps,
+	{ flushBottom = true, mainId = PAGE_CANVAS_MAIN_ID, footer, entrance = false, children }:
+		PageCanvasProps,
 ): JSX.Element {
 	return (
 		<ShellFrame surface={0} flushBottom={flushBottom} class="ui-page-canvas">
-			<main id={mainId} class="ui-page-canvas__body" tabIndex={-1}>{children}</main>
+			<main
+				id={mainId}
+				class="ui-page-canvas__body"
+				tabIndex={-1}
+				data-entrance={entrance ? "route" : undefined}
+			>
+				{children}
+			</main>
 			{footer ? <div class="ui-page-canvas__footer">{footer}</div> : null}
 		</ShellFrame>
 	);

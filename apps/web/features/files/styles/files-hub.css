@@ -98,9 +98,17 @@
 /* #endregion */
 
 /* #region Breadcrumb bar */
+/*
+ * The trail, then the tail: the folder history and the library's actions (`FilesActions`, Decision
+ * #775). The trail gives way first; once it would fall under its floor the tail wraps onto a row of its
+ * own, still at the inline end, so no control is ever clipped. A container, so the narrowest bar can
+ * fold Upload's label (`files-chrome.css`).
+ */
 .fh-hub__crumbbar {
+	container: fhcrumbs / inline-size;
 	flex: none;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
 	min-block-size: 2.25rem;
@@ -108,13 +116,21 @@
 	padding-block: var(--space-2);
 	padding-inline: var(--space-1);
 }
-/* The folder history ends the bar, after the trail (Decision #400). */
-.fh-hub__crumbnav {
+/* The folder history follows the trail (Decision #400); the library's actions close the bar. */
+.fh-hub__crumbtail {
 	flex: none;
 	margin-inline-start: auto;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.fh-hub__crumbnav {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
+}
+.fh-hub__crumbbar > .fh-crumbs {
+	flex: 1 1 12rem;
 }
 .fh-crumbs {
 	min-inline-size: 0;
@@ -302,7 +318,8 @@
 /* An item the keyboard reaches stops clear of the sticky chrome above it and the rig below. */
 .fh-cell,
 .fh-hub .ui-dt__row {
-	scroll-margin-block: calc(var(--fx-chrome, var(--shell-topbar-h, 0px)) + var(--fx-toolbar-h, 0px) + var(--space-3)) var(--space-8);
+	scroll-margin-block: calc(var(--fx-chrome, var(--shell-topbar-h, 0px)) + var(--fx-toolbar-h, 0px)
+		+ var(--space-3)) var(--space-8);
 }
 
 /* Held by a cut, until it is pasted: still here, on its way out. */

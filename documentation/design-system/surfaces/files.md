@@ -46,23 +46,27 @@ the nav splitter).
 
 _`features/files/`, Decision #311._
 
-`FilesFooterRig` is drawn like `ListingActionRig`: the density `ViewZoomRig` and a read-only note at
-the start, the upload report in the centre (Decision #399, below); at the end New folder · Attach
-link · Connect drive · Export list as tier-4 neutral outlined circles
-(`Button rounded iconOnly size="sm"`, `.ui-hit`, an `aria-label` and a portal `Tooltip` each), then
-**Upload**, the rig's one filled action (icon and text, last). No overflow menu: under a 28rem
-container the Upload label folds into its Tooltip, the button becomes a circle and the zoom's lenses
-drop, the track doing what they do. New folder and Attach link are anchored `Popover`s
-(`--overlay-w-sm`, `label` = the action, opened through the `trigger` render-prop on the rig's own
-circle via `triggerRef`), each a `FormControl` form whose one fill is its commit — Create folder
-tier 2 `structural`, Attach link tier 3 — submitted by Enter and dismissed by Escape or an outside
-press. A menu row that opens one (the canvas menu's New Folder and Attach Link, a lane row's New
+`FilesFooterRig` is the footer band every zoomed surface draws (Decision #775): the density
+`ViewZoomRig` at the start — the same 9rem-floored slider, on the same pixels, as Catalogue, Teams
+and Businesses — then a read-only note, and the upload report in the centre (Decision #399, below).
+Nothing rides its end. The library's actions are `FilesActions` (`components/FilesActions.tsx`,
+`.fh-actions`, a `role="group"` "Library actions"), which `FilesHub` draws at the end of its crumb
+bar after the folder history (`.fh-hub__crumbtail`): New folder · Attach link · Connect drive ·
+Export list as tier-4 neutral outlined circles (`Button rounded iconOnly size="sm"`, `.ui-hit`, an
+`aria-label` and a portal `Tooltip` below each), then **Upload**, the cluster's one filled action
+(icon and text, last). No overflow menu: the crumb bar wraps its tail onto a row of its own, still at
+the inline end, before it would clip a control, and under a 26rem bar (`@container fhcrumbs`) the
+Upload label folds into its Tooltip. New folder and Attach link are anchored `Popover`s
+(`--overlay-w-sm`, `label` = the action, opened `bottom-end` through the `trigger` render-prop on
+the cluster's own circle via `triggerRef`), each a `FormControl` form whose one fill is its commit —
+Create folder tier 2 `structural`, Attach link tier 3 — submitted by Enter and dismissed by Escape or
+an outside press. A menu row that opens one (the canvas menu's New Folder and Attach Link, a lane row's New
 Folder) opens it where its row was pressed — `recentPress()` (`core/press-point.ts`, fed by
 `usePressTracking`) hands the point to `askNewFolder` / `askAttachLink`, and the form anchors to a
 zero-size `PointAnchor` portalled there (`.fh-point`, as `ActionMenu`'s own point is),
 `bottom-start`, clamped to the viewport; a keyboard activation has no fresh press and keeps the
-rig's anchor — the circle, or while the rig withholds it a zero-size `.fh-rig__anchor` at its end
-(Decisions #404, #407). The remaining dialogs use `Button` (Cancel `text`, the commit filled).
+cluster's anchor — the circle, or while the cluster withholds it a zero-size `.fh-actions__anchor`
+at its end (Decisions #404, #407). The remaining dialogs use `Button` (Cancel `text`, the commit filled).
 Connect drive opens Settings → Integrations on its Cloud storage block
 (`openSettings("integrations", "storage")`, Decision #440); the hub has no connect dialog.
 `FilesHeaderBand` opens every popover through the `Popover` `trigger` render-prop, and ends with the
@@ -201,11 +205,13 @@ _Decision #315._
 On `/teams/:h/files` and `/businesses/:h/files` the console's header and footer slots mount
 `FilesHeaderBand` and `FilesFooterRig`, with the workspace lane kept. `FilesHeaderBand` takes
 `routing?: FolderRouting` (default `"path"`; the console passes `"query"`, so the trail, Browse and
-every crumb address the folder through `?path=`). `FilesFooterRig` takes `connectDrive?: boolean`
-(default `true`; the drive passes `false`, as a connection is the person's, never the entity's) and
-`lockedNote?: string | null` (set, it withholds every write action as a read-only location does and
-is the rig's one note). The rig mounts the drive's `UploadDrawer`, so the body mounts none.
-`FilesHub` takes `readOnlyNote?: string | null` for its read-only strip. ~~`EntityFilesScreen`
+every crumb address the folder through `?path=`). `FilesFooterRig` takes `lockedNote?: string |
+null` (the rig's one note). `FilesHub` takes `readOnlyNote?: string | null` for its read-only strip
+(and hands it to `FilesActions`, which then withholds every write action as a read-only location
+does) and `actions?: FilesActionsHost | null` — whose library it is (`ownerType`, `ownerId`) and
+`connectDrive?: boolean` (default `true`; the drive passes `false`, as a connection is the person's,
+never the entity's). Given `actions`, the crumb bar draws the cluster, which mounts the
+`UploadDrawer`; a host that passes none must pass `canUpload={false}`. ~~`EntityFilesScreen`
 renders the body with the entity's storage allowance (`QuotaMeter`, bounded by `--wsp-field`) in the
 head band.~~ The head band is gone (Decision #317): the allowance is the footer rig's centre ring,
 and the body is drawn in `FilesFrame` with the drive's folder tree on the left.
@@ -242,8 +248,9 @@ words are `core/quota-ring.ts` `quotaRingView`. `FilesFooterRig` takes `quota?: 
 and `quotaOwner?: string`: given `quota`, the ring stands truly centred in `.fh-rig__centre`
 (painted from the prop until the body seeds, then the live `files-state.quota`; its figure folds
 into the tooltip under a 36rem rig). Since Decision #399 the rig is ALWAYS three grid tracks
-(`minmax(0, 1fr) auto minmax(max-content, 1fr)`; `data-centred` is gone), because the upload report
-stands in the same centre on `/files`; an empty centre is a zero-width `auto` track.
+(`minmax(0, 1fr) auto minmax(0, 1fr)`; `data-centred` is gone), because the upload report stands
+in the same centre on `/files`; an empty centre is a zero-width `auto` track, and the end track holds
+nothing since the actions moved to the crumb bar (Decision #775).
 
 ## The console drive's mounts and the folder · one · many inspector
 
@@ -263,7 +270,7 @@ picks its body from the selection. Nothing picked, or one folder, is `FolderInsp
 (`components/`; `name`, `mark` (a `FolderMark` with the folder's colour, or a mount's `NodeMark`),
 `meta` (count · size as a `MetaLine`; a size is withheld while the listing is paged or narrowed
 rather than undercounted), `access` (who may do what there, one `--text-secondary` sentence), and
-the quick actions `onOpen?` (a picked folder only) · `onNewFolder?` (opens the footer rig's anchored
+the quick actions `onOpen?` (a picked folder only) · `onNewFolder?` (opens the crumb bar's anchored
 New folder `Popover` through `askNewFolder`) · `onCopyLink?` (the folder's absolute address,
 `files-state.hrefOfPath`, confirmed by a toast)); an action the place does not allow is not passed,
 so it does not render. One file is `InspectPanel`, whose title is an `InlineEdit` (`onRename?`,
@@ -276,8 +283,8 @@ preview sits in `Obscure tier="blur"`. On a console drive the uploader is a pers
 trail (Project files / {project}). Several items are `BatchInspector` (`components/`; count,
 combined size, then Download (`files-actions.downloadMany`: the risk gate and the ledger per file,
 each saved as an attachment from the media proxy, so no tab opens per file) · Move (an anchored
-`Popover` of the library's folders, `.fh-inspect__moves`, indented by depth) · Delete (the footer
-rig's `ConfirmDialog`)); Move and Delete act on the rows the viewer uploaded and say so when that is
+`Popover` of the library's folders, `.fh-inspect__moves`, indented by depth) · Delete (the action
+cluster's `ConfirmDialog`)); Move and Delete act on the rows the viewer uploaded and say so when that is
 fewer than were picked, and on a read-only place, where none of the three can act, the panel gives
 the place's own sentence (`readOnlyNote`) rather than standing empty. A connected drive's file
 carries "Add to Library": where the library has a folder, `AddToLibraryDialog` (`components/`,
@@ -286,7 +293,7 @@ indented by depth like Move, focus on the root, one press adding the file there;
 removed under both reduced-motion channels (Decision #568 (b)). A mount the viewer added, or any
 mount in a library they own or administer (`canUnmount`, #568 ruling 2), carries "Remove from
 Library" in its menu and in `InspectPanel` (`onUnmount?`, the panel's inline confirm), and the
-footer rig's `ConfirmDialog` then says the file stays at its provider and only the reference goes
+action cluster's `ConfirmDialog` then says the file stays at its provider and only the reference goes
 (`core/removal-copy.ts`, #568 (c)). The pure rules are `core/folder-inspector.ts` (`placeKindOf`,
 `accessNoteOf`, `canAddFolderAt`, `summariseSelection`, `placeStats`, `moveTargetsOf`,
 `addTargetsOf`, and `sizeLabelOf`, pinned to the server's `fmtSize`), unit-tested. Screen sharing

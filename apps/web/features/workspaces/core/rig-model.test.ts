@@ -317,10 +317,10 @@ test("rig: Settings is a link, never offered on Settings itself", () => {
 	assert(!keys(inConsole({ canManageSettings: false })).includes("settings"));
 });
 
-test("rig: the roster index holds the zoom and New (tier 4) — or nothing to create", () => {
+test("rig (#775): beside the lane the roster's band is the zoom alone — the lane's head creates", () => {
 	const roster = rigModel(onRoster());
 	assertEquals(roster.zoom, { label: "Teams view zoom" });
-	assertEquals(roster.actions, [{ key: "create", control: "button", tier: 4, label: "New team" }]);
+	assertEquals(roster.actions, []);
 	assertEquals(rigModel(onRoster({ canCreate: false })).actions, []);
 });
 
@@ -334,18 +334,19 @@ test("rig: the roster's first run offers no New — the canvas's empty state car
 	assertEquals(keys(inConsole({ module: "members", firstRun: true })), ["invite", "settings"]);
 });
 
-test("rig: with the lane off-canvas the roster's New is the tier-2 create (#245 (k))", () => {
+test("rig: with the lane off-canvas the roster's New is the tier-3 create (#245 (k), #775)", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		const label = kind === "team" ? "New team" : "New business";
 		const bare = rigModel(onRoster({ kind, lane: "off-canvas" }));
-		assertEquals(bare.actions, [{ key: "create", control: "button", tier: 2, label }], kind);
+		assertEquals(bare.actions, [{ key: "create", control: "button", tier: 3, label }], kind);
 		assertEquals(rigFilledCount(bare), 1, kind);
 		assertEquals(bare.note, null, kind);
 		assertEquals(bare.holds, "create", kind);
-		// Beside the lane, expanded or as the rail, the lane's LaneCreateButton is the tier-2 create.
+		// Beside the lane, expanded or as the rail, the lane's head LaneCreateButton is the create, so
+		// the band draws none.
 		for (const lane of ["expanded", "rail", undefined] as const) {
 			const docked = rigModel(onRoster({ kind, lane }));
-			assertEquals(docked.actions, [{ key: "create", control: "button", tier: 4, label }], kind);
+			assertEquals(docked.actions, [], kind);
 			assertEquals(rigFilledCount(docked), 0, kind);
 			assertEquals(docked.note, null, kind);
 		}
@@ -511,7 +512,9 @@ test("rig (#724): at most one fill on Projects, in every view, layout and permis
 		for (const view of views) {
 			for (const lane of LANES) {
 				for (const allowed of [true, false]) {
-					for (const emptyViews of [[], [PROJECTS_ACTIVE, PROJECTS_COMMISSIONED, PROJECTS_DRAFTS]]) {
+					for (
+						const emptyViews of [[], [PROJECTS_ACTIVE, PROJECTS_COMMISSIONED, PROJECTS_DRAFTS]]
+					) {
 						const model = rigModel({
 							...onProjects(kind, view, emptyViews, allowed),
 							lane,
@@ -572,24 +575,23 @@ test("footer rig: the filled Buttons are Save and the roster's promoted New; Dis
 	const buttons = buttonElements(RIG);
 	const filled = buttons.filter((b) => !/\bvariant="(outlined|text)"/.test(b));
 	assertEquals(filled.length, 3, `filled: ${filled.join(" | ")}`);
-	// Save (tier 3) lives in a console's editor, the promoted New (tier 2) on the roster without the
+	// Save (tier 3) lives in a console's editor, the promoted New (tier 3) on the roster without the
 	// lane, and a business's Create project (tier 2) on its Projects module, so no model draws two
 	// (the fill sweeps above).
 	const save = filled.filter((b) => /onClick=\{props\.onSave\}/.test(b));
-	const create = filled.filter((b) => /\bstructural\b/.test(b) && /props\.onCreate\b/.test(b));
+	const create = filled.filter((b) => /onClick=\{props\.onCreate\}/.test(b));
 	const project = filled.filter((b) => /requestProjectCreate\(\)/.test(b));
-	assertEquals([save.length, create.length, project.length], [1, 1, 1], `filled: ${filled.join(" | ")}`);
+	assertEquals(
+		[save.length, create.length, project.length],
+		[1, 1, 1],
+		`filled: ${filled.join(" | ")}`,
+	);
 	assert(/\bstructural\b/.test(project[0]), "Create project is not the tier-2 structural tone");
 	assert(!/\bstructural\b/.test(save[0]), "Save is tier 3, not structural");
-	assert(
-		/onClick=\{props\.onCreate\}/.test(create[0]),
-		"the structural Button is the roster's New",
-	);
-	assert(/\brounded\b/.test(create[0]), "the promoted New is the lane's pill, moved");
-	assert(
-		/action\.tier === 2\s*\?/.test(RIG),
-		"the structural New is drawn only for a tier-2 create",
-	);
+	// The promoted New is the teal create every surface draws (Decision #775): no structural tone, and
+	// the size ramp's radius rather than a pill.
+	assert(!/\bstructural\b/.test(create[0]), "the promoted New is tier 3, not structural");
+	assert(!/\brounded\b/.test(create[0]), "the promoted New takes the radius ramp, not a pill");
 	assert(/onSave=\{\(event\) => pressPending\(event, requestSave\)\}/.test(RIG));
 	assert(buttons.some((b) => /variant="text"[\s\S]*onClick=\{props\.onDiscard\}/.test(b)));
 	assert(/onDiscard=\{\(event\) => pressPending\(event, requestDiscard\)\}/.test(RIG));

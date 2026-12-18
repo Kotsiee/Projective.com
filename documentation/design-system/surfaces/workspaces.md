@@ -85,10 +85,16 @@ and this entry only points at them:
   expanded lane and the collapsed `WorkspaceRail` both read it. The context zone is always drawn and
   opens on the find-in-lane `LaneSearch`, icon-first in a `LaneBar` as `/projects` draws it; the head
   gives up its block-end hairline so head and context read as one band, closed by one hairline above
-  the views. On the roster index the head carries the title and a count line; the context zone holds
-  the search with the Invitations toggle beside it (a `LaneIconButton` with a dot while invitations
-  wait, set apart from the partition), then the All · Owned · Member `LaneTabs` (the shared lane tab strip, Decision #324); the footer holds
-  the collapse toggle and at most one `LaneCreateButton` (§C.1). Inside a console:
+  the views. On the roster index the head carries the title and a count line — withheld while the
+  count is 0, where "0 teams" would only repeat the canvas's empty state, which then draws no title
+  band (a visually hidden `h1` keeps the outline) and no search · filter · sort toolbar either
+  (`rosterToolsShown`, Decision #775); the context
+  zone holds the search with the Invitations toggle beside it (a `LaneIconButton` with a dot while
+  invitations wait, set apart from the partition) and the lane's one create, the head's accent "+"
+  (`LaneCreateButton presentation="icon"`, none in first run — the collapsed rail leads with it), then
+  the All · Owned · Member `LaneTabs` (the shared lane tab strip, Decision #324); the footer is
+  `[collapse]`, then the plan's reason where the plan admits no new entity (§C.1 `LaneFooterSlots`).
+  Inside a console:
   - **Head.** Back, the `EntityMark`, the name with its `VerificationStampBadge`, `@handle` and the
     lifecycle `Tag`, and the entity's one kebab (`EntityMenu`: View public profile · Open in new tab ·
     Copy profile link · Transfer ownership… / Leave… · Archive workspace…, the last a danger row).
@@ -173,10 +179,11 @@ and this entry only points at them:
   editor's one fill (§B.8.2). In a console, Invite member and Settings sit in the rig only in its
   phone layout. Beside the lane or its rail, the lane footer carries them (Decision #306). It folds by its own width (container queries), except below `--bp-md`,
   where the viewport applies every fold (the phone rig folds its utilities and links to glyphs;
-  Discard and Save keep their words). On the roster index the rig's New
-  is a tier-4 utility beside the lane or its collapsed rail. With the lane off-canvas it is the
-  tier-2 create, or the lane's plan reason where the plan admits none, and beside the rail the rig
-  says that reason too (Decision #245 (k), §B.8.2). That swap follows the frame's own `px` lane
+  Discard and Save keep their words). On the roster index the rig is the zoom
+  alone beside the lane or its collapsed rail, whose head carries the create (Decision #775), so the
+  band draws the slider on the same pixels as Catalogue's and Files'. With the lane off-canvas it adds
+  New as the page's tier-3 create, or the lane's plan reason where the plan admits none, and beside
+  the rail the rig says that reason too (Decision #245 (k), §B.8.2). That swap follows the frame's own `px` lane
   query rather than the workspace sheets' `rem` breakpoint, so it never splits from the lane. On
   Projects (Decision #724) the rig holds the Projects zoom (table ⇄ cards; not on a team's
   Proposals), then a team's Browse projects as a ui `Link` (a navigation is a link, so not a
@@ -241,8 +248,9 @@ and this entry only points at them:
   (services only) · CREATE category as `LaneFilterIcons`, applied live, no counts) at every width
   (Decision #323, replacing #312 (D)'s Filter dialog). The rules are `lane-model.ts`, unit-tested.
 - **Files** (Decisions #315, #317, #723) is the `/files` drive's chrome over the entity's library:
-  `FilesHeaderBand` (`routing="query"`) and `FilesFooterRig` (no Connect drive, the entity's
-  `QuotaRing`) in the console's header and footer slots, the body in `FilesFrame` with
+  `FilesHeaderBand` (`routing="query"`) and `FilesFooterRig` (the zoom and the entity's
+  `QuotaRing`) in the console's header and footer slots, the drive's actions closing the body's crumb
+  bar (`FilesActions`, no Connect drive — Decision #775), the body in `FilesFrame` with
   `FolderTreePanel` in its sticky 15rem aside behind one `--hairline` (never a second middle-nav
   lane), and `FilesInspector` in the frame's `selection` panel, docked from 1280px and a `Drawer`
   below, the band's `panel-right` toggle carrying `aria-expanded`. Under the library's root row the

@@ -103,9 +103,9 @@ import {
 	syncFilesEntry,
 } from "../core/files-history.ts";
 import {
+	anchorId,
 	appendPage,
 	applyError,
-	anchorId,
 	applyPage,
 	askAttachLink,
 	askNewFolder,
@@ -168,6 +168,7 @@ import { folderColorRow } from "../components/FolderColorGrid.tsx";
 import { FolderMark } from "../components/FolderMark.tsx";
 import { ItemMenu } from "../components/ItemMenu.tsx";
 import { RenameField } from "../components/RenameField.tsx";
+import { FilesActions, type FilesActionsHost } from "../components/FilesActions.tsx";
 import { starFile } from "@features/files/core/star-file.ts";
 
 /**
@@ -190,11 +191,12 @@ import { starFile } from "@features/files/core/star-file.ts";
  *
  * No tabs and no filter dropdowns (the region contract `/wallet` established and `/messages` was rebuilt
  * to match). The body views and selects; the LANE navigates and scopes, the HEADER carries identity and
- * the global controls, the FOOTER carries every standing action. Two doors in are the body's own
+ * the global controls, the crumb bar names the folder and closes on its standing actions
+ * (`FilesActions`, Decision #775 — the footer band is the zoom alone). Two doors in are the body's own
  * (Decision #311, amending #67 (B)): an empty writable folder's "Upload files", because the empty
  * state is where a first-time reader is looking, and the body as a DROP target for files from the
  * operating system — the highlight is drawn inside the hub, so it can never spill over the sidebar or
- * the lane. Both feed the same upload queue the footer does. A narrowed empty state offers "Clear
+ * the lane. Both feed the same upload queue the crumb bar's Upload does. A narrowed empty state offers "Clear
  * filters" instead: the way out of a state the body is currently rendering.
  *
  * ## The keyboard
@@ -259,6 +261,13 @@ export interface FilesHubProps {
 	 * drain it.
 	 */
 	canUpload?: boolean;
+	/**
+	 * Whose library this is, for the crumb bar's action cluster ({@link FilesActions}: New folder ·
+	 * Attach link · Connect drive · Export · Upload) and its action layer, which also mounts the
+	 * `UploadDrawer` that drains the queue. Omitted, the bar draws no actions — and then the host
+	 * must pass `canUpload={false}`.
+	 */
+	actions?: FilesActionsHost | null;
 }
 // #endregion
 
@@ -1294,9 +1303,12 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	/** The name an open rename covers: a grid card's, or a list row's first cell after its check. */
 	function renameAnchor(cell: ExplorerCell): Element | null {
 		const item = hubRef.current?.querySelector(
-			`.fh-cell[data-key="${CSS.escape(cellId(cell))}"], .ui-dt__row[data-key="${CSS.escape(cellId(cell))}"]`,
+			`.fh-cell[data-key="${CSS.escape(cellId(cell))}"], .ui-dt__row[data-key="${
+				CSS.escape(cellId(cell))
+			}"]`,
 		);
-		return item?.querySelector(".fx-card__name, .subm-card__name, .ui-dt__lead + .ui-dt__cell") ?? null;
+		return item?.querySelector(".fx-card__name, .subm-card__name, .ui-dt__lead + .ui-dt__cell") ??
+			null;
 	}
 
 	const renamingCell = renaming.value;
@@ -1340,26 +1352,35 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 					droppable={!readOnly.value}
 					aria-label="Folder path"
 				/>
-				<span class="fh-hub__crumbnav" role="group" aria-label="Folder history">
-					<CrumbNav
-						icon="arrow-left"
-						label="Back"
-						disabled={!canGoBack.value}
-						onClick={() => history.back()}
-					/>
-					<CrumbNav
-						icon="arrow-right"
-						label="Forward"
-						disabled={!canGoForward.value}
-						onClick={() => history.forward()}
-					/>
-					<CrumbNav
-						icon="arrow-up"
-						label="Up one level"
-						disabled={currentPath.value.length === 0}
-						onClick={goUp}
-					/>
-				</span>
+				<div class="fh-hub__crumbtail">
+					<span class="fh-hub__crumbnav" role="group" aria-label="Folder history">
+						<CrumbNav
+							icon="arrow-left"
+							label="Back"
+							disabled={!canGoBack.value}
+							onClick={() => history.back()}
+						/>
+						<CrumbNav
+							icon="arrow-right"
+							label="Forward"
+							disabled={!canGoForward.value}
+							onClick={() => history.forward()}
+						/>
+						<CrumbNav
+							icon="arrow-up"
+							label="Up one level"
+							disabled={currentPath.value.length === 0}
+							onClick={goUp}
+						/>
+					</span>
+					{props.actions && (
+						<FilesActions
+							{...props.actions}
+							segments={currentPath.value}
+							lockedNote={props.readOnlyNote ?? null}
+						/>
+					)}
+				</div>
 			</div>
 
 			<DndContext

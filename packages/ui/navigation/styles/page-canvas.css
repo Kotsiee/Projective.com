@@ -181,6 +181,23 @@
     position: relative;
 }
 
+/* The route entrance (`PageCanvas entrance`, Decision #775): the page lands inside the canvas card,
+   which stays put — the card is the frame's fixed `::before`, so only the content moves. `backwards`
+   fill, so no translate is left on the landmark once it lands. */
+.ui-page-canvas__body[data-entrance="route"] {
+    animation: ui-route-in var(--dur-route) var(--spring-standard) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-page-canvas__body[data-entrance="route"] {
+        animation: none;
+    }
+}
+
+:root[data-motion="reduced"] .ui-page-canvas__body[data-entrance="route"] {
+    animation: none;
+}
+
 /* The page footer slot — a sibling AFTER `<main>`, so the footer it holds is the page's `contentinfo`
    landmark. It is positioned for the reason the body is: the shell's viewport-fixed `::before` fills
    (z-index 0) paint over any in-flow, unpositioned box, so an unpositioned footer here is invisible.

@@ -5,7 +5,12 @@ import { readActor } from "@web/utils/api-session.ts";
 import { cspHeaderFor } from "@web/utils/csp.ts";
 import { resolveFilesBootstrap } from "@web/features/files/core/files-ssr.ts";
 import { facetsOfSearch } from "@web/features/files/core/asset-model.ts";
-import { isPurchasesView, isSharedView } from "@web/features/files/core/files-lane-slot.tsx";
+import {
+	filesLocationOf,
+	isPurchasesView,
+	isSharedView,
+} from "@web/features/files/core/files-lane-slot.tsx";
+import { asAuthenticatedContext } from "@projective/types/auth";
 import FilesHub from "@web/features/files/islands/FilesHub.island.tsx";
 import PurchasesView from "@web/features/files/islands/PurchasesView.island.tsx";
 import SharedWithMe from "@web/features/files/islands/SharedWithMe.island.tsx";
@@ -132,12 +137,20 @@ export const handler = define.handlers({
 			...facetsOfSearch(ctx.url.search),
 		};
 
-		const { page: listing, tree, error, status } = await resolveFilesBootstrap(params, readActor(ctx));
+		const { page: listing, tree, error, status } = await resolveFilesBootstrap(
+			params,
+			readActor(ctx),
+		);
 
 		const here = path.length > 0 ? listing.crumbs.at(-1)?.label : null;
 		ctx.state.title = here ? `${here} · Files · Projective` : "Files · Projective";
 
-		return page({ kind: "library" as const, listing, tree, path, error }, {
+		// Whose library it is, for the crumb bar's action cluster and the upload drawer it mounts
+		// (Decision #775): the person's, or the acting team's or business's.
+		const loc = filesLocationOf(ctx.url, asAuthenticatedContext(ctx.state.userContext));
+		const actions = loc ? { ownerType: loc.ownerType, ownerId: loc.ownerId } : null;
+
+		return page({ kind: "library" as const, listing, tree, path, error, actions }, {
 			status: error ? status : 200,
 			headers: { "content-security-policy": cspHeaderFor("inspector") },
 		});
@@ -159,6 +172,8 @@ export default define.page<typeof handler>(function FilesHubPage({ data }) {
 	return (
 		<FilesHub
 			initial={data.listing}
+			actions={data.actions}
+			canUpload={data.actions !== null}
 			initialError={data.error}
 			tree={data.tree}
 			path={data.path}

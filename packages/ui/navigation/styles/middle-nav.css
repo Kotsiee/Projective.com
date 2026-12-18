@@ -155,6 +155,22 @@
  * before (verified byte-identical on a channel chat feed — 2471px document, lane 672px at y=48 through
  * a 400px window scroll).
  */
+/* The lane's route entrance (`MiddleNav laneEntrance`, Decision #775) moves the lane's content, never
+   the sticky column itself, so the column keeps its place under the top bar while its contents land. */
+.ui-middle-nav__lane[data-entrance="route"] > * {
+    animation: ui-route-in var(--dur-route) var(--spring-standard) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-middle-nav__lane[data-entrance="route"] > * {
+        animation: none;
+    }
+}
+
+:root[data-motion="reduced"] .ui-middle-nav__lane[data-entrance="route"] > * {
+    animation: none;
+}
+
 .ui-middle-nav__lane {
     /* The lane's ground is --surface-1: skeletons inside step one tone up to stay visible. */
     --skeleton-ground: var(--surface-2);

@@ -10,8 +10,7 @@ import {
 	LaneEmpty,
 	LaneFilterPopover,
 	type LaneFilterSortOption,
-	LaneFooter,
-	LaneFooterActions,
+	LaneFooterSlots,
 	LaneHead,
 	LaneList,
 } from "@projective/ui/navigation";
@@ -443,7 +442,8 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		const row = payload.value.items.find((r) => r.id === id);
 		if (!row) return;
 		const set = (starred: boolean) => {
-			const rows = (items: ProjectSummary[]) => items.map((r) => (r.id === id ? { ...r, starred } : r));
+			const rows = (items: ProjectSummary[]) =>
+				items.map((r) => (r.id === id ? { ...r, starred } : r));
 			payload.value = { ...payload.value, items: rows(payload.value.items) };
 		};
 		const out = await toggleSaved("project", row.slug, !row.starred, set);
@@ -613,6 +613,9 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 							onApply={apply}
 						/>
 					</LaneFilterPopover>
+
+					{/* The lane's one create, in its head (Decision #775): the footer keeps utilities only. */}
+					<CreateMenu open={createOpen} icon={PlusIcon} onPick={openCreate} presentation="icon" />
 				</LaneBar>
 
 				{isServices && (
@@ -675,23 +678,22 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 					))}
 			</LaneList>
 
-			<LaneFooter>
-				<LaneCollapseButton
-					collapsed={collapsed.value}
-					icon={<SidebarToggleIcon />}
-					onToggle={onToggleCollapse}
-				/>
-
-				<LaneFooterActions>
+			<LaneFooterSlots
+				collapse={
+					<LaneCollapseButton
+						collapsed={collapsed.value}
+						icon={<SidebarToggleIcon />}
+						onToggle={onToggleCollapse}
+					/>
+				}
+				utilities={
 					<IncomingRequests
 						count={feed.incomingCount}
 						active={active.requests.length > 0}
 						onToggle={onToggleIncoming}
 					/>
-
-					<CreateMenu open={createOpen} icon={PlusIcon} onPick={openCreate} />
-				</LaneFooterActions>
-			</LaneFooter>
+				}
+			/>
 
 			<ProjectCreateModal
 				open={modalOpen.value}

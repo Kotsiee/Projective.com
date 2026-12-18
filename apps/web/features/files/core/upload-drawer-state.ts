@@ -6,7 +6,8 @@ import { summariseUploads } from "./upload-progress.ts";
  * upload-drawer-state — whether the upload queue is on screen, and what the footer reports about it.
  *
  * One boolean, and it lives in a module rather than in a prop for a reason that was MEASURED rather
- * than assumed. `FilesFooterRig` and `UploadDrawer` are both islands, and the rig renders the drawer:
+ * than assumed. `FilesFooterRig` and `UploadDrawer` are both islands (the crumb bar's `FilesActions`
+ * renders the drawer inside `FilesHub` since Decision #775, and the rig's centre reports on it):
  * passing the open state down as a `Signal<boolean>` prop crosses an island boundary, and the two
  * halves then hold two DIFFERENT signal instances — the drawer opened itself, while the rig's copy
  * stayed `false` and its `aria-expanded` reported a closed drawer that was plainly on screen. The

@@ -83,8 +83,9 @@ import CreateWorkspaceModal from "./CreateWorkspaceModal.island.tsx";
  *     invitation waiting · Acting as North Loop`), then the shared sticky `.fx-toolbar` the File
  *     Explorer and the Catalogue console draw (Decision #307): the search, then — side by side at the
  *     end — the partition filter (All · Owned · Member · Invitations · Archived, a bare `Select`) and
- *     the `SortControl`. No count rides in the toolbar. No filled button: the index's one structural
- *     create is the lane footer's, and the canvas never duplicates it.
+ *     the `SortControl`. No count rides in the toolbar. No filled button: the index's one create is the
+ *     lane head's, and the canvas never duplicates it. With no entity of the kind, neither the head
+ *     nor the toolbar is drawn (Decision #775).
  *   - **Body** — the invitation strip, then the cards or the `DataTable`, whichever the shared zoom
  *     selects; a ui `EmptyState` in first run (with the create, which the lane and the footer band's
  *     rig then withhold) and
@@ -238,7 +239,7 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 	);
 	const control = (key: "create" | "clear" | "retry") =>
 		controls.value.find((c) => c.key === key) ?? null;
-	const tools = useComputed(() => rosterToolsShown(state.value));
+	const tools = useComputed(() => rosterToolsShown(state.value, roster.value.items.length));
 
 	const actingName = useComputed(() =>
 		roster.value.items.find((item) => item.isActing)?.name ?? null
@@ -408,24 +409,33 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 		<div class="wsp" data-kind={props.kind}>
 			<div class="wsp__stack">
 				{/* #region Head */}
-				<section class="wsp-band wsp-band--head" data-i={0}>
-					<div class="wsp-band__inner">
-						<div class="wsp-roster">
-							<div class="wsp-roster__heading">
-								<h1 class="wsp-roster__title">{copy.Plural}</h1>
-								<MetaLine
-									class="wsp-roster__meta"
-									items={rosterHeadMeta(props.kind, {
-										state: state.value,
-										liveCount: counts.value.all,
-										invitationCount: invites.value.length,
-										actingName: actingName.value,
-									})}
-								/>
+				{
+					/* Not while the count is 0 (Decision #775): the empty state's icon, title and create (or
+					   the invitation waiting) carry the page, and "Teams · 0 teams" above them would only
+					   repeat it. The page keeps its h1 for assistive tech. */
+				}
+				{state.value !== "error" && counts.value.all === 0
+					? <h1 class="ui-visually-hidden">{copy.Plural}</h1>
+					: (
+						<section class="wsp-band wsp-band--head">
+							<div class="wsp-band__inner">
+								<div class="wsp-roster">
+									<div class="wsp-roster__heading">
+										<h1 class="wsp-roster__title">{copy.Plural}</h1>
+										<MetaLine
+											class="wsp-roster__meta"
+											items={rosterHeadMeta(props.kind, {
+												state: state.value,
+												liveCount: counts.value.all,
+												invitationCount: invites.value.length,
+												actingName: actingName.value,
+											})}
+										/>
+									</div>
+								</div>
 							</div>
-						</div>
-					</div>
-				</section>
+						</section>
+					)}
 				{/* #endregion */}
 
 				{
@@ -482,7 +492,7 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 				{/* #endregion */}
 
 				{stripVisible.value && (
-					<section class="wsp-band wsp-band--plain" data-i={1}>
+					<section class="wsp-band wsp-band--plain">
 						<div class="wsp-band__inner">
 							<InvitationStrip
 								invitations={invites.value}
@@ -500,7 +510,7 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 				)}
 
 				{/* #region Body */}
-				<section class="wsp-band wsp-band--page" data-i={2}>
+				<section class="wsp-band wsp-band--page">
 					<div class="wsp-band__inner">
 						{props.initialNotice === "unavailable" && !noticeDismissed.value && (
 							<InlineNotice

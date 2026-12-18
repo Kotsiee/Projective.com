@@ -23,6 +23,7 @@ import SettingsModalHost from "@web/features/settings/islands/SettingsModalHost.
 import MilestoneCelebration from "@web/features/shell/islands/MilestoneCelebration.island.tsx";
 import { bottomNavItems } from "@web/features/shell/core/bottom-nav-model.tsx";
 import type { ContextPanelDockOptions } from "@web/features/shell/core/context-panel-state.ts";
+import { NO_ENTRANCE, type RouteEntrance } from "@web/features/shell/core/surface-entrance.ts";
 import { BrandMark } from "./BrandMark.tsx";
 
 export interface UserShellProps {
@@ -164,6 +165,13 @@ export interface UserShellProps {
 	 * every navigational exit from a linear, committing flow, and a footer is a wall of them.
 	 */
 	pageFooter?: ComponentChildren;
+	/**
+	 * Which parts play the route entrance (`ui-route-in`, Decision #775) — the canvas body on any of
+	 * the six workspace surfaces, the lane only on the request that arrives on one
+	 * (`routeEntranceFor`). Resolved per URL by the layout; default none. Neither plays in `focus` or
+	 * `bare` chrome.
+	 */
+	entrance?: RouteEntrance;
 	/** The page body. */
 	children: ComponentChildren;
 }
@@ -202,6 +210,7 @@ export function UserShell(
 		chrome = "full",
 		focusTrail,
 		pageFooter,
+		entrance = NO_ENTRANCE,
 		children,
 	}: UserShellProps,
 ): JSX.Element {
@@ -209,7 +218,11 @@ export function UserShell(
 	// the bands and the top bar with it: the page is the whole frame.
 	const bare = chrome === "bare";
 	const focus = chrome === "focus" || bare;
-	const canvas = <PageCanvas footer={focus ? null : pageFooter}>{children}</PageCanvas>;
+	const canvas = (
+		<PageCanvas footer={focus ? null : pageFooter} entrance={!focus && entrance.canvas}>
+			{children}
+		</PageCanvas>
+	);
 	// In focus mode every navigational exit is withheld, so the lane is not constructed at all — but
 	// the middle-nav FRAME still renders whenever a band was registered, so a focus route that does
 	// register one keeps it spanning the canvas with no lane beside it. The frame's grid is
@@ -249,6 +262,7 @@ export function UserShell(
 								: undefined}
 							header={middleNavHeader}
 							footer={middleNavFooter}
+							laneEntrance={!focus && entrance.lane}
 							panel={activePanel
 								? (
 									<MiddleNavPanel

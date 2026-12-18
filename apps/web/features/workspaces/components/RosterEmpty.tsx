@@ -38,7 +38,7 @@ import {
 export interface RosterFirstRunProps {
 	/** The words (`rosterFirstRunCopy`) — the plan's reason already folded into the description. */
 	copy: RosterFirstRunCopy;
-	/** The structural create, or `null` when the plan admits no entity of this kind. */
+	/** The page's one create (tier 3, teal), or `null` when the plan admits no entity of this kind. */
 	create: RosterControl | null;
 	/** Open the Draft-First create modal. */
 	onCreate: () => void;

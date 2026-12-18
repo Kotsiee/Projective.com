@@ -15,7 +15,8 @@ import { TabStrip } from "./TabStrip.tsx";
 /**
  * Lane chrome — the shared control set every middle-nav lane is built from, so the `/projects` feed,
  * the `/projects/[id]` details sidebar, and the `/messages` inbox render ONE vocabulary rather than
- * three lookalikes: {@link LaneHead} / {@link LaneFooter} bands, {@link LaneTabs}, {@link LaneSearch},
+ * three lookalikes: {@link LaneHead} / {@link LaneFooter} bands (the footer's slot contract is
+ * {@link LaneFooterSlots}), {@link LaneTabs}, {@link LaneSearch},
  * {@link LaneIconButton}, {@link LaneBackLink}, {@link LaneToggleRow}, {@link LaneSection},
  * {@link LaneCollapseButton}, and {@link LaneEmpty}.
  *
@@ -47,6 +48,46 @@ export function LaneFooterActions(
 	{ children }: { children: ComponentChildren },
 ): JSX.Element {
 	return <div class="ui-lane-footer__actions">{children}</div>;
+}
+
+/** Props for {@link LaneFooterSlots}. */
+export interface LaneFooterSlotsProps {
+	/** Leading: the lane's {@link LaneCollapseButton}, which docks to the splitter's corner. */
+	collapse: VNode;
+	/**
+	 * The lane's context utilities — icon-only {@link LaneIconButton}s (settings, incoming requests) in
+	 * reading order. Omit when the lane has none.
+	 */
+	utilities?: ComponentChildren;
+	/**
+	 * At most ONE secondary action after the utilities (an acting switch, a tier-4 outlined button).
+	 * Never the lane's primary create: that is a {@link LaneCreateButton} in the lane's head
+	 * (`presentation="icon"`).
+	 */
+	action?: ComponentChildren;
+	class?: string;
+}
+
+/**
+ * LaneFooterSlots — the one footer contract of a workspace lane (Decision #775):
+ * `[collapse] [context utilities] [optional secondary action]`. The collapse leads; the utilities and
+ * the action share the trailing cluster, the action last. It holds no create: a lane's primary create
+ * sits in its head, so the footer stays a strip of utilities on every surface. Below the strip a
+ * lane may keep a designated block of its own (the Files storage meter), never a control.
+ */
+export function LaneFooterSlots(props: LaneFooterSlotsProps): JSX.Element {
+	const trailing = props.utilities || props.action;
+	return (
+		<LaneFooter class={props.class}>
+			{props.collapse}
+			{trailing && (
+				<LaneFooterActions>
+					{props.utilities}
+					{props.action && <span class="ui-lane-footer__action">{props.action}</span>}
+				</LaneFooterActions>
+			)}
+		</LaneFooter>
+	);
 }
 
 /**
@@ -158,6 +199,13 @@ export function LaneBackLink(props: LaneBackLinkProps): JSX.Element {
 // #endregion
 
 // #region Create action
+/**
+ * How a lane's create renders: `icon`, the accent-ink circle in the lane's head (Decision #775, every
+ * lane of the six workspace surfaces), or `pill`, the tier-2 monochrome pill a footer still carries
+ * where a lane has not moved its create (the Calendar's and the Wallet's).
+ */
+export type LaneCreatePresentation = "pill" | "icon";
+
 export interface LaneCreateButtonProps {
 	/** The action, as words ("New message", "Create project"); also its accessible name. */
 	label: string;
@@ -170,6 +218,10 @@ export interface LaneCreateButtonProps {
 	ariaControls?: string;
 	class?: string;
 	onClick?: () => void;
+	/** See {@link LaneCreatePresentation}. Default `pill`. */
+	presentation?: LaneCreatePresentation;
+	/** With `presentation="icon"`: where the Tooltip naming it opens (default `bottom`). */
+	tooltipPlacement?: "top" | "bottom" | "left" | "right";
 	/**
 	 * Render a LINK instead of a button — for a create action that lands on another page (a lane whose
 	 * create opens a modal only on the page that mounts it). A destination is a link, not a button that
@@ -186,8 +238,29 @@ export interface LaneCreateButtonProps {
  * as `<Button structural>`; it takes the §B.12 zero tonal step (its hover is the border channel) and
  * a press compresses by scale only; in the collapsed rail the label folds away and the glyph stays,
  * named by `aria-label`. With `href` it is the same control as a link.
+ *
+ * With `presentation="icon"` it is the lane head's create instead (Decision #775): a
+ * {@link LaneIconButton} in the accent ink `--primary-ink`, named by `aria-label` and a portal
+ * Tooltip, sitting at the end of the head's {@link LaneBar} so the footer is left to utilities.
  */
 export function LaneCreateButton(props: LaneCreateButtonProps): JSX.Element {
+	if (props.presentation === "icon") {
+		return (
+			<LaneIconButton
+				icon={props.icon}
+				label={props.label}
+				accent
+				class={cx("ui-lane-create-icon", props.class)}
+				tooltipPlacement={props.tooltipPlacement ?? "bottom"}
+				triggerRef={props.triggerRef}
+				ariaHasPopup={props.ariaHasPopup}
+				ariaExpanded={props.ariaExpanded}
+				ariaControls={props.ariaControls}
+				href={props.href}
+				onClick={props.onClick}
+			/>
+		);
+	}
 	const content = (
 		<>
 			<span class="ui-lane-create__icon" aria-hidden="true">{props.icon}</span>

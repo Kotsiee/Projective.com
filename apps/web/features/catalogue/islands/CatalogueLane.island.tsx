@@ -10,8 +10,7 @@ import {
 	LaneCreateMenu,
 	type LaneCreateMenuItem,
 	LaneEmpty,
-	LaneFooter,
-	LaneFooterActions,
+	LaneFooterSlots,
 	LaneHead,
 	LaneList,
 	LaneSection,
@@ -233,13 +232,19 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 			if (saved > 0) list.scrollTop = saved;
 		};
 		restore();
-		if (document.readyState !== "complete") globalThis.addEventListener("load", restore, { once: true });
+		if (document.readyState !== "complete") {
+			globalThis.addEventListener("load", restore, { once: true });
+		}
 		let frame = 0;
 		const onScroll = () => {
 			if (frame) return;
 			frame = requestAnimationFrame(() => {
 				frame = 0;
-				writeStored("session", SessionKeys.CATALOGUE_LANE_SCROLL, String(Math.round(list.scrollTop)));
+				writeStored(
+					"session",
+					SessionKeys.CATALOGUE_LANE_SCROLL,
+					String(Math.round(list.scrollTop)),
+				);
 			});
 		};
 		list.addEventListener("scroll", onScroll, { passive: true });
@@ -303,7 +308,9 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 				<LaneHead>
 					<LaneBar>
 						<LaneSearchField
-							value={onConsole ? (consoleReady.value ? searchDraft.value : state.search) : draft.value}
+							value={onConsole
+								? (consoleReady.value ? searchDraft.value : state.search)
+								: draft.value}
 							placeholder="Search listings"
 							label="Search listings"
 							icon={<Icon name="search" />}
@@ -317,6 +324,14 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 								selected: chosen.value,
 								onChange: (handles) => (chosen.value = handles),
 							}}
+						/>
+						{/* The lane's one create, in its head (Decision #775): the footer keeps utilities only. */}
+						<LaneCreateMenu
+							open={menuOpen}
+							label="New listing"
+							icon={<Icon name="plus" />}
+							items={newListingItems(onConsole)}
+							presentation="icon"
 						/>
 					</LaneBar>
 					<LaneToggleRow
@@ -383,21 +398,15 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 					</LaneSections>
 				</LaneList>
 
-				<LaneFooter>
-					<LaneCollapseButton
-						collapsed={collapsed.value}
-						icon={<SidebarToggleIcon />}
-						onToggle={() => onCollapse(!collapsed.value)}
-					/>
-					<LaneFooterActions>
-						<LaneCreateMenu
-							open={menuOpen}
-							label="New listing"
-							icon={<Icon name="plus" />}
-							items={newListingItems(onConsole)}
+				<LaneFooterSlots
+					collapse={
+						<LaneCollapseButton
+							collapsed={collapsed.value}
+							icon={<SidebarToggleIcon />}
+							onToggle={() => onCollapse(!collapsed.value)}
 						/>
-					</LaneFooterActions>
-				</LaneFooter>
+					}
+				/>
 			</div>
 		</div>
 	);

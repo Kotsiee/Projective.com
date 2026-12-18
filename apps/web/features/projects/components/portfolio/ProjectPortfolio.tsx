@@ -65,11 +65,13 @@ export function ProjectPortfolio(
 			<div class="prj-port prj-port--empty">
 				<PortfolioStyleAnchor />
 				<EmptyState
+					size="lg"
+					icon={<Icon name="refresh" size="xl" />}
 					title="Your projects couldn't be loaded"
 					description={loadError}
 					actions={
 						<a
-							class="ui-button ui-button--neutral ui-button--outlined ui-button--size-md ui-button--rounded"
+							class="ui-button ui-button--neutral ui-button--outlined ui-button--size-md"
 							href={retryHref ?? "/projects"}
 						>
 							<span class="ui-button__label">Try again</span>
@@ -84,14 +86,23 @@ export function ProjectPortfolio(
 		return (
 			<div class="prj-port prj-port--empty">
 				<PortfolioStyleAnchor />
+				{
+					/* The empty state every surface draws (Decision #775): the large register, its glyph, one
+					   teal create on the size ramp's radius. */
+				}
 				<EmptyState
+					size="lg"
+					icon={<Icon name="projects" size="xl" />}
 					title="No projects yet"
 					description="Post a brief, split it into stages and staff each one. You can set everything else up after the draft exists."
 					actions={
 						<a
-							class="ui-button ui-button--primary ui-button--filled ui-button--size-md ui-button--rounded"
+							class="ui-button ui-button--primary ui-button--filled ui-button--size-md"
 							href="/projects?create=1"
 						>
+							<span class="ui-button__icon">
+								<Icon name="plus" size="sm" />
+							</span>
 							<span class="ui-button__label">Create a project</span>
 						</a>
 					}

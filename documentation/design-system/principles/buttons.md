@@ -32,7 +32,7 @@ non-fill weights above, named for the jobs the matrix reserves them for.
 | Tier | Fill · ink | Shape | Use for | Examples |
 | :-- | :-- | :-- | :-- | :-- |
 | **1. Terminal financial / conversion** | `severity="accent"` (Button-only, `filled` only): solid `--accent` · `--on-accent` — the monochrome inversion (§A.1.2, Decision #424) | pill — `rounded` (`--radius-full`) | A commit inside a financial / conversion flow, or the act that starts one | Checkout Pay / Place Order and every checkout commit · the entity-view card's money verb (Buy now · Book session · Reserve seat · Fund Stage 1) · every `/view` conversion dialog's commit (Continue to checkout) · Fund Escrow |
-| **2. Primary structural commitment** | `structural` (`filled` only): monochrome inverted, solid `--on-surface` · `--surface` ink (§D.7.7) — the same pair as tier 1 | per surface (§D.7.7: pill) | Commits to structure, not money | Add to project · primary creation triggers (Create project, `LaneCreateButton`) |
+| **2. Primary structural commitment** | `structural` (`filled` only): monochrome inverted, solid `--on-surface` · `--surface` ink (§D.7.7) — the same pair as tier 1 | per surface (§D.7.7: pill) | Commits to structure, not money | Add to project · primary creation triggers (Create project, a create dialog's commit, the pill `LaneCreateButton` a lane outside the six split surfaces keeps) |
 | **3. Brand primary** | `severity="primary"`: solid `--primary` · mode-invariant `--on-primary` | the radius ramp (B.8.4) | Major navigation active states (§B.4.2), core workflow commits | Save photo · Attach Selected · profile hero Hire (Decision #183) · a business profile's Message (Decision #244) |
 | **4. Neutral outlined** | `severity="neutral" variant="outlined"` (Button-only): border `var(--hairline-strong)` · `--on-surface` ink | the radius ramp; icon-only may be a circle (B.8.4) | Utility actions — **mandatory** for them; a structural alternative beside a tier-1 commit | Asset-picker Upload · Show more · Try again · profile media upload · profile Message · Follow · Settings · Share · the entity-view card's Add to basket and cohort waitlist (Decision #424) |
 | **5. Ghost / bare** | `text`: transparent · a subtle tonal hover lift; the house ghost is `severity="secondary"`, its label the muted `--secondary-ink` (≥ 4.5:1 on every surface in all four states, PRD-L7), lifting to `--on-surface` on hover and press | the radius ramp | Secondary toolbar tools, escape hatches | Toolbar verbs · Cancel · the basket footer's Checkout pill (B.8.4) · a drawer header's icon-only Save / Share beside Close (Decision #182) |
@@ -47,7 +47,9 @@ on the border channel: the base ramp blends toward `--on-surface`, which is this
 step would be a no-op. The press is the shared scale compression. The pair measures **17.14:1**
 light / **14.93:1** dark, widening under `data-contrast="high"` (21.00:1 / 19.28:1), and
 `theme-engine.test.ts` pins it with the mode-adaptive pairs (≥ 4.5:1 in all four states, ≥ 7:1 in
-dark). `LaneCreateButton` wears the same pair (§C.1, Decision #228 (D)).
+dark). The pill `LaneCreateButton` wears the same pair (§C.1, Decision #228 (D)); on the six split
+surfaces the lane's create is its head's accent icon instead (`presentation="icon"`, Decision
+#775), and an empty state's create is tier 3, below.
 Since Decision #424 tiers 1 and 2 share one fill — the monochrome inversion — so the tiers are no
 longer ranked by hue: tier 1 is the ONE fill of a conversion region and is always a pill (B.8.4),
 tier 2 is the one fill of a structural region, and the two never meet in one region (B.8.2). Teal
@@ -185,17 +187,25 @@ actions all `text` (severity distinguishing accept from the rest), and the one u
 noise, and it makes the row's _content_ the least prominent thing in the row. Two queues fill their
 first row's commit and no other; that is logged as a conflict awaiting a ruling (Part F.9).
 
-**Right** — the workspace roster's one create (`/teams`, `/businesses`; Decision #245 (k)). Beside
-the lane, the tier-2 create is the lane's `LaneCreateButton` and the footer rig's New is a tier-4
-utility. Below `--bp-md` the frame takes the lane off-canvas, so the rig's New becomes the tier-2
-`<Button structural rounded>`, or, where the plan admits none, the rig shows the lane's reason as
-meta text. Beside the collapsed rail, which keeps the create but has no room for the reason, the rig
+**Right** — an empty state's create, on every surface (Decision #775). The one control under an
+`EmptyState`'s title and line is a tier-3 teal `Button` on the radius ramp, with its glyph: New
+listing (Catalogue), New message (Messages), Create a project (Projects), Upload files (Files),
+Create a team · Create a business (Teams, Businesses — `tierProps(3)`, `roster-model.ts`). Never
+tier 2 there and never `rounded`: the monochrome pill stays the commit of a create dialog and a
+conversion rig, so the first thing a new reader is asked to do reads in the brand colour on every
+surface. A secondary beside it (New group, Messages) is tier 4.
+
+**Right** — the workspace roster's one create (`/teams`, `/businesses`; Decision #245 (k), #775).
+Beside the lane, the create is the lane head's accent "+" (`LaneCreateButton presentation="icon"`),
+which a collapsed rail draws at its top, and the footer band is the zoom alone. Below `--bp-md` the
+frame takes the lane off-canvas, so the band's New becomes the page's tier-3 `<Button>`, or, where
+the plan admits none, the band shows the lane's reason as meta text. Beside the collapsed rail, which keeps the create but has no room for the reason, the rig
 shows the reason too (`rigLayouts`, `rig-model.ts`). Every layout is in the markup, and the
 stylesheet paints one with the frame's own lane query, `@media (max-width: 767px)` copied as
 `middle-nav.css` writes it: a `rem` copy would split from the frame's `px` at any browser default
 font size but 16px. It is one create in two places, exclusive by render condition: at any width and
-any default font size the reader never sees two tier-2 creates, and never sees none while the plan
-admits one.
+any default font size the reader never sees two creates, and never sees none while the plan admits
+one.
 
 > **One fill per region, with no hue-ranked exception (Decision #424, retiring #157 (E)).** Decision
 > #157 let a terminal commit and a structural commitment both fill one region because amber and

@@ -23,7 +23,6 @@ import {
 	readSheets,
 	registerCommonGates,
 	ruleBody,
-	ruleSelector,
 	type Sheet,
 	within,
 } from "@web/utils/css-gate.testing.ts";
@@ -258,66 +257,16 @@ test("workspace styles: the bands never reach inside a shared Button", () => {
 	);
 });
 
-test("workspace styles: the stagger is a data-i ladder, not an inline style", () => {
-	const problems: string[] = [];
-	const step = (i: number) => new RegExp(`(^|\\n)\\[data-i="${i}"\\]\\s*\\{`);
-	const catchAll = /(^|\n)\[data-i\]\s*\{/g;
-
-	/** The value the rule opening at or after `index` gives `--wsp-i`, or `null`. */
-	const rungAt = (text: string, index: number): string | null => {
-		const open = text.indexOf("{", index);
-		const set = /--wsp-i\s*:\s*([^;}]*)/.exec(text.slice(open + 1, text.indexOf("}", open)));
-		return set ? set[1].trim() : null;
-	};
-
-	// The whole ladder lives in one sheet, so "before" and "after" are its own source order.
-	const home = SHEETS.find((sheet) => step(0).test(sheet.css));
-	if (!home) problems.push('[data-i="0"] is missing');
-	else {
-		// Every step 0-11 exists and sets its own index.
-		const steps = Array.from({ length: 12 }, (_, i) => {
-			const at = home.css.search(step(i));
-			if (at < 0) problems.push(`[data-i="${i}"] is missing from ${home.name}`);
-			else if (rungAt(home.css, at) !== String(i)) {
-				problems.push(`[data-i="${i}"] sets --wsp-i: ${rungAt(home.css, at)} (expected ${i})`);
-			}
-			return at;
-		});
-		const firstStep = Math.min(...steps.filter((at) => at >= 0));
-
-		// The bare catch-all sets the last delay and comes BEFORE every step: an equal-specificity rule
-		// after them would override each exact match and give every band the last delay.
-		let catchAlls = 0;
-		for (const sheet of SHEETS) {
-			for (const match of sheet.css.matchAll(catchAll)) {
-				catchAlls++;
-				const where = `${sheet.name}:${lineOf(sheet.css, match.index! + 1)}`;
-				if (sheet !== home) problems.push(`${where}  [data-i] outside the ladder's sheet`);
-				else if (match.index! > firstStep) {
-					problems.push(`${where}  [data-i] comes after the steps it would override`);
-				}
-				if (rungAt(sheet.css, match.index!) !== "11") {
-					problems.push(`${where}  [data-i] sets --wsp-i: ${rungAt(sheet.css, match.index!)}`);
-				}
-			}
-		}
-		if (catchAlls === 0) problems.push("[data-i] (the past-11 default) is missing");
-	}
-
-	// Nothing else in the sheets sets the index.
-	for (const sheet of SHEETS) {
-		for (const match of sheet.css.matchAll(/--wsp-i\s*:/g)) {
-			const selector = ruleSelector(sheet.css, match.index!);
-			if (!/^\[data-i(="\d+")?\]$/.test(selector)) {
-				problems.push(`${sheet.name}:${lineOf(sheet.css, match.index!)}  ${selector} sets --wsp-i`);
-			}
-		}
-	}
-	assertNone(problems, "the data-i ladder is broken:");
-
-	const inline = readFeatureTsx(FEATURE_DIR)
-		.filter((file) => /['"`]--wsp-i['"`]|--wsp-i\s*:/.test(file.src))
+test("workspace styles: a band draws no entrance of its own", () => {
+	// The canvas enters once, as every surface's does (`ui-route-in`, Decision #775); a band that
+	// animated in as well would put a second motion on top of it on Teams and Businesses only.
+	assertNone(
+		offences(/wsp-band-in|\[data-i\b|--wsp-i\b/),
+		"a workspace sheet brings back the band entrance:",
+	);
+	const marked = readFeatureTsx(FEATURE_DIR)
+		.filter((file) => /\sdata-i=\{/.test(file.src))
 		.map((file) => file.name);
-	assertNone(inline, "a component writes --wsp-i inline — set data-i instead:");
+	assertNone(marked, "a component still numbers its bands for a stagger:");
 });
 // #endregion

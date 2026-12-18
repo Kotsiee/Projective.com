@@ -13,7 +13,6 @@ import {
 	LaneHead,
 	LaneIconButton,
 	LaneList,
-	type LaneMode,
 	LaneSection,
 	LaneSections,
 	LaneTabs,
@@ -108,12 +107,13 @@ import { screenHostsInvite } from "../core/rig-model.ts";
  * every console beneath them), built as **four zones** on `--surface-1` (Teams work order L1; the
  * console zones are Decision #306's, their order Decision #307's — the `/projects` lane's):
  *
- *   1. **Header strip** (`LaneHead`) — on the roster index the kind's title and a count line; inside a
- *      console Back, the entity's mark, name, verification crest, `@handle` and lifecycle `Tag`, its
+ *   1. **Header strip** (`LaneHead`) — on the roster index the kind's title and a count line (not
+ *      while the count is 0, Decision #775); inside a console Back, the entity's mark, name, verification crest, `@handle` and lifecycle `Tag`, its
  *      kebab ({@link EntityMenu}), and the verification state while it is not verified.
  *   2. **Context controls** — the find-in-lane `LaneSearch` FIRST, icon-first as `/projects` draws it;
- *      on the index the Invitations toggle beside it (an icon button, set apart from the partition)
- *      and the All · Owned · Member `LaneTabs` under it; inside a console the search alone (a
+ *      on the index the Invitations toggle and the lane's one create (the head's accent "+",
+ *      `LaneCreateButton presentation="icon"`, Decision #775) beside it, and the All · Owned · Member
+ *      `LaneTabs` under it; inside a console the search alone (a
  *      view's readings are switched in its footer rig, Decision #319).
  *   3. **Views** — the viewer's entities (owned first) on the index; inside a console the
  *      `LaneSection`s Core operations (hub rows), a team's Catalogue (its title
@@ -122,8 +122,8 @@ import { screenHostsInvite } from "../core/rig-model.ts";
  *      channel tree.
  *      While the search holds a query, its grouped hits replace the sections (debounced typeahead over
  *      views, channels, projects and people).
- *   4. **Docked footer rig** (`LaneFooter`) — the collapse toggle, then on the index at most ONE
- *      tier-2 `LaneCreateButton`; inside a console the acting switch as a compact pill and the
+ *   4. **Docked footer rig** (`LaneFooter`) — the collapse toggle, then on the index the plan's reason
+ *      when it admits no new entity (never a create, Decision #775); inside a console the acting switch as a compact pill and the
  *      circular icon-only Invite member and Settings (tier 5: aria-label + portal Tooltip + `.ui-hit`).
  *
  * Which zones exist and what they hold is {@link laneZones} — a pure function of the kind, the view
@@ -176,39 +176,23 @@ export interface WorkspaceLaneProps {
 interface LaneChrome {
 	collapsed: boolean;
 	onCollapse: (next: boolean) => void;
-	/**
-	 * The splitter's density, mirrored after hydration (`null` on the server and the first frame). CSS
-	 * alone decides what the lane LOOKS like at each density; this only adds what CSS cannot — the
-	 * Tooltip a create action needs once the compact lane has folded its words away (§B.6).
-	 */
-	mode: LaneMode | null;
 }
 // #endregion
 
 // #region Island
 export default function WorkspaceLane(props: WorkspaceLaneProps): JSX.Element {
 	const collapsed = useSignal(false);
-	const mode = useSignal<LaneMode | null>(null);
 
 	useEffect(() => {
-		// The splitter owns the width; the lane mirrors its state only so the toggle glyph is correct and
-		// the compact create can name itself. A drag changes the density without any lane event, so the
-		// attribute is watched rather than read once.
+		// The splitter owns the width; the lane mirrors its collapsed state only so the toggle glyph is
+		// correct. CSS alone decides what the lane looks like at each density: no control here names
+		// itself by density any more, since the create is an icon at every width (Decision #775).
 		const el = document.querySelector(".ui-splitter") as HTMLElement | null;
-		if (!el) return;
-		const read = () => {
-			mode.value = (el.dataset.mode as LaneMode | undefined) ?? null;
-		};
-		read();
-		collapsed.value = mode.value === "collapsed";
-		const watch = new MutationObserver(read);
-		watch.observe(el, { attributes: true, attributeFilter: ["data-mode"] });
-		return () => watch.disconnect();
+		if (el) collapsed.value = el.dataset.mode === "collapsed";
 	}, []);
 
 	const chrome: LaneChrome = {
 		collapsed: collapsed.value,
-		mode: mode.value,
 		onCollapse: (next) => {
 			collapsed.value = next;
 			globalThis.dispatchEvent(
@@ -316,7 +300,7 @@ function RosterLane(props: RosterLaneProps): JSX.Element {
 		firstRun,
 	});
 	const list = laneRosterList(items, invitations, current, search.value);
-	const create = createTarget(props.kind, zones.footer.create);
+	const create = createTarget(props.kind, zones.context.create);
 
 	const invitationsToggle = zones.context.invitations;
 	const onInvitations = current === "invitations";
@@ -358,6 +342,14 @@ function RosterLane(props: RosterLaneProps): JSX.Element {
 										pressed={onInvitations}
 										dot={invitationsToggle.waiting > 0}
 										onClick={() => selectRosterTab(onInvitations ? "all" : "invitations")}
+									/>
+								)}
+								{zones.context.create && create && (
+									<LaneCreateButton
+										presentation="icon"
+										label={zones.context.create.label}
+										icon={cloneGlyph(PlusGlyph)}
+										{...create}
 									/>
 								)}
 							</LaneBar>
@@ -430,7 +422,6 @@ function RosterLane(props: RosterLaneProps): JSX.Element {
 					<LaneFooterRig
 						key={id}
 						footer={zones.footer}
-						target={create}
 						chrome={props.chrome}
 					/>
 				);
@@ -904,24 +895,13 @@ function ContextZone(
 }
 
 /**
- * Zone 4 on the roster index — the collapse toggle (it docks to the lane's corner) and the one create
- * action. A roster that withholds its create says why in the same place, as one line of meta text —
- * never a dead control. A compact splitter folds the action's words away, so there the glyph carries a
- * Tooltip naming it.
+ * Zone 4 on the roster index — the collapse toggle (it docks to the lane's corner), and, when the plan
+ * admits no new entity, why: one line of meta text, never a dead control. The create itself sits in
+ * the head (Decision #775), so this strip is the same `[collapse] [utilities]` contract as every lane.
  */
 function LaneFooterRig(
-	props: { footer: LaneFooterZone; target: LaneCreateTarget | null; chrome: LaneChrome },
+	props: { footer: LaneFooterZone; chrome: LaneChrome },
 ): JSX.Element {
-	const create = props.footer.create;
-	const button = create && props.target
-		? (
-			<LaneCreateButton
-				label={create.label}
-				icon={cloneGlyph(create.action === "invite" ? InviteGlyph : PlusGlyph)}
-				{...props.target}
-			/>
-		)
-		: null;
 	return (
 		<LaneFooter>
 			<LaneCollapseButton
@@ -929,13 +909,6 @@ function LaneFooterRig(
 				icon={<SidebarToggleIcon />}
 				onToggle={() => props.chrome.onCollapse(!props.chrome.collapsed)}
 			/>
-			{create && button && (
-				<LaneFooterActions>
-					{props.chrome.mode === "compact"
-						? <Tooltip content={create.label} placement="top">{button}</Tooltip>
-						: button}
-				</LaneFooterActions>
-			)}
 			{props.footer.note && <p class="wsp-lane__createnote">{props.footer.note}</p>}
 		</LaneFooter>
 	);

@@ -376,7 +376,6 @@ function Finance(props: FinanceScreenProps & { data: WalletHomeData }): JSX.Elem
 			<div class="wsp__stack">
 				<section
 					class="wsp-band wsp-band--head wsp-finance__summary"
-					data-i={0}
 					aria-label="Balance"
 				>
 					<div class="wsp-band__inner">
@@ -425,7 +424,7 @@ function Finance(props: FinanceScreenProps & { data: WalletHomeData }): JSX.Elem
 					</div>
 				</section>
 
-				<section class="wsp-band wsp-finance__flow" data-i={1}>
+				<section class="wsp-band wsp-finance__flow">
 					<div class="wsp-band__inner">
 						<WalletCashFlow
 							id="cash-flow"
@@ -443,7 +442,6 @@ function Finance(props: FinanceScreenProps & { data: WalletHomeData }): JSX.Elem
 
 				<section
 					class="wsp-band wsp-band--ledger wsp-band--tail wsp-finance__recent"
-					data-i={2}
 					aria-labelledby="wsp-finance-recent"
 				>
 					<div class="wsp-band__inner">

@@ -47,13 +47,19 @@ surface frames, the catalogue buyer simulation, §D.6 / Decision #217 (j).
 
 ### `MiddleNav`
 
-Optional `panel` column — §D.4.
+Optional `panel` column — §D.4. `laneEntrance` (default `false`) marks the lane
+`data-entrance="route"`, so its content plays the route entrance (`ui-route-in`, §B.5) — set by the
+dashboard layout only when the request arrives from another of the six split surfaces (Decision
+#775).
 
 ### `PageCanvas`
 
 - Its body is the page's one `<main>` landmark, `id="main-content"` = `PAGE_CANVAS_MAIN_ID` unless
   `mainId` says otherwise, `tabIndex={-1}` so the skip link moves focus into it; a page inside it
   never renders a second `<main>`;
+- `entrance` (default `false`) marks that `<main>` `data-entrance="route"`: the route entrance
+  (`ui-route-in`, §B.5) on every request to Catalogue, Messages, Projects, Files, Teams and
+  Businesses (`routeEntranceFor`, Decision #775), never in focus mode;
 - optional `footer` slot — a positioned `.ui-page-canvas__footer` sibling AFTER `</main>` inside the
   frame, so the site footer it holds is the page's `contentinfo`, and below `--bp-md` it takes over
   the body's BottomNav clearance — §D.1 / Decision #295.
@@ -210,7 +216,11 @@ Overlay body-portalled at its `modal` stack slot.
 
 ### Lane chrome
 
-LaneHead, LaneFooter (+LaneFooterActions), LaneList, LaneBar, LaneTabs (the `TabStrip` `lane` tone
+LaneHead, LaneFooter (+LaneFooterActions), LaneFooterSlots (the one footer contract of a lane,
+Decision #775: `[collapse] [context utilities] [optional secondary action]` — the collapse toggle
+leads, the icon-only utilities (settings, incoming requests) and at most one secondary action (an
+acting switch, a tier-4 button) share the trailing cluster, and it never holds a create; a lane may
+keep one designated block of its own above it, never a control — the Files storage meter), LaneList, LaneBar, LaneTabs (the `TabStrip` `lane` tone
 in its `role="tablist"` form; a tab may carry an unseen-activity `dot` with its count spoken through
 a visually hidden `hint` — §D.1, a dot never a count; Arrow keys · Home · End move a roving tab
 stop, RTL-aware; an optional `panelId` gives each tab the id `{panelId}-tab-{value}` and
@@ -223,22 +233,28 @@ the registry `chevron-left` at `--icon-sm` + the word "Back" at `--text-sm`/`--f
 §B.12 scale-only press removed under both reduced-motion channels; the destination is spoken in
 `label` ("Back to all projects", which must contain the visible word — WCAG 2.5.3) and shown in a
 portal Tooltip; the chevron mirrors under `:dir(rtl)`, and in the compact and collapsed density
-bands the word folds away to a 32px chevron), LaneCreateButton (a lane's ONE primary action as the
-tier-2 monochrome pill — `.ui-lane-create`, the §B.8.1 tier-2 / §D.7.7 inverted pair `--on-surface`
+bands the word folds away to a 32px chevron), LaneCreateButton (a lane's ONE primary action, in
+one of two presentations. `presentation="icon"` (Decision #775) draws it as the head's accent
+`LaneIconButton` (`.ui-lane-create-icon`, `--primary-ink`, named by `aria-label` and a portal
+Tooltip, `tooltipPlacement` default `bottom`) at the END of the lane's search row, after its filter
+and toggles — and, in a collapsed rail, at the top of the rail, where the expanded head has it. The
+six split surfaces take it: New message (Messages), Create project (Projects), New listing
+(Catalogue) and the four-zone Teams / Businesses lane's New team · New business on the roster
+(withheld while the roster is in first run, where the canvas's `EmptyState` holds the page's one
+create — Teams R1). Their footers hold no create (`LaneFooterSlots`). The default
+`presentation="pill"` is the tier-2 monochrome pill — `.ui-lane-create`, the §B.8.1 tier-2 / §D.7.7 inverted pair `--on-surface`
 fill · `--surface` ink, the same tone as `<Button structural>`, so it swaps with the theme by
 construction; its pill stands as the lane surface's own shape (§B.8.4); the §B.12 zero tonal step
 with the border-ring hover in `--surface` and a scale-only press, removed under both reduced-motion
 channels; the label folds away in a collapsed splitter; `href` renders the same pill as a link — a
 create action that lands on another page is an `<a>`, never a button that assigns `location`, as
-`LaneIconButton`'s `href`. Every lane's create action takes it — New message (Messages), Create
-project (Projects), New listing (Catalogue), and the four-zone Teams / Businesses lane's New team ·
-New business on the roster (withheld in the roster's first run, where the canvas's `EmptyState`
-holds the page's one create — Teams R1) and Invite member in a console (only for an `invite_members`
-holder — otherwise no create at all; a button that opens the invite modal on Members, a link to
-`members?invite=1` from every other module; the collapsed workspace rail folds it to its glyph) — by
-Decision #228 (D), which closed #157 flag (i)), LaneCreateMenu (the popover a `LaneCreateButton`
-opens when a lane creates more than one kind of thing — Create project (Projects: Task · One-off ·
-Pipeline), New listing (Catalogue: New product · New service); `.ui-lane-createmenu`, a
+`LaneIconButton`'s `href`. The pill is what a lane outside those six still draws in its footer —
+the Calendar lane and the Availability page (flag (a) of Decision #775) — by Decision #228 (D),
+which closed #157 flag (i), and which #775 amends for the six surfaces), LaneCreateMenu (the
+popover a `LaneCreateButton` opens when a lane creates more than one kind of thing — Create project
+(Projects: Task · One-off · Pipeline), New listing (Catalogue: New product · New service); it takes
+the button's `presentation`, and in the head (`icon`) it opens `bottom-end`, from the footer
+`top-end`; `.ui-lane-createmenu`, a
 section-header "Create" caption over glyph-led rows that carry the label only, never a description;
 a row runs `onSelect` after closing the popover, or with `href` is an `<a>` to the page whose create
 flow mounts the modal), LaneSearch (the `sm` field shell — `--fld-h-sm` tall, `--fld-r-sm` corners,

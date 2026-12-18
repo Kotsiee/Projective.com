@@ -322,10 +322,13 @@ export function rosterCanvasState(input: RosterCanvasInput): RosterCanvasState {
 
 /**
  * Whether the canvas toolbar (search, partition filter, sort) is drawn. Not in first run (there is
- * nothing to partition) and not while nothing has loaded (there is nothing to filter).
+ * nothing to partition), not while nothing has loaded (there is nothing to filter), and not while the
+ * viewer belongs to no entity of this kind (Decision #775): an invitation alone leaves nothing to
+ * search or sort, so the empty state carries the view, and the lane keeps its partition and its
+ * Invitations toggle.
  */
-export function rosterToolsShown(state: RosterCanvasState): boolean {
-	return state !== "first-run" && state !== "error";
+export function rosterToolsShown(state: RosterCanvasState, entityCount: number): boolean {
+	return state !== "first-run" && state !== "error" && entityCount > 0;
 }
 // #endregion
 
@@ -478,7 +481,8 @@ export type RosterControlKey = "create" | "clear" | "retry";
 
 /**
  * One canvas button and its tier in the Button Interaction Matrix (DESIGN_SYSTEM §B.8.1): the
- * first-run create is tier 2 (the monochrome structural fill), Try again tier 4 (the matrix's own
+ * first-run create is tier 3 (the teal primary every empty state's create takes, Decision #775), Try
+ * again tier 4 (the matrix's own
  * utility example), Clear filters tier 5 (an escape hatch). The island spreads `tierProps(tier)` onto
  * each and spells no tone of its own, so the tier here is the tier on screen.
  */
@@ -501,8 +505,8 @@ export interface RosterControlsInput {
 }
 
 /**
- * The canvas's buttons, in render order. The head holds none (the lane footer's create is the
- * index's one structural commit — the canvas never duplicates it); first run moves that commit here,
+ * The canvas's buttons, in render order. The head holds none (the lane head's create is the index's
+ * one create — the canvas never duplicates it); first run moves that create here,
  * and the lane (`lane-model.ts`) and the footer band's rig (`rig-model.ts`) both withhold theirs, so
  * the page offers exactly one create.
  */
@@ -510,7 +514,7 @@ export function rosterCanvasControls(input: RosterControlsInput): RosterControl[
 	const out: RosterControl[] = [];
 	if (input.readError) out.push({ key: "retry", label: "Try again", tier: 4 });
 	if (input.state === "first-run" && input.canCreate) {
-		out.push({ key: "create", label: FIRST_RUN[input.kind].action, tier: 2 });
+		out.push({ key: "create", label: FIRST_RUN[input.kind].action, tier: 3 });
 	}
 	if (input.state === "empty" && input.filtered) {
 		out.push({ key: "clear", label: "Clear filters", tier: 5 });

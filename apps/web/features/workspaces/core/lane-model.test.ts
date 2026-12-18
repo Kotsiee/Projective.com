@@ -75,7 +75,7 @@ interface IdentityLink {
 
 interface Zones {
 	header:
-		| { mode: "roster"; title: string; meta: Meta[] }
+		| { mode: "roster"; title: string; meta: Meta[]; shown: boolean }
 		| {
 			mode: "console";
 			back: { href: string; label: string };
@@ -107,9 +107,9 @@ interface Zones {
 			options: { value: string; label: string }[];
 		} | null;
 		invitations: { label: string; waiting: number } | null;
+		create: Create | null;
 	};
 	footer: {
-		create: Create | null;
 		note: string | null;
 		actAs?: SwitchCopy;
 		invite?: Invite | null;
@@ -361,12 +361,13 @@ function everyComposition(): Zones[] {
 // #endregion
 
 // #region Zone composition per (kind, view, caps)
-test("lane: the team roster is title + count, then search · Invitations · partition, the list, New team", () => {
+test("lane: the team roster is title + count, then search · Invitations · New team · partition, the list", () => {
 	const zones = lane.laneZones(roster());
 	assertEquals(zones.header, {
 		mode: "roster",
 		title: "Teams",
 		meta: [{ text: "3 teams", tabular: true }, { text: "1 invitation", tabular: true }],
+		shown: true,
 	});
 	assertEquals(zones.views, { mode: "roster" });
 	// The search opens the context zone, which sits directly under the head (Decision #307).
@@ -375,7 +376,9 @@ test("lane: the team roster is title + count, then search · Invitations · part
 	assertEquals(zones.context.partition?.options.map((o) => o.value), ["all", "owned", "member"]);
 	// Invitations are their own toggle beside the search, set apart from the partition's segments.
 	assertEquals(zones.context.invitations, { label: "Invitations", waiting: 1 });
-	assertEquals(zones.footer.create, { action: "create", label: "New team" });
+	// The one create is the head's accent "+" beside them (Decision #775); the footer holds none.
+	assertEquals(zones.context.create, { action: "create", label: "New team" });
+	assertEquals(zones.footer, { note: null });
 	assertEquals(lane.laneZoneOrder(zones), ["header", "context", "views", "footer"]);
 });
 
@@ -385,16 +388,23 @@ test("lane: the business roster speaks its own nouns", () => {
 	assertEquals(zones.header.mode === "roster" && zones.header.meta, [
 		{ text: "1 business", tabular: true },
 	]);
-	assertEquals(zones.footer.create, { action: "create", label: "New business" });
+	assertEquals(zones.context.create, { action: "create", label: "New business" });
 });
 
 test("lane: a roster the viewer may not add to has no create action at all", () => {
-	assertEquals(lane.laneZones(roster({ canCreate: false })).footer.create, null);
+	assertEquals(lane.laneZones(roster({ canCreate: false })).context.create, null);
 });
 
-test("lane (R1): in the roster's first run the footer holds no create and no note", () => {
-	// The canvas's empty state carries the one structural create — and the plan's reason when there
-	// is none — so the rig holds neither, for either kind and whatever the plan says.
+test("lane (R1, #775): in the roster's first run the lane holds no title, no create and no note", () => {
+	// With no live entity the title block only says "0 teams", so it is withheld even while an
+	// invitation waits (the roster is then not in first run, and its create is back).
+	const invited = lane.laneZones(roster({ liveCount: 0, invitationCount: 1, firstRun: false }));
+	assertEquals(invited.header.mode === "roster" && invited.header.shown, false);
+	assertEquals(invited.context.create, { action: "create", label: "New team" });
+
+	// The canvas's empty state carries the one create — and the plan's reason when there is none — so
+	// the lane holds neither, for either kind and whatever the plan says; and its "0 teams" title
+	// block would only repeat that empty state, so it is withheld too.
 	for (const kind of ["team", "business"] as const) {
 		for (const canCreate of [true, false]) {
 			const zones = lane.laneZones(
@@ -407,18 +417,19 @@ test("lane (R1): in the roster's first run the footer holds no create and no not
 					createBlockedReason: "Your plan includes 0 teams.",
 				}),
 			);
-			assertEquals(zones.footer, { create: null, note: null });
-			// The rest of the lane is the roster's as ever: title, search, partition.
+			assertEquals(zones.footer, { note: null });
+			assertEquals(zones.context.create, null);
+			assertEquals(zones.header.mode === "roster" && zones.header.shown, false);
+			// The rest of the lane is the roster's as ever: search, partition.
 			assertEquals(zones.context.partition?.control, "roster");
 			assertEquals(zones.context.invitations?.waiting, 0);
-			assertEquals(lane.laneZoneOrder(zones), ["header", "context", "views", "footer"]);
+			assertEquals(lane.laneZoneOrder(zones), ["context", "views", "footer"]);
 		}
 	}
-	// Outside first run the create is back, exactly as before.
-	assertEquals(
-		lane.laneZones(roster({ firstRun: false })).footer.create,
-		{ action: "create", label: "New team" },
-	);
+	// Outside first run the title and the create are back, exactly as before.
+	const later = lane.laneZones(roster({ firstRun: false }));
+	assertEquals(later.context.create, { action: "create", label: "New team" });
+	assertEquals(lane.laneZoneOrder(later), ["header", "context", "views", "footer"]);
 });
 
 test("lane: a withheld create leaves the plan's reason in its place, and only then", () => {
@@ -426,7 +437,7 @@ test("lane: a withheld create leaves the plan's reason in its place, and only th
 	assertEquals(
 		lane.laneZones(roster({ kind: "business", canCreate: false, createBlockedReason: reason }))
 			.footer,
-		{ create: null, note: reason },
+		{ note: reason },
 	);
 	// A projection with no reason still says why, in the kind's words.
 	for (const createBlockedReason of [null, undefined, "  "]) {
@@ -746,7 +757,7 @@ test("lane (#306): the console footer is the acting pill, Invite member and Sett
 	// A console never draws the roster's create or its plan note.
 	for (const capabilities of [OWNER, NO_INVITE, MEMBER]) {
 		const zones = lane.laneZones(inConsole({ capabilities }));
-		assertEquals(zones.footer.create, null);
+		assertEquals(zones.context.create, null);
 		assertEquals(zones.footer.note, null);
 	}
 });
@@ -794,10 +805,12 @@ test("lane (model): the zone order is Z1 → Z2 → Z3 → Z4 in every compositi
 	const rank = { header: 1, context: 2, views: 3, footer: 4 } as Record<string, number>;
 	for (const zones of everyComposition()) {
 		const order = lane.laneZoneOrder(zones);
-		assertEquals(order[0], "header");
+		// The header leads wherever it is drawn: everywhere but the roster's first run (Decision #775).
+		const headed = zones.header.mode === "console" || zones.header.shown;
+		assertEquals(order[0], headed ? "header" : "context");
 		assertEquals(order.at(-1), "footer");
 		// The context zone always exists: it carries the search (Decision #307).
-		assertEquals(order[1], "context");
+		assertEquals(order[headed ? 1 : 0], "context");
 		assertEquals(order.map((z) => rank[z]), order.map((z) => rank[z]).toSorted((a, b) => a - b));
 	}
 });
@@ -1141,9 +1154,7 @@ test("lane: each zone's controls render inside their own zone, emitted in laneZo
 	// The search is the first thing each context zone draws: the lane's `LaneSearch`, rendered through
 	// `LaneSearchField` so Ctrl/Cmd+Shift+/ reaches it (Decision #418).
 	for (const c of cases.filter((c) => c.id === "context")) {
-		const first = c.body.match(/<(Lane\w+|Button)\b/g)?.filter((t) =>
-			t !== "<LaneBar"
-		);
+		const first = c.body.match(/<(Lane\w+|Button)\b/g)?.filter((t) => t !== "<LaneBar");
 		assertEquals(
 			first?.[0],
 			"<LaneSearchField",
