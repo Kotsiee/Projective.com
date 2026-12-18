@@ -130,7 +130,7 @@ _Decision #770. The rules are `PRODUCT_SPEC.md` §Reputation & Discovery 2; the 
   promotion is open (`canEverPromote`: no live one, no plan entitlement, no earned allowance, no paid
   clicks, no sale share), so a seller never meets a section they cannot use (Decision #777). Dev axis
   `promotionState`. The live card above it sits in a `--surface-2` well (`.cat-ws-card__frame`), which
-  gains an inset `--hairline-strong-color` contour under high contrast.
+  gains a `--hairline-strong` outline under high contrast.
 - **`PromotionsBlock`** (Settings → Privacy, anchor `promotions`): a `SettingsBlock` that says what promoted
   listings are. The **Use my activity** switch renders only while activity is used; otherwise a sentence says
   it is not, since a switch that did nothing would be a control that lies (§3 gate 11).

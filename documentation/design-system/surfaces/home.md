@@ -299,9 +299,9 @@ below it, both opened and closed by the header band's `psu-panel-toggle` (`aria-
 `aria-expanded`). It is the client's money view (Decision #777), with no Client · Freelancer switch.
 A `--text-xs` caption heads it (dropped in the drawer, whose own header names it). The live card is
 the title (`--text-lg`), one middot meta line and the total in `MoneyView` (`exact`, `tabular-nums`)
-in a `--surface-2` well (`--radius-lg`, `--space-4` padding): a tonal step, the same well the
+in a `--surface-2` well (`--card-radius`, `--card-pad`): a tonal step, the same well the
 listing inspector's card sits in, never a border. High contrast flattens the ramp, so there the well
-keeps its edge as an inset `--hairline-strong-color` contour (`CanvasText` under forced colours). On
+keeps its edge as a `--hairline-strong` outline (`CanvasText` under forced colours). On
 a draft the **Before you publish** checklist follows: the ladder's steps minus Publish, a check or
 an empty circle each, "Optional" as middot meta, and an undone row a text button that closes the
 drawer and jumps to its section (press `scale`). Then the money, as one `dl` of groups split by a

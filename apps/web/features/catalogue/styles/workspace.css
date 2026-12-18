@@ -197,14 +197,17 @@
 	user-select: none;
 }
 
-/* High contrast flattens the surface ramp, so the well keeps its edge as a firm contour instead. */
+/*
+ * High contrast flattens the surface ramp, so the well keeps its edge as a firm contour instead: an
+ * outline, which follows the corner and moves nothing, where a border would shift the card.
+ */
 :root[data-contrast="high"] .cat-ws-card__frame {
-	box-shadow: inset 0 0 0 1px var(--hairline-strong-color);
+	outline: var(--hairline-strong);
 }
 
 @media (forced-colors: active) {
 	.cat-ws-card__frame {
-		border: 1px solid CanvasText;
+		outline: 1px solid CanvasText;
 	}
 }
 

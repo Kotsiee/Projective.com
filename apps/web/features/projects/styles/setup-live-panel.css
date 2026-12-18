@@ -104,25 +104,29 @@
 /* #region Live card */
 /*
  * The live card stands on a tonal well one step up the ramp from the panel, the same separation the
- * listing inspector gives its live card: a solid tone, no border, no shadow.
+ * listing inspector gives its live card: a solid tone, no border, no shadow. Its geometry is the card
+ * rhythm (`--card-pad`, `--card-radius`), like every other card block.
  */
 .psu-live-card {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
-	padding: var(--space-4);
-	border-radius: var(--radius-lg);
+	padding: var(--card-pad);
+	border-radius: var(--card-radius);
 	background: var(--surface-2);
 }
 
-/* High contrast flattens the surface ramp, so the well keeps its edge as a firm contour instead. */
+/*
+ * High contrast flattens the surface ramp, so the well keeps its edge as a firm contour instead: an
+ * outline, which follows the corner and moves nothing, where a border would shift the content.
+ */
 :root[data-contrast="high"] .psu-live-card {
-	box-shadow: inset 0 0 0 1px var(--hairline-strong-color);
+	outline: var(--hairline-strong);
 }
 
 @media (forced-colors: active) {
 	.psu-live-card {
-		border: 1px solid CanvasText;
+		outline: 1px solid CanvasText;
 	}
 }
 
