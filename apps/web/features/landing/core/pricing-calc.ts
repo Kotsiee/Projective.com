@@ -189,6 +189,8 @@ export const PRICING_COPY = {
 export const CALCULATOR_COPY = {
 	label: "Stage price",
 	prefix: "£",
+	/** The empty field's hint: a figure, never a word (Decision #776). */
+	placeholder: "0.00",
 	hint: "Type what one stage costs.",
 	picks: "Try:",
 	stepDown: `Take ${formatPoundsShort(PRICE_STEP_MINOR)} off the stage price`,

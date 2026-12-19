@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
+import { useRef } from "preact/hooks";
 import { Icon, type IconName } from "@projective/ui/icons";
-import "../../styles/section-nav.css";
+import { dockedStripBottom, DockTabs } from "@projective/ui/navigation";
 import { type EditSection, workspaceHref } from "../../types/catalogue-types.ts";
 import { SECTION_LABELS } from "../../core/workspace-model.ts";
 import { setWorkspaceUrl } from "../../core/workspace-store.ts";
@@ -18,7 +19,8 @@ export interface EditSectionNavProps {
 	active: EditSection | null;
 }
 
-const SECTION_ICONS: Readonly<Record<EditSection, IconName>> = {
+/** Each Edit section's glyph, shared with the loading skeleton so the two draw the same rail. */
+export const SECTION_ICONS: Readonly<Record<EditSection, IconName>> = {
 	media: "image",
 	basics: "info",
 	offer: "service",
@@ -28,50 +30,49 @@ const SECTION_ICONS: Readonly<Record<EditSection, IconName>> = {
 	seo: "globe",
 };
 
-function jumpToSection(section: EditSection): boolean {
+/** The room left between the docked strip's lower edge and a section's first line. */
+const STRIP_ROOM = 16;
+
+function jumpToSection(section: EditSection, bar: HTMLElement | null): boolean {
 	if (!document.getElementById(sectionDomId(section))) return false;
-	revealSection(section);
+	const strip = dockedStripBottom(bar);
+	revealSection(section, strip > 0 ? strip + STRIP_ROOM : 0);
 	setWorkspaceUrl({ section }, "replace");
 	return true;
 }
 
 /**
- * EditSectionNav — the Edit tab's sticky section rail on `/catalogue/[id]`, the project setup rail's
- * (`SetupSectionNav`) structure on catalogue sections: one real `?section=` anchor per section, the
- * one being read marked by ink and a leading mark. A plain click reveals the section in place and
- * replaces `?section=`; a modified click, or one before hydration, is left to the browser.
+ * EditSectionNav — the Edit tab's section nav on `/catalogue/[id]`: the shared `DockTabs` in its rail
+ * mode (Decision #776), the project setup nav (`SetupSectionNav`) on the same component. One real
+ * `?section=` anchor per section, the one being read marked by ink and a mark; a sticky vertical rail
+ * while the `cat-edit` container is wider than 52rem, and below that a strip across the top of the
+ * sections that docks into `/home`'s floating pill under the header band. A plain click reveals the
+ * section in place (below the docked strip, when there is one) and replaces `?section=`; a modified
+ * click, or one before hydration, is left to the browser.
  */
 export function EditSectionNav({ slug, team, sections, active }: EditSectionNavProps): JSX.Element {
+	const bar = useRef<HTMLElement>(null);
 	return (
-		<nav class="cat-secnav" aria-label="Listing sections">
-			<ul class="cat-secnav__list" role="list">
-				{sections.map((section) => {
-					const isActive = active === section;
-					return (
-						<li class="cat-secnav__item" key={section}>
-							<a
-								class="cat-secnav__link"
-								href={workspaceHref(slug, { team, section })}
-								data-active={isActive ? "true" : undefined}
-								aria-current={isActive ? "location" : undefined}
-								onClick={(event) => {
-									if (
-										event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-										event.button !== 0
-									) {
-										return;
-									}
-									if (jumpToSection(section)) event.preventDefault();
-								}}
-							>
-								<span class="cat-secnav__mark" aria-hidden="true" />
-								<Icon class="cat-secnav__icon" name={SECTION_ICONS[section]} size="sm" />
-								<span class="cat-secnav__label">{SECTION_LABELS[section]}</span>
-							</a>
-						</li>
-					);
-				})}
-			</ul>
-		</nav>
+		<DockTabs
+			rail
+			barRef={bar}
+			class="cat-secnav"
+			aria-label="Listing sections"
+			activeKey={active}
+			items={sections.map((section) => ({
+				key: section,
+				label: SECTION_LABELS[section],
+				href: workspaceHref(slug, { team, section }),
+				icon: <Icon name={SECTION_ICONS[section]} size="sm" />,
+			}))}
+			onNavigate={(event, key) => {
+				if (
+					event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0
+				) {
+					return;
+				}
+				if (jumpToSection(key as EditSection, bar.current)) event.preventDefault();
+			}}
+		/>
 	);
 }

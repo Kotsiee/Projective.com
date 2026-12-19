@@ -13,6 +13,44 @@
  * band's trailing track and the jump highlight.
  */
 
+/* #region Header band — the identity block's status line */
+/*
+ * Under the title: the lifecycle status as a subtle `Tag` (a lifecycle status is one of the four
+ * things allowed a container, §B.11) and where the listing sits today as plain meta text, never a
+ * second chip (Decision #776). The listing workspace's band draws the same pair.
+ */
+.psu-band-meta {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-inline-size: 0;
+	/* The listing band's own spacing: the title and the tag fill the 3rem band with no room to spare. */
+	margin-block-start: var(--space-px);
+	overflow: hidden;
+}
+
+.psu-band-meta__status {
+	flex: none;
+}
+
+.psu-band-meta__visibility {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-tight);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* On a band too narrow for both, the status stays and the visibility words go. */
+@container pvhead (max-width: 26rem) {
+	.psu-band-meta__visibility {
+		display: none;
+	}
+}
+/* #endregion */
+
 /* #region Header band — the setup progress ring */
 /*
  * The ring sits in the header grid's trailing `minmax(0, 1fr)` track, flush to its end. It is compact
@@ -342,12 +380,21 @@
 
 /* #region Two-column shell */
 /*
+ * The size container the shell and its section nav both answer to (Decision #776). Layout
+ * containment re-bases a `position: fixed` descendant onto this box; every field panel in the form
+ * is portalled to `document.body`, so none is affected.
+ */
+.psu-frame {
+	container: psu / inline-size;
+}
+
+/*
  * The Stage-2 workspace: the sticky section rail beside one continuous, vertically scrolling form.
  *
- * Both children are DIRECT grid items. The rail sizes itself and opts out of the stretch in its own
- * sheet so it can be sticky, so this only has to give it a track — `max-content` rather than a fixed
- * width, because the rail's own `max-inline-size` is the number that decides how wide it gets and
- * restating it here would be two answers to one question.
+ * Both children are DIRECT grid items. The rail is the shared `DockTabs` in its rail mode, which
+ * sizes itself and opts out of the stretch so it can be sticky, so this only has to give it a track —
+ * `max-content` rather than a fixed width, because the rail's own `max-inline-size` is the number
+ * that decides how wide it gets and restating it here would be two answers to one question.
  *
  * `minmax(0, 1fr)` on the form track, never a bare `1fr`: a `1fr` track's automatic minimum is
  * `auto`, so one un-shrinkable control — a wide `SelectButton`, a long chip — would set a floor the
@@ -366,11 +413,13 @@
 	padding: 0;
 }
 
-@media (max-width: 720px) {
+@container psu (width <= 52rem) {
 	/*
-	* One column. The rail is NOT hidden — every section still has to be reachable and there is no
-	* other route between them on this surface for the duty to transfer to — it simply lays itself out
-	* along the axis it now has, which its own sheet handles.
+	* One column, at the listing editor's cusp. The nav is NOT hidden — every section still has to be
+	* reachable and there is no other route between them on this surface for the duty to transfer to —
+	* it becomes the tab strip across the top of the form that docks into `/home`'s floating pill under
+	* the header band, which `DockTabs` handles. Being a grid item of this shell, its sticky range is
+	* the whole form.
 	*/
 	.psu-shell {
 		grid-template-columns: minmax(0, 1fr);
@@ -969,14 +1018,19 @@
 	padding: var(--space-4);
 }
 
+/*
+ * The setup's add pill wears the tier-4 neutral control's ground (Decision #776): the opaque
+ * `--control-plate`, its `--control-plate-border` edge and the plate's own hover step. It was
+ * `transparent` behind a 10% hairline, which on a dark surface left a label floating in mud.
+ */
 .psu-add {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
 	align-self: flex-start;
 	padding: var(--space-2) var(--space-3);
-	background: transparent;
-	border: var(--hairline);
+	background: var(--control-plate);
+	border: 1px solid var(--control-plate-border);
 	border-radius: var(--radius-full);
 	font-size: var(--text-sm);
 	font-weight: var(--fw-medium);
@@ -986,7 +1040,7 @@
 }
 
 .psu-add:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
+	background: var(--control-plate-hover);
 }
 
 /* #region Stage presets */
@@ -1304,8 +1358,9 @@
 .psu-add:disabled,
 .psu-add[data-disabled] {
 	color: color-mix(in srgb, var(--on-surface) var(--fld-disabled-mix), var(--surface));
-	border-color: color-mix(in srgb, var(--outline) var(--fld-disabled-mix), transparent);
-	background: transparent;
+	border-color: color-mix(in srgb, var(--control-plate-border) var(--fld-disabled-mix),
+		var(--surface));
+	background: var(--control-plate);
 	cursor: not-allowed;
 }
 

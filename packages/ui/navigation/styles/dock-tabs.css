@@ -252,6 +252,106 @@
 }
 /* #endregion */
 
+/* #region Rail (Decision #776) */
+/*
+ * A page's IN-PAGE sections (the project and listing setup forms) on one component with two layouts.
+ *
+ * NARROW IS THE DEFAULT, AND IT IS THIS SHEET'S OWN STRIP. Underlined tabs on one hairline across the
+ * form's column, pinned under the middle-nav header band rather than the top bar alone, floating into
+ * the same glass pill `/home` uses once scrolled past that band. Nothing above is restated for it: the
+ * strip, pill and stuck rules apply as written, so the setup forms and Home cannot drift apart.
+ *
+ * WIDE IS A CONTAINER QUERY on the nearest size container (the host gives an ancestor
+ * `container-type: inline-size`): above 52rem — the listing workspace's own cusp — the bar becomes
+ * the sticky vertical rail beside the form. One column of rows, the active one told by ink AND a
+ * leading 2px mark (the underline rotated onto the axis the rail actually has: an underline under a
+ * row of a vertical list lands in the gutter and identifies neither neighbour). The glass is never
+ * drawn here: the rail is in flow beside the content, not floating over it.
+ */
+.ui-docktabs--rail {
+	--ui-docktabs-top: calc(
+		var(--shell-topbar-h, 3rem) + var(--shell-midnav-header-h, 0px) + var(--space-2)
+	);
+	--ui-docktabs-inset: var(--space-4);
+}
+
+.ui-docktabs--rail .ui-docktabs__list {
+	gap: var(--space-5);
+}
+
+@container (width > 52rem) {
+	.ui-docktabs.ui-docktabs--rail {
+		--ui-docktabs-top: calc(
+			var(--shell-topbar-h, 3rem) + var(--shell-midnav-header-h, 0px) + var(--space-4)
+		);
+
+		/* A stretched grid item would fill its track and stop being sticky at all. */
+		align-self: start;
+		display: block;
+		inline-size: 100%;
+		max-inline-size: 15rem;
+		/* A long list scrolls inside the rail rather than lengthening the page. */
+		max-block-size: calc(100dvh - var(--ui-docktabs-top) - var(--space-4));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		margin-inline: 0;
+		padding: var(--space-1);
+		border-block-end: none;
+		pointer-events: auto;
+	}
+
+	.ui-docktabs.ui-docktabs--rail .ui-docktabs__pill {
+		display: block;
+		padding-inline: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+
+	.ui-docktabs.ui-docktabs--rail .ui-docktabs__pill::before {
+		display: none;
+	}
+
+	.ui-docktabs.ui-docktabs--rail .ui-docktabs__list {
+		flex-direction: column;
+		gap: var(--space-1);
+		overflow: visible;
+	}
+
+	.ui-docktabs.ui-docktabs--rail .ui-docktab {
+		display: flex;
+		inline-size: 100%;
+		/* WCAG 2.2 AA 2.5.8 — the row is the target, and it clears 24px at every type step. */
+		min-block-size: 2rem;
+		padding-block: var(--space-2);
+		padding-inline: var(--space-3) var(--space-2);
+	}
+
+	.ui-docktabs.ui-docktabs--rail .ui-docktab::after {
+		inset-block: var(--space-2);
+		inset-inline: 0 auto;
+		inline-size: 2px;
+		block-size: auto;
+		border-radius: var(--radius-full);
+		transform: scaleY(0);
+	}
+
+	.ui-docktabs.ui-docktabs--rail .ui-docktab[data-active="true"]::after {
+		transform: scaleY(1);
+	}
+
+	/* The rail never floats, so the glass ink rule does not apply to it. */
+	.ui-docktabs.ui-docktabs--rail[data-stuck="true"] .ui-docktab:not([data-active="true"]):not(:hover) {
+		color: var(--text-secondary);
+	}
+
+	@media (hover: none) {
+		.ui-docktabs.ui-docktabs--rail .ui-docktab {
+			min-block-size: 2.75rem;
+		}
+	}
+}
+/* #endregion */
+
 /* #region Motion */
 @media (prefers-reduced-motion: reduce) {
 	.ui-docktabs,

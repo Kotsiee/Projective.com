@@ -140,7 +140,6 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 						id={PRICE_ID}
 						value={asked}
 						onValueChange={setPrice}
-						placeholder="Set a price"
 						status={asked === null ? "gate" : "default"}
 						aria-describedby={`${PRICE_HINT_ID} ${CURRENCY_HINT_ID}`}
 						fluid

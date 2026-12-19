@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { Skeleton, SkeletonRegion } from "@projective/ui/feedback";
+import { DockTabsPlaceholder } from "@projective/ui/navigation";
 import {
 	type EditSection,
 	formArchetypeOf,
@@ -123,19 +124,15 @@ export function ListingEditSkeleton(props: ListingSkeletonProps): JSX.Element {
 	return (
 		<Canvas>
 			<div class="cat-edit">
-				<nav class="cat-secnav" aria-hidden="true">
-					<ul class="cat-secnav__list" role="list">
-						{sections.map((section) => (
-							<li class="cat-secnav__item" key={section}>
-								<span class="cat-secnav__link">
-									<span class="cat-secnav__mark" />
-									<Glyph />
-									<span class="cat-secnav__label">{SECTION_LABELS[section]}</span>
-								</span>
-							</li>
-						))}
-					</ul>
-				</nav>
+				<DockTabsPlaceholder
+					rail
+					class="cat-secnav"
+					items={sections.map((section) => ({
+						key: section,
+						label: SECTION_LABELS[section],
+						icon: <Glyph />,
+					}))}
+				/>
 				<div class="cat-sec-stack">
 					{sections.slice(0, MAX_BLOCKS).map((section, i) => (
 						<section class="cat-sec" key={section}>

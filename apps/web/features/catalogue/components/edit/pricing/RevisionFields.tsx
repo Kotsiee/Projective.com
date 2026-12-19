@@ -104,7 +104,6 @@ export function RevisionFields(props: RevisionFieldsProps): JSX.Element {
 								icon="refresh"
 								enableIconScrub
 								suffix={pricing.freeRevisions === 1 ? "round" : "rounds"}
-								placeholder="Standard"
 								aria-describedby={FREE_HINT_ID}
 							/>
 						</div>
@@ -126,7 +125,6 @@ export function RevisionFields(props: RevisionFieldsProps): JSX.Element {
 								}}
 								max={cap ?? 0}
 								disabled={cap === null}
-								placeholder={cap === null ? "Set the price first" : "Not priced"}
 								status={refusal ? "invalid" : "default"}
 								aria-describedby={`${EXTRA_HINT_ID} ${EXTRA_CAP_ID}`}
 							/>

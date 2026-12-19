@@ -154,7 +154,8 @@ function Agenda(
 			</div>
 			{written ? <div class="evm-rich" dangerouslySetInnerHTML={{ __html: html }} /> : (
 				<Button
-					variant="text"
+					severity="neutral"
+					variant="outlined"
 					size="sm"
 					class="cal-sum__add"
 					icon={<Icon name="edit" size="sm" />}

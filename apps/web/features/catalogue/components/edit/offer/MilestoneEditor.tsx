@@ -143,7 +143,8 @@ export function MilestoneEditor(props: MilestoneEditorProps): JSX.Element {
 					<Button
 						label="Add milestone"
 						icon={<Icon name="plus" size="xs" />}
-						variant="text"
+						severity="neutral"
+						variant="outlined"
 						size="sm"
 						onClick={() =>
 							onChange(

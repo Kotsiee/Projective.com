@@ -2,7 +2,7 @@ import type { ComponentChildren, JSX } from "preact";
 import "../styles/page-canvas.css";
 import { ShellFrame } from "./ShellFrame.tsx";
 
-/** The `id` the canvas's main landmark carries unless told otherwise — `AppShell`'s `skipTo` target. */
+/** The `id` the canvas's main landmark carries unless told otherwise — the guest shell's skip-link target. */
 export const PAGE_CANVAS_MAIN_ID = "main-content";
 
 export interface PageCanvasProps {
@@ -37,9 +37,9 @@ export interface PageCanvasProps {
  * wrapper, NOT a scroll container (the window owns the single main scrollbar).
  *
  * The inner body is the page's `<main>` landmark (Decision #144): the one region assistive technology
- * should be able to jump to, and the target of the shell's Skip to content link. `tabIndex={-1}` makes
- * it focusable by script and by that link without adding a Tab stop, so activating the skip link moves
- * the keyboard's starting point into the page rather than only scrolling to it. The optional
+ * should be able to jump to (the signed-in shell has no skip link since Decision #776; the guest
+ * shell's still targets it). `tabIndex={-1}` makes it focusable by script without adding a Tab stop,
+ * so a jump moves the keyboard's starting point into the page rather than only scrolling to it. The optional
  * {@link PageCanvasProps.footer} follows it as a sibling, the same arrangement the guest shell uses.
  *
  * A route-configured sticky header/footer BAND is NOT a PageCanvas concern: they mount one level up, as

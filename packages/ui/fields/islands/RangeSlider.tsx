@@ -184,6 +184,7 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
 						disabled={disabled}
 						readOnly={readOnly}
 						value={loBox}
+						placeholder={String(min)}
 						aria-label={inputLabels[0]}
 						onValueChange={(n) => {
 							if (n === null) return;
@@ -207,6 +208,9 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
 						disabled={disabled}
 						readOnly={readOnly}
 						value={hiBox}
+						// The upper box's hint is the range's own ceiling (`100` on the default 0–100 range),
+						// never the field's zero — an empty upper bound reads as "up to the top".
+						placeholder={String(max)}
 						aria-label={inputLabels[1]}
 						onValueChange={(n) => {
 							if (n === null) return;

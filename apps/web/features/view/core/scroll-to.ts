@@ -70,12 +70,15 @@ export function chromeOffset(): number {
  * testing arrival would snap every animation short.
  *
  * Reduced motion skips straight to `auto`: there the jump IS the accessible behaviour, not a fallback.
+ *
+ * `offset` replaces {@link chromeOffset} when the page pins more than the shell does — a docked
+ * section strip floating under the header band, say — and must be at least the chrome offset.
  */
-export function scrollToElement(target: Element): void {
+export function scrollToElement(target: Element, offset?: number): void {
 	try {
 		const top = Math.max(
 			0,
-			target.getBoundingClientRect().top + globalThis.scrollY - chromeOffset(),
+			target.getBoundingClientRect().top + globalThis.scrollY - (offset ?? chromeOffset()),
 		);
 		const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
 		if (reduced) {

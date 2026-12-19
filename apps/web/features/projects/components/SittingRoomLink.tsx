@@ -67,7 +67,7 @@ export function SittingRoomLink({ workspace, onNotice }: SittingRoomLinkProps): 
 				{refused ? <p class="sess-dispute__meta" role="alert">{refused}</p> : null}
 				<Button
 					label="Add link"
-					severity="secondary"
+					severity="neutral"
 					variant="outlined"
 					size="sm"
 					disabled={busy.value || !check?.ok}

@@ -59,8 +59,10 @@ export interface NumberInputProps extends BaseFieldProps {
 	 * — because a numeric field's placeholder is a format hint, and a word in a box that only accepts
 	 * digits describes the value's absence rather than the shape of the value being asked for.
 	 *
-	 * Pass a string to override it (`"---"` where the emptiness itself is the point, or a word where
-	 * the field is genuinely optional and the label does not already say so).
+	 * Pass another FIGURE to override it — a typical value, a bound (`100` for a range's upper end), a
+	 * baseline the field inherits. Never a word: what an empty field means ("leave it empty for the
+	 * standard allowance") belongs in the field's hint, where it is read aloud, not in a placeholder
+	 * that vanishes on the first keystroke (Decision #776; gated by `numeric-placeholder.gate.test.ts`).
 	 */
 	placeholder?: string;
 	/** `decimal` (default) or `currency` formatting via `Intl.NumberFormat`. */

@@ -1,9 +1,17 @@
 import type { JSX } from "preact";
 import { useSortable } from "@projective/ui/dnd";
-import { InputText, NumberInput, Select, Textarea, ToggleSwitch } from "@projective/ui/fields";
+import {
+	formatMoneyInput,
+	InputText,
+	NumberInput,
+	Select,
+	Textarea,
+	ToggleSwitch,
+} from "@projective/ui/fields";
+import { displayLocale } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
-import { formatMoney, toMajorUnits, toMinorUnits } from "@projective/types/finance";
+import { toMajorUnits, toMinorUnits } from "@projective/types/finance";
 import { StartTrigger } from "@projective/types/catalogue";
 import type { Milestone } from "../../../types/catalogue-types.ts";
 import {
@@ -126,8 +134,8 @@ export function StageRow(props: StageRowProps): JSX.Element {
 						onValueChange={(next: number | null) =>
 							props.onPatch({ priceCents: toMinorUnits(next, currency) ?? undefined })}
 						placeholder={props.baselineMinor === null
-							? "Not priced"
-							: formatMoney(props.baselineMinor, currency)}
+							? undefined
+							: formatMoneyInput(props.baselineMinor, currency, displayLocale.value)}
 						aria-describedby={`${base}-price-hint`}
 					/>
 					<p class="cat-sec__hint" id={`${base}-price-hint`}>
@@ -145,7 +153,6 @@ export function StageRow(props: StageRowProps): JSX.Element {
 						max={STAGE_DAYS_MAX}
 						maxFractionDigits={0}
 						suffix={stage.turnaroundDays === 1 ? "day" : "days"}
-						placeholder="Not stated"
 						aria-describedby={`${base}-turnaround-hint`}
 					/>
 					<p class="cat-sec__hint" id={`${base}-turnaround-hint`}>

@@ -2,11 +2,15 @@ import type { JSX } from "preact";
 import "../styles/project-showcase.css";
 import "../styles/project-setup.css";
 import { ProgressRing, Tooltip } from "@projective/ui/feedback";
+import { Tag } from "@projective/ui/display";
+import type { Severity } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { TabStrip, type TabStripLinkItem, useMediaQuery } from "@projective/ui/navigation";
 import { outstandingSteps } from "../types/projects-types.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
-import { pricedStages } from "@projective/types/projects";
+import { pricedStages, type ProjectStatus } from "@projective/types/projects";
+import { statusLabelFor } from "../core/portfolio-model.ts";
+import { VISIBILITY_LABEL } from "../components/setup/setup-format.ts";
 import { currentSetup, setupDraft } from "../core/setup-state.ts";
 import { jumpToStep, nextSetupStep, remainingSteps, stepHref } from "../core/setup-progress.ts";
 import { LIVE_PANEL_ID } from "../core/escrow-preview-model.ts";
@@ -45,6 +49,12 @@ import {
  * accessible name ("3 required steps left") and the preview page's own notice, which links back here.
  * Publish is the step that waits on the required ones (`ProjectSetupRig`).
  *
+ * **The identity block states where the project stands** (Decision #776): the live title over its
+ * lifecycle status — a permitted status container, "Personal" for a personal draft — and, for a
+ * project with a listing, where that listing sits today (`liveVisibility`, "Unlisted") as plain meta
+ * text. That line replaced the note the Terms section used to carry ("Right now this project is
+ * unlisted…"): the fact belongs to the whole project, not to one section of its form.
+ *
  * **On Details, the band ends with the live preview's toggle** (`SetupLivePanel`, the frame's right
  * panel). From 1280px it docks and undocks the panel and the choice is remembered (the shell's one
  * docked state); below that it opens the same preview in a drawer. Preview stays a tab: it is the
@@ -61,6 +71,16 @@ export interface ProjectSetupHeaderProps {
 
 /** The visually-hidden summary the ring's `aria-describedby` points at — present whether or not the tip is open. */
 const REMAINING_ID = "psu-progress-remaining";
+
+/** A lifecycle status's tone — the listing header's mapping, on a project's statuses. */
+const STATUS_SEVERITY: Readonly<Record<ProjectStatus, Severity>> = {
+	draft: "secondary",
+	active: "success",
+	on_hold: "warning",
+	completed: "info",
+	cancelled: "secondary",
+	archived: "secondary",
+};
 
 export default function ProjectSetupHeader(
 	{ slug, active, setup }: ProjectSetupHeaderProps,
@@ -81,6 +101,8 @@ export default function ProjectSetupHeader(
 	// Once published, completeness stops being a percentage and becomes the list of what to fix.
 	const published = live.status !== "draft";
 	const fixes = published ? outstandingFixes(live) : [];
+	// Where the listing sits today, in its short form ("Unlisted"); a personal project has none.
+	const visibility = live.personal ? null : VISIBILITY_LABEL[live.liveVisibility].split(" — ")[0];
 	// A personal project has no listing to preview, so Details stands alone and the strip shows nothing.
 	const tabs: TabStripLinkItem<ProjectSetupHeaderProps["active"]>[] = [
 		{ key: "details", label: "Details", href: detailsHref, icon: <Icon name="square-pen" /> },
@@ -142,6 +164,15 @@ export default function ProjectSetupHeader(
 		<header class="proj-pvhead">
 			<div class="proj-pvhead__id">
 				<span class="proj-pvhead__title">{live.title || "Untitled project"}</span>
+				<span class="psu-band-meta">
+					<Tag
+						class="psu-band-meta__status"
+						value={statusLabelFor(live.status, live.personal)}
+						severity={STATUS_SEVERITY[live.status]}
+						variant="subtle"
+					/>
+					{visibility && <span class="psu-band-meta__visibility">{visibility}</span>}
+				</span>
 			</div>
 
 			<TabStrip label="Project view" activeKey={active} items={tabs} />

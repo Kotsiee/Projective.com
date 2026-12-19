@@ -181,7 +181,6 @@ export function CreateStagePopover(props: CreateStagePopoverProps): JSX.Element 
 									aria-describedby={describedBy}
 									value={rate}
 									currency={currency}
-									placeholder="Not priced yet"
 									fluid
 								/>
 							)}

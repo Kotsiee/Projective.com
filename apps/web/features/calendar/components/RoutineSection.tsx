@@ -188,8 +188,8 @@ function RoutineGroup({ routine, count, open, onAdd, children }: RoutineGroupPro
 						<span class="cal-rtn__add">
 							<Tooltip content="Add an entry" density="compact">
 								<Button
-									variant="text"
-									severity="secondary"
+									severity="neutral"
+									variant="outlined"
 									size="sm"
 									iconOnly
 									icon={<Icon name="plus" size="sm" />}

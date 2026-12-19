@@ -100,8 +100,8 @@ export default function SavedLane(props: SavedLaneProps): JSX.Element {
 							action={
 								<Tooltip content="New list">
 									<Button
-										variant="text"
-										severity="secondary"
+										severity="neutral"
+										variant="outlined"
 										size="sm"
 										rounded
 										iconOnly

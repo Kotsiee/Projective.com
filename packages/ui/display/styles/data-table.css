@@ -572,6 +572,16 @@
 	gap: var(--space-2);
 }
 
+/* A numeric range: two figure boxes joined by a dash, so `0 – 100` reads as from-to without words. */
+.ui-dt-filter__pair--range {
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+}
+
+.ui-dt-filter__dash {
+	color: var(--text-secondary);
+}
+
 .ui-dt-filter__options {
 	display: flex;
 	flex-direction: column;

@@ -1,15 +1,13 @@
 import { assertEquals } from "@std/assert";
 import type { ProjectSummary } from "@projective/types/projects";
 import {
-	aggregateBurn,
-	burnPercent,
-	statusLabelFor,
 	countByFilter,
 	filterPortfolio,
 	meterSegments,
 	parsePortfolioFilter,
 	portfolioHref,
 	stageBurnOf,
+	statusLabelFor,
 } from "./portfolio-model.ts";
 import { test } from "@projective/testing";
 
@@ -71,18 +69,6 @@ test("stageBurnOf is null without a stage count and clamps a bad completed count
 		total: 4,
 		ratio: 1,
 	});
-});
-
-test("aggregateBurn sums stages rather than averaging percentages", () => {
-	const items = [
-		row({ completedStages: 1, totalStages: 2 }), // 50%
-		row({ completedStages: 0, totalStages: 8 }), // 0%
-		row({}), // unstaged — excluded, not counted as 0%
-	];
-	const burn = aggregateBurn(items)!;
-	assertEquals([burn.completed, burn.total, burn.projects], [1, 10, 2]);
-	assertEquals(burnPercent(burn), 10);
-	assertEquals(aggregateBurn([row({})]), null);
 });
 
 test("meterSegments draws one segment per stage up to the cap, then quantises", () => {

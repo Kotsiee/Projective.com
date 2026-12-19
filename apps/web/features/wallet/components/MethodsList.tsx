@@ -44,7 +44,8 @@ export function MethodsList(props: MethodsListProps): JSX.Element {
 				<h2 id="wlt-methods-title" class="wlt-section__title">Payout & payment methods</h2>
 				{props.add && (
 					<Button
-						variant="text"
+						severity="neutral"
+						variant="outlined"
 						size="sm"
 						label="Add method"
 						icon={<Icon name="plus" />}

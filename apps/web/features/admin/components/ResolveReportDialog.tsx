@@ -398,7 +398,6 @@ export function ResolveReportDialog(props: ResolveReportDialogProps): JSX.Elemen
 														maxFractionDigits={0}
 														size="sm"
 														locale="en-GB"
-														placeholder={start.days === null ? "No lapse" : undefined}
 														disabled={busy.value}
 													/>
 												</div>

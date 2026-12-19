@@ -336,7 +336,6 @@ slug }` and calls `/api/catalogue/analytics`. The console shows catalogue totals
 - `listing-table.css` (`cat-table`)
 - `workspace.css` (`cat-ws`)
 - `edit-sections.css` (`cat-sec`, `cat-edit`)
-- `section-nav.css` (`cat-secnav`)
 - `offer.css` (`cat-offer`)
 - `seo.css` (`cat-seo`)
 - `preview.css` (`cat-preview`)

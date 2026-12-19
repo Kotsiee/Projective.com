@@ -28,7 +28,8 @@ export function RuleList(): JSX.Element {
 				)}
 				<Tooltip content="Add rule" density="compact">
 					<Button
-						variant="text"
+						severity="neutral"
+						variant="outlined"
 						size="sm"
 						iconOnly
 						class="ui-hit"

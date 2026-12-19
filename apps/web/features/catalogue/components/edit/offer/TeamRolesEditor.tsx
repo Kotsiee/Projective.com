@@ -110,7 +110,8 @@ export function TeamRolesEditor(props: TeamRolesEditorProps): JSX.Element {
 				<Button
 					label="Add role"
 					icon={<Icon name="plus" size="xs" />}
-					variant="text"
+					severity="neutral"
+					variant="outlined"
 					size="sm"
 					onClick={() => onChange(addItem(roles, newTeamRole(roles.length + 1), STAGES_MAX))}
 				/>

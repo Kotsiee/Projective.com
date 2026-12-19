@@ -144,13 +144,18 @@ export function IntakeFields(
 }
 
 // #region One control
-/** The placeholder an empty number shows: the seller's own, else its range, else an example. */
+/** A placeholder that is nothing but a figure or a range of figures ("12", "1–10", "0.50"). */
+const FIGURE = /^[\d\s.,–-]+$/;
+
+/**
+ * The placeholder an empty number shows — always a figure (Decision #776): the seller's own when it is
+ * one, else the range, else the starting value, the lower bound or zero. The unit is the field's
+ * suffix, so it is never repeated here, and a word ("or more", "e.g.") never is.
+ */
 export function numberPlaceholder(field: IntakeField): string {
-	if (field.placeholder) return field.placeholder;
-	const unit = field.unit ? ` ${field.unit}` : "";
-	if (field.min !== undefined && field.max !== undefined) return `${field.min}–${field.max}${unit}`;
-	if (field.min !== undefined) return `${field.min} or more${unit}`;
-	return `e.g. ${field.defaultValue ?? 5}${unit}`;
+	if (field.placeholder && FIGURE.test(field.placeholder.trim())) return field.placeholder.trim();
+	if (field.min !== undefined && field.max !== undefined) return `${field.min}–${field.max}`;
+	return String(field.defaultValue ?? field.min ?? 0);
 }
 
 interface IntakeControlProps {

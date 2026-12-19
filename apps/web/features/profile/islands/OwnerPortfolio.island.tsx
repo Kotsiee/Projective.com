@@ -143,8 +143,8 @@ export default function OwnerPortfolio(props: OwnerPortfolioProps): JSX.Element 
 				{list.length > 0 && (
 					<Button
 						size="sm"
-						variant="text"
-						class="pf-edit__ghost"
+						severity="neutral"
+						variant="outlined"
 						aria-haspopup="dialog"
 						icon={<Icon name="plus" size="sm" />}
 						onClick={() => openDialog(null)}

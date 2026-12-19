@@ -91,10 +91,15 @@ export function ProjectSetupScreen(
 		 * Both children are DIRECT grid items, with no wrapper of their own. The rail's stylesheet is
 		 * written for exactly that — it opts out of the stretch itself so it can be sticky — and a
 		 * wrapper would put a block box between it and the grid area its sticky offset resolves against.
+		 * The frame around the shell is the size container both of them read (Decision #776): the
+		 * shell folds to one column, and the rail to its docking strip, at the same 52rem the listing
+		 * editor folds at.
 		 */
-		<div class="psu-shell">
-			<SetupSectionNav setup={setup} />
-			<ProjectSetupForm setup={setup} />
+		<div class="psu-frame">
+			<div class="psu-shell">
+				<SetupSectionNav setup={setup} />
+				<ProjectSetupForm setup={setup} />
+			</div>
 		</div>
 	);
 }

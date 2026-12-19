@@ -46,7 +46,8 @@ export function IntakeOptionsEditor(
 				<Button
 					label="Add option"
 					icon={<Icon name="plus" size="xs" />}
-					variant="text"
+					severity="neutral"
+					variant="outlined"
 					size="sm"
 					onClick={() => onChange(withOptionAdded(field, ""))}
 				/>

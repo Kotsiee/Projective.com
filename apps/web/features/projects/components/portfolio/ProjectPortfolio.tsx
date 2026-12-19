@@ -4,8 +4,6 @@ import { Icon } from "@projective/ui/icons";
 import type { ProjectSummary } from "@projective/types/projects";
 import PortfolioStyleAnchor from "../../islands/PortfolioStyleAnchor.island.tsx";
 import {
-	aggregateBurn,
-	burnPercent,
 	countByFilter,
 	filterPortfolio,
 	FORMAT_LABEL,
@@ -21,8 +19,10 @@ import {
 } from "../../core/portfolio-model.ts";
 
 /**
- * ProjectPortfolio — the `/projects` index: every project in the active workspace, the portfolio's
- * aggregate stage burn, and a status filter.
+ * ProjectPortfolio — the `/projects` index: every project in the active workspace, each with its own
+ * stage burn, and a status filter. There is no portfolio-wide burn bar (removed by Decision #776): a
+ * sum of stages across unrelated engagements answers no question a reader acts on, and it pushed the
+ * list below the fold.
  *
  * A SERVER component, and every control on it is a link. The status filter re-addresses the page
  * (`?status=`), so the server-rendered list it drives is re-rendered by the server — a control that
@@ -114,8 +114,6 @@ export function ProjectPortfolio(
 
 	const counts = countByFilter(items);
 	const visible = filterPortfolio(items, filter);
-	const burn = aggregateBurn(visible);
-	const scope = filter === "all" ? "" : ` · ${PORTFOLIO_FILTER_LABEL[filter].toLowerCase()}`;
 
 	return (
 		<div class="prj-port">
@@ -132,36 +130,6 @@ export function ProjectPortfolio(
 					</span>
 				</p>
 			</header>
-
-			{
-				/*
-				  The aggregate stage burn of what is IN VIEW — so filtering to Active answers "how far
-				  through is the live work", which is the question a portfolio figure exists to answer.
-				*/
-			}
-			<section class="prj-port__summary" aria-labelledby="prj-port-burn">
-				<h2 class="prj-port__eyebrow" id="prj-port-burn">Stage burn{scope}</h2>
-				{burn
-					? (
-						<>
-							<p class="prj-port__figure">
-								<span class="prj-port__pct">{burnPercent(burn)}%</span>
-								<span class="prj-port__figurenote">
-									<span class="prj-port__num">{burn.completed}</span> of{" "}
-									<span class="prj-port__num">{burn.total}</span> stages delivered across{" "}
-									<span class="prj-port__num">{burn.projects}</span> staged{" "}
-									{burn.projects === 1 ? "project" : "projects"}
-								</span>
-							</p>
-							<SegmentMeter burn={burn} size="lg" />
-						</>
-					)
-					: (
-						<p class="prj-port__figurenote">
-							No staged projects in view, so there is nothing to burn through yet.
-						</p>
-					)}
-			</section>
 
 			<nav class="prj-port__filters" aria-label="Filter projects by status">
 				{PORTFOLIO_FILTERS.map((f) => (
@@ -219,7 +187,7 @@ function PortfolioRow({ item }: { item: ProjectSummary }): JSX.Element {
 				{burn
 					? (
 						<>
-							<SegmentMeter burn={burn} size="sm" />
+							<SegmentMeter burn={burn} />
 							<span class="prj-port__burnnote">
 								<span class="prj-port__num">{burn.completed}</span>/<span class="prj-port__num">
 									{burn.total}
@@ -246,10 +214,10 @@ function PortfolioRow({ item }: { item: ProjectSummary }): JSX.Element {
  * segments rather than a width-driven fill, so the geometry is pure markup and needs no inline style
  * and no animated property — and decorative (`aria-hidden`), because the figure beside it is the fact.
  */
-function SegmentMeter({ burn, size }: { burn: StageBurn; size: "sm" | "lg" }): JSX.Element {
-	const { filled, total } = meterSegments(burn, size === "lg" ? 40 : 12);
+function SegmentMeter({ burn }: { burn: StageBurn }): JSX.Element {
+	const { filled, total } = meterSegments(burn, 12);
 	return (
-		<span class={`prj-port__meter prj-port__meter--${size}`} aria-hidden="true">
+		<span class="prj-port__meter" aria-hidden="true">
 			{Array.from(
 				{ length: total },
 				(_, i) => (

@@ -112,8 +112,8 @@ export function ReminderRows({ value, onChange }: ReminderRowsProps): JSX.Elemen
 			{next
 				? (
 					<Button
-						variant="text"
-						severity="secondary"
+						severity="neutral"
+						variant="outlined"
 						size="sm"
 						icon={<Icon name="plus" size="sm" />}
 						label="Add a reminder"

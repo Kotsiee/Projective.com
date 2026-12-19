@@ -289,7 +289,7 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
  * The terms the engagement is offered under — every one of them a term a freelancer agrees to.
  *
  * Visibility governs TWO facts that a single dropdown would conflate, so the control is scoped to
- * one of them and the note carries the other — and each reads its own field rather than inferring
+ * one of them and the header band carries the other (Decision #776) — and each reads its own field rather than inferring
  * the second from the first. `rules.visibility` is the intent ON PUBLISH, stored on its own column;
  * `setup.liveVisibility` is where the row sits today, derived server-side from the status.
  *
@@ -299,7 +299,7 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
  * control for the moment it takes effect lets it show a real stored value and still answer the
  * question the owner is actually asking.
  *
- * The note reads `liveVisibility` rather than re-deriving "draft implies unlisted" from the status.
+ * The band reads `liveVisibility` rather than re-deriving "draft implies unlisted" from the status.
  * The two agree on every row this surface writes — the update path converges them on every save —
  * but a second derivation here could disagree with the server's on a row written before the intent
  * column existed, and the failure mode of that disagreement is telling an owner their project is
@@ -309,9 +309,7 @@ export function RulesSection(
 	{ setup, hint }: { setup: ProjectSetup; hint?: string },
 ): JSX.Element {
 	const rules = setup.rules;
-	const isDraft = setup.status === "draft";
-	const hidden = setup.liveVisibility !== "public";
-	const deferred = isDraft || setup.liveVisibility !== rules.visibility;
+	const deferred = setup.status === "draft" || setup.liveVisibility !== rules.visibility;
 	/*
 	 * The Timeline preset describes how the STAGES run against one another, so on an engagement that
 	 * does not break into stages — a one-off without milestones — it is ABSENT rather than disabled.
@@ -349,18 +347,6 @@ export function RulesSection(
 					</Field>
 				)}
 			</PairRow>
-
-			{deferred && (
-				<Note>
-					{hidden
-						? `Right now this project is ${
-							VISIBILITY_LABEL[setup.liveVisibility].toLowerCase()
-						}, so nothing half-written reaches Explore.`
-						: "Right now this project is public."} {isDraft
-						? "It stays that way until you publish it."
-						: "The setting above applies once its status changes."}
-				</Note>
-			)}
 
 			<div class="psu-row">
 				<Field label="Locations" hint="Leave empty to accept freelancers anywhere.">

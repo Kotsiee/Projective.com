@@ -162,6 +162,7 @@ export function PricingCalculatorView(
 							inputMode="decimal"
 							autoComplete="off"
 							spellcheck={false}
+							placeholder={CALCULATOR_COPY.placeholder}
 							value={text}
 							aria-invalid={state === "invalid" || state === "low" ? "true" : undefined}
 							aria-describedby={described}

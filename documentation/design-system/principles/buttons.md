@@ -34,7 +34,7 @@ non-fill weights above, named for the jobs the matrix reserves them for.
 | **1. Terminal financial / conversion** | `severity="accent"` (Button-only, `filled` only): solid `--accent` · `--on-accent` — the monochrome inversion (§A.1.2, Decision #424) | pill — `rounded` (`--radius-full`) | A commit inside a financial / conversion flow, or the act that starts one | Checkout Pay / Place Order and every checkout commit · the entity-view card's money verb (Buy now · Book session · Reserve seat · Fund Stage 1) · every `/view` conversion dialog's commit (Continue to checkout) · Fund Escrow |
 | **2. Primary structural commitment** | `structural` (`filled` only): monochrome inverted, solid `--on-surface` · `--surface` ink (§D.7.7) — the same pair as tier 1 | per surface (§D.7.7: pill) | Commits to structure, not money | Add to project · primary creation triggers (Create project, a create dialog's commit, the pill `LaneCreateButton` a lane outside the six split surfaces keeps) |
 | **3. Brand primary** | `severity="primary"`: solid `--primary` · mode-invariant `--on-primary` | the radius ramp (B.8.4) | Major navigation active states (§B.4.2), core workflow commits | Save photo · Attach Selected · profile hero Hire (Decision #183) · a business profile's Message (Decision #244) |
-| **4. Neutral outlined** | `severity="neutral" variant="outlined"` (Button-only): border `var(--hairline-strong)` · `--on-surface` ink | the radius ramp; icon-only may be a circle (B.8.4) | Utility actions — **mandatory** for them; a structural alternative beside a tier-1 commit | Asset-picker Upload · Show more · Try again · profile media upload · profile Message · Follow · Settings · Share · the entity-view card's Add to basket and cohort waitlist (Decision #424) |
+| **4. Neutral outlined** | `severity="neutral" variant="outlined"` (Button-only): `--control-plate` ground · `--control-plate-border` edge · `--on-surface` ink | the radius ramp; icon-only may be a circle (B.8.4) | Utility actions — **mandatory** for them; a structural alternative beside a tier-1 commit | Asset-picker Upload · Show more · Try again · profile media upload · profile Message · Follow · Settings · Share · the entity-view card's Add to basket and cohort waitlist (Decision #424) |
 | **5. Ghost / bare** | `text`: transparent · a subtle tonal hover lift; the house ghost is `severity="secondary"`, its label the muted `--secondary-ink` (≥ 4.5:1 on every surface in all four states, PRD-L7), lifting to `--on-surface` on hover and press | the radius ramp | Secondary toolbar tools, escape hatches | Toolbar verbs · Cancel · the basket footer's Checkout pill (B.8.4) · a drawer header's icon-only Save / Share beside Close (Decision #182) |
 
 Tier 2 has no severity of its own: it is the §D.7.7 override `--btn-accent: var(--on-surface);
@@ -156,14 +156,17 @@ the basket's Proceed to Checkout, the drawer's fund link) wears the same class s
 severity, typed through `ButtonNeutralTone`, which requires `variant: "outlined"` — a neutral
 `filled`, `text` or `link` does not compile, because a neutral fill would read as tier 2.
 `button.css` sets `.ui-button--neutral { --btn-accent: var(--on-surface); --btn-on: var(--surface) }`
-and `.ui-button--neutral.ui-button--outlined { border: var(--hairline-strong) }`; hover is the
-`outlined` variant's own `--tint-soft` lift in `--on-surface`. A native element wears
+and `.ui-button--neutral.ui-button--outlined { border: var(--fld-bw) solid var(--control-plate-border) }`;
+every `outlined` stands on the opaque `--control-plate` (Decision #776, §A.3) and its hover is the
+`--tint-soft` lift in `--btn-accent` mixed into that plate, never into `transparent`. **An add
+action is tier 4** — "Add question", "Add option", "Add follow-up", a `plus` glyph — never a tier-5
+ghost, whose bare rest left it a floating label on a dark surface; `apps/web/utils/control-gates.test.ts`
+fails a `text` Button labelled "Add …" or carrying the `plus` glyph. A native element wears
 `ui-button--neutral ui-button--outlined` (the profile owner rig's Settings `<a>`). Whether every
 `outlined` turns neutral, or only utility actions do while a severity-tinted `outlined` keeps the
 weight table's "real alternative" row, is open as flag (l); until it is ruled, utility actions take
-the neutral severity and the weight table's `outlined` row is unchanged. `--hairline-strong` is the
-existing border shorthand (`1px solid var(--hairline-strong-color)`, §A.3), used as-is, never
-re-mixed.
+the neutral severity and the weight table's `outlined` row is unchanged. The edge is
+`--control-plate-border` (`--border-subtle`), used as-is, never re-mixed.
 
 **B.8.2 One filled action per view — and per overlay.** A view's primary action is singular by
 definition; the moment there are two, neither is primary and the user reads a fork. The cap counts

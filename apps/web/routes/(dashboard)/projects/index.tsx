@@ -12,7 +12,7 @@ import ProposalList from "@features/proposals/islands/ProposalList.island.tsx";
  *
  * Thin route: the handler resolves the active workspace's projects through `resolvePortfolio` (the
  * same `ProjectBackendService.list` read the lane beside it paints from) and the status filter from
- * `?status=`; {@link ProjectPortfolio} renders the aggregate stage burn, the filter and the list. An
+ * `?status=`; {@link ProjectPortfolio} renders the filter and the list, each row with its own stage burn. An
  * empty workspace gets one action — Create a project — which opens the Quick-Init modal the lane hosts.
  *
  * Below the list, {@link ProposalList} — the proposals the viewer has sent, each pending one with

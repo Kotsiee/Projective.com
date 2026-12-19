@@ -62,6 +62,11 @@ export interface MoneyInputProps extends BaseFieldProps {
 	step?: number;
 	/** Locale for separators and grouping (default: the display locale). */
 	locale?: string;
+	/**
+	 * The figure an empty field shows. Defaults to the currency's own zero printed the field's way
+	 * (`0.00` for GBP, `0` for JPY) — a money field's placeholder is a number, never a word
+	 * (Decision #776). Pass another figure (an inherited rate, a suggested amount) to override.
+	 */
 	placeholder?: string;
 	variant?: FieldVariant;
 	onBlur?: FocusEventHandler<HTMLInputElement>;
@@ -343,7 +348,7 @@ export function MoneyInput(props: MoneyInputProps): JSX.Element {
 				role="spinbutton"
 				class="ui-field__input ui-input__input ui-money-input__input"
 				value={hidden && shown !== "" ? SCREEN_SHARE_MASK : shown}
-				placeholder={placeholder}
+				placeholder={placeholder ?? formatMoneyInput(0, currency, locale)}
 				disabled={disabled}
 				readOnly={readOnly}
 				required={required}

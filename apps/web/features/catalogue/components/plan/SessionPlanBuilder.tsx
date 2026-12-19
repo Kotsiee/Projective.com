@@ -491,7 +491,8 @@ function PlanRows(
 						<Button
 							label="Add session"
 							icon={<Icon name="plus" size="xs" />}
-							variant="text"
+							severity="neutral"
+							variant="outlined"
 							size="sm"
 							onClick={add}
 						/>

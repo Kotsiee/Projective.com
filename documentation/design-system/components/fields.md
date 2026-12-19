@@ -18,8 +18,9 @@ Also here, with no contract beyond their types: `SplitButton` · `InputMask` · 
   `--accent`/`--on-accent` pair — the monochrome inversion since Decision #424 — taking the zero
   tonal step with a border-channel hover — tier 1 is `severity="accent" rounded`, the pill coming
   from `rounded` (§A.1.2, §B.8.1 tier 1, §B.12.4);
-- `neutral` (`ButtonNeutralTone`, `outlined` only) is the tier-4 utility action, `--on-surface` ink
-  on a `var(--hairline-strong)` border with the `outlined` tint-soft hover (§B.8.1 tier 4).
+- `neutral` (`ButtonNeutralTone`, `outlined` only) is the tier-4 utility action and every add
+  action, `--on-surface` ink on the opaque `--control-plate` with a `--control-plate-border` edge and
+  the `outlined` tint-soft hover mixed into the plate (§B.8.1 tier 4, Decision #776).
 - Neither is on the `Severity` union `Badge`/`Tag`/`Alert`/`Message`/`Toast` share (§B.8.3, Decision #157).
   Tier 2 is not a severity but the `structural` prop (`ButtonStructuralTone`, `filled` only — a type
   error with `outlined`/`text`/`link` or with `accent`/`neutral`): `.ui-button--structural` sets
@@ -98,6 +99,11 @@ that never hydrates still resizes — Decision #333.
   keeps it against the mirrored lead) · ghost `+`/`−` steppers — `hideSteppers` and
   `enableIconScrub={false}` remain only for a composite whose own control is the drag, the
   `RangeSlider` boxes and a buyer number question with a slider;
+- an empty field always shows a FIGURE (Decision #776): the default placeholder is zero in the
+  field's own format (`0`, `0.00` in currency mode); a host may pass another figure (`100` for a
+  range's upper bound, a budget floor), never a word ("Not stated", "Set a price" — the hint or label
+  says that). `apps/web/utils/control-gates.test.ts` fails a placeholder literal with a letter in it
+  on `NumberInput`, `MoneyInput` or `NumberStepper`;
 - every numeric field on `/catalogue` and `/view` is this control, Decision #525, reachable four
   ways because the same control sets `3 seats` and `£250,000` and no one gesture is good at both.
   Type it;
@@ -193,7 +199,11 @@ The same in-field geometry, pinned rather than animated.
 ### `ToggleSwitch`
 
 Alias InputSwitch; a disabled switch fades its checked fill by `--fld-disabled-mix` as it fades its
-ink, so a disabled "on" never reads as live — Decision #320.
+ink, so a disabled "on" never reads as live — Decision #320. The off track's edge is `--sw-bd`: in
+light mode the field's rest border (`--fld-rest-bd`), darkening toward `--outline` only on hover, so
+a page of switches is not a column of dark rings; in dark mode `--outline` (the soft tone already).
+Focus is the field focus border plus `--fld-focus-glow`, the one focus indicator the app-wide ring
+reset exempts — Decision #776.
 
 ### `SelectButton`
 
@@ -573,7 +583,9 @@ catalogue card select and lane facet rows, Decision #220.
   amount on the same accelerated curve at `MONEY_FIELD`'s 3px per step, the `−` `+` pair in the
   trailing slot steps and ramps on hold, ArrowUp/ArrowDown step, a focus-gated wheel steps (Ctrl/Cmd +
   wheel on hover), a step is one whole currency unit (`step`, in minor units) and Ctrl/Cmd one minor
-  unit, and the input is a `spinbutton` whose `aria-valuetext` names the currency;
+  unit, and the input is a `spinbutton` whose `aria-valuetext` names the currency; empty, it shows
+  zero in the currency's own digits ("0.00", "0") unless the host passes another figure — Decision
+  #776;
 - `core/money-input.ts` round-trips en-GB / de-DE / ja-JP; its consumers are a business's Spend
   module (`/businesses/:h/spend` — the approval threshold, and each member's spending limit and
   per-purchase cap, Decision #246), its Billing module (`/businesses/:h/billing` — the balance
@@ -590,6 +602,7 @@ catalogue card select and lane facet rows, Decision #220.
 − / + around a typed `role="spinbutton"` with `aria-valuenow/min/max/text`; ↑/↓ step,
 PageUp/PageDown big-step, Home/End go to the bounds, every value snapped to the step grid from `min`
 and clamped (`core/number-stepper.ts`); the buttons are pointer affordances outside the tab order.
+`placeholder` defaults to `"0"` and takes only another figure — Decision #776.
 
 ### `DurationPicker`
 

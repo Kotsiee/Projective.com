@@ -37,10 +37,19 @@ export function sectionDomId(section: EditSection): string {
 /**
  * Scroll a section to the top and move focus to its heading, so the reader lands on its name. A
  * folded section opens first.
+ *
+ * `clearance` is a viewport line the section's top must land below — the lower edge of the section
+ * nav while it is the strip docked under the header band (Decision #776), which the section's own
+ * `scroll-margin` does not know about.
  */
-export function revealSection(section: EditSection): void {
+export function revealSection(section: EditSection, clearance = 0): void {
 	unfold(section);
-	document.getElementById(sectionDomId(section))?.scrollIntoView({ block: "start" });
+	const target = document.getElementById(sectionDomId(section));
+	target?.scrollIntoView({ block: "start" });
+	if (target && clearance > 0) {
+		const short = clearance - target.getBoundingClientRect().top;
+		if (short > 0) globalThis.scrollBy({ top: -short, behavior: "auto" });
+	}
 	document.getElementById(sectionHeadingId(section))?.focus({ preventScroll: true });
 }
 

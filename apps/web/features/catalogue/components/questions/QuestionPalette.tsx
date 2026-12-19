@@ -109,7 +109,8 @@ export function AddQuestionMenu(
 				<Button
 					label={props.label}
 					icon={<Icon name="plus" size="xs" />}
-					variant="text"
+					severity="neutral"
+					variant="outlined"
 					size="sm"
 					triggerRef={api.ref as RefObject<HTMLButtonElement | null>}
 					aria-haspopup="menu"

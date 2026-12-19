@@ -210,7 +210,8 @@ export function SessionSittings(props: SessionSittingsProps): JSX.Element | null
 			{open.length > 0 && !adding.value
 				? (
 					<Button
-						variant="text"
+						severity="neutral"
+						variant="outlined"
 						size="sm"
 						label="Add a session"
 						onClick={() => {

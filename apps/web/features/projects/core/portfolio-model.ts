@@ -9,7 +9,7 @@ import type {
  * portfolio-model — the pure projections behind the `/projects` portfolio index.
  *
  * Everything the page prints that is DERIVED — the status filter and its counts, each project's stage
- * burn and the portfolio's aggregate — is computed here from the same `ProjectSummary` rows the lane
+ * burn — is computed here from the same `ProjectSummary` rows the lane
  * renders, so the index and the lane beside it cannot disagree about a project. No JSX, no I/O.
  *
  * # What "stage burn" means here, and what it does not
@@ -93,33 +93,6 @@ export function stageBurnOf(item: ProjectSummary): StageBurn | null {
 	if (total <= 0) return null;
 	const completed = Math.min(Math.max(item.completedStages ?? 0, 0), total);
 	return { completed, total, ratio: completed / total };
-}
-
-/**
- * The portfolio's aggregate burn — delivered stages over planned stages, SUMMED across the staged
- * projects in view (not an average of per-project percentages, which would let a two-stage job weigh
- * as much as a twelve-stage one). `projects` is how many rows contributed. `null` when none did.
- */
-export function aggregateBurn(
-	items: readonly ProjectSummary[],
-): (StageBurn & { projects: number }) | null {
-	let completed = 0;
-	let total = 0;
-	let projects = 0;
-	for (const it of items) {
-		const burn = stageBurnOf(it);
-		if (!burn) continue;
-		completed += burn.completed;
-		total += burn.total;
-		projects++;
-	}
-	if (total === 0) return null;
-	return { completed, total, ratio: completed / total, projects };
-}
-
-/** A ratio as a whole percentage, for display. */
-export function burnPercent(burn: StageBurn): number {
-	return Math.round(burn.ratio * 100);
 }
 
 /**

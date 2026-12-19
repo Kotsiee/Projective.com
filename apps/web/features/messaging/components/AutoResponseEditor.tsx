@@ -407,6 +407,7 @@ export function AutoResponseEditor(props: AutoResponseEditorProps): JSX.Element 
 			<Button
 				class="msg-ar__add"
 				size="sm"
+				severity="neutral"
 				variant="outlined"
 				icon={<MessagingIcon name="compose" />}
 				label="Add auto-response"

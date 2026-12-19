@@ -23,7 +23,8 @@ export function BoardEmptyColumn({ title, onCreate }: BoardEmptyColumnProps): JS
 				? (
 					<Button
 						class="brd-dropzone__create"
-						variant="text"
+						severity="neutral"
+						variant="outlined"
 						size="sm"
 						icon={<Icon name="plus" size="sm" aria-hidden />}
 						label="Create ticket"

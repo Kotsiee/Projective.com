@@ -56,19 +56,22 @@ export function DataTableFilter(props: DataTableFilterProps): JSX.Element {
 			const min = value?.kind === "range" ? value.min : null;
 			const max = value?.kind === "range" ? value.max : null;
 			editor = (
-				<div class="ui-dt-filter__pair">
+				// A numeric box's hint is a figure, never a word (Decision #776): `0` and `100` read as a
+				// range with the dash between them, and the spoken names say which end is which.
+				<div class="ui-dt-filter__pair ui-dt-filter__pair--range">
 					<InputText
 						value={min == null ? "" : String(min)}
-						placeholder="Min"
+						placeholder="0"
 						aria-label={`${header} at least`}
 						type="number"
 						end={unit ?? undefined}
 						autoFocus
 						onValueChange={(raw) => commit({ kind: "range", min: parseBound(raw), max })}
 					/>
+					<span class="ui-dt-filter__dash" aria-hidden="true">–</span>
 					<InputText
 						value={max == null ? "" : String(max)}
-						placeholder="Max"
+						placeholder="100"
 						aria-label={`${header} at most`}
 						type="number"
 						end={unit ?? undefined}

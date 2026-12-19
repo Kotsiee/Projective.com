@@ -22,7 +22,6 @@ import {
 // that may draw it before the body has ever loaded on this page.
 import "../styles/workspace.css";
 import "../styles/edit-sections.css";
-import "../styles/section-nav.css";
 import "../styles/subpage.css";
 import "../styles/question-builder.css";
 import "../styles/offer.css";

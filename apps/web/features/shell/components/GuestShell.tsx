@@ -56,8 +56,9 @@ export interface GuestShellProps {
  * supplies a lane. Guests therefore never render the full-bleed `ui-shell-topbar` or the full-height
  * `ui-app-shell__sidebar` — that nested L-shell is reserved for authenticated users.
  *
- * Its first Tab stop is a "Skip to content" link to the `<main>` landmark (`PAGE_CANVAS_MAIN_ID`, the
- * same target `AppShell`'s `skipTo` uses), off-screen until it takes focus — WCAG 2.4.1.
+ * Its first Tab stop is a "Skip to content" link to the `<main>` landmark (`PAGE_CANVAS_MAIN_ID`),
+ * off-screen until it takes focus — WCAG 2.4.1. The signed-in `AppShell` has had none since Decision
+ * #776; this one is the guest shell's own.
  */
 export function GuestShell(
 	{ lane, header, footer = true, returnTo, children }: GuestShellProps,

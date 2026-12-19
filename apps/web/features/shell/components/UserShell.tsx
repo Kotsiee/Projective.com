@@ -7,7 +7,6 @@ import {
 	AppShell,
 	BottomNav,
 	MiddleNav,
-	PAGE_CANVAS_MAIN_ID,
 	PageCanvas,
 	type ShellChrome,
 	type UseSplitterOptions,
@@ -236,8 +235,6 @@ export function UserShell(
 			<AppShell
 				persona="user"
 				chrome={chrome}
-				// The first Tab stop on every signed-in page: past the top bar, the rail and the lane.
-				skipTo={PAGE_CANVAS_MAIN_ID}
 				brand={<BrandMark />}
 				search={focus ? focusTrail : showSearch ? <NavSearchBar /> : undefined}
 				utilityBar={focus ? null : (

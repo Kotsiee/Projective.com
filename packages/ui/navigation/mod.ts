@@ -37,7 +37,14 @@ export {
 	ChecklistRow,
 	type ChecklistRowProps,
 } from "./components/ChecklistRow.tsx";
-export { type DockTabItem, DockTabs, type DockTabsProps } from "./components/DockTabs.tsx";
+export {
+	dockedStripBottom,
+	type DockTabItem,
+	DockTabs,
+	DockTabsPlaceholder,
+	type DockTabsPlaceholderProps,
+	type DockTabsProps,
+} from "./components/DockTabs.tsx";
 export {
 	ProgressStrip,
 	type ProgressStripNext,

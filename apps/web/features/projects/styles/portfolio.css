@@ -2,8 +2,7 @@
  * ============================================================================
  * The `/projects` portfolio index — `ProjectPortfolio`
  *
- * Unboxed by construction (§B.4, §B.9.7): the head and the burn summary are type on the page's own
- * ground, the list is rows divided by single hairlines, and nothing static sits in a container. The
+ * Unboxed by construction (§B.4, §B.9.7): the head is type on the page's own ground, the list is rows divided by single hairlines, and nothing static sits in a container. The
  * contained things are the three containment is for (§B.11): the filter CONTROLS, their COUNTS, and
  * each row's lifecycle STATUS.
  *
@@ -52,47 +51,8 @@
 
 /* Every changing figure on the page. */
 .prj-port__num,
-.prj-port__pct,
 .prj-port__count {
 	font-variant-numeric: tabular-nums;
-}
-
-/* ---- The aggregate stage burn ---- */
-.prj-port__summary {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	max-inline-size: var(--measure);
-}
-
-/* Section-header register: small, uppercase, semibold — never bold, never large (§A.4). */
-.prj-port__eyebrow {
-	margin: 0;
-	font-size: var(--text-xs);
-	font-weight: var(--fw-semibold);
-	letter-spacing: var(--tracking-wide);
-	text-transform: uppercase;
-	color: var(--text-secondary);
-}
-
-.prj-port__figure {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--space-1) var(--space-3);
-	margin: 0;
-}
-
-.prj-port__pct {
-	font-size: var(--text-2xl);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-tight);
-}
-
-.prj-port__figurenote {
-	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--text-secondary);
 }
 
 /*
@@ -104,13 +64,6 @@
 	display: flex;
 	gap: var(--space-px);
 	inline-size: 100%;
-}
-
-.prj-port__meter--lg {
-	block-size: var(--space-2);
-}
-
-.prj-port__meter--sm {
 	block-size: var(--space-1);
 }
 

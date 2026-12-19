@@ -48,7 +48,8 @@ landing's off-system chrome, for guests and signed-in visitors alike (Part E, "O
   "Main" links and the theme toggle.
 - **Keyboard path (Decision #176).** The shell's first Tab stop is a "Skip to content" link
   (`.guest-shell__skip`, off-screen until focused) to the `<main>` landmark, which carries
-  `PAGE_CANVAS_MAIN_ID` and `tabIndex={-1}` — the same target as `AppShell`'s `skipTo`. Explore is a
+  `PAGE_CANVAS_MAIN_ID` and `tabIndex={-1}` (the signed-in `AppShell` has no skip link since Decision
+  #776). Explore is a
   real link plus a disclosure button (the WAI top-level-link menu pattern); the megamenu opens on
   hover or that button, is `inert` while closed, and lays the pillars down a leading column with the
   hovered or focused pillar's groups beside them — each pillar's link and pane are one DOM group,

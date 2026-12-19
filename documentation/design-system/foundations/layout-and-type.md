@@ -43,6 +43,14 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
     **interactive** element — the only place §B.4 permits a full box. It exists because two features
     had independently re-derived exactly that value (`--lp-hair-strong`, `--ex-hair-strong`). A raw
     `color-mix` against `--outline` in a PR is now a finding: one of these two tokens is meant.
+- **Control plate — `--control-plate`, `--control-plate-hover`, `--control-plate-border`** (Decision
+  #776). The opaque ground every `outlined` Button stands on and a `text` ghost's hover mixes into:
+  `--surface` in light (a field's own white), `--surface-2` in dark (one step ABOVE the canvas, since
+  a plate darker than its ground reads as a hole); the hover is `--tint-soft` of `--on-surface` mixed
+  into the plate, never into `transparent`; the edge is `--border-subtle`, which the theme engine
+  already widens under high contrast. A non-filled action that is `transparent` at rest, or washes
+  against `transparent` on hover, is a finding: its colour is whatever lies beneath it, which on a
+  dark surface read as mud.
 - **Elevation ramp:** Low `0 2px 4px /.05` · Medium `0 4px 12px /.1` · High `0 8px 24px /.15`, each
   scaled by `--shadow-intensity`. Reserved: Low = cards, Medium = hover/sidebar header, High =
   modals/popovers.

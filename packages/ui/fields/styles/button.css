@@ -269,7 +269,7 @@
 	--btn-on: var(--surface);
 }
 .ui-button--neutral.ui-button--outlined {
-	border: var(--hairline-strong);
+	border: var(--fld-bw) solid var(--control-plate-border);
 }
 /* #endregion */
 
@@ -296,21 +296,32 @@
 /* #endregion */
 
 /* #region Variants */
+/*
+ * Outlined stands on the control plate (Decision #776): an explicit, opaque `--control-plate` at rest
+ * and the accent mixed into THAT plate on hover — never `transparent` and never a wash mixed against
+ * `transparent`, whose colour is whatever lies beneath and which read as mud on a dark surface. The
+ * plate is `--surface` in light (a field's own white) and one step above the canvas in dark.
+ */
 .ui-button--outlined {
-	background: transparent;
+	background: var(--control-plate);
 	color: var(--btn-ink);
 	border-color: var(--btn-accent);
 }
 .ui-button--outlined:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--btn-accent) var(--tint-soft), transparent);
+	background: color-mix(in srgb, var(--btn-accent) var(--tint-soft), var(--control-plate));
 }
+/*
+ * The ghost (tier 5) stays bare at rest — a toolbar of plates would be a toolbar of boxes — but its
+ * hover is an opaque step on the same plate rather than a translucent wash. An ADD action is never a
+ * ghost: it is the tier-4 neutral outlined control (`apps/web/utils/control-gates.test.ts`).
+ */
 .ui-button--text {
 	background: transparent;
 	color: var(--btn-ink);
 	border-color: transparent;
 }
 .ui-button--text:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--btn-accent) var(--tint), transparent);
+	background: color-mix(in srgb, var(--btn-accent) var(--tint), var(--control-plate));
 }
 /*
  * Engaged — a `text` Button that toggles a mode on (`aria-pressed="true"`, e.g. a footer rig's Org

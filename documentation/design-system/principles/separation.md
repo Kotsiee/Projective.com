@@ -92,11 +92,10 @@ element painted as a vertical bar, and no transparent `border-inline` reserved f
 carried by **fill and ink only**: the tonal step plus an ink change, and the active weight step where
 the row has one. The 2px `border-inline-start` indicator this section used to permit is retired. An
 underline under a HORIZONTAL tab strip is not a leading bar and stays (`TabStrip`). **The one
-exception is the section nav of a form page or a modal** — the `.psu-nav__list` pattern (the
-`/projects/[projectId]` setup rail, `.psu-nav`, and its catalogue-edit twin, `.cat-secnav`): its
-scroll-spy keeps the 2px `--primary` mark, a leading vertical rule revealed with `scaleY` while the
-nav is a column and an underline once it folds to a strip, with no fill (owner ruling, 2026-10-27,
-#330 (D)). Outside the rule, because none is the active state of a
+exception is the section nav of a form page or a modal** — `DockTabs` in its `rail` mode (the
+`/projects/[projectId]` setup rail and the catalogue editor's, one component since Decision #776):
+its scroll-spy keeps a 2px mark, a leading vertical rule revealed with `scaleY` while the nav is a
+column and the strip's underline once it folds, with no fill (owner ruling, 2026-10-27, #330 (D)). Outside the rule, because none is the active state of a
 control: a status or kind accent on a block (`Alert`, prose callouts, the money-flow legs, board card
 tones, the legal diff marks), the workspace *acting* rule (an identity, not a destination — #330
 flag (b)), and `DataTable`'s high-contrast selected-row edge (flag (c)). A rail square may hover and
@@ -157,7 +156,7 @@ options are an active at `--surface-3` (as `.msg-conv` does) or a lighter hover;
 > `--on-surface` ink (the `NavItem` row family's `--tint` neutral step is the one logged exception).
 > Nor is an active, current or selected state on a button, link or navigation row drawn with a
 > left-side bar of any construction — fill and ink only (Decision #330) — save the section nav of a
-> form page or a modal (`.psu-nav__list` and its twins), which keeps its scroll-spy mark.
+> form page or a modal (`DockTabs` `rail`), which keeps its scroll-spy mark.
 
 > **Retired — the `/wallet` sheet rim (Decision #123, retired by #327).** The dashboard sheet that
 > slides over the wallet hero is one solid `--surface` from its rounded edge; it no longer carries a

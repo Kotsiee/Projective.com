@@ -28,7 +28,7 @@ import { displayLocale, MoneyView } from "@projective/ui/display/money";
 import { IntakeFields } from "@web/features/profile/components/hire/IntakeFields.tsx";
 import { basePriceMinor } from "../core/conversion-ledger.ts";
 import type { OfferSummary } from "../core/offer-summary.ts";
-import { BUDGET_PLACEHOLDER, quotePlaceholder } from "../core/quote-placeholder.ts";
+import { quotePlaceholder } from "../core/quote-placeholder.ts";
 import { useIntakeAnswers } from "../hooks/useIntakeAnswers.ts";
 
 /**
@@ -235,7 +235,7 @@ export default function QuoteRequestModal(
 								value={budgetField}
 								placeholder={summary
 									? quotePlaceholder(summary.price, currency, displayLocale.value || undefined)
-									: BUDGET_PLACEHOLDER}
+									: undefined}
 								fluid
 								onValueChange={(whole) => (budget.value = toMinorUnits(whole, currency))}
 							/>

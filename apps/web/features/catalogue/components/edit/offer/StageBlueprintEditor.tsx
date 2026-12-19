@@ -74,7 +74,8 @@ export function StageBlueprintEditor(props: StageBlueprintEditorProps): JSX.Elem
 					<Button
 						label="Add stage"
 						icon={<Icon name="plus" size="xs" />}
-						variant="text"
+						severity="neutral"
+						variant="outlined"
 						size="sm"
 						onClick={() =>
 							onChange(addItem(stages, newMilestone(stages.length + 1, "Stage"), STAGES_MAX))}

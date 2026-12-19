@@ -186,8 +186,8 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 					{!preview && rows.length > 0 && (
 						<Button
 							size="sm"
-							variant="text"
-							class="pf-edit__ghost"
+							severity="neutral"
+							variant="outlined"
 							aria-haspopup="dialog"
 							icon={<Icon name="plus" size="sm" />}
 							onClick={() => openAdd(ledger)}

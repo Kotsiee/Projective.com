@@ -2,6 +2,16 @@
  * ToggleSwitch — a token-only sliding on/off control exposed as `role="switch"`. The track recolours
  * and the knob translates on `--dur-fast`/`--ease-standard`; both collapse under reduced motion. Full
  * outline is allowed: interactive (§B.4).
+ *
+ * THE TRACK'S EDGE IS SOFT IN LIGHT (Decision #776). A switch is mostly fill, and ringing that fill in
+ * `--outline` (a mid-grey, tone 50) drew a hard dark contour round every toggle on a settings page. In
+ * light the edge is the fields' own rest border, `--fld-rest-bd` — the same quiet line a text input
+ * sits on — so a switch and the input beside it read as one family. Dark keeps `--outline`, which is
+ * already the quiet side of that ground. High contrast needs no branch: the engine widens
+ * `--fld-outline` through `fg()`. The off state is still told apart by the knob's own lift and the
+ * checked state by the brand fill; the edge is not the state's only channel. Focus keeps both of its
+ * channels — the border moves to `--fld-focus-bd` and the `--fld-focus-glow` that `global.css`
+ * exempts from the focus neutralisation is drawn around it.
  */
 
 .ui-switch {
@@ -10,6 +20,8 @@
 	--sw-knob: 1.125rem;
 	--sw-pad: 0.1875rem;
 	--sw-font: var(--fld-fs-md);
+	--sw-bd: var(--fld-rest-bd);
+	--sw-bd-hover: color-mix(in srgb, var(--outline) 50%, var(--fld-rest-bd));
 
 	display: inline-flex;
 	align-items: center;
@@ -20,6 +32,11 @@
 	color: var(--on-surface);
 	cursor: pointer;
 	user-select: none;
+}
+
+:root[data-theme="dark"] .ui-switch {
+	--sw-bd: var(--outline);
+	--sw-bd-hover: var(--on-surface-variant);
 }
 
 .ui-switch--size-sm {
@@ -43,7 +60,7 @@
 }
 .ui-switch--disabled .ui-switch__track {
 	background: var(--surface-1);
-	border-color: color-mix(in srgb, var(--outline) var(--fld-disabled-mix), var(--surface));
+	border-color: color-mix(in srgb, var(--sw-bd) var(--fld-disabled-mix), var(--surface));
 }
 
 /* Read-only — the state stands, the toggle does not invite. */
@@ -73,7 +90,7 @@
 	block-size: var(--sw-track-h);
 	padding: var(--sw-pad);
 	background: var(--surface-3);
-	border: 1px solid var(--outline);
+	border: 1px solid var(--sw-bd);
 	border-radius: var(--radius-full);
 	cursor: inherit;
 	transition:
@@ -81,8 +98,13 @@
 		border-color var(--dur-fast) var(--ease-standard),
 		box-shadow var(--dur-fast) var(--ease-standard);
 }
+/* Held at the track's own weight by `:where()`, so a status edge (invalid, gate) still wins over it. */
+.ui-switch__track:where(:hover:not(:disabled):not([aria-readonly="true"]):not([aria-checked="true"])) {
+	border-color: var(--sw-bd-hover);
+}
 .ui-switch__track:focus-visible {
 	outline: none;
+	border-color: var(--fld-focus-bd);
 	box-shadow: var(--fld-focus-glow);
 }
 .ui-switch__track[aria-checked="true"] {

@@ -37,6 +37,16 @@ export interface DockTabsProps {
 	 * centred on the strip; the slot steps aside while the bar is stuck, since only the tabs float.
 	 */
 	end?: ComponentChildren;
+	/**
+	 * Section-rail mode (Decision #776) — for a page's IN-PAGE sections (a setup form's), not its pages.
+	 * On a wide host the bar is a sticky vertical rail beside the content (ink plus a leading mark); on a
+	 * narrow one it is this component's own docking strip, and it floats into the same glass pill once
+	 * scrolled past the header band. "Wide" is the nearest size container's inline size above 52rem, so
+	 * the host gives an ancestor `container-type: inline-size`; the rail is a direct grid item beside
+	 * the content. The active tab is `aria-current="location"` (a place in this page, not a page), and
+	 * the rail pins under the middle-nav header band rather than the top bar alone.
+	 */
+	rail?: boolean;
 	class?: string;
 }
 // #endregion
@@ -57,6 +67,11 @@ const RESETTLE_MS = 320;
  * changes. A scroll listener rather than an IntersectionObserver, because neither observer callbacks
  * nor scroll events are guaranteed in a backgrounded preview, and the listener re-measures on the next
  * real scroll regardless. The flag toggles `data-stuck`; the stylesheet does the rest.
+ *
+ * A {@link DockTabsProps.rail} renders no sentinel: it is a grid item beside the content, where a
+ * sentinel would take a grid cell of its own. It measures itself instead — stuck exactly when the
+ * page has scrolled and the bar sits ON its pinned line (below it, it is still in flow; above it, its
+ * container has carried it off).
  */
 export function DockTabs(props: DockTabsProps): JSX.Element {
 	const ownSentinel = useRef<HTMLDivElement>(null);
@@ -65,13 +80,20 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 	const bar = props.barRef ?? ownBar;
 	const stuck = useSignal(false);
 	const withEnd = props.end !== undefined && props.end !== null && props.end !== false;
+	const rail = props.rail === true;
 
 	const measure = (): void => {
-		const mark = sentinel.current;
 		const nav = bar.current;
-		if (!mark || !nav) return;
+		if (!nav) return;
 		const pinned = Number.parseFloat(getComputedStyle(nav).top);
 		if (!Number.isFinite(pinned)) return;
+		if (rail) {
+			const top = nav.getBoundingClientRect().top;
+			stuck.value = globalThis.scrollY > 0 && Math.abs(top - pinned) <= 0.5;
+			return;
+		}
+		const mark = sentinel.current;
+		if (!mark) return;
 		stuck.value = mark.getBoundingClientRect().top < pinned - 0.5;
 	};
 
@@ -93,10 +115,15 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 
 	return (
 		<div class="ui-docktabs-dock">
-			<div ref={sentinel} class="ui-docktabs__sentinel" aria-hidden="true" />
+			{rail ? null : <div ref={sentinel} class="ui-docktabs__sentinel" aria-hidden="true" />}
 			<nav
 				ref={bar}
-				class={cx("ui-docktabs", withEnd && "ui-docktabs--with-end", props.class)}
+				class={cx(
+					"ui-docktabs",
+					withEnd && "ui-docktabs--with-end",
+					rail && "ui-docktabs--rail",
+					props.class,
+				)}
 				data-stuck={stuck.value ? "true" : "false"}
 				aria-label={props["aria-label"]}
 			>
@@ -110,7 +137,7 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 										class="ui-docktab"
 										href={item.href}
 										data-active={active ? "true" : undefined}
-										aria-current={active ? "page" : undefined}
+										aria-current={active ? (rail ? "location" : "page") : undefined}
 										onClick={props.onNavigate ? (e) => props.onNavigate!(e, item.key) : undefined}
 									>
 										{item.icon
@@ -126,5 +153,62 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 				{withEnd ? <div class="ui-docktabs__end">{props.end}</div> : null}
 			</nav>
 		</div>
+	);
+}
+
+/**
+ * Where a docked {@link DockTabsProps.rail} strip's lower edge sits in the viewport while it is pinned
+ * (its pinned line plus its own height), so a host's in-page jump can land a section BELOW the
+ * floating strip rather than under it. `0` when there is nothing to clear: no bar, or a rail laid out
+ * as the vertical column beside the content, which covers none of it.
+ */
+export function dockedStripBottom(bar: HTMLElement | null): number {
+	try {
+		if (!bar) return 0;
+		const list = bar.querySelector(".ui-docktabs__list");
+		if (list && getComputedStyle(list).flexDirection.startsWith("column")) return 0;
+		const pinned = Number.parseFloat(getComputedStyle(bar).top);
+		if (!Number.isFinite(pinned)) return 0;
+		return pinned + bar.getBoundingClientRect().height;
+	} catch {
+		return 0;
+	}
+}
+
+/** Props for {@link DockTabsPlaceholder}. */
+export interface DockTabsPlaceholderProps {
+	/** The tabs to draw, by label (and glyph); nothing is active and nothing is a link. */
+	items: readonly Omit<DockTabItem, "href">[];
+	/** Draw the {@link DockTabsProps.rail} layout. */
+	rail?: boolean;
+	class?: string;
+}
+
+/**
+ * DockTabsPlaceholder — the same bar in a loading skeleton: identical geometry (so the real bar
+ * replaces it without a shift), hidden from assistive technology, no links, nothing active. Living in
+ * this module keeps the bar's stylesheet travelling with any island that draws the placeholder before
+ * the real bar has loaded.
+ */
+export function DockTabsPlaceholder(props: DockTabsPlaceholderProps): JSX.Element {
+	return (
+		<nav
+			class={cx("ui-docktabs", props.rail && "ui-docktabs--rail", props.class)}
+			data-stuck="false"
+			aria-hidden="true"
+		>
+			<div class="ui-docktabs__pill">
+				<ul class="ui-docktabs__list" role="list">
+					{props.items.map((item) => (
+						<li class="ui-docktabs__item" key={item.key}>
+							<span class="ui-docktab">
+								{item.icon ? <span class="ui-docktab__icon">{item.icon}</span> : null}
+								{item.label}
+							</span>
+						</li>
+					))}
+				</ul>
+			</div>
+		</nav>
 	);
 }

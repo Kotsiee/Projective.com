@@ -48,9 +48,4 @@
 	inline-size: var(--icon-sm);
 	block-size: var(--icon-sm);
 }
-
-/* The section rail's mark shows only on the active row; a placeholder has none. */
-.cat-skel .cat-secnav__mark {
-	visibility: hidden;
-}
 /* #endregion */

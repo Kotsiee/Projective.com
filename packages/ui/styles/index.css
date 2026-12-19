@@ -576,6 +576,28 @@
 	--hairline-strong: 1px solid var(--hairline-strong-color);
 
 	/*
+	* --- Control plate (Decision #776) ---
+	*
+	* The explicit ground a non-filled action stands on: every `outlined` Button (tier 4's neutral
+	* utility above all, §B.8.1), and the hover of a `text` ghost. Before this they were `transparent` at
+	* rest and took a wash mixed against `transparent` on hover — an alpha fill whose colour depends on
+	* whatever happens to be beneath it, which on a dark surface read as mud (a teal veil over
+	* near-black) and could not be measured. Three opaque tokens instead:
+	*
+	* - `--control-plate` — the resting surface. Light: `--surface`, the same white a text field sits on,
+	*   one step above `--bg` and the `--surface-1` region. Dark: `--surface-2`, one step ABOVE the
+	*   canvas, because in dark a raised thing is lighter, and a plate darker than its ground reads as a
+	*   hole.
+	* - `--control-plate-hover` — the plate with `--tint-soft` of `--on-surface` mixed into IT (not into
+	*   `transparent`), so the step is the same size on every ground, in both modes.
+	* - `--control-plate-border` — `--border-subtle`, an opaque edge the engine already widens under high
+	*   contrast; `--hairline-strong` was the same tone as an alpha over the ground.
+	*/
+	--control-plate: var(--surface);
+	--control-plate-hover: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--control-plate));
+	--control-plate-border: var(--border-subtle);
+
+	/*
 	* --- Iconography (§B.7) ---
 	*
 	* An icon's box is `1em` of the text beside it. On the 24-unit authoring grid with the artwork
@@ -1088,6 +1110,11 @@
 /* See `--primary-ink`: brand-coloured labels and icons read white on a dark page. */
 :root[data-theme="dark"] {
 	--primary-ink: var(--on-primary);
+}
+
+/* See `--control-plate`: in dark a plate stands one step above the canvas, never below it. */
+:root[data-theme="dark"] {
+	--control-plate: var(--surface-2);
 }
 
 @media (prefers-contrast: more) {

@@ -108,7 +108,6 @@ export function QuestionFacets(props: QuestionFacetsProps): JSX.Element | null {
 						class="cat-offer__count"
 						value={field.min ?? null}
 						onValueChange={(min) => patch({ min: min ?? undefined })}
-						placeholder="None"
 						disabled={locked}
 					/>
 				</div>
@@ -119,7 +118,7 @@ export function QuestionFacets(props: QuestionFacetsProps): JSX.Element | null {
 						class="cat-offer__count"
 						value={field.max ?? null}
 						onValueChange={(max) => patch({ max: max ?? undefined })}
-						placeholder="None"
+						placeholder="100"
 						disabled={locked}
 					/>
 				</div>
@@ -145,7 +144,6 @@ export function QuestionFacets(props: QuestionFacetsProps): JSX.Element | null {
 						min={field.min}
 						max={field.max}
 						onValueChange={(v) => patch({ defaultValue: v ?? undefined })}
-						placeholder="Empty"
 					/>
 				</div>
 				<div class="cat-sec__field cat-intake__required">

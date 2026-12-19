@@ -180,7 +180,6 @@ export function SessionOffer(
 								icon="members"
 								enableIconScrub
 								suffix="seats"
-								placeholder="Seats"
 							/>
 						</div>
 						<div class="cat-sec__field">

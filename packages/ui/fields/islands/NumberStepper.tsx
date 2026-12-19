@@ -26,6 +26,11 @@ export interface NumberStepperProps extends BaseFieldProps {
 	valueText?: (value: number) => string;
 	/** A unit shown after the figure ("min"). */
 	unit?: string;
+	/**
+	 * The figure an empty stepper shows. Defaults to `0` — a numeric field's placeholder is a number,
+	 * never a word (Decision #776). Pass another figure (a typical value, the lower bound) to override.
+	 */
+	placeholder?: string;
 	class?: string;
 }
 
@@ -46,6 +51,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
 		bigStep,
 		valueText,
 		unit,
+		placeholder = "0",
 		size = "md",
 		status = "default",
 		fluid,
@@ -126,6 +132,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
 				role="spinbutton"
 				class="ui-field__input ui-numstep__input"
 				value={shown}
+				placeholder={placeholder}
 				disabled={disabled}
 				readOnly={readOnly}
 				required={required}

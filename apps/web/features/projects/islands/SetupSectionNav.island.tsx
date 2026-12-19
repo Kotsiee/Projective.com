@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "@projective/ui/icons";
+import { dockedStripBottom, DockTabs } from "@projective/ui/navigation";
 import { chromeOffset, scrollToElement } from "@features/view/core/scroll-to.ts";
 import {
 	activeSection,
@@ -9,13 +10,16 @@ import {
 	setupSections,
 } from "../core/setup-sections.ts";
 import { currentSetup, setupDraft } from "../core/setup-state.ts";
-import "../styles/setup-nav.css";
 import type { SetupSectionKey } from "../core/setup-sections.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
 
 /**
- * SetupSectionNav — the sticky side rail on the owner's `/projects/[projectId]` workspace: one row
- * per section of the configuration flow, with the section currently in view marked active.
+ * SetupSectionNav — the section nav on the owner's `/projects/[slug]/details`: one row per section of
+ * the configuration flow, with the section currently in view marked active. It is the shared
+ * `DockTabs` in its rail mode (Decision #776), the listing editor's nav on the same component: a sticky
+ * vertical rail beside the form while the setup column is wider than 52rem, and below that a
+ * horizontal strip across the top of the form that floats into `/home`'s glass pill once scrolled past
+ * the header band.
  *
  * The flow is ONE continuous scroll, not a stepper, so this rail is an accelerator rather than a
  * gate — every section is reachable by scrolling whether the rail works or not. It is therefore built
@@ -48,6 +52,23 @@ const CROSSING_SLACK = 4;
 /** Within this many pixels of the document's end, treat the page as bottomed out. */
 const BOTTOM_SLACK = 2;
 
+/** The room left between the docked strip's lower edge and a section's first line — the chrome's own. */
+const STRIP_ROOM = 16;
+
+/**
+ * The line a section has to reach to count as the one being read, and the line a jump lands it on.
+ *
+ * The shell's chrome, or — while the setup column is narrow and the nav is the strip that docks
+ * under the header band — that strip's lower edge plus the same breathing room, since the floating
+ * pill would otherwise sit on the first line of the very section the reader asked for. The strip's
+ * DOCKED edge, not where it sits right now, because by the time a jump arrives it has docked.
+ */
+function readingLine(bar: HTMLElement | null): number {
+	const chrome = chromeOffset();
+	const strip = dockedStripBottom(bar);
+	return strip > 0 ? Math.max(chrome, strip + STRIP_ROOM) : chrome;
+}
+
 /**
  * Which section is currently being read, or `null` when none of them is in the document.
  *
@@ -57,7 +78,7 @@ const BOTTOM_SLACK = 2;
  *
  * Pure over the DOM it is handed, so the ordering rule is the only thing it decides.
  */
-function sectionInView(keys: SetupSectionKey[]): SetupSectionKey | null {
+function sectionInView(keys: SetupSectionKey[], bar: HTMLElement | null): SetupSectionKey | null {
 	const present = keys.filter((key) => document.getElementById(anchorId(key)) !== null);
 	if (present.length === 0) return null;
 
@@ -66,7 +87,7 @@ function sectionInView(keys: SetupSectionKey[]): SetupSectionKey | null {
 		doc.scrollHeight - BOTTOM_SLACK;
 	if (bottomed) return present[present.length - 1] ?? null;
 
-	const line = chromeOffset() + CROSSING_SLACK;
+	const line = readingLine(bar) + CROSSING_SLACK;
 	// Default to the first present section: at the top of the page that is the one on screen, which
 	// is a fact rather than a guess.
 	let current = present[0] ?? null;
@@ -91,13 +112,13 @@ function sectionInView(keys: SetupSectionKey[]): SetupSectionKey | null {
  * and pushes a history entry, so Back would then step through sections instead of leaving the page.
  * The URL still ends up shareable, which is the part that matters.
  */
-function jumpToSection(key: SetupSectionKey): boolean {
+function jumpToSection(key: SetupSectionKey, bar: HTMLElement | null): boolean {
 	try {
 		const id = anchorId(key);
 		const target = document.getElementById(id);
 		if (!target) return false;
 
-		scrollToElement(target);
+		scrollToElement(target, readingLine(bar));
 		// Set directly as well as scrolled: in an environment that never delivers a scroll event the
 		// probe would otherwise never re-run, and the row the reader just pressed would stay inert.
 		activeSection.value = key;
@@ -122,12 +143,13 @@ export default function SetupSectionNav({ setup }: SetupSectionNavProps): JSX.El
 	// A stable dependency: `setupSections` returns a fresh array every render, so the array itself
 	// would re-subscribe the probe on every keystroke in the form beside it.
 	const sectionKeys = sections.map((s) => s.key).join("|");
+	const bar = useRef<HTMLElement>(null);
 
 	useEffect(() => {
 		const keys = sectionKeys.split("|") as SetupSectionKey[];
 
 		const probe = () => {
-			const next = sectionInView(keys);
+			const next = sectionInView(keys, bar.current);
 			if (next !== activeSection.value) activeSection.value = next;
 		};
 
@@ -148,38 +170,29 @@ export default function SetupSectionNav({ setup }: SetupSectionNavProps): JSX.El
 	}, [sectionKeys]);
 
 	return (
-		<nav class="psu-nav" aria-label="Project setup sections">
-			<ul class="psu-nav__list" role="list">
-				{sections.map((section) => {
-					const isActive = active === section.key;
-					return (
-						<li class="psu-nav__item" key={section.key}>
-							<a
-								class="psu-nav__link"
-								href={`#${anchorId(section.key)}`}
-								data-active={isActive ? "true" : undefined}
-								aria-current={isActive ? "location" : undefined}
-								onClick={(event) => {
-									// A modified click is a request to open the anchor elsewhere; that is the
-									// browser's job and cancelling it would break a legitimate action.
-									if (
-										event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-										event.button !== 0
-									) {
-										return;
-									}
-									if (jumpToSection(section.key)) event.preventDefault();
-								}}
-							>
-								<span class="psu-nav__mark" aria-hidden="true" />
-								<Icon class="psu-nav__icon" name={section.icon} size="sm" />
-								<span class="psu-nav__label">{section.label}</span>
-							</a>
-						</li>
-					);
-				})}
-			</ul>
-		</nav>
+		<DockTabs
+			rail
+			barRef={bar}
+			class="psu-nav"
+			aria-label="Project setup sections"
+			activeKey={active}
+			items={sections.map((section) => ({
+				key: section.key,
+				label: section.label,
+				href: `#${anchorId(section.key)}`,
+				icon: <Icon name={section.icon} size="sm" />,
+			}))}
+			onNavigate={(event, key) => {
+				// A modified click is a request to open the anchor elsewhere; that is the browser's job
+				// and cancelling it would break a legitimate action.
+				if (
+					event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0
+				) {
+					return;
+				}
+				if (jumpToSection(key as SetupSectionKey, bar.current)) event.preventDefault();
+			}}
+		/>
 	);
 }
 // #endregion

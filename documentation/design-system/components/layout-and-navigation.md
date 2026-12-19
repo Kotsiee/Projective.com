@@ -40,10 +40,9 @@ Also here, with no contract beyond their types: `ShellFrame` · `ShellTopBar` ·
 
 ### `AppShell`
 
-Optional `skipTo`: the shell's FIRST Tab stop becomes a "Skip to content" link to the page's main
-landmark, off-screen until focused, out of the shell grid — WCAG 2.4.1, Decision #144; `chrome`
-`"full" | "focus" | "bare"` — `bare` renders no top bar, rail or skip link for a page another
-surface frames, the catalogue buyer simulation, §D.6 / Decision #217 (j).
+No skip link since Decision #776 (the guest shell keeps its own, `GuestShell`); `chrome`
+`"full" | "focus" | "bare"` — `bare` renders no top bar or rail for a page another surface frames,
+the catalogue buyer simulation, §D.6 / Decision #217 (j).
 
 ### `MiddleNav`
 
@@ -191,7 +190,17 @@ Overlay body-portalled at its `modal` stack slot.
   both sides (`--ui-docktabs-end-size`; below 40rem on the end side only, the tabs start-aligned
   with a tighter inset and gap so three fit), faded out while stuck and instant under both
   reduced-motion channels — `onNavigate` hears a tab before the browser follows it;
-- the transition moves only `border-color`, `opacity` and `box-shadow`, so CLS is 0.
+- the transition moves only `border-color`, `opacity` and `box-shadow`, so CLS is 0;
+- **`rail`** (Decision #776) is the one section nav of a form page — the project setup form
+  (`SetupSectionNav`) and the listing editor (`EditSectionNav`): above 52rem of its nearest size
+  container (the host gives an ancestor `container-type: inline-size`) a sticky vertical rail beside
+  the form, ink plus a leading 2px mark, no glass; at or below it the strip above, pinned under the
+  middle-nav header band (`--shell-midnav-header-h`), docking into the same glass pill `/home` uses.
+  No sentinel (the rail is a grid item beside the content), the stuck state read from the bar itself,
+  the active row `aria-current="location"`; `dockedStripBottom(bar)` gives a host's in-page jump the
+  docked strip's lower edge so a section lands below it, `0` while the rail is the column;
+- `DockTabsPlaceholder` draws the same bar in a loading skeleton — same geometry, `aria-hidden`, no
+  links, nothing active — and carries the stylesheet with the island that draws it.
 
 ### `TabStrip`
 

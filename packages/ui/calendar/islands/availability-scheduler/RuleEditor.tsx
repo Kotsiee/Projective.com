@@ -830,7 +830,8 @@ function RuleForm({ rule }: RuleFormProps): JSX.Element {
 				{rule.bands.length < MAX_BANDS && (
 					<Tooltip content="Add time" density="compact">
 						<Button
-							variant="text"
+							severity="neutral"
+							variant="outlined"
 							size="sm"
 							iconOnly
 							class="ui-hit ui-avsched__add-time"
