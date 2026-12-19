@@ -279,6 +279,7 @@ function fingerprint(setup: ProjectSetup): string {
 			setup.rules.contractDocumentId ?? null,
 			// A blank addendum is none, as the save stores it, so clearing the box is not an edit.
 			setup.rules.contractAddendum?.trim() ? setup.rules.contractAddendum : null,
+			setup.rules.contractAcknowledged === true,
 			setup.rules.portfolioDisplayRights,
 			setup.rules.timelinePreset,
 			setup.rules.allowDeadlineBonuses,

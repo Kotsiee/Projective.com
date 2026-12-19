@@ -17,15 +17,18 @@ import { CatalogueService } from "../core/CatalogueService.ts";
 import { pageCatalogueTeam } from "../core/api-scope.ts";
 import {
 	autoSaveEnabled,
+	bodyPageShown,
 	conflictPrompt,
 	draft,
 	flush,
+	heldIntake,
 	notice,
 	payoutRefusal,
 	readiness,
 	requestStatus,
 	retry,
 	savedAt,
+	saveIntake,
 	saveState,
 	setAutoSave,
 	statusBusy,
@@ -207,7 +210,11 @@ export default function ListingActionRig(props: ListingActionRigProps): JSX.Elem
 
 	function runSaveAction(action: SaveAction): void {
 		if (action === "resolve") conflictPrompt.value = true;
-		else void retry();
+		else if (heldIntake.peek()) {
+			void saveIntake().then((error) => {
+				if (error) notice.value = error;
+			});
+		} else void retry();
 	}
 
 	const ready = workspaceReady.value;
@@ -216,8 +223,17 @@ export default function ListingActionRig(props: ListingActionRigProps): JSX.Elem
 	const open = missing.length === 0;
 	const busy = statusBusy.value;
 	const locked = busy !== null || deleting.value || duplicating.value;
-	const state = ready ? saveState.value : "saved";
-	const label = saveLabel(state, savedAt.value, now.value, offline.value);
+	// Buyer questions the builder holds before its Save (Decision #780) are unsaved on every page; the
+	// builder itself carries their Save, so on `/questions` the rig only says so.
+	const held = ready && heldIntake.value !== null && heldIntake.value.listingId === props.slug;
+	const stored = ready ? saveState.value : "saved";
+	const state: SaveState = held && stored === "saved" ? "dirty" : stored;
+	const label = held && state === "dirty"
+		? {
+			text: "Unsaved questions",
+			action: bodyPageShown.value === "questions" ? null : ("save" as const),
+		}
+		: saveLabel(state, savedAt.value, now.value, offline.value);
 	const saveAction = shown.value ? null : label.action;
 	const pip = offline.value && (state === "dirty" || state === "error") ? "offline" : state;
 	const refused = ready && !confirmed.value ? payoutRefusal.value : null;

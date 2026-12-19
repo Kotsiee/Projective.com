@@ -96,6 +96,8 @@ export async function applyLive(
 		p_role_id: input.roleId,
 		p_message: input.message.trim() || null,
 		p_team_id: input.teamId,
+		// Already held to the project's questions by the service (Decision #779); none sends nothing.
+		p_answers: Object.keys(input.answers ?? {}).length > 0 ? input.answers : null,
 	});
 	if (error) {
 		if (error.code === "P0002") return null;

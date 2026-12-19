@@ -389,6 +389,15 @@ export const MemberRequestSchema = z.object({
 	roleName: z.string().max(120).nullable(),
 	/** The cover note, as stored (PII-masked during the protected phase); `null` when none was written. */
 	message: z.string().max(4000).nullable(),
+	/**
+	 * The applicant's answers to the screening questions as they were asked (Decision #779), one line
+	 * per answered question in the words a reader would use (`intakeAnswerText`). Absent or empty when
+	 * the project asked none.
+	 */
+	screening: z.array(z.object({
+		question: z.string().max(120),
+		answer: z.string().max(4000),
+	})).max(24).optional(),
 	appliedAt: z.string(),
 	/** Pre-formatted relative age ("2 days ago"). */
 	appliedLabel: z.string().max(28),

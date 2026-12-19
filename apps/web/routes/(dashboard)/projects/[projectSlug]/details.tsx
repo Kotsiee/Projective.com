@@ -14,6 +14,11 @@ import {
 	readFailureView,
 } from "@features/projects/core/project-read-failure.ts";
 import type { ProjectSetup } from "@features/projects/types/projects-types.ts";
+import {
+	NO_OWN_MATCH,
+	type OwnMatch,
+	ownMatchOf,
+} from "@features/projects/components/setup/setup-format.ts";
 
 /**
  * `/projects/[slug]/details` — the owner's **configuration** of the engagement (Decision #144): the
@@ -37,6 +42,8 @@ interface DetailsData {
 	slug: string;
 	/** A read that failed (a refused session, an unreachable database), said in place (PRD-B8). */
 	failure: ProjectReadFailureView | null;
+	/** The viewer's own country and language, which the Terms section suggests first (Decision #778). */
+	own: OwnMatch;
 }
 
 export const handler = define.handlers({
@@ -47,7 +54,12 @@ export const handler = define.handlers({
 		// A failed read is answered here, never as "Project does not exist" (PRD-B8).
 		if (read.kind === "unavailable") {
 			ctx.state.title = "Project unavailable · Projective";
-			const data: DetailsData = { setup: null, slug, failure: readFailureView(read.failure, here) };
+			const data: DetailsData = {
+				setup: null,
+				slug,
+				failure: readFailureView(read.failure, here),
+				own: NO_OWN_MATCH,
+			};
 			return page(data, { status: read.failure.status });
 		}
 		if (read.kind === "missing") return seeOther(projectsNoticeHref("project-not-found"));
@@ -57,11 +69,23 @@ export const handler = define.handlers({
 		ctx.state.title = `Details · ${resolved.title} · Projective`;
 		const { setup, failure } = await resolveProjectSetup(slug, readActor(ctx));
 		const failed = !setup && failure ? readFailureView(failure, here) : null;
-		const data: DetailsData = { setup, slug, failure: failed };
+		const data: DetailsData = {
+			setup,
+			slug,
+			failure: failed,
+			own: ownMatchOf(ctx.state.userContext),
+		};
 		return page(data, failed ? { status: failed.status } : undefined);
 	},
 });
 
 export default define.page<typeof handler>(function ProjectDetailsPage({ data }) {
-	return <ProjectSetupScreen setup={data.setup} slug={data.slug} failure={data.failure} />;
+	return (
+		<ProjectSetupScreen
+			setup={data.setup}
+			slug={data.slug}
+			failure={data.failure}
+			own={data.own}
+		/>
+	);
 });

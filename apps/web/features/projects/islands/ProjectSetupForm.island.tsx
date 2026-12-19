@@ -9,6 +9,7 @@ import { Toast } from "@projective/ui/feedback";
 import { SetupSection } from "../components/setup/SetupSections.tsx";
 import { setupSections } from "../core/setup-sections.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
+import type { OwnMatch } from "../components/setup/setup-format.ts";
 import {
 	currentSetup,
 	resetSetupState,
@@ -46,9 +47,11 @@ import { useSetupAutoSave } from "../hooks/useSetupAutoSave.ts";
 export interface ProjectSetupFormProps {
 	/** The server-resolved configuration — the first paint, and the seed for the client store. */
 	setup: ProjectSetup;
+	/** The viewer's own country and language, suggested first in the Terms section (Decision #778). */
+	own?: OwnMatch;
 }
 
-export default function ProjectSetupForm({ setup }: ProjectSetupFormProps): JSX.Element {
+export default function ProjectSetupForm({ setup, own }: ProjectSetupFormProps): JSX.Element {
 	// Keyed on the canonical uuid, never the slug: renaming the project regenerates the slug, and a
 	// re-seed on a slug change would discard the very edit that caused it.
 	useEffect(() => {
@@ -161,7 +164,7 @@ export default function ProjectSetupForm({ setup }: ProjectSetupFormProps): JSX.
 			<Toast position="bottom-center" />
 
 			{setupSections(live).map((section) => (
-				<SetupSection key={section.key} setup={live} section={section.key} />
+				<SetupSection key={section.key} setup={live} section={section.key} own={own} />
 			))}
 		</div>
 	);

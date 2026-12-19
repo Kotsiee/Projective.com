@@ -815,6 +815,10 @@ ALTER TABLE marketplace.quote_offers ENABLE ROW LEVEL SECURITY;
 -- The quote record's append-only history (Decision #522). Policies: 00002018.
 ALTER TABLE marketplace.quote_events ENABLE ROW LEVEL SECURITY;
 
+-- The buyer questions a listing asked before an answered edit (Decision #780). No policies: only the
+-- definers read it.
+ALTER TABLE marketplace.intake_revisions ENABLE ROW LEVEL SECURITY;
+
 
 -- --- catalogue: the seller publication layer ---
 -- The schema shipped with its tables and nothing else — no RLS, no policies, no grants — so it was

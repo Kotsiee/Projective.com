@@ -2,7 +2,9 @@ import { signal } from "@preact/signals";
 import { COMMIT_LEGAL_DOCUMENTS, currentLegalVersion, utcToday } from "@projective/types/legal";
 import { SUBMISSION_AUTO_APPROVE_DAYS } from "@projective/types/projects";
 import { clientFeeRule } from "@projective/types/finance/fee-label";
+import type { IconName } from "@projective/ui/icons";
 import type {
+	ContractSource,
 	IpOwnershipMode,
 	PortfolioDisplayRights,
 	ProjectAttachment,
@@ -49,6 +51,80 @@ export function contractLabelOf(
 	};
 }
 
+/** The one line under the section title: what choosing an agreement is for. */
+export const CONTRACT_LEDE =
+	"Protect both sides with clear deliverables, IP transfer, and Fair Exit escrow rules.";
+// #endregion
+
+// #region Options
+/** One agreement the Contract section offers, drawn as a full-width row of the list. */
+export interface ContractOption {
+	source: ContractSource;
+	/** The row's title. */
+	title: string;
+	/** One line saying what choosing it means. */
+	body: string;
+	/** The row's glyph. */
+	icon: IconName;
+	/** Whether the row carries an eye button opening the agreement preview. */
+	previewable: boolean;
+}
+
+/**
+ * Every agreement the Contract section offers, in display order (Decision #778). The section draws its
+ * list from this, so a new kind of agreement is one entry here, its value in `ContractSource`
+ * (`ck_project_terms_source`), and the wording counsel has approved for it.
+ */
+export const CONTRACT_OPTIONS: readonly ContractOption[] = [
+	{
+		source: "platform",
+		title: CONTRACT_LABEL.platform,
+		body:
+			"Deliverables, payment, IP transfer and Fair Exit, drawn from this configuration under Projective's published terms.",
+		icon: "shield-check",
+		previewable: true,
+	},
+	{
+		source: "custom",
+		title: "Upload custom PDF",
+		body: "Your own contract for the work, as a PDF of up to 10 MB.",
+		icon: "document",
+		previewable: false,
+	},
+];
+// #endregion
+
+// #region Custom-terms statement
+/**
+ * What a custom contract cannot override, as the statement dialog lists it before a contract is
+ * attached (Decision #778). The client confirms it once per document, and the confirmation is stored
+ * with who and when (`projects.project_terms.contract_acknowledged_at` / `_by`). It states limits;
+ * it does not judge the contract, and the wording is counsel's to approve.
+ */
+export const CUSTOM_TERMS_LIMITS: readonly string[] = [
+	"The law that applies to you and to the people you hire, including rights neither side can sign away.",
+	"Projective's Terms of Service and Escrow Terms: escrow holds, payouts and Fair Exit run on them, whatever your contract says.",
+	"Human rights, including fair and equal treatment of everyone who works with you.",
+	"Working-time, minimum-pay and other labour standards that apply to the work.",
+];
+
+/** The statement's closing line: what Projective does not do with the contract. */
+export const CUSTOM_TERMS_DISCLAIMER =
+	"Projective does not review, approve or certify your contract, and nothing here is legal advice. We record that you confirmed this statement, and when.";
+
+/** "12 Dec 2026": when the statement was confirmed, or `null` for none or a malformed stamp. */
+export function acknowledgedOnLabel(
+	acknowledgedAt: string | null | undefined,
+	locale = "en-GB",
+): string | null {
+	if (!acknowledgedAt) return null;
+	const at = new Date(acknowledgedAt);
+	if (Number.isNaN(at.getTime())) return null;
+	return at.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+}
+// #endregion
+
+// #region Sizes
 /** A byte count as "2.4 MB" / "830 KB", or `null` when the store has not reported one. */
 export function fileSizeLabel(bytes: number | null | undefined): string | null {
 	if (typeof bytes !== "number" || bytes < 0) return null;

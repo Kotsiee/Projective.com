@@ -287,6 +287,12 @@ export const ProjectStageSchema = z.object({
 	 */
 	flags: z.array(z.enum(["nda", "funded_on_arrival"])).optional(),
 	/**
+	 * A personal stage (`project_stages.is_personal`, Decision #779): the client side works it, so nobody
+	 * is hired onto it and it has no price. It shows as worked by the client, with no seats, no price and
+	 * no flags (Decision #777). Optional, absent = a paid stage.
+	 */
+	personal: z.boolean().optional(),
+	/**
 	 * The stage's revision allowance (§Stages). Optional so a project pipeline that has never declared
 	 * one simply renders no revision row, rather than claiming zero included rounds.
 	 */
@@ -334,6 +340,11 @@ export const ProjectViewSchema = z.object({
 	stages: z.array(ProjectStageSchema),
 	finance: ProjectFinanceSchema,
 	metrics: z.array(ProjectMetricSchema),
+	/**
+	 * The screening questions an applicant answers in the apply modal (Decision #779), the listing's
+	 * `IntakeField` shape. Absent or empty when the project asks none.
+	 */
+	screeningQuestions: z.array(IntakeFieldSchema).max(INTAKE_FIELDS_MAX).optional(),
 });
 export type ProjectViewExtra = z.infer<typeof ProjectViewSchema>;
 // #endregion

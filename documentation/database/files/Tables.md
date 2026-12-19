@@ -365,7 +365,7 @@ or its member switch. A grant counts in `files.fn_can_read` only while the file 
 | `granted_by`                 | uuid                 | FK → `auth.users.id`: the owner or the editor who added it.              |
 | `created_at` / `updated_at`  | timestamptz          | `updated_at` moves on a role change and on revocation.                   |
 | `revoked_at` / `revoked_by`  | timestamptz / uuid   | Revoking is a column, never a `DELETE`. `item_grants_revoked_check`: both or neither. |
-| `source_table` / `source_id` | text / uuid          | The buyer's answer that made the grant (MARKETPLACE SC13, Decisions #639, #648): `marketplace.quote_requests`, `projects.project_invitations`, `projects.service_instantiations` or `finance.order_lines` (`item_grants_source_table_check`) and its row; both or neither (`item_grants_source_check`). NULL on a grant made by hand, and cleared when the owner changes the grant's role by hand. Polymorphic, so no FK. |
+| `source_table` / `source_id` | text / uuid          | The buyer's answer that made the grant (MARKETPLACE SC13, Decisions #639, #648): `marketplace.quote_requests`, `projects.project_invitations`, `projects.service_instantiations`, `finance.order_lines` or `projects.project_applications` (a screening answer, Decision #779) (`item_grants_source_table_check`) and its row; both or neither (`item_grants_source_check`). NULL on a grant made by hand, and cleared when the owner changes the grant's role by hand. Polymorphic, so no FK. |
 
 **Indexes:** `idx_files_item_grants_live` — UNIQUE `(item_id, grantee_kind, grantee_id)` partial on
 `revoked_at IS NULL` (one live grant per grantee, a revoked row never blocks a new one);

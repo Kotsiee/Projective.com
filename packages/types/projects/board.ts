@@ -1126,6 +1126,11 @@ export const BoardStageRefSchema = z.object({
 	 */
 	chainReaction: z.boolean().default(CHAIN_REACTION_DEFAULT),
 	/**
+	 * A personal stage (`project_stages.is_personal`, Decision #779): the client side works it itself,
+	 * so its tickets carry no price and ask for no funding. Absent reads as `false`.
+	 */
+	personal: z.boolean().optional(),
+	/**
 	 * ISO instant the stage is scheduled to START, or `null` when nothing schedules it.
 	 *
 	 * Resolved from `project_stages.fixed_start_date`, or from the predecessor named by

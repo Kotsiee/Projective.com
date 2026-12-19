@@ -5,8 +5,10 @@ import { BasicsSection, BudgetSection, DescriptionSection } from "./SetupBriefSe
 import { FlatDetailsSection, StageListSection } from "./SetupStagesSection.tsx";
 import { RoleListSection } from "./SetupRolesSection.tsx";
 import { AttachmentsSection } from "./SetupAttachmentsSection.tsx";
-import { RulesSection } from "./SetupLegalSection.tsx";
+import { AdvancedSection, RulesSection } from "./SetupLegalSection.tsx";
 import { ContractSection } from "./SetupContractSection.tsx";
+import { ScreeningQuestionsSection } from "./SetupQuestionsSection.tsx";
+import type { OwnMatch } from "./setup-format.ts";
 
 /**
  * SetupSections — the Stage-2 workspace's form body: every section of the owner's configuration, and
@@ -73,8 +75,9 @@ export {
 } from "./SetupStagesSection.tsx";
 export { RoleListSection } from "./SetupRolesSection.tsx";
 export { AttachmentsSection } from "./SetupAttachmentsSection.tsx";
-export { RulesSection } from "./SetupLegalSection.tsx";
+export { AdvancedSection, RulesSection } from "./SetupLegalSection.tsx";
 export { ContractSection } from "./SetupContractSection.tsx";
+export { ScreeningQuestionsSection } from "./SetupQuestionsSection.tsx";
 // #endregion
 
 // #region Dispatch
@@ -87,7 +90,7 @@ export function hintFor(setup: ProjectSetup, key: ProjectSetupStepKey): string |
 
 /** Render one section by key, wired to the ladder hint that measures it. */
 export function SetupSection(
-	{ setup, section }: { setup: ProjectSetup; section: SetupSectionKey },
+	{ setup, section, own }: { setup: ProjectSetup; section: SetupSectionKey; own?: OwnMatch },
 ): JSX.Element | null {
 	switch (section) {
 		case "basics":
@@ -117,7 +120,11 @@ export function SetupSection(
 		case "contract":
 			return <ContractSection setup={setup} />;
 		case "rules":
-			return <RulesSection setup={setup} hint={hintFor(setup, "rules")} />;
+			return <RulesSection setup={setup} hint={hintFor(setup, "rules")} own={own} />;
+		case "questions":
+			return <ScreeningQuestionsSection setup={setup} />;
+		case "advanced":
+			return <AdvancedSection setup={setup} />;
 	}
 	return null;
 }

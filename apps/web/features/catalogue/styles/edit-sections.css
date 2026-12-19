@@ -24,29 +24,10 @@
 	}
 }
 
+/* A section is a shared `SectionFold` (Decision #779), which lays out its own header and body. */
 .cat-sec {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
 	scroll-margin-block-start: calc(var(--shell-frame-inset-block, var(--shell-topbar-h)) +
 		var(--space-5));
-}
-
-.cat-sec__fold .ui-accordion__header {
-	gap: var(--space-2);
-	padding-block: 0;
-	color: var(--on-surface);
-	font-size: var(--text-lg);
-	font-weight: var(--fw-semibold);
-	line-height: var(--leading-tight);
-}
-
-.cat-sec__fold .ui-accordion__header:hover:not(:disabled) {
-	color: var(--on-surface);
-}
-
-.cat-sec__fold .ui-accordion__panel--open .ui-accordion__panel-inner {
-	padding-block: var(--space-3) 0;
 }
 
 .cat-sec__lede {
@@ -55,12 +36,6 @@
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
 	line-height: var(--leading-normal);
-}
-
-.cat-sec__head {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
 }
 
 .cat-sec__title {
@@ -77,12 +52,6 @@
 
 .cat-sec__title:focus-visible {
 	box-shadow: var(--focus-ring-shadow);
-}
-
-.cat-sec__body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
 }
 
 .cat-sec__field {

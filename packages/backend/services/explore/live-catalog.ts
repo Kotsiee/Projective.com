@@ -334,6 +334,8 @@ export interface ProjectRow {
 	budget_amount_cents: number | null;
 	/** Whether an NDA governs the work — the default a stage's own `nda_required` overrides. */
 	nda_required?: boolean | null;
+	/** The screening questions an applicant answers (Decision #779); public brief copy, parsed on use. */
+	screening_questions?: unknown;
 	created_at: string;
 }
 
@@ -350,7 +352,14 @@ export interface StageRow {
 	unit_price_cents: number | null;
 	seat_count: number | null;
 	seat_limit: number | null;
-	parallel: boolean | null;
+	/**
+	 * How the stage starts, the column the setup form writes and publish reads: `on_project_start`
+	 * runs alongside the stage above it, every other member waits (Decision #593). The `parallel`
+	 * column is not read: nothing writes it from the setup and no SQL reads it (Decision #777).
+	 */
+	start_trigger_type?: string | null;
+	/** The stage a waiting stage waits for, by id (Decision #593). */
+	start_dependency_stage_id?: string | null;
 	/** Whether the stage is hiring at all — `projects.apply_to_project` refuses a stage with it off. */
 	hire_trigger_active: boolean | null;
 	/** The stage's NDA override: `null` inherits the project's. Optional so an older fixture parses. */
@@ -359,6 +368,8 @@ export interface StageRow {
 	chain_reaction?: boolean | null;
 	/** The stage's default checklist, `[{ id, text }]`: what a ticket on it delivers. */
 	default_tasks?: unknown;
+	/** A personal stage (Decision #779): the client side works it; no price, no hire. */
+	is_personal?: boolean | null;
 }
 
 /** A named staffing role on a public project's stage. */
@@ -1005,9 +1016,9 @@ export function setCatalogBudgetForTesting(
  * mirror the first time one of them gained a column.
  */
 const PROJECT_COLUMNS =
-	"id, slug, owner_user_id, owner_team_id, client_business_id, title, description_text, format, structure_variation, currency, budget_type, budget_amount_cents, nda_required, created_at";
+	"id, slug, owner_user_id, owner_team_id, client_business_id, title, description_text, format, structure_variation, currency, budget_type, budget_amount_cents, nda_required, screening_questions, created_at";
 const STAGE_COLUMNS =
-	"id, project_id, name, slug, description_text, sort_order, status, skills, unit_price_cents, seat_count, seat_limit, parallel, hire_trigger_active, nda_required, chain_reaction, default_tasks";
+	"id, project_id, name, slug, description_text, sort_order, status, skills, unit_price_cents, seat_count, seat_limit, start_trigger_type, start_dependency_stage_id, hire_trigger_active, nda_required, chain_reaction, default_tasks, is_personal";
 const STAFFING_ROLE_COLUMNS =
 	"id, project_stage_id, role_title, quantity, budget_amount_cents, skills, allow_proposals";
 const OPEN_SEAT_COLUMNS =

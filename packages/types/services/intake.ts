@@ -172,14 +172,58 @@ export const IntakeFileAnswerSchema = z.object({
 });
 export type IntakeFileAnswer = z.infer<typeof IntakeFileAnswerSchema>;
 
+/** The largest guide adjustment one answer may make, either way, in minor units. */
+export const INTAKE_GUIDE_MINOR_MAX = 1_000_000_000;
+
+/** A signed guide-price adjustment in the listing's minor units (Decisions #522, #780). */
+const GuideMinorSchema = z.number().int().min(-INTAKE_GUIDE_MINOR_MAX).max(INTAKE_GUIDE_MINOR_MAX);
+
 /** One option a choice field offers. */
 export const IntakeOptionSchema = z.object({
 	value: z.string().min(1).max(80),
 	label: z.string().min(1).max(120),
 	/** A one-line gloss under the label, for a choice that needs explaining. */
 	hint: z.string().max(160).optional(),
+	/**
+	 * What choosing this option adds to (or takes off) the seller's guide price, in minor units
+	 * (Decision #780). A guide for a quote like a number's `pricing`, never a checkout price.
+	 */
+	priceMinor: GuideMinorSchema.optional(),
 });
 export type IntakeOption = z.infer<typeof IntakeOptionSchema>;
+
+/** What one rule of a follow-up matches on: answers, or a number's range. */
+const ruleShape = {
+	/** The earlier question the rule reads. */
+	fieldId: z.string().min(1).max(60),
+	anyOf: z.array(z.union([z.string().min(1).max(80), z.boolean()])).min(1).max(24).optional(),
+	/** A number source's figure must be above this. */
+	greaterThan: z.number().optional(),
+	/** A number source's figure must be below this. */
+	lessThan: z.number().optional(),
+};
+
+type RuleMatch = { anyOf?: unknown; greaterThan?: number; lessThan?: number };
+
+const matchesOneWay = (c: RuleMatch) =>
+	(c.anyOf !== undefined) !== (c.greaterThan !== undefined || c.lessThan !== undefined);
+const runsLowToHigh = (c: RuleMatch) =>
+	c.greaterThan === undefined || c.lessThan === undefined || c.greaterThan < c.lessThan;
+const ONE_WAY = { message: "A follow-up matches answers or a range of figures, one or the other." };
+const LOW_TO_HIGH = { message: "A follow-up's range runs from a lower figure to a higher one." };
+
+/**
+ * One more rule a follow-up is read against (Decision #780): any earlier yes/no, choice or number
+ * question, matched on its answers or, for a number, a range, exactly as the first rule is.
+ */
+export const IntakeRuleSchema = z.object(ruleShape).refine(matchesOneWay, ONE_WAY).refine(
+	runsLowToHigh,
+	LOW_TO_HIGH,
+);
+export type IntakeRule = z.infer<typeof IntakeRuleSchema>;
+
+/** The most rules a follow-up adds to its first one. */
+export const INTAKE_EXTRA_RULES_MAX = 4;
 
 /**
  * A follow-up rule (Decision #522): this question shows (or hides) according to the answer an EARLIER
@@ -191,31 +235,34 @@ export type IntakeOption = z.infer<typeof IntakeOptionSchema>;
  * `greaterThan` and / or `lessThan`, both strict, read against the buyer's figure or, when they left
  * it untouched, the seller's `defaultValue`, the reading the guide price uses. A rule is one or the
  * other, never both, and a range runs low to high.
+ *
+ * The first rule names the question the follow-up hangs under; `also` adds up to
+ * {@link INTAKE_EXTRA_RULES_MAX} more on any earlier question, combined by `match`: every rule (the
+ * default) or any one (Decision #780). The follow-up is never asked while the question it hangs under
+ * is not, so a branch still closes as a whole.
  */
 export const IntakeConditionSchema = z.object({
-	/** The earlier question this one follows. */
-	fieldId: z.string().min(1).max(60),
-	anyOf: z.array(z.union([z.string().min(1).max(80), z.boolean()])).min(1).max(24).optional(),
-	/** A number source's figure must be above this. */
-	greaterThan: z.number().optional(),
-	/** A number source's figure must be below this. */
-	lessThan: z.number().optional(),
+	...ruleShape,
 	/** `show`: shown only on a match (the default). `hide`: hidden on a match. */
 	effect: z.enum(["show", "hide"]).default("show"),
-}).refine(
-	(c) => (c.anyOf !== undefined) !== (c.greaterThan !== undefined || c.lessThan !== undefined),
-	{ message: "A follow-up matches answers or a range of figures, one or the other." },
-).refine(
-	(c) => c.greaterThan === undefined || c.lessThan === undefined || c.greaterThan < c.lessThan,
-	{ message: "A follow-up's range runs from a lower figure to a higher one." },
-);
+	/** How the rules combine: `all` (absent) or `any`. */
+	match: z.enum(["all", "any"]).optional(),
+	/** The rules beyond the first. */
+	also: z.array(IntakeRuleSchema).max(INTAKE_EXTRA_RULES_MAX).optional(),
+}).refine(matchesOneWay, ONE_WAY).refine(runsLowToHigh, LOW_TO_HIGH);
 export type IntakeCondition = z.infer<typeof IntakeConditionSchema>;
 
-/** Whether a follow-up is drawn on a number's range rather than on answers. */
+/** Whether a follow-up's rule is drawn on a number's range rather than on answers. */
 export function isRangeCondition(
-	condition: Pick<IntakeCondition, "greaterThan" | "lessThan">,
+	condition: Pick<IntakeRule, "greaterThan" | "lessThan">,
 ): boolean {
 	return condition.greaterThan !== undefined || condition.lessThan !== undefined;
+}
+
+/** Every rule of a follow-up, its first one first. */
+export function conditionRules(condition: IntakeCondition): IntakeRule[] {
+	const { fieldId, anyOf, greaterThan, lessThan } = condition;
+	return [{ fieldId, anyOf, greaterThan, lessThan }, ...(condition.also ?? [])];
 }
 
 /**
@@ -226,7 +273,7 @@ export function isRangeCondition(
  */
 export const IntakePricingSchema = z.object({
 	model: z.literal("linear"),
-	perUnitMinor: z.number().int().min(-1_000_000_000).max(1_000_000_000),
+	perUnitMinor: GuideMinorSchema,
 	includedUnits: z.number().min(0).default(0),
 });
 export type IntakePricing = z.infer<typeof IntakePricingSchema>;
@@ -274,6 +321,11 @@ export const IntakeFieldSchema = z.object({
 	defaultValue: z.number().optional(),
 	/** A number's effect on the seller's guide price. */
 	pricing: IntakePricingSchema.optional(),
+	/**
+	 * A yes/no's effect on the seller's guide price when answered Yes, in minor units (Decision
+	 * #780). A choice prices each option instead (`IntakeOption.priceMinor`).
+	 */
+	yesPriceMinor: GuideMinorSchema.optional(),
 	/** Show (or hide) this question on an earlier question's answer. */
 	condition: IntakeConditionSchema.optional(),
 });
@@ -281,6 +333,20 @@ export type IntakeField = z.infer<typeof IntakeFieldSchema>;
 
 /** The seller's whole list. */
 export const IntakeFieldsSchema = z.array(IntakeFieldSchema).max(INTAKE_FIELDS_MAX);
+
+/**
+ * One row of `marketplace.intake_revisions` (Decision #780): a version of a listing's questions that
+ * buyers answered, kept as an edit replaced it. Written by a trigger and read by definers only, which
+ * pair each answer with the version live when it was given. `fields` is kept as the seller wrote it, so
+ * a reader parses it question by question.
+ */
+export const IntakeRevisionSchema = z.object({
+	id: z.number().int().positive(),
+	blueprint_id: z.string().uuid(),
+	fields: z.array(z.unknown()).max(INTAKE_FIELDS_MAX),
+	replaced_at: z.string(),
+});
+export type IntakeRevision = z.infer<typeof IntakeRevisionSchema>;
 
 /**
  * The kinds a follow-up may follow: a yes/no or a choice with options to match on, or a number,
@@ -326,7 +392,36 @@ export function conditionAnswers(source: IntakeField): { value: string | boolean
 		: source.options.map((o) => ({ value: o.value, label: o.label }));
 }
 
-/** Why one question's follow-up rule is wrong against the questions above it, or `null`. */
+/** Why one rule of a follow-up is wrong against the questions above it, or `null`. */
+function ruleRefusal(
+	rule: IntakeRule,
+	earlier: readonly IntakeField[],
+	name: string,
+): string | null {
+	const source = earlier.find((f) => f.id === rule.fieldId);
+	if (!source) return `${name} can only follow a question above it.`;
+	if (!CONDITION_SOURCE_KINDS.includes(source.kind)) {
+		return `${name} can follow a yes/no, a choice or a number question.`;
+	}
+	if (source.kind === "number") {
+		return isRangeCondition(rule)
+			? null
+			: `${name} follows a number by a figure: above it, below it, or between two.`;
+	}
+	if (!rule.anyOf || isRangeCondition(rule)) {
+		return `${name} follows this question's answers, not a figure.`;
+	}
+	const allowed = conditionAnswers(source).map((a) => a.value);
+	if (rule.anyOf.some((v) => !allowed.includes(v))) {
+		return `${name} follows an answer the question above no longer offers.`;
+	}
+	return null;
+}
+
+/**
+ * Why one question's follow-up rules are wrong against the questions above it, or `null`: each rule,
+ * the first and every one in `also`, must read an earlier question it can follow.
+ */
 export function intakeConditionRefusal(
 	field: IntakeField,
 	earlier: readonly IntakeField[],
@@ -334,22 +429,9 @@ export function intakeConditionRefusal(
 	const c = field.condition;
 	if (!c) return null;
 	const name = field.label.trim() ? `"${field.label.trim()}"` : "This question";
-	const source = earlier.find((f) => f.id === c.fieldId);
-	if (!source) return `${name} can only follow a question above it.`;
-	if (!CONDITION_SOURCE_KINDS.includes(source.kind)) {
-		return `${name} can follow a yes/no, a choice or a number question.`;
-	}
-	if (source.kind === "number") {
-		return isRangeCondition(c)
-			? null
-			: `${name} follows a number by a figure: above it, below it, or between two.`;
-	}
-	if (!c.anyOf || isRangeCondition(c)) {
-		return `${name} follows this question's answers, not a figure.`;
-	}
-	const allowed = conditionAnswers(source).map((a) => a.value);
-	if (c.anyOf.some((v) => !allowed.includes(v))) {
-		return `${name} follows an answer the question above no longer offers.`;
+	for (const rule of conditionRules(c)) {
+		const refusal = ruleRefusal(rule, earlier, name);
+		if (refusal) return refusal;
 	}
 	return null;
 }
@@ -361,8 +443,8 @@ export function intakeConditionRefusal(
  * else the seller's starting value (Decision #639 (2)), as {@link intakePriceAdjustment} does, so the
  * guide price and the branch never disagree; with neither, nothing is in range.
  */
-function conditionMet(
-	condition: IntakeCondition,
+function ruleMet(
+	condition: Pick<IntakeRule, "anyOf" | "greaterThan" | "lessThan">,
 	answer: IntakeAnswer | undefined,
 	source: IntakeField | undefined,
 ): boolean {
@@ -384,9 +466,10 @@ function conditionMet(
 
 /**
  * The ids of the questions a buyer is asked now, in order (Decision #522): a question with no
- * condition always; a follow-up only while the question it follows is itself shown and its answer
- * meets the condition (or, for `hide`, does not). A follow-up of a hidden question is hidden, so a
- * branch closes as a whole.
+ * condition always; a follow-up only while the question it follows is itself shown and its rules are
+ * met (or, for `hide`, are not). A follow-up of a hidden question is hidden, so a branch closes as a
+ * whole. Rules beyond the first (Decision #780) combine by `match`, all of them or any one, and a
+ * rule on a question the buyer is not asked is not met.
  */
 export function visibleIntakeIds(fields: readonly IntakeField[], answers: IntakeAnswers): Set<string> {
 	const shown = new Set<string>();
@@ -398,7 +481,10 @@ export function visibleIntakeIds(fields: readonly IntakeField[], answers: Intake
 			continue;
 		}
 		if (!shown.has(c.fieldId)) continue;
-		const met = conditionMet(c, answers[c.fieldId], byId.get(c.fieldId));
+		const results = conditionRules(c).map((rule) =>
+			shown.has(rule.fieldId) && ruleMet(rule, answers[rule.fieldId], byId.get(rule.fieldId))
+		);
+		const met = c.match === "any" ? results.some(Boolean) : results.every(Boolean);
 		if (c.effect === "hide" ? !met : met) shown.add(field.id);
 	}
 	return shown;
@@ -415,11 +501,24 @@ export function visibleIntakeFields(
 // #endregion
 
 // #region The guide price
+/** Whether a question moves the guide price: a priced number, a priced Yes, or a priced option. */
+export function intakeFieldPriced(field: IntakeField): boolean {
+	if (field.kind === "number") return field.pricing !== undefined;
+	if (field.kind === "boolean") return field.yesPriceMinor !== undefined;
+	return isChoiceKind(field.kind) && field.options.some((o) => o.priceMinor !== undefined);
+}
+
+function isChoiceKind(kind: IntakeFieldKind): boolean {
+	return SINGLE_CHOICE_KINDS.includes(kind) || MULTI_CHOICE_KINDS.includes(kind) ||
+		kind === "pills";
+}
+
 /**
- * What the buyer's answers add to (or take off) the seller's guide price, in minor units (Decision
- * #522): for each shown, priced number question, every unit past its `includedUnits` at
- * `perUnitMinor`. Linear only. `null` when no shown question is priced, so a surface states no guide
- * the seller never set.
+ * What the buyer's answers add to (or take off) the seller's guide price, in minor units (Decisions
+ * #522, #780), over every shown, priced question: a number's every unit past its `includedUnits` at
+ * `perUnitMinor` (linear only); a yes/no's `yesPriceMinor` when answered Yes; each chosen option's
+ * `priceMinor`. `null` when no shown question is priced, so a surface states no guide the seller never
+ * set. A guide for a quote; never a checkout price.
  */
 export function intakePriceAdjustment(
 	fields: readonly IntakeField[],
@@ -428,13 +527,23 @@ export function intakePriceAdjustment(
 	let priced = false;
 	let total = 0;
 	for (const field of visibleIntakeFields(fields, answers)) {
-		if (field.kind !== "number" || !field.pricing) continue;
+		if (!intakeFieldPriced(field)) continue;
 		priced = true;
 		const raw = answers[field.id];
-		const value = typeof raw === "number" && Number.isFinite(raw) ? raw : field.defaultValue;
-		if (value === undefined) continue;
-		const units = Math.max(0, value - field.pricing.includedUnits);
-		total += Math.round(units * field.pricing.perUnitMinor);
+		if (field.kind === "number" && field.pricing) {
+			const value = typeof raw === "number" && Number.isFinite(raw) ? raw : field.defaultValue;
+			if (value === undefined) continue;
+			const units = Math.max(0, value - field.pricing.includedUnits);
+			total += Math.round(units * field.pricing.perUnitMinor);
+		} else if (field.kind === "boolean") {
+			if (raw === true) total += field.yesPriceMinor ?? 0;
+		} else {
+			const chosen = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+			for (const value of chosen) {
+				if (typeof value !== "string") continue;
+				total += field.options.find((o) => o.value === value)?.priceMinor ?? 0;
+			}
+		}
 	}
 	return priced ? total : null;
 }
@@ -746,56 +855,5 @@ export function intakeFileAnswers(
 		}
 	}
 	return given;
-}
-// #endregion
-
-// #region The publish lock
-/**
- * What a published listing's question may still change: its wording, its options, and two settings
- * that never change the shape of a stored answer, its starting value and its guide pricing
- * (Decision #522). A follow-up rule is locked with everything else: it decides which answers exist.
- */
-type LockedEditable = "label" | "hint" | "placeholder" | "options" | "defaultValue" | "pricing";
-
-function lockedShape(field: IntakeField): Omit<IntakeField, LockedEditable> {
-	const {
-		label: _l,
-		hint: _h,
-		placeholder: _p,
-		options: _o,
-		defaultValue: _d,
-		pricing: _r,
-		...rest
-	} = field;
-	return rest;
-}
-
-/** Equal field by field, whatever order the keys arrived in (jsonb stores them re-ordered). */
-function sameShape(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-	const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])]
-		.filter((k) => a[k] !== undefined || b[k] !== undefined);
-	return keys.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
-}
-
-/**
- * Why `after` may not replace `before` once the listing has been published, or `null` when it may
- * (flows/service-creation.md §1.1). Buyers' answers are stored under each question's id on every basket line
- * and invitation, so the questions keep their ids, order, kinds and every setting; only the wording
- * and the options change. The workspace's Buyer questions builder runs it before a save, and
- * `catalogue.save_listing` holds the id, order and kind half of it on `published_at`.
- */
-export function intakeLockRefusal(
-	before: readonly IntakeField[],
-	after: readonly IntakeField[],
-): string | null {
-	if (before.length !== after.length || before.some((f, i) => f.id !== after[i].id)) {
-		return "Questions can't be added, removed or reordered once the listing has been published.";
-	}
-	for (let i = 0; i < before.length; i++) {
-		if (!sameShape(lockedShape(before[i]), lockedShape(after[i]))) {
-			return "Only a question's wording, options, starting value and pricing can change once the listing has been published.";
-		}
-	}
-	return null;
 }
 // #endregion

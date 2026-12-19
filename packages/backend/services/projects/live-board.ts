@@ -257,6 +257,7 @@ const STAGE_COLUMNS = [
 	"unit_price_cents",
 	"assignment_mode",
 	"chain_reaction",
+	"is_personal",
 	"fixed_start_date",
 	"start_dependency_stage_id",
 	"start_dependency_lag_days",
@@ -328,6 +329,8 @@ interface StageRow {
 	assignment_mode: string | null;
 	/** `NOT NULL DEFAULT true`: every row states it, so a read never supplies a default of its own. */
 	chain_reaction: boolean;
+	/** `NOT NULL DEFAULT false`: a personal stage (Decision #779). */
+	is_personal: boolean;
 	fixed_start_date: string | null;
 	start_dependency_stage_id: string | null;
 	start_dependency_lag_days: number | string | null;
@@ -739,6 +742,7 @@ function toStageRef(stage: StageRow, ctx: StageContext): BoardStageRef {
 		...(ctx.overdueStageIds.has(stage.id) ? { claimPaused: true } : {}),
 		// The column's own default when a row says nothing: the stage chains.
 		chainReaction: stage.chain_reaction,
+		...(stage.is_personal ? { personal: true } : {}),
 		createCategory: CreateCategory.safeParse(stage.create_category).data ?? null,
 		startAt: ctx.windows.get(stage.id)?.startAt ?? null,
 		endAt: ctx.windows.get(stage.id)?.endAt ?? null,
@@ -1431,6 +1435,10 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 	const history = ctx.history.get(ticket.id) ?? [];
 	const tasks = toTasks(ticket.tasks, ctx.parties, ticket.id);
 	const assignee = partyFor(ticket.current_assignee_id, ctx.parties);
+	// A ticket on a personal stage (Decision #779) is worked like a personal project's: no funding line,
+	// no claim, the client side moves it.
+	const personal = ctx.personal ||
+		ctx.stagesById.get(ticket.current_stage_id ?? "")?.is_personal === true;
 
 	return {
 		id: clamp(ticket.id, 120),
@@ -1493,8 +1501,8 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		),
 		dueDateProposal: dueDateProposalOf(ticket, stages, ctx),
 		...fundingOf(ticket.payment_status, ticket.current_stage_id),
-		personal: ctx.personal,
-		funding: ctx.personal ? null : withBillingFacts(
+		personal,
+		funding: personal ? null : withBillingFacts(
 			deriveFundingState(
 				fundingTicketOf(ticket, currentPrice, ctx.currency, {
 					side: ctx.viewerIsClient ? "payer" : "payee",

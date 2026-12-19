@@ -7,12 +7,19 @@ import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
 import { openPicker } from "@web/features/files/core/files-state.ts";
 import type { AssetItem } from "@web/features/files/types/file-types.ts";
 import { CONTRACT_ADDENDUM_MAX } from "../../types/projects-types.ts";
-import type { ProjectAttachment, ProjectSetup } from "../../types/projects-types.ts";
+import type {
+	ContractSource,
+	ProjectAttachment,
+	ProjectSetup,
+} from "../../types/projects-types.ts";
 import { patchSetup } from "../../core/setup-state.ts";
 import {
-	CONTRACT_LABEL,
+	acknowledgedOnLabel,
+	CONTRACT_LEDE,
 	CONTRACT_MAX_BYTES,
+	CONTRACT_OPTIONS,
 	contractFileOf,
+	type ContractOption,
 	ESCROW_GOVERNS_NOTE,
 	fileSizeLabel,
 	rememberContractFile,
@@ -21,6 +28,7 @@ import { useAttachmentUpload } from "../../hooks/useAttachmentUpload.ts";
 import { Field, Note, Section } from "./setup-primitives.tsx";
 import { DropZone, PendingFileRow } from "./SetupAttachmentsSection.tsx";
 import { ContractPreviewDialog } from "./ContractPreviewDialog.tsx";
+import { CustomTermsDialog, type PendingContract } from "./CustomTermsDialog.tsx";
 
 /**
  * SetupContractSection — which agreement governs the work (Decision #671): Projective's standard
@@ -28,51 +36,76 @@ import { ContractPreviewDialog } from "./ContractPreviewDialog.tsx";
  * plus optional additional terms in the client's words. Stored in `projects.project_terms`, never on
  * the publicly readable project row.
  *
- * Two option cards, each a real radio inside its label, so the pair is one keyboard group with the
- * browser's own arrow-key behaviour. The cards are controls and carry the only borders here (§B.4).
+ * The agreements are one full-width list drawn from `CONTRACT_OPTIONS` (Decision #778): each row is a
+ * real radio inside its label, so the whole row is the hit area and the list is one keyboard group
+ * with the browser's own arrow keys, and the chosen row carries a tick rather than a radio dot. The
+ * standard row's preview is an eye button beside the label, never inside it. The rows are controls
+ * and carry the section's only borders (§B.4).
  *
- * A custom contract is a PDF of at most 10 MB, uploaded or picked from the library. Choosing it and
- * not attaching one is a publish blocker (`contractPublishBlocker`), stated here before the gate does.
- * Whatever the contract says, escrow holds, payouts and Fair Exit run on Projective's Escrow Terms, and
- * the section says so as a fact.
+ * A custom contract is a PDF of at most 10 MB, uploaded or picked from the library. Before one is
+ * attached, the custom-terms statement says what the contract cannot override; confirming it attaches
+ * the file and the save stores who confirmed and when. Choosing a custom contract and not attaching
+ * one, or holding one whose statement was never confirmed, is a publish blocker
+ * (`contractPublishBlocker`), stated here before the gate does. Whatever the contract says, escrow
+ * holds, payouts and Fair Exit run on Projective's Escrow Terms, and the section says so as a fact.
  */
 
 // #region Constants
 /** The asset picker requester id the contract field opens the library under. */
 export const CONTRACT_PICKER = "psu-contract";
 
-const SUBTITLE =
-	"Protect both sides with clear deliverables, IP transfer, and Fair Exit escrow rules.";
+const LEDE_ID = "psu-contract-lede";
 // #endregion
 
-// #region Option card
-function OptionCard(
+// #region Option row
+function OptionRow(
 	props: {
-		value: "platform" | "custom";
+		option: ContractOption;
 		selected: boolean;
-		title: string;
-		body: string;
 		onSelect: () => void;
-		action?: JSX.Element;
+		onPreview: () => void;
 	},
 ): JSX.Element {
-	const id = `psu-contract-${props.value}`;
+	const { option } = props;
+	const id = `psu-contract-${option.source}`;
 	return (
-		<div class="psu-contract-option" data-selected={props.selected || undefined}>
-			<label class="psu-contract-option__choice" for={id}>
+		<div
+			class="psu-contract-row"
+			data-selected={props.selected || undefined}
+			data-previewable={option.previewable || undefined}
+		>
+			<label class="psu-contract-row__choice" for={id}>
 				<input
 					id={id}
 					type="radio"
 					name="psu-contract-source"
-					class="psu-contract-option__radio"
-					value={props.value}
+					class="psu-contract-row__input psu-visually-hidden"
+					value={option.source}
 					checked={props.selected}
 					onChange={props.onSelect}
 				/>
-				<span class="psu-contract-option__title">{props.title}</span>
-				<span class="psu-contract-option__body">{props.body}</span>
+				<span class="psu-contract-row__glyph" aria-hidden="true">
+					<Icon name={option.icon} />
+				</span>
+				<span class="psu-contract-row__text">
+					<span class="psu-contract-row__title">{option.title}</span>
+					<span class="psu-contract-row__body">{option.body}</span>
+				</span>
+				<span class="psu-contract-row__tick" aria-hidden="true">
+					{props.selected && <Icon name="check" size="sm" />}
+				</span>
 			</label>
-			{props.action}
+			{option.previewable && (
+				<button
+					type="button"
+					class="psu-contract-row__preview"
+					aria-label={`Preview the ${option.title}`}
+					title="Preview"
+					onClick={props.onPreview}
+				>
+					<Icon name="eye" />
+				</button>
+			)}
 		</div>
 	);
 }
@@ -83,18 +116,26 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 	const rules = setup.rules;
 	const custom = rules.contractSource === "custom";
 	const previewOpen = useSignal(false);
+	// The statement dialog, and what confirming it attaches (or, for a held file, confirms).
+	const statementOpen = useSignal(false);
+	const pendingContract = useSignal<PendingContract | null>(null);
 	// Open while there is text, or once the owner has asked for the box; "Remove" closes and clears it.
 	// Seeded from the stored text, so emptying the box while typing does not snatch it away.
 	const addendumAsked = useSignal(Boolean(rules.contractAddendum?.trim()));
 	const status = useSignal<string | null>(null);
 	const file = contractFileOf(setup);
 	const held = custom && rules.contractDocumentId !== null;
+	const confirmed = held && rules.contractAcknowledged === true;
+	const confirmedOn = confirmed ? acknowledgedOnLabel(setup.contractAcknowledgedAt) : null;
 	const addendumOpen = addendumAsked.value || Boolean(rules.contractAddendum?.trim());
 
+	/** Attach a document the client has just confirmed the statement for. */
 	const attach = (doc: ProjectAttachment) => {
 		rememberContractFile(doc);
 		status.value = null;
-		patchSetup({ rules: { contractSource: "custom", contractDocumentId: doc.id } });
+		patchSetup({
+			rules: { contractSource: "custom", contractDocumentId: doc.id, contractAcknowledged: true },
+		});
 	};
 
 	const uploads = useAttachmentUpload({
@@ -105,6 +146,18 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 		},
 	});
 	const pending = uploads.pending.value;
+
+	/** Show the statement first; nothing is uploaded or attached until the client confirms it. */
+	const askToConfirm = (next: PendingContract) => {
+		pendingContract.value = next;
+		statementOpen.value = true;
+	};
+
+	const onConfirmed = (confirmedContract: PendingContract) => {
+		if (confirmedContract.kind === "upload") uploads.send([confirmedContract.file]);
+		else if (confirmedContract.kind === "pick") attach(confirmedContract.doc);
+		else patchSetup({ rules: { contractAcknowledged: true } });
+	};
 
 	/** Only a PDF of at most 10 MB goes up; anything else is refused with the reason, here. */
 	const sendContract = (files: File[]) => {
@@ -120,7 +173,7 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 			return;
 		}
 		status.value = null;
-		uploads.send([picked]);
+		askToConfirm({ kind: "upload", file: picked, name: picked.name });
 	};
 
 	const onFileInput = (event: TargetedEvent<HTMLInputElement>) => {
@@ -129,13 +182,15 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 		event.currentTarget.value = "";
 	};
 
-	const choose = (source: "platform" | "custom") =>
+	const choose = (source: ContractSource) =>
 		patchSetup({
 			rules: {
 				contractSource: source,
 				// Back on the standard terms the document is dropped, as the save stores it
-				// (`ck_project_terms_document`): a kept id would read on the next open as a contract in force.
+				// (`ck_project_terms_document`): a kept id would read on the next open as a contract in
+				// force. Its confirmation goes with it, as the door clears the stamp.
 				contractDocumentId: source === "custom" ? rules.contractDocumentId : null,
+				...(source === "custom" ? {} : { contractAcknowledged: false }),
 			},
 		});
 
@@ -143,33 +198,23 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 
 	return (
 		<Section sectionKey="contract" title="Contract">
-			<p class="psu-contract__lede">{SUBTITLE}</p>
+			<p class="psu-contract__lede" id={LEDE_ID}>{CONTRACT_LEDE}</p>
 
-			<div class="psu-contract__options" role="radiogroup" aria-label="Agreement">
-				<OptionCard
-					value="platform"
-					selected={!custom}
-					title={CONTRACT_LABEL.platform}
-					body="Deliverables, payment, IP transfer and Fair Exit, drawn from this configuration under Projective's published terms."
-					onSelect={() => choose("platform")}
-					action={
-						<button
-							type="button"
-							class="psu-contract-option__action"
-							onClick={() => (previewOpen.value = true)}
-						>
-							<Icon name="page-single" size="sm" />
-							Preview
-						</button>
-					}
-				/>
-				<OptionCard
-					value="custom"
-					selected={custom}
-					title="Upload custom PDF"
-					body="Your own contract for the work, as a PDF of up to 10 MB."
-					onSelect={() => choose("custom")}
-				/>
+			<div
+				class="psu-contract__list"
+				role="radiogroup"
+				aria-label="Agreement"
+				aria-describedby={LEDE_ID}
+			>
+				{CONTRACT_OPTIONS.map((option) => (
+					<OptionRow
+						key={option.source}
+						option={option}
+						selected={(custom ? "custom" : "platform") === option.source}
+						onSelect={() => choose(option.source)}
+						onPreview={() => (previewOpen.value = true)}
+					/>
+				))}
 			</div>
 
 			{custom && (
@@ -189,14 +234,19 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 									href={`${MEDIA_PROXY_ROUTE}/${encodeURIComponent(file.id)}`}
 									target="_blank"
 									rel="noopener noreferrer"
+									aria-label={`Preview ${file.name}`}
+									title="Preview"
 								>
-									Preview
+									<Icon name="eye" size="sm" />
 								</a>
 								<button
 									type="button"
 									class="psu-stage__remove"
 									aria-label={`Remove ${file.name}`}
-									onClick={() => patchSetup({ rules: { contractDocumentId: null } })}
+									onClick={() =>
+										patchSetup({
+											rules: { contractDocumentId: null, contractAcknowledged: false },
+										})}
 								>
 									<Icon name="trash" />
 								</button>
@@ -254,6 +304,30 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 							You have chosen your own contract and not attached it yet. The project cannot be
 							published until you do.
 						</Note>
+					)}
+					{held && !confirmed && (
+						<div class="psu-contract__confirm">
+							<Note>
+								Confirm the custom-terms statement for this contract. The project cannot be
+								published until you do.
+							</Note>
+							<button
+								type="button"
+								class="psu-add psu-add--sm"
+								onClick={() =>
+									askToConfirm({ kind: "held", name: file?.name ?? "Your contract (PDF)" })}
+							>
+								Review the statement
+							</button>
+						</div>
+					)}
+					{confirmed && (
+						<p class="psu-contract__confirmed">
+							<Icon name="check" size="sm" />
+							{confirmedOn
+								? `You confirmed the custom-terms statement on ${confirmedOn}.`
+								: "You confirmed the custom-terms statement."}
+						</p>
 					)}
 					<Note>{ESCROW_GOVERNS_NOTE}</Note>
 				</Field>
@@ -313,10 +387,19 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 						status.value = `${doc.name} is over 10 MB. Attach a smaller PDF.`;
 						return;
 					}
-					attach({ id: doc.id, name: doc.name, sizeBytes: doc.sizeBytes ?? null });
+					askToConfirm({
+						kind: "pick",
+						name: doc.name,
+						doc: { id: doc.id, name: doc.name, sizeBytes: doc.sizeBytes ?? null },
+					});
 				}}
 			/>
 			<ContractPreviewDialog open={previewOpen} setup={setup} />
+			<CustomTermsDialog
+				open={statementOpen}
+				pending={pendingContract}
+				onConfirm={onConfirmed}
+			/>
 		</Section>
 	);
 }

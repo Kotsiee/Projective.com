@@ -291,18 +291,43 @@ additional terms. Called as an `rpc` op of `projects.apply_write_batch` when a s
 contract, so its `INSERT` and `UPDATE` meet the table's own policies and column grants. It checks what
 RLS cannot state:
 
-- `p_patch` is a non-empty object naming only `contract_source`, `contract_document_id` and
-  `contract_addendum` (else `22023`);
+- `p_patch` is a non-empty object naming only `contract_source`, `contract_document_id`,
+  `contract_addendum` and `contract_acknowledged` (else `22023`), the last a JSON boolean (else
+  `22023`);
 - the caller passes `projects.can_edit_project_details` (else `PW403` `not_written`, the batch's own);
 - the project is not archived (`55000`);
 - a document is one the caller may read (`files.fn_can_read`, else `42501` "Attach a contract from your
   own files.", so nobody points an engagement at another person's file by its id) and is
   `application/pdf` (else `22023` "Attach your contract as a PDF.").
 
-An upsert, since a project has no row until its first contract save: only the keys present change,
-`platform` clears the document in the same statement, a blank addendum is stored NULL, and an addendum
-over 4,000 characters is refused `23514` by the table's CHECK. `updated_at` is stamped on every save. Probe:
-`supabase/probes/project_terms_contract.sql`.
+An insert on the first contract save (a project has no row until then) and an update after it: only
+the keys present change, `platform` clears the document in the same statement, a blank addendum is
+stored NULL, and an addendum over 4,000 characters is refused `23514` by the table's CHECK. Never
+`INSERT … ON CONFLICT`: an upsert's proposed row meets the CHECKs and the BEFORE INSERT guard below
+before the conflict turns it into an update, so a kept stamp would be judged as a new one; two first
+saves of one project at once leave the second refused `23505`. `updated_at` is stamped on every save.
+
+**The custom-terms acknowledgment** (Decision #778). Attaching a document, or replacing one, needs
+`contract_acknowledged: true` in the same patch (else `22023` "Confirm the custom-terms statement
+before attaching your contract."); the door then stamps `contract_acknowledged_at = now()` and
+`contract_acknowledged_by = auth.uid()` (no signed-in caller: `42501`). A document already in place
+with no stamp is stamped by a patch carrying the flag, and saved around without it. A repeat save with
+the flag never re-stamps, because the setup form sends its whole rules object on every save; `false`
+changes nothing. Removing the document or choosing `platform` clears the stamp. Probe:
+`supabase/probes/project_terms_contract.sql` (region 7).
+
+### `projects.tg_project_terms_acknowledgment_guard() → trigger`
+
+`SECURITY INVOKER`, `SET search_path = ''`; Decision #778. `BEFORE INSERT OR UPDATE OF
+contract_document_id, contract_acknowledged_at, contract_acknowledged_by` on
+[`projects.project_terms`](Tables.md) (`trg_project_terms_acknowledgment_guard`, `00001820`). The
+column grants let the configuring side write the row directly as well as through
+`save_project_terms`, so a client write (`anon` or `authenticated`) that sets a stamp, changes one,
+or changes the document under one must stamp the caller at the moment: `contract_acknowledged_by =
+auth.uid()` and `contract_acknowledged_at = now()`, else `42501`. Nobody records a confirmation for
+someone else, backdates one, or carries one over to another document. A row with no document passes
+(a stamp beside nothing is never read as confirmed, and removing the file nulls the document through
+the foreign key), as do the service role and the owner.
 
 ### `projects.create_project(p_actor uuid, payload jsonb) → jsonb {id, slug}`
 
@@ -2618,6 +2643,46 @@ Probe: `supabase/probes/project_completion.sql`.
   is active (`reviews.fn_engagement_targets` reads a completed engagement) and opens again from the
   next completion. `{ project_id, kind, status: 'active' }`. `SECURITY DEFINER`, `search_path = ''`.
 
+### Duplicating and deleting a project (Decision #779)
+
+In `00001100` §3c; grants in `00002510`. Probe: `supabase/probes/project_duplicate_delete.sql`.
+
+- `projects.duplicate_project(p_project_id uuid) → jsonb` — `authenticated`. Signed in and
+  `can_edit_project_details` (`42501`); a bought service (`source_blueprint_id`) is `55000`; a
+  business-owned project also needs `manage_projects` on an active business, a team- or
+  enterprise-owned one an active membership. Inserts a copy of the row owned by the caller: a fresh
+  slug, `client_user_id` NULL, title "‹title› (copy)", `draft`, `unlisted` (a personal project is
+  pinned `invite_only` by its guard), handover, archive and source fields cleared. Copies each live
+  stage (not archived or cancelled) `open` with its scope, price, tasks and terms, order compacted,
+  revisions reset, a dependency re-pointed at the copied stage; its staffing roles; one channel per
+  stage and the Discussion; the business participant row; required skills; the owner's reference
+  files (`project_attachments` not carried from a ticket); `screening_questions` with the row. No
+  ticket, member, seat, application, invitation or message. Logs `project_duplicated`. `{ id, slug }`.
+  `SECURITY DEFINER`, `search_path = ''`.
+- `projects.fn_project_delete_blocker(p_project uuid) → text` — internal, no grant. NULL when the
+  caller may delete for good, else the first reason: `not_found`, `not_owner` (the owner, or a member
+  of the owning business with `manage_projects`), `bought_service` (a client person, a source
+  blueprint or a service instantiation), `money` (any escrow on its stages or tickets, invoice, basket
+  or order line, inbound payment, dispute, fair-exit window, IP deed, audit pack, sale request, rating
+  or maintenance contract), `hires` (a seat, a participant other than the owning business's row, a
+  ticket held by someone off the client side, a cohort membership), `applicants`, `reviews`.
+  `STABLE`, `SECURITY DEFINER`.
+- `projects.fn_project_being_deleted(p_project uuid) → boolean` — internal, no grant. Whether the
+  transaction-local setting `projects.deleting_project` names this project. `fn_ticket_delete_protocol`
+  and `fn_stage_delete_cascade` let a row with history go only then, and only where no escrow names it.
+- `projects.project_deletability(p_project_id uuid) → jsonb` — `authenticated`. `not_found` and
+  `not_owner` are `42501`; otherwise `{ project_id, deletable, reason }`. Moves nothing.
+- `projects.delete_project(p_project_id uuid, p_confirm_title text) → jsonb` — `authenticated`.
+  `42501` as above; any other blocker `55000` with DETAIL `{ reason }`; the title typed wrong (trimmed,
+  case-insensitive) `22023`. Under the setting above it deletes, leaf first: revision requests,
+  submissions, ticket attachments and tickets (history cascades); open seats, staffing roles,
+  curriculum, waitlists, cohort holds and mail, sittings and cohorts; the project's messages with their
+  reactions, pins, favourites, attachments and channel files, its channels with their participants,
+  reads and bookmarks, and DM links; the stages; participants, reference files, required skills,
+  preferences, activity, review reminders, trust consents and recent views; then the project. Files
+  themselves stay in their owners' libraries. `{ project_id, slug, deleted: true }`. `SECURITY DEFINER`,
+  `search_path = ''`.
+
 ### `projects.tg_project_handover_on_complete() → trigger`
 
 `trg_project_handover_on_complete` — `BEFORE UPDATE OF status ON projects.projects WHEN (NEW.status =
@@ -2937,7 +3002,7 @@ branch of `finance.record_dispute_closed` does (S13). Probe `ticket_archive_and_
 
 The freelancer-led half of `PRODUCT_SPEC.md` §The Hiring Process ("The Inbound Request").
 
-### `projects.apply_to_project(p_project text, p_stage text, p_role_id uuid DEFAULT NULL, p_message text DEFAULT NULL, p_team_id uuid DEFAULT NULL) → jsonb`
+### `projects.apply_to_project(p_project text, p_stage text, p_role_id uuid DEFAULT NULL, p_message text DEFAULT NULL, p_team_id uuid DEFAULT NULL, p_answers jsonb DEFAULT NULL) → jsonb`
 
 **Age gate:** a signed-in caller under 18 is refused `PM403` before anything else (`org.fn_assert_adult`, Decision #190).
 
@@ -2965,6 +3030,16 @@ one `weekly_proposals` unit (and one buffer token) from the applicant's allowanc
 the fat service then posts the note through `comms.send_request_message` into the owner's Requests.
 The app runs the allowance's pre-flight gate before calling it (`ProjectBackendService.apply`), and
 answers the trigger's own refusal with the same message and details (`proposalLimitRefusal`).
+
+**Screening answers (Decision #779).** `p_answers` answers the project's `screening_questions`, keyed by
+question id; NULL or `{}` answers nothing. Not an object, or over 64 KB: `22023` `answers: wrong_shape`.
+Answers to questions the project does not ask are dropped; a `required` question with no `condition`
+left blank (missing, null, an empty string or an empty list) is `22023` "‹label› is required." (a
+follow-up's rule is the service's to judge, `intakeRefusal`). Text answers are masked like the note
+while the project is protected. The row stores the answers in `screening_answers` and the questions as
+asked in `screening_questions` (`[]` when nothing was answered). The service checks the answers first
+with the listing's own rule and the applicant's file ownership (`checkIntakeFiles`).
+Probe: `supabase/probes/project_screening.sql`.
 
 ### `projects.withdraw_application(p_application_id uuid) → jsonb`
 
@@ -3252,6 +3327,19 @@ ticket anyway). The reads stamp it for the workspace: `ProjectDetail.personal`,
 pricing, roles, rules and publish rungs), `ProjectWorkspace.personal` and `BoardCard.personal`
 (`funding` is `null`, no Finances tab). Probe: `supabase/probes/personal_projects.sql`.
 
+**Personal stages of a hired project (Decision #779).** `project_stages.is_personal` marks work the
+client side does itself: the same triggers drop its price and refuse a freelancer on it, and these
+helpers carry the rest (`00001130`, no grant):
+
+| Function | Rule |
+| :-- | :-- |
+| `projects.fn_stage_is_personal(p_stage uuid) → boolean` | The one predicate the money and hiring rules ask of a stage: the escrow sync and hold (`fn_ticket_escrow_sync`, `finance.fn_hold_ticket_escrow`), the Chain Reaction's opening, the claim and assignment doors, Standing's counts, and `trg_personal_project_closed`, which refuses a seat, staffing role, open seat, invite link or invitation on the stage. `trg_stages_personal_money_guard` clears its prices and turns `hire_trigger_active` off, so no application reaches it. |
+| `projects.fn_is_client_side(p_project uuid, p_user uuid) → boolean` | Who may hold a ticket on a personal stage: the client person (a bought service's buyer, never its seller, Decision #427) or an active member of the paying business — the people `can_review_project` admits, asked of any person. |
+| `projects.fn_settle_personal_stage_if_done(p_stage uuid, p_actor uuid) → boolean` | Settles a personal stage once no open ticket stands on it or runs through it, opens the stages waiting on it, and completes the engagement when it was the last unsettled stage. |
+| `projects.trg_ticket_settles_personal_stage()` | `trg_ticket_settles_personal_stage` (`00001820`): asks the settle whenever a ticket leaves a personal stage or closes on one, whichever door moved it. |
+
+Probe: `supabase/probes/personal_stage.sql`.
+
 ## Sessions — no-show claims (`00001155` §9 / §13, Decision #212)
 
 | Function | Door | What it does |
@@ -3354,7 +3442,7 @@ this definer and never the table. Probe: `supabase/probes/session_answers_host.s
 
 | Function | Door | What it does |
 | :-- | :-- | :-- |
-| `projects.get_session_answers(project) → jsonb` | `authenticated` (the host, `fn_is_session_host`: the owner, or an active member of the owning team) | `NULL` for anyone else, a former member included, and for an engagement that is not a session. Otherwise `{questions, bookings}`: the listing's `intake_fields`, and one entry per `active` or `completed` seat in booking order: `membership_id`, `cohort_id`, `name` (`marketplace.fn_quote_party_name`), `handle`, `seats`, `status`, `booked_at`, `sponsor_membership_id`, `withheld` and `answers`. The answers are the order line's, masked in the host's projection as Tier 2 masks text one side writes for the other (`comms.fn_surface_mask_scope` for that buyer, through `fn_host_session_answers`; Decision #742). A seat claimed through a link has no answers of its own (its buyer's cover it), and a holder who reads as under 18 (`org.fn_is_minor`, failing closed) is `withheld`, with none. Read by `SessionBackendService.workspace` into `SessionWorkspace.bookings`, where a file answer becomes an inspector link only through the host's own read (`intakeFileHrefs`; the grant is `files.fn_answer_files_trigger`'s, #639). |
+| `projects.get_session_answers(project) → jsonb` | `authenticated` (the host, `fn_is_session_host`: the owner, or an active member of the owning team) | `NULL` for anyone else, a former member included, and for an engagement that is not a session. Otherwise `{questions, bookings}`: the listing's `intake_fields`, and one entry per `active` or `completed` seat in booking order: `membership_id`, `cohort_id`, `name` (`marketplace.fn_quote_party_name`), `handle`, `seats`, `status`, `booked_at`, `sponsor_membership_id`, `withheld` and `answers`, plus `questions` when the booking was answered against an earlier list than today's (`marketplace.fn_intake_fields_at` at the order line's time, Decision #780; `toSessionBookings` labels that booking's answers with it). The answers are the order line's, masked in the host's projection as Tier 2 masks text one side writes for the other (`comms.fn_surface_mask_scope` for that buyer, through `fn_host_session_answers`; Decision #742). A seat claimed through a link has no answers of its own (its buyer's cover it), and a holder who reads as under 18 (`org.fn_is_minor`, failing closed) is `withheld`, with none. Read by `SessionBackendService.workspace` into `SessionWorkspace.bookings`, where a file answer becomes an inspector link only through the host's own read (`intakeFileHrefs`; the grant is `files.fn_answer_files_trigger`'s, #639). |
 | `projects.fn_host_session_answers(fields, answers, scope) → jsonb` | Internal; no role executes it | One booking's answers as the host reads them: numbers, booleans and nulls pass; a choice question keeps only values among the listing's own options; a file question keeps each file's id (uuid-shaped, else `null`) and its name through `comms.fn_mask_file_name`; anything else goes through `comms.fn_mask_jsonb`. |
 
 ## Sessions — seat links (`00001155` §16, Decision #522)

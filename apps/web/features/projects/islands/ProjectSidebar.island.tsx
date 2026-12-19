@@ -23,6 +23,7 @@ import { CreateStagePopover, type StageAnchor } from "../components/CreateStageP
 import { stagesCreatedEpoch } from "../core/stage-events.ts";
 import { ArchiveProjectDialog } from "../components/ArchiveProjectDialog.tsx";
 import { CancelProjectDialog } from "../components/CancelProjectDialog.tsx";
+import { DeleteProjectDialog } from "../components/DeleteProjectDialog.tsx";
 import { CompleteProjectDialog } from "../components/CompleteProjectDialog.tsx";
 import { ReopenProjectDialog } from "../components/ReopenProjectDialog.tsx";
 import { projectCompleteCopy } from "../core/project-complete-model.ts";
@@ -77,7 +78,9 @@ import { resolveBoardAccess } from "../core/board-access.ts";
 import {
 	canArchiveEngagement,
 	canCancelEngagement,
+	canCopyOrDeleteEngagement,
 	canReopenEngagement,
+	deleteReplacesArchive,
 	QUIET_NAV_ACTIVITY,
 } from "../types/projects-types.ts";
 import type { ProjectDetail, ProjectNavActivity } from "../types/projects-types.ts";
@@ -203,6 +206,9 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 	const completeOpen = useSignal<boolean>(false);
 	const reopenOpen = useSignal<boolean>(false);
 	const reopening = useSignal<boolean>(false);
+	// The kebab's permanent Delete, and a Duplicate in flight (Decision #779).
+	const deleteOpen = useSignal<boolean>(false);
+	const duplicating = useSignal<boolean>(false);
 	/** Mounted only when no other island has already put a stack up (they share one signal). */
 	const toastMounted = useSignal<boolean>(false);
 	const toast = useToast();
@@ -460,6 +466,25 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 		if (action === "cancel") cancelOpen.value = true;
 		if (action === "complete") completeOpen.value = true;
 		if (action === "reopen") reopenOpen.value = true;
+		if (action === "delete") deleteOpen.value = true;
+		if (action === "duplicate") void duplicateProject();
+	}
+
+	/** Copy the engagement as a new unpublished draft (Decision #779) and open the copy's setup. */
+	async function duplicateProject(): Promise<void> {
+		if (duplicating.value || !detail) return;
+		duplicating.value = true;
+		const res = await ProjectSidebarService.duplicate(detail.slug);
+		duplicating.value = false;
+		if (!res.ok || !res.data) {
+			notify("danger", res.message ?? "That did not duplicate. Please try again.");
+			return;
+		}
+		if (res.data.slug === detail.slug) {
+			notify("success", res.message ?? "Project duplicated.");
+			return;
+		}
+		go(`/projects/${res.data.slug}`);
 	}
 
 	/** Reopen the completed engagement (EX1), then reload so every view shows it active again. */
@@ -601,12 +626,14 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 					title={view.title}
 					starred={starred.value}
 					onToggleStar={toggleStar}
-					canArchive={canArchiveEngagement(view.kind, view.viewerRole)}
+					canArchive={canArchiveEngagement(view.kind, view.viewerRole) &&
+						!deleteReplacesArchive(view.kind, view.viewerRole, view.status)}
+					canCopyOrDelete={canCopyOrDeleteEngagement(view.kind, view.viewerRole)}
 					canCancel={canCancelEngagement(
 						view.kind,
 						effectiveServiceRole(view.kind, view.viewerRole, seam.value?.serviceSide),
 						view.status,
-					)}
+					) && !deleteReplacesArchive(view.kind, view.viewerRole, view.status)}
 					cancelLabel={projectCancelCopy(view.kind).commit}
 					canComplete={view.viewerCanComplete === true}
 					canReopen={canReopenEngagement(
@@ -745,6 +772,22 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 				visible={archiveOpen}
 				title={view.title}
 				onAccept={() => void archiveProject()}
+			/>
+
+			<DeleteProjectDialog
+				open={deleteOpen}
+				slug={view.slug}
+				title={view.title}
+				canCancel={canCancelEngagement(
+					view.kind,
+					effectiveServiceRole(view.kind, view.viewerRole, seam.value?.serviceSide),
+					view.status,
+				)}
+				onDeleted={() => (globalThis.location.href = "/projects")}
+				onFallback={(action) => {
+					if (action === "cancel") cancelOpen.value = true;
+					else archiveOpen.value = true;
+				}}
 			/>
 
 			<CancelProjectDialog

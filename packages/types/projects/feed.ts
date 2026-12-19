@@ -114,6 +114,30 @@ export function canArchiveEngagement(kind: EngagementKind, role: ProjectViewerRo
 }
 
 /**
+ * Whether the lane and feed offer this viewer "Duplicate" and "Delete permanently" (Decision #779): the
+ * owner side of a brief, never a service, whose terms are its seller's. Delete then asks
+ * `projects.project_deletability`, and a project something outside the owner's side depends on is
+ * archived or cancelled instead.
+ */
+export function canCopyOrDeleteEngagement(kind: EngagementKind, role: ProjectViewerRole): boolean {
+	return kind !== "service" && isOwnerRole(role);
+}
+
+/**
+ * Whether Delete stands in for Cancel and Archive in a menu (Decision #779): a draft brief its owner
+ * side may delete has no work or hire for Cancel or Archive to protect, so the menu offers Delete alone.
+ * Should the server still find something that keeps it (someone invited onto the draft), the delete
+ * dialog offers Cancel or Archive in its place.
+ */
+export function deleteReplacesArchive(
+	kind: EngagementKind,
+	role: ProjectViewerRole,
+	status: ProjectStatus,
+): boolean {
+	return canCopyOrDeleteEngagement(kind, role) && status === "draft";
+}
+
+/**
  * Whether the lane and feed offer this viewer "Cancel" (Decisions #456, #467): the client side of an
  * engagement that has not ended — a bought service's client, or a brief's owner side (owner · admin
  * · client). Cancelling settles whatever it holds first (`projects.cancel_project`); a provider never

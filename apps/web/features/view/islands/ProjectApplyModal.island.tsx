@@ -10,6 +10,18 @@ import "../styles/project-apply.css";
 import "@features/proposals/styles/proposals.css";
 import type { ProjectStage } from "@projective/types/explore";
 import { HIRE_MESSAGE_MAX, type SentApplication } from "@projective/types/projects";
+import {
+	type IntakeAnswers,
+	type IntakeField,
+	type IntakeRefusal,
+	intakeRefusal,
+	IntakeRefusalCode,
+	normaliseIntakeAnswers,
+} from "@projective/types/services";
+import {
+	focusFirstRefused,
+	IntakeFields,
+} from "@features/profile/components/hire/IntakeFields.tsx";
 import { workspaceHref, type WorkspaceSummary } from "@projective/types/workspace";
 import { WorkspaceService } from "@web/features/workspaces/core/WorkspaceService.ts";
 import { AllowanceService } from "@features/proposals/core/AllowanceService.ts";
@@ -58,6 +70,8 @@ export interface ProjectApplyModalProps {
 	summary?: OfferSummary | null;
 	/** The project's currency (ISO-4217); every stage price is quoted in it. */
 	currency?: string;
+	/** The project's screening questions (Decision #779); none asks only for the cover note. */
+	questions?: readonly IntakeField[];
 }
 
 /**
@@ -95,7 +109,15 @@ export interface ProjectApplyModalProps {
  * popover and the CTA's "Applied" all move with no reload.
  */
 export default function ProjectApplyModal(
-	{ projectSlug, title, stages, actingTeamId = null, summary = null, currency = "USD" }: ProjectApplyModalProps,
+	{
+		projectSlug,
+		title,
+		stages,
+		actingTeamId = null,
+		summary = null,
+		currency = "USD",
+		questions = [],
+	}: ProjectApplyModalProps,
 ): JSX.Element {
 	const open = applyOpen;
 	const accepting = stages.filter((s) => s.acceptingApplications);
@@ -121,6 +143,26 @@ export default function ProjectApplyModal(
 	const announcement = useSignal("");
 	const cta = useCtaFeedback();
 	const firstRef = useRef<HTMLDivElement>(null);
+	/** The screening answers (Decision #779), keyed by question id, held by the listing's own rule. */
+	const answers = useSignal<IntakeAnswers>({});
+	/** Whether Send was pressed: before it nothing paints (§A.7.5), after it the rule re-runs per answer. */
+	const attempted = useSignal(false);
+	const answerBlock = useSignal<IntakeRefusal | null>(null);
+	/** Bumped on each refused send, so focus lands on the refused question after it renders. */
+	const refusedAttempts = useSignal(0);
+	const formRef = useRef<HTMLDivElement>(null);
+
+	// Once refused, the rule re-runs on every answer, so a question since answered stops saying so.
+	useSignalEffect(() => {
+		const given = answers.value;
+		if (!attempted.peek()) return;
+		answerBlock.value = intakeRefusal(questions, given);
+	});
+
+	useEffect(() => {
+		if (refusedAttempts.value === 0) return;
+		focusFirstRefused(formRef.current);
+	}, [refusedAttempts.value]);
 
 	// Seed the page's slug so "Applied" can be derived, and read the stores once (external fetches).
 	useEffect(() => {
@@ -219,14 +261,30 @@ export default function ProjectApplyModal(
 		error.value = null;
 		errorDetails.value = null;
 		refusal.value = null;
+		attempted.value = true;
+		const unanswered = intakeRefusal(questions, answers.value);
+		answerBlock.value = unanswered;
+		if (unanswered) {
+			refusedAttempts.value++;
+			return false;
+		}
 		const res = await AllowanceService.apply({
 			projectId: projectSlug,
 			stageId: chosenStage.id,
 			roleId: role.value || null,
 			message: note.value,
 			teamId: applicant.value === SELF ? null : applicant.value,
+			answers: normaliseIntakeAnswers(questions, answers.value),
 		});
 		if (!res.ok) {
+			// The server held an answer to the same rule (a file no longer the applicant's own, say):
+			// painted on its question, as the modal's own check would have.
+			const answered = answerRefusalOf(res.errors, res.message);
+			if (answered) {
+				answerBlock.value = answered;
+				refusedAttempts.value++;
+				return false;
+			}
 			// A refusal for the team itself is the modal's notice; the re-read shows the current facts.
 			const eligibility = eligibilityRefusal(res);
 			if (eligibility) {
@@ -268,7 +326,7 @@ export default function ProjectApplyModal(
 	const ledger = applyLedger(chosenStage ?? null, role.value, currency);
 
 	const left = (
-		<div class="sbk__form">
+		<div class="sbk__form" ref={formRef}>
 			{pending.length > 0 && (
 				<section class="pam__pending" aria-label="Your pending proposals here">
 					<p class="pam__label">You've already applied</p>
@@ -387,6 +445,18 @@ export default function ProjectApplyModal(
 							</FormControl>
 						)}
 
+						{questions.length > 0 && (
+							<section class="pam__questions" aria-labelledby="pam-questions">
+								<h3 class="pam__label" id="pam-questions">The client asks</h3>
+								<IntakeFields
+									fields={questions}
+									answers={answers}
+									refusal={attempted.value ? answerBlock.value : null}
+									idPrefix="pam-q"
+								/>
+							</section>
+						)}
+
 						<FormControl label="Cover note" hint="Optional. It opens your conversation with the client." collapseHint>
 							{(a) => (
 								<Textarea
@@ -484,6 +554,24 @@ export default function ProjectApplyModal(
 			<ClientTrustDialog />
 		</>
 	);
+}
+
+/**
+ * A screening refusal the server sent as `answers.<questionId>` (Decision #779), in the shape the
+ * renderer paints; `null` when the refusal is about something else.
+ */
+function answerRefusalOf(
+	errors: Record<string, string> | undefined,
+	message: string | undefined,
+): IntakeRefusal | null {
+	const entry = Object.entries(errors ?? {}).find(([key]) => key.startsWith("answers."));
+	if (!entry) return null;
+	const code = IntakeRefusalCode.safeParse(entry[1]);
+	return {
+		fieldId: entry[0].slice("answers.".length),
+		code: code.success ? code.data : "required",
+		message: message ?? "Answer this question to apply.",
+	};
 }
 
 /** A stage's pill sub-line: its ticket price and the seats still open. */

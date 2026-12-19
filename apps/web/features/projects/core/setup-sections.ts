@@ -39,7 +39,9 @@ export type SetupSectionKey =
 	| "roles"
 	| "attachments"
 	| "contract"
-	| "rules";
+	| "rules"
+	| "questions"
+	| "advanced";
 
 /**
  * The DOM id a section anchors on.
@@ -89,6 +91,18 @@ const PERSONAL_HIDDEN_SECTIONS: ReadonlySet<SetupSectionKey> = new Set([
 	"roles",
 	"contract",
 	"rules",
+	"questions",
+	"advanced",
+]);
+
+/**
+ * The sections that fold until opened (Decision #779): optional ones, set once and rarely revisited,
+ * the way a listing's SEO & reach folds. Every other section is one the ladder can ask for, so it
+ * stays open. `Section` reads this set; no section decides for itself.
+ */
+export const FOLDED_SETUP_SECTIONS: ReadonlySet<SetupSectionKey> = new Set([
+	"questions",
+	"advanced",
 ]);
 
 export function setupSections(setup: ProjectSetup): SetupSectionMeta[] {
@@ -117,14 +131,20 @@ export function setupSections(setup: ProjectSetup): SetupSectionMeta[] {
 	}
 
 	sections.push(
-		// "Attachments", not "Attachments & NDA": the NDA moved to Rules → Advanced options, where the
-		// other terms a freelancer agrees to live. A rail row naming two subjects would send the reader
-		// here looking for one of them.
+		// "Attachments", not "Attachments & NDA": the NDA lives in Advanced settings, with the other
+		// terms a freelancer agrees to. A rail row naming two subjects would send the reader here
+		// looking for one of them.
 		{ key: "attachments", label: "Attachments", icon: "attachment" },
 		// Which agreement governs the work (Decision #671), directly above the terms a freelancer
 		// agrees to, so the two read as one statement of what is being signed up to.
 		{ key: "contract", label: "Contract", icon: "seal-check" },
 		{ key: "rules", label: "Terms & visibility", icon: "shield" },
+		// What an applicant answers before the client reads their application (Decision #779), the
+		// project's side of a listing's Buyer questions.
+		{ key: "questions", label: "Screening questions", icon: "list" },
+		// The terms set once and rarely revisited — NDA, auto-fund, ownership, portfolio rights and
+		// deadline bonuses — folded last, as a listing folds SEO & reach (Decision #779).
+		{ key: "advanced", label: "Advanced settings", icon: "settings" },
 	);
 	// A personal project (Decision #192) is priced by nobody, staffed by nobody and listed nowhere.
 	return setup.personal ? sections.filter((s) => !PERSONAL_HIDDEN_SECTIONS.has(s.key)) : sections;

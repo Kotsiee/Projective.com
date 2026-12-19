@@ -13,7 +13,7 @@ import { useOverlayStack } from "../../hooks/useOverlayStack.ts";
 import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
 import { ariaInvalid, fieldModifiers } from "../core/field.ts";
 import type { BaseFieldProps, Bindable, Option, OptionGroup, ValueChange } from "../types/mod.ts";
-import { Icon } from "../../icons/mod.ts";
+import { Icon, type IconName } from "../../icons/mod.ts";
 
 // #region Props
 /** Props for {@link Select} (aliased as {@link Dropdown}). */
@@ -462,6 +462,9 @@ export function Select(props: SelectProps): JSX.Element {
 			<span class="ui-select__option-check" aria-hidden="true">
 				{opt.value === selected && <Icon name="check" />}
 			</span>
+			{!optionTemplate && opt.icon && (
+				<Icon class="ui-select__option-icon" name={opt.icon as IconName} aria-hidden="true" />
+			)}
 			<span
 				class={cx(
 					"ui-select__option-label",
@@ -517,10 +520,22 @@ export function Select(props: SelectProps): JSX.Element {
 						"ui-select__label",
 						!selectedOption && "ui-select__label--placeholder",
 						selectedOption && valueTemplate && "ui-select__label--template",
+						selectedOption && !valueTemplate && selectedOption.icon && "ui-select__label--iconic",
 					)}
 				>
 					{selectedOption
-						? valueTemplate ? valueTemplate(selectedOption) : selectedOption.label
+						? valueTemplate ? valueTemplate(selectedOption) : selectedOption.icon
+							? (
+								<>
+									<Icon
+										class="ui-select__label-icon"
+										name={selectedOption.icon as IconName}
+										aria-hidden="true"
+									/>
+									{selectedOption.label}
+								</>
+							)
+							: selectedOption.label
 						: placeholder}
 				</span>
 			</button>

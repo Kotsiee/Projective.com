@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { SectionFold } from "@projective/ui/display";
 import { Skeleton, SkeletonRegion } from "@projective/ui/feedback";
 import { DockTabsPlaceholder } from "@projective/ui/navigation";
 import {
@@ -8,7 +9,7 @@ import {
 	sectionsFor,
 } from "../types/catalogue-types.ts";
 import { SECTION_LABELS } from "../core/workspace-model.ts";
-import { intakeLocked, intakeNodes, PALETTE_KINDS } from "../core/intake-model.ts";
+import { intakeNodes, PALETTE_KINDS } from "../core/intake-model.ts";
 import { type ListingPage, listingPageLabel } from "../core/listing-nav.ts";
 
 /**
@@ -23,7 +24,7 @@ import { type ListingPage, listingPageLabel } from "../core/listing-nav.ts";
  * name is known from its address. Everything the read decides is shimmer.
  *
  * - {@link ListingEditSkeleton}: the workspace's Edit tab (the section rail and the first sections).
- * - {@link ListingQuestionsSkeleton}: `/questions` (the palette and the question cards).
+ * - {@link ListingQuestionsSkeleton}: `/questions` (the question cards and the rail of types).
  * - {@link ListingPlanSkeleton}: `/plan` (the summary, the switch and the session cards).
  *
  * Every set sits in a `SkeletonRegion` that announces nothing of its own (the swap host keeps a live
@@ -135,15 +136,10 @@ export function ListingEditSkeleton(props: ListingSkeletonProps): JSX.Element {
 				/>
 				<div class="cat-sec-stack">
 					{sections.slice(0, MAX_BLOCKS).map((section, i) => (
-						<section class="cat-sec" key={section}>
-							<header class="cat-sec__head">
-								<h2 class="cat-sec__title">{SECTION_LABELS[section]}</h2>
-							</header>
-							<div class="cat-sec__body">
-								<FieldSkeleton index={i} />
-								<FieldSkeleton index={i + 1} />
-							</div>
-						</section>
+						<SectionFold class="cat-sec" key={section} title={SECTION_LABELS[section]}>
+							<FieldSkeleton index={i} />
+							<FieldSkeleton index={i + 1} />
+						</SectionFold>
 					))}
 				</div>
 			</div>
@@ -153,19 +149,54 @@ export function ListingEditSkeleton(props: ListingSkeletonProps): JSX.Element {
 // #endregion
 
 // #region Questions
-/** `/questions` still loading: the head, the palette while the questions may change, the cards. */
+/** `/questions` still loading (Decision #780): the head, the question cards folded open, and the rail of types. */
 export function ListingQuestionsSkeleton(props: ListingSkeletonProps): JSX.Element {
-	const locked = props.listing ? intakeLocked(props.listing) : false;
 	const roots = props.listing
 		? intakeNodes(props.listing.intake).filter((n) => n.parentId === null).length
 		: 1;
 	const cards = Math.min(MAX_BLOCKS, roots);
 	return (
 		<Canvas>
-			<div class="cat-sub cat-sub--wide">
+			<div class="cat-sub cat-sub--builder">
 				<SubHeadSkeleton page="questions" />
-				<div class="cat-qb" data-locked={locked || undefined}>
-					{!locked && (
+				<div class="cat-qb">
+					<div class="cat-qb__canvas">
+						{cards === 0
+							? (
+								<div class="cat-qb__empty">
+									<span class="cat-qb__empty-mark">
+										<Glyph />
+									</span>
+									<PhLine width="8em" />
+									<PhLine width="70%" />
+									<Slot height="var(--fld-h-sm)" width="12rem" />
+								</div>
+							)
+							: (
+								<ol class="cat-qb__list">
+									{Array.from({ length: cards }, (_, i) => (
+										<li class="cat-qb__item" key={i}>
+											<div class="cat-qb__question">
+												<div class="cat-qb__head">
+													<span class="cat-qb__kind">
+														<Glyph />
+														<span class="cat-qb__number">
+															<Ph width="5.5em" />
+														</span>
+													</span>
+												</div>
+												<Slot height="var(--fld-h-md)" />
+												<div class="cat-offer__row">
+													<FieldSkeleton index={i} />
+													<FieldSkeleton index={i + 1} />
+												</div>
+											</div>
+										</li>
+									))}
+								</ol>
+							)}
+					</div>
+					<div class="cat-qb__rail">
 						<div class="cat-qb__palette">
 							<p class="cat-qb__palette-head">
 								<Ph width="8em" />
@@ -183,36 +214,6 @@ export function ListingQuestionsSkeleton(props: ListingSkeletonProps): JSX.Eleme
 								))}
 							</ul>
 						</div>
-					)}
-					<div class="cat-qb__canvas">
-						{cards === 0
-							? (
-								<p class="cat-sec__hint">
-									<PhLine width="90%" />
-								</p>
-							)
-							: (
-								<ol class="cat-qb__list">
-									{Array.from({ length: cards }, (_, i) => (
-										<li class="cat-qb__item" key={i}>
-											<div class="cat-qb__question">
-												<div class="cat-qb__head">
-													<span class="cat-qb__lead">
-														<Glyph />
-														<span class="cat-qb__number">
-															<Ph width="5.5em" />
-														</span>
-													</span>
-												</div>
-												<Slot height="var(--fld-h-md)" />
-												<div class="cat-offer__row">
-													<FieldSkeleton index={i} />
-												</div>
-											</div>
-										</li>
-									))}
-								</ol>
-							)}
 					</div>
 				</div>
 			</div>

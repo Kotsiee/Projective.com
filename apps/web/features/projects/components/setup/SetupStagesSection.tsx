@@ -40,7 +40,7 @@ import {
 import { CAPACITY_OPTIONS, COUNT_FIELD, minorUnit, MONEY_FIELD, toMajor } from "./setup-format.ts";
 import { StageRoleList, TaskList } from "./SetupStageEditors.tsx";
 import { StageFields } from "./SetupStageFields.tsx";
-import { SetupStagePresets } from "./SetupStagePresets.tsx";
+import { SetupStageSplit } from "./SetupStageSplit.tsx";
 
 /**
  * SetupStagesSection — where the work is delivered: the drag-reorderable stage / milestone / session
@@ -104,10 +104,12 @@ function StageRow(props: {
 	// A LOCKED price is not an unfinished one, so the collapsed row drops the accusation for the same
 	// reason the open body's verdict does. Without this the two halves of one row disagree: the header
 	// says "Needs pricing" beside a control that explains it can never be priced again.
+	// A personal stage (Decision #779) carries no price, so it is never short of one.
+	const paid = !props.personal && stage.personal !== true;
 	const outstandingNotes = [
 		!scoped && "Needs scope",
-		!priced && !props.priceLocked && !props.personal && "Needs pricing",
-		!props.priceLocked && !props.personal &&
+		!priced && !props.priceLocked && paid && "Needs pricing",
+		!props.priceLocked && paid &&
 		belowMinimumPrice(stage.unitPriceCents, props.currency) && "Priced too low to fund",
 	].filter(Boolean);
 
@@ -141,6 +143,7 @@ function StageRow(props: {
 				>
 					<span class="psu-stage__index" aria-hidden="true">{props.index + 1}</span>
 					<span class="psu-stage__name">{stage.name || `Untitled ${itemLabel}`}</span>
+					{stage.personal === true && <span class="psu-stage__kind">Personal</span>}
 					{outstandingNotes.length > 0 && (
 						<span class="psu-stage__outstanding">{outstandingNotes.join(" · ")}</span>
 					)}
@@ -294,10 +297,10 @@ export function StageListSection(
 	if (!staged) return null;
 
 	const label = staffingSectionLabel(setup);
-	// The one-press structures (single · 50/50 · 30/40/30 · split evenly) price stages, so they are
-	// offered only where the owner prices them: never on a personal project, a session run, or a
-	// service whose stages its freelancer adds.
-	const offersPresets = !setup.personal && !session &&
+	// The Total-per-ticket split prices stages, so it is offered only where the owner prices them:
+	// never on a personal project, a session run, or a service whose stages its freelancer adds. Full
+	// project templates arrive through `core/project-templates.ts`, applied to the whole project.
+	const offersSplit = !setup.personal && !session &&
 		!(setup.kind === "service" && !setup.viewerIsClient);
 	// Resolved once for the list rather than per row: it is an answer about the whole run, and asking
 	// it per row would let two rows of one project disagree about whether the project has a sequence.
@@ -305,7 +308,7 @@ export function StageListSection(
 
 	return (
 		<Section sectionKey="stages" title={label} hint={hint}>
-			{offersPresets && <SetupStagePresets setup={setup} itemLabel={itemLabel} />}
+			{offersSplit && <SetupStageSplit setup={setup} itemLabel={itemLabel} />}
 			<DndContext onDragEnd={(e) => reorder(e.active.id, e.canceled ? null : e.over)}>
 				<ul class="psu-list" aria-label={label}>
 					{setup.stages.map((stage, index) => (

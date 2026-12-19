@@ -82,9 +82,9 @@ restore and archive a person's listings) moves them, and only the promotion door
 
 A published listing's own locks are held on the tables too, by `catalogue.trg_published_locks` and the
 deferred `listing_media_keeps_cover` constraint trigger ([Functions.md](Functions.md)), so a direct
-PATCH meets the refusal the editor gives: the currency once published (`22023` `currency`), the
-questions' ids, order and kinds (`22023` `intake`), a live listing's delivery model (`22023`
-`delivery_model`), its last cover and a Pipeline's last stage (`PG422`, #494 (d)). The owner policies
+PATCH meets the refusal the editor gives: the currency once published (`22023` `currency`), a live
+listing's delivery model (`22023` `delivery_model`), its last cover and a Pipeline's last stage
+(`PG422`, #494 (d)). Its buyer questions stay editable (Decision #780). The owner policies
 on `marketplace.service_blueprints` (`00002018`) are unchanged; the guards do the work.
 `supabase/probes/catalogue_publish_locks.sql` §5–9 proves each refusal under a seller's JWT, and that
 the doors still publish.

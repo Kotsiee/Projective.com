@@ -111,3 +111,22 @@ export function resolveListing(id: string, url: URL, actor: ReadActor): Promise<
 		};
 	});
 }
+
+/**
+ * How many answer sets a service listing's buyer questions hold (Decision #780), as the acting seller.
+ * The Buyer questions builder only notes it, so a read that fails is 0: the builder never blocks on it.
+ */
+export async function resolveIntakeAnswers(
+	id: string,
+	url: URL,
+	actor: ReadActor,
+): Promise<number> {
+	return await once(
+		url,
+		`catalogue|intake-answers|${actor.userId}|${actor.contextId}|${id}`,
+		async () => {
+			const res = await CatalogueBackendService.intakeAnswers(id, actor);
+			return res.ok && res.data ? res.data.answered : 0;
+		},
+	);
+}

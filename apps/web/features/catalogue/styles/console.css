@@ -336,6 +336,14 @@
 	flex-wrap: wrap;
 }
 
+/* The currency a listing is priced in: quiet meta text, never a control (Decision #778). */
+.cat-create__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
 .cat-create__error {
 	margin: 0;
 	font-size: var(--text-sm);

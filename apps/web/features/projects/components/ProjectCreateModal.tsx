@@ -27,7 +27,7 @@ import { formFocusEntry, formKeyNav, formPointerDown } from "../core/form-keys.t
 import { CloseIcon } from "./glyphs.tsx";
 import { InvitedFreelancerField, TypeSelect, TypeStepCards } from "./ProjectCreateTypeCards.tsx";
 import { ProjectCreatePricingFields } from "./ProjectCreatePricingFields.tsx";
-import type { PricingFieldKey } from "./ProjectCreatePricingFields.tsx";
+import type { CreateCurrencySource, PricingFieldKey } from "./ProjectCreatePricingFields.tsx";
 import { PROJECT_LEVEL, ProjectCreateLinkSection } from "./ProjectCreateLinkSection.tsx";
 
 /**
@@ -43,9 +43,10 @@ import { PROJECT_LEVEL, ProjectCreateLinkSection } from "./ProjectCreateLinkSect
  * moment they press Create — the brief is written in the workspace:
  *
  *  - **Title** — the address bar, the feed card and the channel header;
- *  - **Currency** and an optional **baseline price** ({@link ProjectCreatePricingFields}) — the
- *    currency is seeded from the viewer's `preferred_display_currency`, and the baseline is a
- *    per-ticket rate on a pipeline and the escrow budget on a one-off or Task;
+ *  - an optional **baseline price** ({@link ProjectCreatePricingFields}) — a per-ticket rate on a
+ *    pipeline and the escrow budget on a one-off or Task. Its currency is not asked (Decision #778):
+ *    the project is created in the viewer's account currency (`UserContext.homeCurrency`), or its
+ *    linked pipeline's, and a quiet line under the price says which;
  *  - **Type** — Task · One-off · Pipeline, the three the product offers ({@link ProjectTypeChoice});
  *  - **Invited freelancer** — CONTEXTUAL: rendered only when the modal was opened from a seller's
  *    profile, and SENT — once the draft exists the service invites them through the hire path
@@ -95,8 +96,9 @@ export interface ProjectCreateModalProps {
 	/** Preset type from the lane's create menu; the selector can still change it. */
 	initialType: ProjectTypeChoice;
 	/**
-	 * The currency selector's SEED — the viewer's `preferred_display_currency`, threaded from SSR and
-	 * narrowed to `DISPLAY_CURRENCIES`. What is submitted prices escrow for the life of the engagement.
+	 * The currency the project is created in — the viewer's account currency (`UserContext.homeCurrency`,
+	 * from the country they confirmed), threaded from SSR and narrowed to `DISPLAY_CURRENCIES`. Shown as
+	 * metadata, never chosen here (Decision #778); a ticket-linked project takes its pipeline's instead.
 	 */
 	defaultCurrency: string;
 	/** Active workspace id → the created engagement's `scopeId`. */
@@ -142,13 +144,12 @@ type FieldKey = "title" | "format" | "description" | "source" | PricingFieldKey;
 
 /**
  * The refusal paths this surface can render. A Zod issue whose path names anything else (`scopeId`,
- * `inviteeHandle`, `form`) has no control to land on, so it stays in the footer message rather than
- * being pinned to an unrelated field.
+ * `inviteeHandle`, `currency`, `form`) has no control to land on, so it stays in the footer message
+ * rather than being pinned to an unrelated field.
  */
 const FIELD_KEYS: ReadonlySet<string> = new Set<FieldKey>([
 	"title",
 	"format",
-	"currency",
 	"baselineAmountCents",
 	"description",
 	"source",
@@ -190,6 +191,8 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	const step = useSignal<1 | 2>(stepped ? 1 : 2);
 	const title = useSignal("");
 	const currency = useSignal(toDisplayCurrency(defaultCurrency));
+	/** Where {@link currency} came from, for the line that names it. */
+	const currencyFrom = useSignal<CreateCurrencySource>("account");
 	/** The baseline in MAJOR units of {@link currency}, converted once at submit. */
 	const amount = useSignal<number | null>(null);
 	/** The creator's own choice of a personal project; a restricted account's is always one. */
@@ -251,6 +254,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		step.value = stepped ? 1 : 2;
 		title.value = "";
 		currency.value = toDisplayCurrency(defaultCurrency);
+		currencyFrom.value = "account";
 		amount.value = null;
 		personalChoice.value = false;
 		created.value = null;
@@ -287,7 +291,10 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 				brief.value = filled.description;
 			}
 			const pipeline = data.pipelines.find((p) => p.slug === preset.projectSlug);
-			if (pipeline) currency.value = toDisplayCurrency(pipeline.currency);
+			if (pipeline) {
+				currency.value = toDisplayCurrency(pipeline.currency);
+				currencyFrom.value = "pipeline";
+			}
 		});
 	}, [open, initialType, stepped, defaultCurrency, presetTicket]);
 
@@ -347,11 +354,6 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	const onTitleChange = (value: string) => {
 		title.value = value;
 		clearFieldError("title");
-	};
-
-	const onCurrencyChange = (code: string) => {
-		currency.value = code;
-		clearFieldError("currency");
 	};
 
 	const onAmountChange = (value: number | null) => {
@@ -652,13 +654,11 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 									<ProjectCreatePricingFields
 										format={format}
 										currency={currency.value}
+										currencySource={currencyFrom.value}
 										amount={amount.value}
-										onCurrencyChange={onCurrencyChange}
 										onAmountChange={onAmountChange}
 										field={fieldProps}
-										currencyStatus={statusOf("currency")}
 										amountStatus={statusOf("baselineAmountCents")}
-										currencyError={fieldErrors.value.currency}
 										amountError={fieldErrors.value.baselineAmountCents}
 									/>
 								)}

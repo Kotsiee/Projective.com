@@ -555,6 +555,11 @@ $$ LANGUAGE plpgsql SET search_path = '';
 -- RLS — meets the same refusal.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_escrow_sync()
 RETURNS TRIGGER AS $$
+DECLARE
+    -- A personal stage of a hired project carries no money either (Decision #779): the client side
+    -- works it as it works a personal project, with nothing held and no claim needed to start.
+    -- Leaving it, or completing on it, still runs below.
+    v_free boolean := projects.fn_stage_is_personal(NEW.current_stage_id);
 BEGIN
     -- A personal project carries no money, so its work moves without a hold (Decision #192).
     IF projects.fn_is_personal_project(NEW.project_id) THEN
@@ -565,7 +570,7 @@ BEGIN
     -- made, which aborts the claim. Without an assignee there is no payee; the gate below refuses.
     IF ((OLD.current_assignee_id IS NULL AND NEW.current_assignee_id IS NOT NULL)
         OR (OLD.status <> 'claimed'::ticket_status AND NEW.status = 'claimed'::ticket_status))
-        AND NEW.current_assignee_id IS NOT NULL THEN
+        AND NEW.current_assignee_id IS NOT NULL AND NOT v_free THEN
         -- A prepaid escrow (Decision #197) only needs its payee named; otherwise the hold is made now.
         IF finance.fn_bind_ticket_escrow(NEW.id) IS NULL THEN
             PERFORM finance.fn_hold_ticket_escrow(NEW.id);
@@ -576,6 +581,7 @@ BEGIN
     -- in_progress on a revision) are not an entry, and keep whatever is held.
     IF projects.fn_is_work_status(NEW.status)
         AND NOT projects.fn_is_work_status(OLD.status)
+        AND NOT v_free
         AND NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = NEW.id AND e.status = 'held') THEN
         RAISE EXCEPTION USING
             ERRCODE = 'PF402',
@@ -589,6 +595,7 @@ BEGIN
     -- code as the funding gate above; the sentence is the board's (UNCLAIMED_WORK_MESSAGE).
     IF projects.fn_is_work_status(NEW.status)
         AND NOT projects.fn_is_work_status(OLD.status)
+        AND NOT v_free
         AND NEW.current_assignee_id IS NULL THEN
         RAISE EXCEPTION USING
             ERRCODE = 'PF402',
@@ -635,7 +642,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- when nobody holds it (the claim is the way in), else `not_held`. No role is exempt: a seed or a
 -- definer door that needs a ticket in work inserts it out of work and moves it by UPDATE, so the
 -- existing gates run. A personal project carries no money (Decision #192) and is passed, as the
--- UPDATE gate passes it. Nor is a ticket born finished (Decision #574, ruling (d)): `completed` is
+-- UPDATE gate passes it; so is a row on a personal stage (Decision #779), which has nothing to hold
+-- and needs no claim (projects.trg_tickets_personal_guard judges any holder). Nor is a ticket born finished (Decision #574, ruling (d)): `completed` is
 -- reached through its client's approval, which releases what is held, so a row written straight into
 -- it records work no gate saw and is refused with fn_assert_ticket_move's code for a state only a
 -- door enters (42501). It too is inserted earlier in its life and moved there by UPDATE.
@@ -654,6 +662,10 @@ BEGIN
         RAISE EXCEPTION USING
             ERRCODE = '42501',
             MESSAGE = 'A ticket is completed by its client''s approval, never written that way.';
+    END IF;
+    -- A personal stage (Decision #779) needs no hold and no claim.
+    IF projects.fn_stage_is_personal(NEW.current_stage_id) THEN
+        RETURN NEW;
     END IF;
     IF NEW.current_assignee_id IS NULL THEN
         RAISE EXCEPTION USING
@@ -737,10 +749,16 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- moves no money. A DELETE of any other ticket is refused for EVERY role, the service role and the
 -- table owner included: delete_ticket archives it instead, after settling its money, so its history and
 -- the ledger's references survive. The seeds load with session_replication_role =
--- replica, where no trigger fires. Nothing here pays anyone any more.
+-- replica, where no trigger fires. Nothing here pays anyone any more. The one exception is
+-- projects.delete_project (Decision #779), which removes a whole project nothing outside its owner's side
+-- depends on: inside it a ticket no escrow row names is deleted whatever its history.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_delete_protocol()
 RETURNS TRIGGER AS $$
 BEGIN
+    IF projects.fn_project_being_deleted(OLD.project_id)
+       AND NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = OLD.id) THEN
+        RETURN OLD;
+    END IF;
     IF projects.fn_ticket_has_history(OLD.id) THEN
         RAISE EXCEPTION USING
             ERRCODE = '42501',

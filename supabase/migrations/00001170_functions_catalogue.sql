@@ -266,7 +266,7 @@ $$;
 --              amount_cents · ticket_price_cents · session_price_cents · seats_per_session ·
 --              free_revisions · extra_revision_price_cents · seo_title · seo_description ·
 --              create_category · currency (until first published)
---   service    delivery_model (while a draft) · intake (ids and kinds fixed once first published) ·
+--   service    delivery_model (while a draft) · intake (editable after publishing, Decision #780) ·
 --              stage_template · team_roles · deliverables ·
 --              turnaround_days · session_minutes · session_count · session_plan · session_rolling ·
 --              meeting_provider · max_seats_per_cohort · allow_continuous_enrollment · pricing_unit (SC10)
@@ -1836,10 +1836,11 @@ $$;
 -- What a listing's first publish fixes, and what a published listing keeps, held on the tables so a
 -- direct PATCH meets the refusal the editor gives (save_listing used to hold the first three in its
 -- body). Keyed on `published_at`, which outlives a return to draft: the currency is fixed — the
--- listing's, and its product's or blueprint's, which may only move to the listing's own — and the
--- buyer questions keep their ids, order and kinds (answers are stored under them), while their wording
--- and options still change. A live (not draft) listing keeps its delivery model. A published Pipeline
--- keeps at least one stage, refused PG422 in the gate's own words (#494 (d)).
+-- listing's, and its product's or blueprint's, which may only move to the listing's own. A live (not
+-- draft) listing keeps its delivery model. A published Pipeline keeps at least one stage, refused PG422
+-- in the gate's own words (#494 (d)). The buyer questions are not locked (Decision #780): a seller may
+-- add, edit, reorder or remove them at any time, and the version buyers answered is kept in
+-- marketplace.intake_revisions (marketplace.trg_intake_revision, 00001175).
 -- INVOKER and client-only, as security.fn_guard_derived_columns is and for the same reason: the role
 -- running the statement is what tells a client from a definer, the service role or the seed.
 CREATE OR REPLACE FUNCTION catalogue.trg_published_locks()
@@ -1879,22 +1880,6 @@ BEGIN
             RAISE EXCEPTION 'A live listing keeps its delivery model; archive it and create a new one'
                 USING ERRCODE = '22023', DETAIL = 'delivery_model';
         END IF;
-        IF v_listing.published_at IS NOT NULL AND (
-            SELECT COALESCE(pg_catalog.jsonb_agg(
-                       pg_catalog.jsonb_build_array(f.value ->> 'id', f.value ->> 'kind') ORDER BY f.n), '[]'::jsonb)
-              FROM pg_catalog.jsonb_array_elements(
-                   CASE WHEN pg_catalog.jsonb_typeof(NEW.intake_fields) = 'array' THEN NEW.intake_fields ELSE '[]'::jsonb END
-               ) WITH ORDINALITY AS f (value, n)
-        ) IS DISTINCT FROM (
-            SELECT COALESCE(pg_catalog.jsonb_agg(
-                       pg_catalog.jsonb_build_array(f.value ->> 'id', f.value ->> 'kind') ORDER BY f.n), '[]'::jsonb)
-              FROM pg_catalog.jsonb_array_elements(
-                   CASE WHEN pg_catalog.jsonb_typeof(OLD.intake_fields) = 'array' THEN OLD.intake_fields ELSE '[]'::jsonb END
-               ) WITH ORDINALITY AS f (value, n)
-        ) THEN
-            RAISE EXCEPTION 'A published listing keeps its questions; only their wording and options can change'
-                USING ERRCODE = '22023', DETAIL = 'intake';
-        END IF;
         IF v_listing.status = 'published'::catalogue.listing_status
            AND NEW.delivery_model = 'pipeline'::marketplace.service_delivery_model
            AND NEW.stage_template IS DISTINCT FROM OLD.stage_template
@@ -1911,8 +1896,8 @@ $$;
 COMMENT ON FUNCTION catalogue.trg_published_locks() IS
 'BEFORE UPDATE on catalogue.listings, catalogue.products and marketplace.service_blueprints: a client write
 cannot change a published listing''s currency (22023 currency; a product''s or blueprint''s may only move to
-the listing''s), its questions'' ids, order or kinds (22023 intake), a live listing''s delivery model (22023
-delivery_model), or empty a published Pipeline''s stages (PG422 at least one stage). Definers, the service
+the listing''s), a live listing''s delivery model (22023 delivery_model), or empty a published Pipeline''s
+stages (PG422 at least one stage). Its buyer questions stay editable (Decision #780). Definers, the service
 role and the seed pass.';
 
 -- A published listing keeps a cover (#494 (d)). Deferred to the end of the transaction, because the
@@ -2379,6 +2364,34 @@ $$;
 COMMENT ON FUNCTION catalogue.fn_manages_listing(uuid) IS
 'True when the caller may manage the listing: its owner when personal, a holder of publish_listings on
 the owning team when a team''s. The gate for the client pipeline and listing analytics.';
+
+-- How many answer sets a listing's buyer questions hold (Decision #780): the Buyer questions builder's
+-- note that an edit leaves the answers already given as they were. NULL unless the caller manages the
+-- listing (fn_manages_listing) and it is a service.
+CREATE OR REPLACE FUNCTION catalogue.get_listing_intake_answers(p_listing uuid)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_blueprint uuid;
+BEGIN
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RETURN NULL;
+    END IF;
+    SELECT l.service_blueprint_id INTO v_blueprint FROM catalogue.listings l WHERE l.id = p_listing;
+    IF v_blueprint IS NULL THEN
+        RETURN NULL;
+    END IF;
+    RETURN marketplace.fn_intake_answer_count(v_blueprint);
+END;
+$$;
+
+COMMENT ON FUNCTION catalogue.get_listing_intake_answers(uuid) IS
+'The number of answer sets a service listing''s buyer questions hold, for a listing the caller manages
+(catalogue.fn_manages_listing); NULL otherwise. Decision #780.';
 
 -- The listings the caller could manage, found through two indexed paths (their personal listings by
 -- owner, their teams' listings through their active memberships) so neither caller scans the whole

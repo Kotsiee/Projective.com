@@ -531,6 +531,98 @@ COMMENT ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) IS
 'A buyer''s intake answers reduced to the listing''s own question ids; refuses a non-object or an oversize payload (22023). Internal.';
 
 -- ---------------------------------------------------------------------------------------------
+-- The buyer questions' history (Decision #780)
+--
+-- A published listing's questions stay editable. What keeps a buyer's answers readable is
+-- marketplace.intake_revisions: the version an edit replaces is kept only when someone answered it.
+-- ---------------------------------------------------------------------------------------------
+
+-- How many buyers answered blueprint p_blueprint_id's questions at or after p_since: quote requests,
+-- engagement requests (service instantiations) and session, block or seat order lines that carry
+-- answers. A definer because those rows are the buyers'; it reveals a count, never a row. Internal.
+CREATE OR REPLACE FUNCTION marketplace.fn_intake_answer_count (
+    p_blueprint_id uuid,
+    p_since timestamptz DEFAULT '-infinity'
+)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT (
+        (SELECT pg_catalog.count(*) FROM marketplace.quote_requests q
+          WHERE q.blueprint_id = p_blueprint_id AND q.created_at >= p_since
+            AND q.answers <> '{}'::jsonb)
+      + (SELECT pg_catalog.count(*) FROM projects.service_instantiations i
+          WHERE i.blueprint_id = p_blueprint_id AND i.created_at >= p_since
+            AND i.intake_answers <> '{}'::jsonb)
+      + (SELECT pg_catalog.count(*) FROM finance.order_lines l
+          WHERE l.item_id = p_blueprint_id AND l.created_at >= p_since
+            AND l.intake_answers <> '{}'::jsonb)
+    )::integer;
+$$;
+
+COMMENT ON FUNCTION marketplace.fn_intake_answer_count (uuid, timestamptz) IS
+'The number of answer sets (quote requests, engagement requests, session, block and seat order lines) given to a blueprint''s questions at or after p_since. Decision #780. Internal.';
+
+-- The questions an answer given at p_at was read against (Decision #780): the first version of the
+-- blueprint's questions replaced after p_at, else the live ones. The seller-side readers' helper.
+-- Internal.
+CREATE OR REPLACE FUNCTION marketplace.fn_intake_fields_at (p_blueprint_id uuid, p_at timestamptz)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(
+        (SELECT r.fields
+           FROM marketplace.intake_revisions r
+          WHERE r.blueprint_id = p_blueprint_id AND r.replaced_at > p_at
+          ORDER BY r.replaced_at, r.id
+          LIMIT 1),
+        (SELECT CASE WHEN pg_catalog.jsonb_typeof(b.intake_fields) = 'array' THEN b.intake_fields END
+           FROM marketplace.service_blueprints b
+          WHERE b.id = p_blueprint_id),
+        '[]'::jsonb);
+$$;
+
+COMMENT ON FUNCTION marketplace.fn_intake_fields_at (uuid, timestamptz) IS
+'The buyer questions an answer given at p_at was read against: the first kept version replaced after p_at, else the live questions. Decision #780. Internal.';
+
+-- Keep the version of a blueprint's questions that buyers answered as an edit replaces it (Decision
+-- #780). Answers given since the last kept version (or ever, with none kept) were given to this
+-- version, so it is kept; with none, the edit replaces it in place and leaves no row. A definer: no
+-- client writes the table. AFTER UPDATE OF intake_fields on marketplace.service_blueprints (00001895).
+CREATE OR REPLACE FUNCTION marketplace.trg_intake_revision ()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_since timestamptz;
+BEGIN
+    IF NEW.intake_fields IS NOT DISTINCT FROM OLD.intake_fields THEN
+        RETURN NULL;
+    END IF;
+    SELECT COALESCE(pg_catalog.max(r.replaced_at), '-infinity'::timestamptz) INTO v_since
+      FROM marketplace.intake_revisions r
+     WHERE r.blueprint_id = OLD.id;
+    IF marketplace.fn_intake_answer_count(OLD.id, v_since) > 0 THEN
+        INSERT INTO marketplace.intake_revisions (blueprint_id, fields)
+        VALUES (OLD.id, CASE WHEN pg_catalog.jsonb_typeof(OLD.intake_fields) = 'array'
+                             THEN OLD.intake_fields ELSE '[]'::jsonb END);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION marketplace.trg_intake_revision () IS
+'AFTER UPDATE OF intake_fields on marketplace.service_blueprints: keeps the replaced version of the questions in marketplace.intake_revisions when buyers answered it since the last kept version; otherwise the edit replaces it in place. Decision #780.';
+
+-- ---------------------------------------------------------------------------------------------
 -- marketplace.instantiate_service_blueprint(p_blueprint_id, p_intake, p_currency,
 --                                           p_idempotency_key, p_title, p_brief) -> jsonb
 --

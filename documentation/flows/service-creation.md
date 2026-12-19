@@ -52,33 +52,57 @@ the `/view/[id]` Contact menu — read real data instead of fixtures.
 
 ### 1.1 Intake editor (catalogue console) — BUILT (Decision #217)
 
-- **Where:** the listing's own builder, `/catalogue/[id]/questions` (Decision #525;
-  `components/questions/`: a palette of question types beside the canvas, each follow-up drawn as a
-  branch under the question it follows), summarised by the Buyer questions Edit section at
+- **Where:** the listing's own builder, `/catalogue/[id]/questions` (Decisions #525, #780;
+  `components/questions/`), summarised by the Buyer questions Edit section at
   `/catalogue/[id]?tab=edit&section=questions` (`components/edit/IntakeSection.tsx`). The pure rules
   are in `core/intake-model.ts`. It is offered for every
   service archetype and never for a product (`sectionsFor`, `@projective/types/catalogue`). It
   edits `ListingDetail.intake` and sends it wholesale through `POST /api/catalogue/update` as
   `UpdateListingInput.intake` — **order is meaning**, so the patch is the whole list, never a diff.
+- **The builder (Decision #780).** `QuestionsBuilder` is shared: a listing's Buyer questions mount it
+  with audience `buyer`, a project's screening questions with audience `freelancer` (no pricing). The
+  canvas holds only the questions; each is a card that folds to its head. The head is the drag grip
+  (Alt+Arrow Up or Down moves the branch among its siblings, `stepBranch`), then the question's glyph,
+  number and answer type as one control that opens the type menu (`withKind`), a small Required switch,
+  fold and Remove. Unfolded, the card holds the wording, the hint and the example answer side by side,
+  and what the kind needs (`QuestionFacets`). The right rail holds the question types (press one, or
+  drag it onto the canvas) and, for the selected question, `QuestionInspector`: whether it must be
+  answered, its guide price, when a follow-up is asked, its own follow-ups and its moves. The frame's
+  listing card folds away on this page, because the rail stands where it stood. An empty list draws one
+  call to action and a drop target. Preview opens the real answering form (`IntakeFields`) in a dialog,
+  as Buyer checkout or Freelancer apply, with the required check checkout runs and the guide the
+  answers move.
+- **Saved by hand (Decision #780).** Edits stay in the builder until Save (Ctrl or Cmd+S), so a run
+  of small changes is one version; Save waits until every question can be answered
+  (`intakeProblems`), Discard returns to the saved list. Auto-save never sends questions. What the
+  builder holds unsaved is kept in the workspace store (`heldIntake`) across a swap to another of the
+  listing's pages, where the footer rig says Unsaved questions and offers Save now; leaving the site
+  asks first.
 - **Validation:** `IntakeFieldSchema` at the route (Zod) and `intakeRefusal`'s inverse on the
   seller side — every option-bearing kind needs ≥ 1 option, a `number` with a slider needs both
   bounds, ids are unique within the list. The database refuses only a non-array or > 12 elements.
-- **Follow-ups, starting values and guide pricing (Decision #522).** A question below a yes/no or a
+- **Follow-ups, starting values and guide pricing (Decisions #522, #780).** A question below a yes/no or a
   choice may carry a `condition` (`fieldId`, `anyOf` answers, `effect` show or hide): the buyer is asked
   it only while that earlier answer matches (`visibleIntakeIds`), a hidden follow-up is never
-  required, and its answer is dropped on the way in (`normaliseIntakeAnswers`). In the builder a follow-up
-  is added with Add follow-up on the question it follows and drawn under it as a branch (Decision
-  #525; `intakeNodes`, `toBranchOrder`), where Ask or Skip and the answers it follows are edited; `intakeConditionRefusal` refuses a follow-up of
-  nothing above it or of an answer the question no longer offers, and `UpdateListingInputSchema` holds
+  required, and its answer is dropped on the way in (`normaliseIntakeAnswers`). A condition may add up
+  to four more rules (`also`, `INTAKE_EXTRA_RULES_MAX`), each on any yes/no, choice or number question
+  above, combined by `match`: all of them (the default) or any one; a rule on a question the buyer is
+  not asked is not met (`conditionRules`, `ruleMet`). In the builder a follow-up
+  is added with Add follow-up in the inspector of the question it follows and drawn under it as a branch (Decision
+  #525; `intakeNodes`, `toBranchOrder`); its inspector edits Ask or Skip, All or Any and each rule
+  (`FollowUpRules`, `withRuleAdded`, `withRuleChanged`, `withRuleRemoved`). `intakeConditionRefusal` refuses a rule on
+  nothing above it or on an answer the question no longer offers, and `UpdateListingInputSchema` holds
   the same rule at the route (`intakeListRefusal`). A `number` is followed on a range instead
   (MARKETPLACE SC13, Decision #639 (2)): `greaterThan` and / or `lessThan`, both strict, read against
   the buyer's figure or, when they left it untouched, its `defaultValue`, the reading the guide price
   uses; a rule is answers or a range, never both, and a range runs low to high. In the builder it is
-  Above · Below · Between and the figure or the two (`FollowUpRule`, `withRangeMode`,
+  Above · Below · Between and the figure or the two (`withRangeMode`,
   `withRangeFigure`), and a new follow-up starts above the starting value (`firstLine`). A `number` may take a `defaultValue` (the form opens
   on it, the slider rests on it) and `pricing` (`linear` only: `perUnitMinor` per unit past
-  `includedUnits`, in the listing's currency); `intakePriceAdjustment` turns the answers into the guide
-  the quote dialog states. Pricing is a guide for a quote, never a checkout price.
+  `includedUnits`, in the listing's currency). A choice's option may carry `priceMinor` and a yes/no
+  `yesPriceMinor` (Decision #780), each signed and at most `INTAKE_GUIDE_MINOR_MAX`; `intakePriceAdjustment` sums every priced
+  answer into the guide the quote dialog states, or `null` when no question is priced. Pricing is a
+  guide for a quote, never a checkout price: a fixed price, escrow and fees are untouched.
 - **File questions (MARKETPLACE SC13, Decisions #639 (1), #648).** The palette's seventh tile, File
   upload (the `upload` glyph), is the `file` kind: the buyer sends one to `maxFiles` (at most five) of
   their own files, pictures, PDFs, text, Office documents or ZIPs, 10 MB each, and the answer is
@@ -90,24 +114,29 @@ the `/view/[id]` Contact menu — read real data instead of fixtures.
   (`files.fn_answer_files_trigger`), a withdrawn request or revoked invitation takes it back, and the
   buyer cannot delete the file while that work runs. The seller opens it from the quote card or the
   conversation drawer (`/inspect/fil-…`) and finds it in Shared with me. A file question is never a
-  follow-up's source; its cap is locked once the listing is published, like every setting that
-  shapes a stored answer.
+  follow-up's source.
 - **Live write:** `UPDATE marketplace.service_blueprints SET intake_fields = $1 WHERE id = $2` under
   the owner's RLS (`"Owners manage own blueprints"`). The `catalogue.listings` row points at the
   blueprint and restates nothing, so there is exactly one column to write.
-- **Field ids are immutable once the listing has been published.** Renaming one after a listing has
-  sold would orphan the stored `answers` under the old id on every basket line and invitation. "Has
-  been published" means `catalogue.listings.published_at` is set (`ListingDetail.publishedAt`,
-  `hasBeenPublished`), which outlives a pause, an archive and a restore to draft. From then on:
-  - The builder lets only the wording (label, hint, placeholder), the options, a number's starting
-    value and its guide pricing change (none of them changes the shape of a stored answer), and says
-    why; a follow-up rule is locked with everything else, because it decides which answers exist
-    (Decision #522). The pure guard is `intakeLockRefusal` (`@projective/types/services`).
-  - `catalogue.save_listing` refuses any change to the questions' ids, order or kinds with 22023
-    `DETAIL = 'intake'`, and so does a direct write to the blueprint: the lock is held on the table
-    (`catalogue.trg_published_locks`, Decision #494; probe `supabase/probes/catalogue_publish_locks.sql`).
-  - The same instant fixes the listing's currency, which a never-published draft may still change in
-    Pricing.
+- **Always editable, answers kept with what was asked (Decision #780, replacing #522's publish lock).**
+  A seller may add, edit, reorder, retype or remove questions at any time, published or not. Answers
+  already given are never rewritten; they are read against the questions as they were when given:
+  - `marketplace.intake_revisions` keeps a replaced question list, written by the AFTER UPDATE trigger
+    `trg_service_blueprints_intake_revision`, only when people answered it since the last kept version
+    (`marketplace.fn_intake_answer_count` over quote requests, service instantiations and order lines).
+    An unanswered version is overwritten in place, so a run of saves with nobody answering between
+    them adds no history.
+  - `marketplace.fn_intake_fields_at(blueprint, at)` gives the questions in force at an instant: the
+    first version replaced after it, else the live list. The seller's quote read
+    (`marketplace.get_quotes_with`) and the session host's answers read
+    (`projects.get_session_answers`, per booking `questions`) use it, so every answer keeps its labels.
+  - The builder says, without blocking, how many answer sets the questions hold
+    (`catalogue.get_listing_intake_answers`, the seller only; `CatalogueBackendService.intakeAnswers`).
+  - Probe: `supabase/probes/catalogue_publish_locks.sql` §3 and §3b.
+- **The listing's currency is fixed once it has been published.** "Has been published" means
+  `catalogue.listings.published_at` is set (`ListingDetail.publishedAt`, `hasBeenPublished`), which
+  outlives a pause, an archive and a restore to draft (`catalogue.trg_published_locks`, Decision #494);
+  a never-published draft may still change it in Pricing.
 
 ### 1.2 Hire intake editor (seller settings)
 
@@ -118,7 +147,8 @@ the `/view/[id]` Contact menu — read real data instead of fixtures.
   an individual; `UPDATE org.teams SET hire_intake = $1 WHERE id = $2` for a team (team-lead gate).
   No route exists today; `PATCH /api/profile/hire-intake` is the obvious shape, thin over a fat
   `ProfileBackendService.updateHireIntake`.
-- Same field-id immutability rule as §1.1: answers land on `projects.project_invitations.answers`.
+- Answers land on `projects.project_invitations.answers`. Like §1.1 (Decision #780), a change must
+  keep each answer readable against the questions it was asked.
 
 ### 1.3 Call platforms (booking settings)
 

@@ -101,6 +101,19 @@ test("a withheld holder shows no answers; an unknown status and a bad date are d
 	assertEquals([out[0].withheld, out[0].answers], [true, []]);
 });
 
+test("a booking made before the questions changed is read against the questions it was asked", () => {
+	const asked = [{ id: "goal", kind: "text", label: "What you hoped to learn", options: [] }];
+	const [then, now] = toSessionBookings({
+		questions,
+		bookings: [
+			row({ questions: asked, answers: { goal: "Basics", level: "new" } }),
+			row({ membership_id: "00000000-0000-4000-8000-000000000005", answers: { goal: "More" } }),
+		],
+	});
+	assertEquals(then.answers, [{ label: "What you hoped to learn", value: "Basics" }]);
+	assertEquals(now.answers, [{ label: "Your goal", value: "More" }]);
+});
+
 test("no read, no bookings; the file ids the answers carry, once each", () => {
 	assertEquals(toSessionBookings(null), []);
 	assertEquals(sessionAnswerFileIds({ questions, bookings: [row(), row()] }), [FILE]);

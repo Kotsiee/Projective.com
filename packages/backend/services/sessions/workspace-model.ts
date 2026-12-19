@@ -504,6 +504,11 @@ export interface RawSessionBooking {
 	sponsor_membership_id: string | null;
 	withheld: boolean;
 	answers: Record<string, unknown> | null;
+	/**
+	 * The questions this booking was answered against, present only when the listing has changed its
+	 * questions since (Decision #780); absent, the booking reads {@link RawSessionAnswers.questions}.
+	 */
+	questions?: unknown;
 }
 
 /**
@@ -549,7 +554,8 @@ function sessionAnswersOf(
 /**
  * Map `projects.get_session_answers` onto the host's booking list, in booking order. A seat claimed
  * through a seat link names the buyer whose answers stand for it; an entry whose status this build does
- * not know is dropped.
+ * not know is dropped. Each booking reads its answers against the questions it was asked, which the
+ * definer sends with it once the listing has changed them (Decision #780).
  */
 export function toSessionBookings(
 	raw: RawSessionAnswers | null,
@@ -557,10 +563,12 @@ export function toSessionBookings(
 ): SessionBooking[] {
 	if (!raw) return [];
 	// Question by question, so one the schema no longer reads costs only its own answer.
-	const questions = (Array.isArray(raw.questions) ? raw.questions : []).flatMap((q) => {
-		const parsed = IntakeFieldSchema.safeParse(q);
-		return parsed.success ? [parsed.data] : [];
-	});
+	const fieldsOf = (list: unknown) =>
+		(Array.isArray(list) ? list : []).flatMap((q) => {
+			const parsed = IntakeFieldSchema.safeParse(q);
+			return parsed.success ? [parsed.data] : [];
+		});
+	const questions = fieldsOf(raw.questions);
 	const rows = raw.bookings ?? [];
 	const nameOf = (row: RawSessionBooking) =>
 		(row.name?.trim() || (row.handle ? `@${row.handle}` : "A buyer")).slice(0, 120);
@@ -580,9 +588,11 @@ export function toSessionBookings(
 			bookedAt,
 			sharedBy: row.sponsor_membership_id ? (sponsor ? nameOf(sponsor) : "Another buyer") : null,
 			withheld: !!row.withheld,
-			answers: row.withheld || row.sponsor_membership_id
-				? []
-				: sessionAnswersOf(questions, row.answers, fileHrefs),
+			answers: row.withheld || row.sponsor_membership_id ? [] : sessionAnswersOf(
+				row.questions === undefined ? questions : fieldsOf(row.questions),
+				row.answers,
+				fileHrefs,
+			),
 		});
 	}
 	return out.slice(0, 500);

@@ -292,7 +292,13 @@ test("a create records the intent and publishes nothing", async () => {
 
 test("a complete draft is still a draft", async () => {
 	resetWriteStore();
-	const { setup } = await createAndRead({ format: "one_off", baselineAmountCents: 120_000 });
+	// Stage-less, so the price is the whole ladder: a staged run's every stage also owes a scope the
+	// create modal does not ask for (Decision #779).
+	const { setup } = await createAndRead({
+		format: "one_off",
+		hasStages: false,
+		baselineAmountCents: 120_000,
+	});
 	// Publishing is an act the owner performs, not a threshold they cross — so readiness must not
 	// promote anything on its own.
 	assertEquals(setup.previewReady, true, "the ladder must actually be satisfied here");

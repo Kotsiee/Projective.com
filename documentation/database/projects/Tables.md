@@ -46,7 +46,7 @@ and high-level metadata.
 | `portfolio_display_rights`  | portfolio_rights              | NOT NULL `DEFAULT 'allowed'`. `allowed`, `forbidden`, `embargoed`.                                      |
 | `location_restriction`      | text[]                        | `DEFAULT '{}'` (nullable).                                                                              |
 | `language_requirement`      | text[]                        | `DEFAULT '{}'` (nullable).                                                                              |
-| `screening_questions`       | jsonb                         | `DEFAULT '[]'` (nullable).                                                                              |
+| `screening_questions` | jsonb | `DEFAULT '[]'` (nullable), CHECK a JSON array (`ck_projects_screening_questions`). The questions a freelancer answers on applying (Decision #779): the listing's `IntakeField` list (`ProjectSetup.screeningQuestions`, parsed by `screeningQuestionsOf`). Brief copy: written by `projects.save_project_brief` only, screened as the brief is, carried by `projects.duplicate_project` and on the public project view. `projects.apply_to_project` snapshots it onto the application. |
 | `allow_deadline_bonuses`    | boolean                       | NOT NULL `DEFAULT false`. A ticket `due_date` is refused unless this is true (`trg_enforce_ticket_due_date`). |
 | `is_personal`               | boolean                       | NOT NULL `DEFAULT false`. A personal management project (Decision #192): set on insert whenever the owner is under 18, and permanent. One owner (no business, team or enterprise), `visibility`/`publish_visibility` pinned to `invite_only`, no sessions, budget, auto-fund or deadline bonuses, no prices on its stages or tickets, nobody joins it, and its tickets move without escrow — `trg_projects_personal_guard` and the triggers in [Functions.md](Functions.md#personal-projects-and-under-18-accounts-00001130-decisions-192-208). |
 | `created_at`                | timestamptz                   | NOT NULL `DEFAULT now()`.                                                                               |
@@ -61,7 +61,7 @@ and high-level metadata.
 **Constraints:** `projects_slug_key` UNIQUE (`slug`) · `ck_projects_slug_shape` · `ck_projects_client_not_owner`
 (`client_user_id IS DISTINCT FROM owner_user_id`) · `ck_projects_nda_document`
 (`nda_source = 'custom' OR nda_document_id IS NULL`) · `ck_projects_archived_at`
-(`(status = 'archived') = (archived_at IS NOT NULL)`) · `ck_projects_format_structure` (the shape
+(`(status = 'archived') = (archived_at IS NOT NULL)`) · `ck_projects_screening_questions` (`screening_questions` NULL or a JSON array) · `ck_projects_format_structure` (the shape
 is a pair, and only these pairs are storable: `one_off` + `one_off` \| `single_task` \|
 `single_stage`, `pipeline` + `standard` \| `single_stage`, `session` + `standard` — mirrors
 `STORED_SHAPE_PAIRS` in `@projective/types/projects/setup.ts`) · `ck_projects_source_ticket_project`
@@ -221,7 +221,7 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `default_tasks`             | jsonb                            | NOT NULL `DEFAULT '[]'`. The task TEMPLATE a ticket's `tasks` list is seeded from.        |
 | `skills`                    | text[]                           | `DEFAULT '{}'` (nullable). Freeform tags.                                                 |
 | `seat_limit`                | integer                          | `DEFAULT 3`, CHECK `NULL` or `> 0`. `NULL` = unlimited.                                   |
-| `parallel`                  | boolean                          | NOT NULL `DEFAULT false`. Runs alongside the stage above it rather than after it.         |
+| `parallel`                  | boolean                          | NOT NULL `DEFAULT false`. Runs alongside the stage above it rather than after it. Nothing in the setup writes it and no SQL reads it: when a stage starts is `start_trigger_type` (Decision #777). |
 | `nda_override`              | boolean                          | NOT NULL `DEFAULT false`. Records intent only; no reader enforces it yet.                 |
 | `allowed_file_categories`   | files.file_category[]            | `NULL`/empty = all.                                                                       |
 | `allowed_file_extensions`   | text[]                           | NOT NULL `DEFAULT '{}'`. Empty = all.                                                     |
@@ -253,6 +253,7 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `ip_mode`                   | ip_option_mode                   | `DEFAULT 'exclusive_transfer'` (nullable). Override for stage-specific IP terms.          |
 | `assignment_mode`           | projects.assignment_routing_mode | NOT NULL `DEFAULT 'open_pull'`. `open_pull`, `round_robin`, `manual`, `parallel_stream`.  |
 | `chain_reaction`            | boolean                          | NOT NULL `DEFAULT true`. The Chain Reaction (Decision #210): a ticket arriving here by approval of its previous stage has this stage's escrow held at once (`force_complete_stage`); `false` = it waits here as Draft. Read on the RECEIVING stage. Zod: `StageSetup.chainReaction`, `BoardStageRef.chainReaction`. |
+| `is_personal` | boolean | NOT NULL `DEFAULT false`. A personal stage (Decision #779): work the client side does itself inside a hired project. No price, escrow, service fee or commission (`trg_stages_personal_money_guard`); only the client side holds its tickets and no freelancer is hired or invited onto it (`trg_tickets_personal_guard`); it settles once its last ticket is done (`fn_settle_personal_stage_if_done`, `trg_ticket_settles_personal_stage`) and counts as settled for Complete. Fixed once the stage has history. A personal **project** (Decision #192) is money-free through `projects.is_personal` whatever this says. Zod: `StageSetup.personal`, `BoardStageRef.personal`, the board read's `isPersonal` (`rows.ts`). |
 | `capacity`                  | text                             | NOT NULL `DEFAULT 'unlimited'`, CHECK `unlimited` \| `limited`.                           |
 | `seat_count`                | integer                          | CHECK `NULL` or 1–99. Set iff `capacity = 'limited'`.                                     |
 
@@ -516,6 +517,8 @@ project's staffing authority (`can_manage_project_members`). What it applies to 
 | `applicant_type`       | text                         | NOT NULL, no CHECK (e.g. `freelancer`).                               |
 | `applicant_profile_id` | uuid                         | NOT NULL. Polymorphic on `applicant_type` — no FK.                    |
 | `message`              | text                         | PII-masked by `apply_to_project`.                                     |
+| `screening_questions` | jsonb | NOT NULL `DEFAULT '[]'`. The project's screening questions as they stood when this application was made (Decision #779); `[]` when none was answered. A later edit of the project's questions never rewrites it. |
+| `screening_answers` | jsonb | NOT NULL `DEFAULT '{}'`. The applicant's answers keyed by question id: only questions asked, every required unconditional one answered, text masked in the protected phase (`apply_to_project`). A `file` answer's files are shared with the project's owner by `files.fn_answer_files_trigger` and withdrawn on rejection or withdrawal. Read by the client as `MemberRequest.screening`. |
 | `status`               | projects.application_status | NOT NULL `DEFAULT 'pending'`. `pending`, `accepted`, `rejected`, `withdrawn`. |
 | `invite_link_id`       | uuid                         | FK → `projects.stage_invite_links.id`. The link the request arrived through; NULL for a listing application. Provenance only (Decision #145). |
 | `created_at`           | timestamptz                  | NOT NULL `DEFAULT now()`.                                             |
@@ -524,8 +527,8 @@ project's staffing authority (`can_manage_project_members`). What it applies to 
 
 **Triggers:** `trg_meter_application_allowance` (AFTER INSERT: meters the applicant's entitlement
 allowance) · `trg_refund_withdrawn_application` (AFTER UPDATE OF `status`: refunds it on withdrawal)
-· `trg_project_applications_decided` (BEFORE INSERT OR UPDATE: stamps `decided_at`). **Constraints:**
-`ck_project_applications_decided_at`.
+· `trg_project_applications_decided` (BEFORE INSERT OR UPDATE: stamps `decided_at`) · `trg_project_applications_answer_files` (AFTER INSERT OR UPDATE OF `status`, WHEN answers are not empty: shares or withdraws file answers, 00001880). **Constraints:**
+`ck_project_applications_decided_at` · `ck_project_applications_screening` (`screening_questions` an array, `screening_answers` an object).
 **Indexes:** `idx_project_applications_invite_link` (`invite_link_id` WHERE NOT NULL).
 
 ### `projects.project_application_targets`
@@ -1386,6 +1389,8 @@ and the terms the client added, are for the parties and the people applying (see
 | `contract_source`      | text        | NOT NULL `DEFAULT 'platform'`. CHECK `ck_project_terms_source`: `platform` · `custom`.                              |
 | `contract_document_id` | uuid        | The custom contract, by reference. FK → `files.items.id`, `ON DELETE SET NULL`. CHECK `ck_project_terms_document`: NULL unless `custom`. |
 | `contract_addendum`    | text        | Additional terms; NULL when none. CHECK `ck_project_terms_addendum`: at most 4,000 characters.                      |
+| `contract_acknowledged_at` | timestamptz | When the custom-terms statement was confirmed for the document in place (Decision #778); NULL when not. CHECK `ck_project_terms_acknowledged_custom`: NULL unless `custom`. |
+| `contract_acknowledged_by` | uuid | Who confirmed it. FK → `auth.users.id`. CHECK `ck_project_terms_acknowledged_pair`: set exactly when `contract_acknowledged_at` is. HOLD at account erasure, with the other acceptances. |
 | `updated_at`           | timestamptz | NOT NULL `DEFAULT now()`; stamped by every save.                                                                   |
 
 `custom` with no document is a real state: the client chose their own contract and has not attached it
@@ -1393,6 +1398,17 @@ yet. Publishing refuses it (`contractPublishBlocker`, `packages/types/projects/s
 service answers `422` `contract_missing`). `ON DELETE SET NULL` on the document follows `nda_document_id`:
 removing a file must not delete a project, and it returns the row to that refused state. While a row
 names a file, account erasure holds the file (`org.fn_erasure_file_held`).
+
+**The custom-terms acknowledgment** (Decision #778) records that the client confirmed what a custom
+contract cannot override (the law that applies, Projective's Terms and Escrow Terms, human rights,
+working-time and labour standards) before attaching it: a record that the statement was shown and
+confirmed, never a review of the contract. `save_project_terms` stamps it with the document and
+clears it when the document is removed or replaced or the standard terms return, so it always names
+the document in place when it was made. No CHECK ties it to the document, because removing the file
+nulls `contract_document_id` through the foreign key and a CHECK would refuse that delete; a stamp
+left beside no document is not read as confirmed (`termsToRules`), and the next document is confirmed
+afresh. Publishing a custom contract needs one (`contractPublishRefusal`: `422`
+`contract_unacknowledged`).
 
 No door reads this row to move money: escrow holds, payouts and Fair Exit run on Projective's Escrow
 Terms whatever a custom contract says.

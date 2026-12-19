@@ -9,6 +9,7 @@ import { type ProjectStage, revisionAllowanceKind } from "@projective/types/expl
 import { toMinorUnits } from "@projective/types/finance";
 import { PriceOrigin, ServiceFeeNote } from "./entity-view-parts.tsx";
 import { jumpToStage } from "../core/view-state.ts";
+import { PERSONAL_STAGE_LABEL } from "./StageProgressLedger.tsx";
 import type { SeatCapacity } from "../core/entity-archetype.ts";
 
 /**
@@ -219,12 +220,15 @@ export function LaneStages(
 					<span class="evp-stages__body">
 						<span class="evp-stages__name">{s.name}</span>
 						<span class="evp-stages__price">
-							<MoneyView
-								minor={toMinorUnits(s.price.min, currency) ?? 0}
-								currency={currency}
-								size="micro"
-								hideOrigin
-							/>
+							{/* A personal stage (Decision #779) has no price: the client side works it. */}
+							{s.personal ? PERSONAL_STAGE_LABEL : (
+								<MoneyView
+									minor={toMinorUnits(s.price.min, currency) ?? 0}
+									currency={currency}
+									size="micro"
+									hideOrigin
+								/>
+							)}
 							{s.revisions && (
 								<>
 									<span class="evp-stages__pricesep" aria-hidden="true">·</span>

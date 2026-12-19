@@ -515,11 +515,11 @@
  * that carries the progress bar — so a plain `#psu-budget` in the address bar lands correctly with no
  * JavaScript at all. The rail's own offset-aware jump is the refinement; this is the floor beneath it,
  * and the two share one expression so they cannot drift apart.
+ *
+ * The header, the ladder hint and the body rhythm are the shared `SectionFold` (`.ui-fold`, Decision
+ * #779); this only spaces the sections apart. The measure is `.psu`'s, which centres on it.
  */
 .psu-section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
 	padding-block-start: var(--space-7);
 	scroll-margin-block-start: calc(var(--shell-topbar-h) + var(--shell-midnav-header-h) +
 		var(--space-4));
@@ -527,40 +527,6 @@
 
 .psu-section:first-of-type {
 	padding-block-start: var(--space-4);
-}
-
-.psu-section__head {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-}
-
-.psu-section__title {
-	margin: 0;
-	/* Section-header register: small, uppercase, tracked — the weight does no work on its own. */
-	font-size: var(--text-xs);
-	font-weight: var(--fw-semibold);
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	color: var(--text-secondary);
-}
-
-.psu-section__hint {
-	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--warning);
-}
-/* A ladder row the shape carries but does not require: the hint is a note in the meta register, not
-   the amber "publishing is waiting on this" — see `Section.hintTone`. */
-.psu-section__hint[data-tone="note"] {
-	color: var(--text-secondary);
-}
-
-/* The measure moved up to `.psu`, which centres on it — see the note there on why there is only one. */
-.psu-section__body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
 }
 
 /* #endregion */
@@ -675,72 +641,11 @@
 }
 
 /*
- * Advanced-options disclosure — a native `<details>`, so it opens with no JavaScript.
- *
- * NOT boxed (§B.4): the summary row and the body's indent carry the grouping on their own, and a
- * border around a disclosure already sitting inside a section would be the second separation device on
- * one boundary. The rule above it is the single hairline that boundary is allowed, and it is spent
- * here rather than on a box because the disclosure genuinely begins a new region of the form.
- *
- * The chevron rotates on `transform` only. `<details>` toggles instantly whatever the animation clock
- * is doing, so the rotation decorates a state the element already carries in `[open]` — and the global
- * reduced-motion block zeroes the duration.
+ * A fold inside a section (a stage's Advanced settings) is the shared `SectionFold` at level 3, the
+ * same header and chevron as a folded section (Decision #779). Spacing alone sets it off (§B.4).
  */
 .psu-disclosure {
-	/* `--hairline` is the whole `1px solid <colour>` shorthand, not a colour — restating the width and
-	* style around it would expand to `1px solid 1px solid …` and drop the declaration entirely. */
-	border-block-start: var(--hairline);
-	padding-block-start: var(--space-4);
-}
-
-.psu-disclosure__summary {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	/* WCAG 2.2 AA 2.5.8. */
-	min-block-size: 2rem;
-	padding-block: var(--space-1);
-	list-style: none;
-	cursor: pointer;
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-	font-weight: var(--fw-semibold);
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	transition: color var(--dur-fast) var(--ease-standard);
-}
-
-/* Safari still paints its own disclosure triangle without this. */
-.psu-disclosure__summary::-webkit-details-marker {
-	display: none;
-}
-
-.psu-disclosure__summary:hover {
-	color: var(--on-surface);
-}
-
-.psu-disclosure__summary:focus-visible {
-	outline: none;
-	border-radius: var(--radius-base);
-	box-shadow: none;
-}
-
-.psu-disclosure__chev {
-	flex: none;
-	transform: rotate(-90deg);
-	transform-origin: center;
-	transition: transform var(--dur-fast) var(--ease-standard);
-}
-
-.psu-disclosure[open] .psu-disclosure__chev {
-	transform: rotate(0deg);
-}
-
-.psu-disclosure__body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-	padding-block-start: var(--space-4);
+	padding-block-start: var(--space-2);
 }
 
 .psu-toggles {
@@ -927,6 +832,16 @@
 	color: var(--warning);
 }
 
+/*
+ * A personal stage (Decision #779) says so as quiet meta text beside its name, never a chip (§B.11):
+ * nothing happens on pressing it, and the row is already the control.
+ */
+.psu-stage__kind {
+	flex: none;
+	font-size: var(--text-xs);
+	color: var(--text-secondary);
+}
+
 .psu-stage__chev {
 	display: inline-flex;
 	flex: none;
@@ -1043,78 +958,69 @@
 	background: var(--control-plate-hover);
 }
 
-/* #region Stage presets */
+/* #region Total-per-ticket split */
 /*
- * The one-press structures at the head of the Stages section (`SetupStagePresets`): a total field,
- * then the presets as pill controls on one wrapping row. Controls carry the only borders here (§B.4);
- * the share ("50 / 50") is meta, so it reads in the secondary ink beside the label, never as a tag.
+ * The Total-per-ticket split at the head of the Stages section (`SetupStageSplit`, Decision #779): the
+ * total field, the shared `SplitBar`, then one row per paid stage. The rows are a list, not cards:
+ * spacing and the meta register separate them (§B.4); only the Hold toggle is a control. The amount
+ * and its share are figures that change, so both are tabular.
  */
-.psu-presets {
+.psu-split {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 	margin-block-end: var(--space-4);
 }
 
-.psu-presets__total {
+.psu-split > .psu-field {
 	max-inline-size: 16rem;
 }
 
-.psu-presets__options {
+.psu-split__rows {
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.psu-split__row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
 	align-items: center;
-	gap: var(--space-2);
-}
-
-.psu-preset__slot {
-	display: contents;
-}
-
-.psu-preset {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	background: transparent;
-	border: var(--hairline);
-	border-radius: var(--radius-full);
-	font: inherit;
+	gap: var(--space-3);
+	min-block-size: var(--fld-h-sm);
 	font-size: var(--text-sm);
+}
+
+.psu-split__name {
+	overflow: hidden;
 	color: var(--on-surface);
-	cursor: pointer;
-	transition:
-		background var(--dur-fast) var(--ease-standard),
-		transform var(--dur-fast) var(--ease-standard);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.psu-preset:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
-}
-
-.psu-preset:active:not([aria-disabled="true"]),
-.psu-add:active:not([aria-disabled="true"]) {
-	transform: scale(var(--btn-press-scale));
-	transition-duration: var(--dur-press);
-}
-
-.psu-preset[aria-disabled="true"],
-.psu-add[aria-disabled="true"] {
-	color: var(--text-secondary);
-	cursor: not-allowed;
-}
-
-.psu-preset__label {
-	font-weight: var(--fw-medium);
-}
-
-.psu-preset__shares {
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
+.psu-split__amount {
+	display: inline-flex;
+	gap: var(--space-1);
+	color: var(--on-surface);
 	font-variant-numeric: tabular-nums;
 }
 
-.psu-presets__status {
+.psu-split__share,
+.psu-split__fixed {
+	color: var(--text-secondary);
+}
+
+.psu-split__fixed {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--text-xs);
+}
+
+.psu-split__status {
 	margin: 0;
 	min-block-size: 1lh;
 	color: var(--text-secondary);
@@ -1122,48 +1028,58 @@
 	line-height: var(--leading-snug);
 }
 
+.psu-add:active:not([aria-disabled="true"]) {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.psu-add[aria-disabled="true"] {
+	color: var(--text-secondary);
+	cursor: not-allowed;
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.psu-preset,
-	.psu-preset:active,
 	.psu-add:active {
 		transform: none;
 		transition: none;
 	}
 }
 
-:root[data-motion="reduced"] .psu-preset,
-:root[data-motion="reduced"] .psu-preset:active,
 :root[data-motion="reduced"] .psu-add:active {
 	transform: none;
 	transition: none;
 }
 /* #endregion */
 
-/* #region Contract (Decision #671) */
+/* #region Contract (Decisions #671, #778) */
 /*
- * The Contract section (`SetupContractSection`): a lede, two option cards and the custom-PDF field.
- * Each card is a control (a radio in its label), so the cards carry the section's only full borders
- * (§B.4): a solid `--surface-1` rest, and the chosen card's border in `--primary`.
+ * The Contract section (`SetupContractSection`): a full-width lede, the agreements as one list of
+ * full-width rows, and the custom-PDF field. Each row is a control (a visually hidden radio in a label
+ * that spans the row), so the rows carry the section's only full borders (§B.4): a solid
+ * `--surface-1` rest, and the chosen row's border in `--primary` with a tick where a radio dot was.
+ * A row that can be previewed carries an eye button laid over a column the label keeps empty for it,
+ * so the button is never inside the label and the rest of the row stays one hit area.
  */
 .psu-contract__lede {
 	margin: 0;
-	max-inline-size: var(--measure-narrow);
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
 	line-height: var(--leading-normal);
 }
 
-.psu-contract__options {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-	gap: var(--space-3);
-}
-
-.psu-contract-option {
+.psu-contract__list {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
-	padding: var(--space-4);
+	gap: var(--space-2);
+}
+
+.psu-contract-row {
+	/* The empty column the eye button sits over; zero on a row with nothing to preview. */
+	--psu-contract-aside: 0px;
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
 	background: var(--surface-1);
 	border: var(--hairline);
 	border-radius: var(--radius-md);
@@ -1171,100 +1087,96 @@
 		background var(--dur-fast) var(--ease-standard);
 }
 
-.psu-contract-option:hover:not([data-selected]) {
+.psu-contract-row[data-previewable] {
+	--psu-contract-aside: var(--icon-xl);
+}
+
+.psu-contract-row:hover:not([data-selected]) {
 	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface-1));
 }
 
-.psu-contract-option[data-selected] {
+.psu-contract-row[data-selected] {
 	border-color: var(--primary);
 }
 
-.psu-contract-option__choice {
+.psu-contract-row__choice {
+	grid-column: 1 / -1;
+	grid-row: 1;
 	display: grid;
-	grid-template-columns: auto 1fr;
+	grid-template-columns: auto minmax(0, 1fr) var(--psu-contract-aside) var(--icon-md);
+	align-items: center;
 	column-gap: var(--space-3);
-	row-gap: var(--space-1);
+	padding: var(--space-3) var(--space-4);
 	cursor: pointer;
 }
 
-/*
- * Drawn the way `ui-radio` draws its ring and dot, on the real input itself (it sits inside the card's
- * own label, where a `RadioButton`'s label cannot). A native radio would follow the browser's colour
- * scheme rather than the app's theme, and in light mode an unchecked one read as a filled disc.
- */
-.psu-contract-option__radio {
-	grid-row: 1 / span 2;
-	appearance: none;
-	display: inline-grid;
-	place-content: center;
-	inline-size: 1.25rem;
-	block-size: 1.25rem;
-	margin: 0.1em 0 0;
-	background: var(--surface);
-	border: 1px solid var(--outline);
-	border-radius: var(--radius-full);
-	cursor: pointer;
-	transition: border-color var(--dur-fast) var(--ease-standard);
+.psu-contract-row__glyph {
+	display: inline-flex;
+	color: var(--text-secondary);
 }
 
-.psu-contract-option__radio::before {
-	content: "";
-	inline-size: 0.65rem;
-	block-size: 0.65rem;
-	border-radius: var(--radius-full);
-	background: var(--primary);
-	opacity: 0;
-	transform: scale(0.4);
-	transition:
-		opacity var(--dur-fast) var(--ease-standard),
-		transform var(--dur-fast) var(--ease-standard);
+.psu-contract-row[data-selected] .psu-contract-row__glyph {
+	color: var(--primary-ink);
 }
 
-.psu-contract-option:hover .psu-contract-option__radio:not(:checked) {
-	border-color: var(--on-surface-variant);
+.psu-contract-row__text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
 }
 
-.psu-contract-option__radio:checked {
-	border-color: var(--primary);
-}
-
-.psu-contract-option__radio:checked::before {
-	opacity: 1;
-	transform: scale(1);
-}
-
-.psu-contract-option__title {
+.psu-contract-row__title {
 	color: var(--on-surface);
 	font-weight: var(--fw-medium);
 	line-height: var(--leading-tight);
 }
 
-.psu-contract-option__body {
+.psu-contract-row__body {
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
 	line-height: var(--leading-snug);
 }
 
-/* Indented past the radio, so it reads as the card's own action rather than a third option. */
-.psu-contract-option__action {
-	display: inline-flex;
-	align-items: center;
-	align-self: flex-start;
-	gap: var(--space-1);
-	margin-inline-start: calc(var(--icon-sm) + var(--space-3));
-	padding: var(--space-1) var(--space-3);
-	background: transparent;
-	border: var(--hairline);
+/* The chosen row's tick, in the slot a radio held; an unchosen row keeps the slot empty. */
+/* The last track, always: on a row without a preview the aside track is empty and must stay so. */
+.psu-contract-row__tick {
+	grid-column: -2;
+	display: inline-grid;
+	place-content: center;
+	inline-size: var(--icon-md);
+	block-size: var(--icon-md);
 	border-radius: var(--radius-full);
-	color: var(--on-surface);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	cursor: pointer;
-	transition: background var(--dur-fast) var(--ease-standard);
 }
 
-.psu-contract-option__action:hover {
+.psu-contract-row[data-selected] .psu-contract-row__tick {
+	background: var(--primary);
+	color: var(--on-primary);
+}
+
+/* Over the label's empty aside column: the row's padding, the tick and one gap in from the edge. */
+.psu-contract-row__preview {
+	grid-column: 2;
+	grid-row: 1;
+	z-index: 1;
+	display: inline-grid;
+	place-content: center;
+	inline-size: var(--icon-xl);
+	block-size: var(--icon-xl);
+	margin-inline-end: calc(var(--space-4) + var(--icon-md) + var(--space-3));
+	padding: 0;
+	background: transparent;
+	border: none;
+	border-radius: var(--radius-full);
+	color: var(--text-secondary);
+	cursor: pointer;
+	transition: background var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard);
+}
+
+.psu-contract-row__preview:hover {
 	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface-1));
+	color: var(--on-surface);
 }
 
 /*
@@ -1281,14 +1193,40 @@
 	flex: 1 1 6rem;
 }
 
+/* The file's eye: opens the PDF in a new tab, an icon button like the standard row's preview. */
 .psu-contract__file-action {
 	flex: none;
-	padding: var(--space-1) var(--space-2);
-	color: var(--primary-ink);
+	display: inline-grid;
+	place-content: center;
+	inline-size: var(--icon-xl);
+	block-size: var(--icon-xl);
+	border-radius: var(--radius-full);
+	color: var(--text-secondary);
+	transition: background var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard);
+}
+
+.psu-contract__file-action:hover {
+	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface-1));
+	color: var(--on-surface);
+}
+
+/* A held contract whose statement was never confirmed: the note and the way to confirm it. */
+.psu-contract__confirm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+/* The confirmation on record: meta text with a tick, never a chip (§B.11). */
+.psu-contract__confirmed {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin: 0;
+	color: var(--text-secondary);
 	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	text-decoration: underline;
-	text-underline-offset: 0.15em;
+	line-height: var(--leading-snug);
 }
 
 .psu-contract__status {
@@ -1316,27 +1254,38 @@
 	cursor: pointer;
 }
 
-.psu-contract-option__action:active,
+.psu-contract-row:active,
+.psu-contract-row__preview:active,
+.psu-contract__file-action:active,
 .psu-contract__remove:active {
 	transform: scale(var(--btn-press-scale));
 	transition-duration: var(--dur-press);
 }
 
+/* The row stays still while its eye is pressed: the press belongs to the button alone. */
+.psu-contract-row:has(.psu-contract-row__preview:active) {
+	transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.psu-contract-option,
-	.psu-contract-option__radio::before,
-	.psu-contract-option__action,
-	.psu-contract-option__action:active,
+	.psu-contract-row,
+	.psu-contract-row:active,
+	.psu-contract-row__preview,
+	.psu-contract-row__preview:active,
+	.psu-contract__file-action,
+	.psu-contract__file-action:active,
 	.psu-contract__remove:active {
 		transform: none;
 		transition: none;
 	}
 }
 
-:root[data-motion="reduced"] .psu-contract-option,
-:root[data-motion="reduced"] .psu-contract-option__radio::before,
-:root[data-motion="reduced"] .psu-contract-option__action,
-:root[data-motion="reduced"] .psu-contract-option__action:active,
+:root[data-motion="reduced"] .psu-contract-row,
+:root[data-motion="reduced"] .psu-contract-row:active,
+:root[data-motion="reduced"] .psu-contract-row__preview,
+:root[data-motion="reduced"] .psu-contract-row__preview:active,
+:root[data-motion="reduced"] .psu-contract__file-action,
+:root[data-motion="reduced"] .psu-contract__file-action:active,
 :root[data-motion="reduced"] .psu-contract__remove:active {
 	transform: none;
 	transition: none;
@@ -1885,5 +1834,42 @@
 	padding-inline-start: var(--space-4);
 	font-size: var(--text-sm);
 	color: var(--on-surface);
+}
+/* #endregion */
+
+/* #region Screening questions (Decision #779) */
+/* The listing's Buyer questions summary, read back the same way: a count line, the builder link, the list. */
+.psu-questions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2) var(--space-4);
+}
+
+.psu-questions__summary {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.psu-questions__link {
+	text-decoration: none;
+}
+
+.psu-questions__digest {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding-inline-start: var(--space-5);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.psu-questions__item::marker {
+	font-variant-numeric: tabular-nums;
 }
 /* #endregion */

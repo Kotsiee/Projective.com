@@ -2,9 +2,9 @@ import type { JSX } from "preact";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import "../styles/console.css";
 import { Dialog, HintPopover } from "@projective/ui/feedback";
-import { Button, CurrencySelect, InputText, Select, SelectButton } from "@projective/ui/fields";
-import { DISPLAY_CURRENCIES } from "@projective/types/finance";
+import { Button, InputText, Select, SelectButton } from "@projective/ui/fields";
 import { CreateCategory } from "@projective/types/org";
+import { formFocusEntry, formKeyNav, formPointerDown } from "@features/projects/core/form-keys.ts";
 import { CatalogueService } from "../core/CatalogueService.ts";
 import { CREATE_CATEGORY_OPTIONS, MODEL_OPTIONS } from "../core/catalogue-model.ts";
 import { closeCreate, consoleReady, consoleUrl } from "../core/console-store.ts";
@@ -17,9 +17,12 @@ import { CatalogueKind, ServiceType, workspaceHref } from "@projective/types/cat
  * link all arrive the same way — and closing it strips the parameter in place.
  *
  * It asks only what the seller knows before the draft exists: the title, product or service (and a
- * service's delivery model), the CREATE category if they know it, and the currency to price in,
- * seeded from their display currency. A created draft opens on its workspace's media section,
- * because a cover is the first thing the publish gate asks for.
+ * service's delivery model) and the CREATE category if they know it. The currency is not asked
+ * (Decision #778): the listing is priced in the seller's account currency (`UserContext.homeCurrency`)
+ * and one quiet line says so. A created draft opens on its workspace's Basics section.
+ *
+ * The keyboard is the project forms' rule (`form-keys.ts`, Decision #778): Enter in the title moves to
+ * the next field and never creates the draft; only the footer's Create draft does.
  */
 
 // #region Vocabulary
@@ -41,12 +44,11 @@ const KIND_HINT_ID = "cat-create-kind-hint";
 const MODEL_ID = "cat-create-model";
 const CATEGORY_LABEL_ID = "cat-create-category-label";
 const CATEGORY_HINT_ID = "cat-create-category-hint";
-const CURRENCY_ID = "cat-create-currency";
 const TITLE_MAX = 200;
 // #endregion
 
 export interface CatalogueCreateModalProps {
-	/** The seller's display currency, narrowed to the selectable set — the currency's seed. */
+	/** The seller's account currency (`UserContext.homeCurrency`): what the listing is priced in. */
 	defaultCurrency: string;
 }
 
@@ -56,7 +58,6 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 	const kind = useSignal<CatalogueKind>("service");
 	const model = useSignal<ServiceType>("One-Off");
 	const category = useSignal<string>(NOT_YET);
-	const currency = useSignal(props.defaultCurrency);
 	const touched = useSignal(false);
 	const submitting = useSignal(false);
 	const error = useSignal<string | null>(null);
@@ -69,7 +70,6 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 			kind.value = url.createKind ?? "service";
 			model.value = url.createModel ?? "One-Off";
 			category.value = NOT_YET;
-			currency.value = props.defaultCurrency;
 			touched.value = false;
 			submitting.value = false;
 			error.value = null;
@@ -92,14 +92,14 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 			kind: kind.value,
 			serviceType: kind.value === "service" ? model.value : undefined,
 			createCategory: createCategory.success ? createCategory.data : undefined,
-			currency: currency.value,
+			currency: props.defaultCurrency,
 		});
 		submitting.value = false;
 		if (res.ok && res.data) {
 			const team = consoleUrl.peek().team;
 			closeCreate();
 			globalThis.location.assign(
-				workspaceHref(res.data.listing.id, { team, tab: "edit", section: "media" }),
+				workspaceHref(res.data.listing.id, { team, tab: "edit", section: "basics" }),
 			);
 			return;
 		}
@@ -137,7 +137,12 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 				</div>
 			}
 		>
-			<div class="cat-create__body">
+			<div
+				class="cat-create__body"
+				onKeyDownCapture={formKeyNav}
+				onFocusInCapture={formFocusEntry}
+				onPointerDownCapture={formPointerDown}
+			>
 				<div class="cat-create__field">
 					<label class="cat-create__label" for={TITLE_ID}>Title</label>
 					<InputText
@@ -210,15 +215,9 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 					<span class="ui-visually-hidden" id={CATEGORY_HINT_ID}>{categoryHint}</span>
 				</div>
 
-				<div class="cat-create__field">
-					<label class="cat-create__label" for={CURRENCY_ID}>Currency</label>
-					<CurrencySelect
-						id={CURRENCY_ID}
-						currencies={DISPLAY_CURRENCIES}
-						value={currency}
-						fluid
-					/>
-				</div>
+				<p class="cat-create__meta">
+					Priced in {props.defaultCurrency}, your account currency.
+				</p>
 
 				{error.value && <p class="cat-create__error" role="alert">{error.value}</p>}
 			</div>

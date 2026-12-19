@@ -235,6 +235,11 @@ source_ticket_id uuid,
   -- can disagree, and the row then answers "is this archived?" differently depending on which column
   -- the reader happens to look at.
   CONSTRAINT ck_projects_archived_at CHECK ((status = 'archived') = (archived_at IS NOT NULL)),
+  -- The screening questions (Decision #779) are a list, read as the listing's IntakeField[]: the apply
+  -- door snapshots them onto an application and reads each one by its id.
+  CONSTRAINT ck_projects_screening_questions CHECK (
+    screening_questions IS NULL OR jsonb_typeof(screening_questions) = 'array'
+  ),
   -- The engagement's shape is a PAIR, and only these pairs mean anything (PROJECT_MANAGEMENT
   -- §Project types; `STORED_SHAPE_PAIRS` in @projective/types/projects/setup.ts): a Task is
   -- `one_off` + `single_task`, a milestone One-off `one_off` + `one_off`, a Pipeline `pipeline` +
@@ -337,6 +342,15 @@ allowed_file_categories files.file_category[],
 -- The CHECK is not decorative: without it a negative price is storable and flows straight into an
 -- escrow hold, where it inverts the direction the money moves.
 unit_price_cents bigint CHECK (unit_price_cents IS NULL OR unit_price_cents >= 0),
+
+-- A PERSONAL stage (Decision #779): work the client side does itself inside a hired project. It carries
+-- no price, no escrow, no service fee and no commission; only the client side (the client person and the
+-- paying business's members) holds its tickets, and no freelancer is hired onto it
+-- (`projects.trg_stages_personal_money_guard`, `projects.trg_tickets_personal_guard`,
+-- `projects.trg_personal_project_closed`). It settles by itself once its tickets are done
+-- (`projects.fn_settle_personal_stage_if_done`). Fixed once the stage has history. A personal PROJECT
+-- (Decision #192) is money-free through `projects.is_personal`, whatever this says.
+is_personal boolean NOT NULL DEFAULT false,
 
 -- The stage's CREATE category (PRODUCT_SPEC §The CREATE Framework): a label of the work, never a weight
 -- on it (Decision #338, ruling P4). NULL while untyped; written by `projects.create_stage`.
@@ -788,13 +802,31 @@ CREATE TABLE projects.project_terms (
     contract_document_id uuid,
     -- Extra terms in the client's words, on top of whichever agreement governs. NULL when none.
     contract_addendum text,
+    -- Who confirmed, and when, that the custom contract attached above cannot override the law that
+    -- applies, Projective's Terms and Escrow Terms, human rights, or working-time and labour
+    -- standards (Decision #778). Stamped by save_project_terms when a document is attached with the
+    -- statement confirmed, kept while that document stays, and cleared when it is removed or
+    -- replaced or the project goes back to the standard terms, so a stamp always names the document
+    -- in place when it was made. A record that the statement was shown and confirmed, not a review:
+    -- Projective does not approve or certify the contract. Publishing a custom contract needs one.
+    -- No CHECK ties it to the document, because removing the file nulls `contract_document_id`
+    -- through the foreign key and a CHECK would refuse that delete; a stamp left beside no document
+    -- is never read as cover for the next one, which the door makes the client confirm again.
+    contract_acknowledged_at timestamptz,
+    -- The person, by auth id. HOLD through account erasure with the other acceptances
+    -- (`org.legal_acceptances`): the record says who confirmed the statement on this engagement.
+    contract_acknowledged_by uuid,
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT project_terms_pkey PRIMARY KEY (project_id),
     CONSTRAINT project_terms_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects (id) ON DELETE CASCADE,
     CONSTRAINT project_terms_contract_document_id_fkey FOREIGN KEY (contract_document_id) REFERENCES files.items (id) ON DELETE SET NULL,
+    CONSTRAINT project_terms_contract_acknowledged_by_fkey FOREIGN KEY (contract_acknowledged_by) REFERENCES auth.users (id),
     CONSTRAINT ck_project_terms_source CHECK (contract_source IN ('platform', 'custom')),
     CONSTRAINT ck_project_terms_document CHECK (contract_source = 'custom' OR contract_document_id IS NULL),
-    CONSTRAINT ck_project_terms_addendum CHECK (contract_addendum IS NULL OR char_length(contract_addendum) <= 4000)
+    CONSTRAINT ck_project_terms_addendum CHECK (contract_addendum IS NULL OR char_length(contract_addendum) <= 4000),
+    -- A stamp is a pair, and only a custom contract carries one.
+    CONSTRAINT ck_project_terms_acknowledged_pair CHECK ((contract_acknowledged_at IS NULL) = (contract_acknowledged_by IS NULL)),
+    CONSTRAINT ck_project_terms_acknowledged_custom CHECK (contract_source = 'custom' OR contract_acknowledged_at IS NULL)
 );
 -- #endregion
 
@@ -1411,6 +1443,13 @@ CREATE TABLE projects.project_applications (
     applicant_type text NOT NULL,
     applicant_profile_id uuid NOT NULL,
     message text,
+    -- Screening (Decision #779): the project's questions as they stood when this application was made,
+    -- and the applicant's answers keyed by question id. A later edit of the project's questions never
+    -- rewrites what was asked. Both empty when the project asked none. Written by
+    -- projects.apply_to_project only; a `file` answer's files are shared with the owner by
+    -- files.fn_answer_files_trigger and withdrawn with a rejected or withdrawn application.
+    screening_questions jsonb NOT NULL DEFAULT '[]'::jsonb,
+    screening_answers jsonb NOT NULL DEFAULT '{}'::jsonb,
     status projects.application_status NOT NULL DEFAULT 'pending',
     -- The stage invite link this request arrived through, or NULL for an application from the
     -- listing. Provenance only: a link-borne request is answered exactly like any other.
@@ -1430,7 +1469,10 @@ CREATE TABLE projects.project_applications (
         CONSTRAINT project_applications_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects (id),
         CONSTRAINT project_applications_user_id_fkey FOREIGN KEY (applicant_user_id) REFERENCES org.users_public (user_id),
         CONSTRAINT project_applications_invite_link_id_fkey FOREIGN KEY (invite_link_id) REFERENCES projects.stage_invite_links (id),
-        CONSTRAINT ck_project_applications_decided_at CHECK ((status = 'pending') = (decided_at IS NULL))
+        CONSTRAINT ck_project_applications_decided_at CHECK ((status = 'pending') = (decided_at IS NULL)),
+        CONSTRAINT ck_project_applications_screening CHECK (
+            jsonb_typeof(screening_questions) = 'array' AND jsonb_typeof(screening_answers) = 'object'
+        )
 );
 
 CREATE TABLE projects.project_application_targets (

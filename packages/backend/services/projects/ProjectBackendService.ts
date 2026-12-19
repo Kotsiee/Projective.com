@@ -195,6 +195,11 @@ import {
 	reviewSubmissionRow,
 	ticketExitedMessage,
 } from "./live-settlement.ts";
+import {
+	deleteProjectRow,
+	duplicateProjectRow,
+	projectDeletabilityRow,
+} from "./live-copy-delete.ts";
 import { recordStubReview } from "./write-store.ts";
 import type {
 	ApproveStage,
@@ -205,6 +210,8 @@ import type {
 	ContestFairExit,
 	CopyDeliverables,
 	CopyDeliverablesResult,
+	DeleteProject,
+	DuplicateProject,
 	FairExitContested,
 	FairExitPreview,
 	FairExitState,
@@ -218,6 +225,9 @@ import type {
 	ProjectCancelPreview,
 	ProjectCompleted,
 	ProjectCompletePreview,
+	ProjectDeletability,
+	ProjectDeleted,
+	ProjectDuplicated,
 	ProjectReopened,
 	ReadFairExitState,
 	ReopenProject,
@@ -235,7 +245,7 @@ import {
 	claimEstimateRefusal,
 	type ClaimTicket,
 	composeWorkspace,
-	contractPublishBlocker,
+	contractPublishRefusal,
 	type DeclineTicketPin,
 	cardHistoryFacts,
 	type DeleteStage,
@@ -299,7 +309,12 @@ import {
 	stageInviteAsHire,
 	stageInviteRefusal,
 } from "@projective/types/projects";
-import { intakeRefusal, normaliseIntakeAnswers } from "@projective/types/services";
+import {
+	type IntakeField,
+	intakeRefusal,
+	normaliseIntakeAnswers,
+} from "@projective/types/services";
+import { screeningQuestionsOf } from "@projective/types/projects";
 import { plainTextToHtml, sanitizeRichText } from "@projective/types/richtext";
 import {
 	isSettlementCurrency,
@@ -1195,6 +1210,21 @@ async function screenHireAnswers<T>(
 		count: (categories) => countRefusal(actor, "request", categories),
 	});
 	return refusal ? refused<T>(refusal) : null;
+}
+
+/**
+ * The screening questions a project asks its applicants (Decision #779), read under the caller's token
+ * so RLS answers whether they may see the project at all. None on the fixtures, or when unreadable: the
+ * door itself still refuses a required question left blank.
+ */
+async function screeningQuestionsFor(actor: ReadActor, projectRef: string): Promise<IntakeField[]> {
+	if (!isProjectsBackendLive() || !canReadLive(actor)) return [];
+	const project = await resolveProjectRef<{ screening_questions: unknown }>(
+		projectsDb(actor),
+		"id, screening_questions",
+		projectRef,
+	);
+	return screeningQuestionsOf(project?.screening_questions);
 }
 
 /** Map a {@link WriteRefusal} onto the service envelope, preserving the database's own wording. */
@@ -2954,13 +2984,40 @@ export class ProjectBackendService {
 		const screened = await screenIntro<ProjectApplication>(actor, input.projectId, note);
 		if (screened) return screened;
 
+		// The project's screening questions (Decision #779), held by the listing's own rule: the
+		// questions the apply modal rendered, answered as the modal checked them, a file answer the
+		// applicant's own finished upload, and no detail Tier 2 would mask.
+		const questions = await screeningQuestionsFor(actor, input.projectId);
+		let answers = normaliseIntakeAnswers(questions, input.answers);
+		const unanswered = intakeRefusal(questions, answers);
+		if (unanswered) {
+			return fail(422, {
+				message: unanswered.message,
+				errors: { [`answers.${unanswered.fieldId}`]: unanswered.code },
+			});
+		}
+		const filed = await checkIntakeFiles(actor.accessToken, actor.userId, questions, answers);
+		if (!filed.ok) {
+			return fail(422, {
+				message: filed.refusal.message,
+				errors: { [`answers.${filed.refusal.fieldId}`]: filed.refusal.code },
+			});
+		}
+		answers = filed.answers;
+		const answersScreened = await screenHireAnswers<ProjectApplication>(
+			actor,
+			input.projectId,
+			answers,
+		);
+		if (answersScreened) return answersScreened;
+
 		const live = await liveWrite<ProjectApplication>(
 			"apply",
 			actor,
 			input.projectId,
 			"Application sent.",
 			async (a) => {
-				const outcome = await applyLive(a, input);
+				const outcome = await applyLive(a, { ...input, answers });
 				if (outcome === null) return outcome;
 				if ("refusal" in outcome) {
 					// A limit reached after the pre-flight read it: the trigger's own record went with its rollback.
@@ -3022,6 +3079,35 @@ export class ProjectBackendService {
 			},
 			{ message: "Application sent.", status: 201 },
 		);
+	}
+
+	/**
+	 * How many applications to this project carry screening answers (Decision #779): the count the
+	 * questions page shows, so an owner editing the questions knows people already answered the old
+	 * ones (each application keeps the questions it was asked). Read under the caller's token, so only
+	 * the owning side counts anything; `0` on the fixtures, where no application answers anything.
+	 */
+	static async screeningAnswered(
+		projectRef: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<{ answered: number }>> {
+		const gate = liveGate(actor);
+		if (gate.road === "refused") return gate.result;
+		if (gate.road === "off") return ok({ answered: 0 });
+		try {
+			const db = projectsDb(gate.actor);
+			const project = await resolveProjectRef<{ id: string }>(db, "id", projectRef);
+			if (!project) return ok({ answered: 0 });
+			const { count, error } = await db.from("project_applications")
+				.select("id", { count: "exact", head: true })
+				.eq("project_id", project.id)
+				.neq("screening_answers", "{}");
+			if (error) throw new Error(`projects.project_applications: ${error.message}`);
+			return ok({ answered: count ?? 0 });
+		} catch (error) {
+			liveFailed("screeningAnswered", error);
+			return liveRefusal(error);
+		}
 	}
 
 	/**
@@ -3460,10 +3546,27 @@ export class ProjectBackendService {
 		if (isStaleSetupWrite(expected, current.updatedAt)) {
 			return refused(staleSetupRefusal(current.updatedAt));
 		}
-		// The live path's contract guard (Decision #671): a custom contract publishes only with its PDF.
+		// The live terms door's acknowledgment rule (Decision #778): a contract attached or replaced
+		// without the custom-terms statement confirmed in the same save is refused, as
+		// `save_project_terms` refuses it.
+		const nextDocument = input.rules?.contractDocumentId;
+		if (
+			input.rules?.contractSource !== "platform" && nextDocument &&
+			nextDocument !== current.rules.contractDocumentId &&
+			input.rules?.contractAcknowledged !== true
+		) {
+			return fail(422, {
+				message: "Confirm the custom-terms statement before attaching your contract.",
+				errors: { contract: "not_allowed" },
+			});
+		}
+		// The live path's contract guard (Decisions #671, #778): a custom contract publishes only with
+		// its PDF and the client's confirmation of the custom-terms statement.
 		if (input.status === "active" && current.status === "draft") {
-			const blocker = contractPublishBlocker({ ...current.rules, ...(input.rules ?? {}) });
-			if (blocker) return fail(422, { message: blocker, errors: { contract: "contract_missing" } });
+			const refusal = contractPublishRefusal({ ...current.rules, ...(input.rules ?? {}) });
+			if (refusal) {
+				return fail(422, { message: refusal.message, errors: { contract: refusal.code } });
+			}
 		}
 		// Keyed by the project's own identity rather than by the routed segment: the same project reached
 		// through its slug and through its uuid must accumulate ONE set of edits, not two. The version
@@ -4859,6 +4962,92 @@ export class ProjectBackendService {
 		return ok(
 			{ status: "active", kind: stub.kind },
 			{ message: "Project reopened (simulated — nothing was written)." },
+		);
+	}
+	// #endregion
+
+	// #region Duplicating and deleting a project (Decision #779)
+	/**
+	 * Copy a project as a new unpublished draft owned by the caller (`projects.duplicate_project`): the
+	 * brief, terms, stages, roles, skills and reference files, and nobody — no ticket, member, hire,
+	 * applicant or message. A bought service is refused 409.
+	 */
+	static async duplicateProject(
+		input: DuplicateProject,
+		actor: ReadActor,
+	): Promise<ServiceResult<ProjectDuplicated>> {
+		const denied = settlementDenied<ProjectDuplicated>(actor, "duplicate a project");
+		if (denied) return denied;
+
+		const live = await liveWrite<ProjectDuplicated>(
+			"duplicateProject",
+			actor,
+			input.projectId,
+			"Project duplicated as a draft.",
+			(a) => duplicateProjectRow(a, input.projectId),
+		);
+		if (live) return live;
+
+		const stub = findProjectDetail(input.projectId);
+		if (!stub) return noSuchProject(input.projectId);
+		return ok(
+			{ slug: input.projectId },
+			{ message: "Project duplicated (simulated — nothing was written)." },
+		);
+	}
+
+	/**
+	 * Whether the caller may delete a project outright (`projects.project_deletability`), and if not,
+	 * which blocker keeps it: the kebab offers Delete only when it may, and Archive or Cancel otherwise.
+	 */
+	static async projectDeletability(
+		projectId: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<ProjectDeletability>> {
+		const denied = settlementDenied<ProjectDeletability>(actor, "delete a project");
+		if (denied) return denied;
+
+		const live = await liveWrite<ProjectDeletability>(
+			"projectDeletability",
+			actor,
+			projectId,
+			"",
+			(a) => projectDeletabilityRow(a, projectId),
+		);
+		if (live) return live;
+
+		const stub = findProjectDetail(projectId);
+		if (!stub) return noSuchProject(projectId);
+		return ok({ deletable: true, reason: null });
+	}
+
+	/**
+	 * Delete a project permanently (`projects.delete_project`) once the owner typed its name. Only a
+	 * project nothing outside the owner's side depends on is deleted; any other is refused 409 with its
+	 * blocker as `errors.project`, and archives or cancels instead (root CLAUDE.md §5).
+	 */
+	static async deleteProject(
+		input: DeleteProject,
+		actor: ReadActor,
+	): Promise<ServiceResult<ProjectDeleted>> {
+		const denied = settlementDenied<ProjectDeleted>(actor, "delete a project");
+		if (denied) return denied;
+
+		const live = await liveWrite<ProjectDeleted>(
+			"deleteProject",
+			actor,
+			input.projectId,
+			"Project deleted.",
+			(a) => deleteProjectRow(a, input),
+		);
+		if (live?.ok) invalidateCatalog();
+		if (live) return live;
+
+		const stub = findProjectDetail(input.projectId);
+		if (!stub) return noSuchProject(input.projectId);
+		return ok(
+			{ slug: input.projectId },
+			{ message: "Project deleted (simulated — nothing was written)." },
 		);
 	}
 	// #endregion

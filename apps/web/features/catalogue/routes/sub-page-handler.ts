@@ -9,7 +9,7 @@ import {
 	parseWorkspaceUrl,
 	type WorkspaceUrlState,
 } from "@projective/types/catalogue";
-import { resolveListing } from "../core/catalogue-ssr.ts";
+import { resolveIntakeAnswers, resolveListing } from "../core/catalogue-ssr.ts";
 import { routeSellerScope } from "../core/seller-scope.ts";
 import { subPageRedirect } from "../core/sub-page-route.ts";
 
@@ -18,6 +18,11 @@ export interface SubPageData {
 	listing: ListingDetail | null;
 	url: WorkspaceUrlState | null;
 	error: string | null;
+	/**
+	 * How many answer sets the listing's buyer questions hold (Decision #780), on `/questions` only;
+	 * 0 elsewhere or when it could not be read.
+	 */
+	answered: number;
 }
 
 const TITLES: Readonly<Record<ListingSubPage, string>> = {
@@ -47,7 +52,7 @@ export function subPageHandler(subPage: ListingSubPage) {
 			const { listing, error } = await resolveListing(ctx.params.id, ctx.url, scope.actor);
 			if (error) {
 				ctx.state.title = "Catalogue · Projective";
-				const data: SubPageData = { listing: null, url: null, error };
+				const data: SubPageData = { listing: null, url: null, error, answered: 0 };
 				return page(data, { status: 503 });
 			}
 			if (!listing) {
@@ -58,10 +63,14 @@ export function subPageHandler(subPage: ListingSubPage) {
 				return new Response(null, { status: 303, headers: { location: elsewhere } });
 			}
 			ctx.state.title = `${TITLES[subPage]} · ${listing.title}`;
+			const answered = subPage === "questions"
+				? await resolveIntakeAnswers(ctx.params.id, ctx.url, scope.actor)
+				: 0;
 			const data: SubPageData = {
 				listing,
 				url: { ...parseWorkspaceUrl(ctx.url), tab: "edit" },
 				error: null,
+				answered,
 			};
 			return page(data);
 		},

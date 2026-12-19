@@ -1762,6 +1762,12 @@ export function setupPatchFrom(input: UpdateProject, base: ProjectSetup): Projec
 				allowedFileKinds: stage.allowedFileKinds ?? base.allowedFileKinds,
 				ndaRequired: stage.ndaRequired !== undefined ? stage.ndaRequired : base.ndaRequired,
 				chainReaction: stage.chainReaction ?? base.chainReaction,
+				// A personal stage (Decision #779) has no price, as the database's guard keeps it.
+				...((stage.personal ?? base.personal) === true
+					? { personal: true, unitPriceCents: null }
+					: stage.personal === false
+					? { personal: false }
+					: {}),
 				// A stage created here is stored, so it gets the address Remove's DELETE names.
 				slug: existing ? base.slug : mintSlug("stage"),
 			};

@@ -28,11 +28,40 @@ behaviour.
   `ListingPlanSkeleton`) is a `SkeletonRegion` shaped like the body, drawn the #697 way: `1em`
   lines inside the real type elements, sized from the store's live draft. The Edit skeleton draws
   the section rail and the first three sections, with their real titles. The questions skeleton
-  draws the real head, the palette (unless intake is locked) and a card for each question, up to
-  three. The plan skeleton draws the summary, the switch row and a card for each session, up to
+  draws the real head, a card for each question, up to three (or the empty state), and the rail of
+  question types. The plan skeleton draws the summary, the switch row and a card for each session, up to
   three. An ongoing booking with no plan gets one hint line instead.
 - **`SubPageLink`** carries `f-client-nav`, because every one points at another of the same
   listing's Edit pages.
+
+## The questions builder
+
+_`apps/web/features/catalogue/components/questions/`, Decisions #525, #780; feature components, not
+roster entries. The rules are `flows/service-creation.md` §1.1._
+
+- **`QuestionsBuilder`** is a canvas and a right rail (`.cat-qb`: `minmax(0, 1fr)` beside a
+  16–20rem rail, one column under the `cat-edit` container's 52rem, the rail after the canvas). The
+  canvas holds only the questions. The rail is one solid `--surface-1` region, sticky under the top
+  bar, holding the question types and the selected question's inspector, separated by a hairline;
+  nothing inside it is boxed. On this page the frame's listing card folds away and the header drops
+  its Card toggle (`bodyPageShown`). The page head (`SubPageHead`'s `actions`, `.cat-sub--builder`)
+  runs the intro full width and puts the status line, Preview, Discard and Save level with the title;
+  Save is the one filled button. A quiet `InlineNotice` says how many answer sets exist once people
+  have answered; it never blocks. The empty canvas is one dashed drop zone with a glyph, a section
+  title, one guidance line and the single call to action, Add your first question.
+- **`QuestionRow`** is a card, because it is dragged and selected (a full border; selection draws
+  `--primary` and tints to `--surface-1`). Its head wraps on a narrow card: the grip, then
+  `.cat-qb__kind`, the glyph, number and answer type as one control on the control plate with a caret,
+  opening the type menu; folded, the wording in the body register; at the end a `size="sm"` Required
+  switch with a meta-register label, fold and Remove. Follow-ups are a branch on a 2px hairline guide,
+  never a nested card.
+- **`QuestionInspector`** sections are space plus a meta-register uppercase head: Required, Guide
+  price (a buyer's questions only), When it is asked (`FollowUpRules`: Ask or Skip, All or Any, one
+  line per rule), Follow-ups, and the moves.
+- **`QuestionsPreview`** is a `Dialog` holding the real answering form (`IntakeFields`).
+- Every button in the builder is opaque: filled, or `outlined` on `--control-plate` (Decision #776),
+  dark and light alike. Press feedback is `transform: scale()` on the tiles and the type control,
+  removed under both reduced-motion channels.
 
 ## `PromoSlot`
 

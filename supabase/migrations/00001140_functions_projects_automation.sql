@@ -58,7 +58,9 @@ BEGIN
                     = 'open_pull'::projects.assignment_routing_mode
                 OR (s.assignment_mode = 'manual'::projects.assignment_routing_mode
                     AND t.pinned_assignee_id = auth.uid()))
-           AND projects.fn_holds_live_seat(t.current_stage_id, auth.uid())
+           -- A personal stage (Decision #779) is the client side's to claim; any other needs a live seat.
+           AND CASE WHEN s.is_personal THEN projects.fn_is_client_side(p_project_id, auth.uid())
+                    ELSE projects.fn_holds_live_seat(t.current_stage_id, auth.uid()) END
            AND projects.fn_stage_is_open(t.current_stage_id)
            AND NOT finance.fn_ticket_has_live_dispute(t.id)
            AND NOT projects.fn_ticket_has_live_fair_exit_window(t.id)
@@ -146,7 +148,7 @@ RETURNS void AS $$
 DECLARE
     v_t record;
 BEGIN
-    SELECT t.description, t.current_assignee_id, t.status, t.project_id INTO v_t
+    SELECT t.description, t.current_assignee_id, t.status, t.project_id, t.current_stage_id INTO v_t
       FROM projects.tickets t WHERE t.id = p_ticket_id FOR UPDATE;
 
     IF NOT FOUND THEN RAISE EXCEPTION 'Ticket % not found.', p_ticket_id; END IF;
@@ -165,8 +167,10 @@ BEGIN
     -- ticket is on a personal project, which only its owner ever holds (Decision #192).
     IF NOT projects.fn_is_personal_project(v_t.project_id) THEN
         PERFORM org.fn_assert_adult(p_assignee_id);
-        -- ...and payable, unless a team holds the stage (Decision #196).
-        IF NOT projects.fn_ticket_assignee_payout_ready(p_ticket_id, p_assignee_id) THEN
+        -- ...and payable, unless a team holds the stage (Decision #196) or the stage is personal and pays
+        -- nobody (Decision #779).
+        IF NOT projects.fn_stage_is_personal(v_t.current_stage_id)
+           AND NOT projects.fn_ticket_assignee_payout_ready(p_ticket_id, p_assignee_id) THEN
             PERFORM finance.fn_assert_payout_ready('freelancer', p_assignee_id);
         END IF;
     END IF;
@@ -287,7 +291,13 @@ BEGIN
         RAISE EXCEPTION 'Only a ticket on a stage set to manual assignment can be assigned to someone.'
             USING ERRCODE = 'check_violation';
     END IF;
-    IF NOT projects.fn_is_personal_project(v_t.project_id)
+    IF projects.fn_stage_is_personal(v_t.current_stage_id) THEN
+        -- A personal stage (Decision #779) is worked by the client side alone.
+        IF NOT projects.fn_is_client_side(v_t.project_id, p_assignee_id) THEN
+            RAISE EXCEPTION 'The client works on this stage themselves, so only someone on the client''s side can be assigned.'
+                USING ERRCODE = 'check_violation';
+        END IF;
+    ELSIF NOT projects.fn_is_personal_project(v_t.project_id)
         AND NOT projects.fn_holds_live_seat(v_t.current_stage_id, p_assignee_id) THEN
         RAISE EXCEPTION 'That person is not hired on this ticket''s stage, so it cannot be assigned to them.'
             USING ERRCODE = 'check_violation';
@@ -516,6 +526,8 @@ BEGIN
          WHERE t.status = 'claimed'::ticket_status
            AND t.claimed_at IS NOT NULL
            AND t.claimed_at < p_now - make_interval(mins => v_minutes)
+           -- The client side's own claim on a personal stage holds no money to give back (Decision #779).
+           AND NOT projects.fn_stage_is_personal(t.current_stage_id)
          ORDER BY t.claimed_at, t.id
          LIMIT GREATEST(COALESCE(p_limit, 200), 1)
            FOR UPDATE OF t SKIP LOCKED

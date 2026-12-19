@@ -17,6 +17,7 @@ import {
 	type WorkspaceUrlState,
 } from "../types/catalogue-types.ts";
 import { flattenRichText } from "@projective/types/richtext";
+import { type IntakeField, intakeListRefusal } from "@projective/types/services";
 import { type PayoutGateDetails, readPayoutGateDetails } from "@projective/types/finance";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { clientNavigate } from "@web/utils/client-nav.ts";
@@ -380,6 +381,8 @@ export function resetWorkspace(): void {
 	cancelTimer();
 	hydratedKey = null;
 	bodyPage = "workspace";
+	bodyPageShown.value = null;
+	heldIntake.value = null;
 	inflight = null;
 	beacon = null;
 	saved.value = null;
@@ -445,6 +448,44 @@ export function retry(): Promise<void> {
 }
 
 /**
+ * The Buyer questions as the builder holds them before its Save (Decision #780), with the listing they
+ * belong to; `null` when it holds nothing unsaved. They live here, outside the draft, so that a swap to
+ * another of the listing's pages keeps them: the builder resumes them, the footer rig says they are
+ * unsaved and can save them, and leaving the site asks first. Auto-save never sends them.
+ */
+export const heldIntake = signal<{ listingId: string; fields: IntakeField[] } | null>(null);
+
+/**
+ * Save questions through the workspace's own save (one patch, its conflict check): the held ones, or
+ * `fields` when given. Resolves to the sentence saying why they were not saved, or `null` once they are.
+ */
+export async function saveIntake(fields?: IntakeField[]): Promise<string | null> {
+	const held = heldIntake.peek();
+	const listing = draft.peek();
+	const next = fields ?? (held && listing && held.listingId === listing.id ? held.fields : null);
+	if (!next || !listing) return null;
+	const refusal = intakeListRefusal(next);
+	if (refusal) return refusal;
+	edit("intake", next);
+	await flush();
+	const state = saveState.peek();
+	if (state === "conflict") return "This listing changed in another tab. Choose which copy to keep.";
+	if (state === "error") {
+		const error = saveError.peek() ?? "Your questions didn't save.";
+		// The refused questions stay with the builder; the draft goes back to the saved ones, so the
+		// rest of the listing still saves and nothing resends them behind the builder's back.
+		const stored = saved.peek()?.intake;
+		if (stored) {
+			edit("intake", stored);
+			await flush();
+		}
+		return error;
+	}
+	heldIntake.value = null;
+	return null;
+}
+
+/**
  * Flush unsaved edits through a beacon as the page is hidden. The beacon's values are remembered,
  * so the 409 its own landing causes on the next save is recognised and retried silently.
  */
@@ -478,8 +519,12 @@ export function hydrateAutoSave(): void {
 	autoSaveEnabled.value = readStored("local", LocalKeys.CATALOGUE_AUTOSAVE) !== "0";
 }
 
-/** Whether leaving now would lose edits: auto-save is off and something is unsaved. */
+/**
+ * Whether leaving now would lose edits: auto-save is off and something is unsaved, or the Buyer
+ * questions builder holds questions its Save has not sent (Decision #780).
+ */
 export function holdsUnsavedEdits(): boolean {
+	if (heldIntake.peek() !== null) return true;
 	const state = saveState.peek();
 	return !autoSaveEnabled.peek() && (state === "dirty" || state === "error");
 }
@@ -693,6 +738,13 @@ let syncing = false;
 /** The listing editor page whose body is on screen. */
 let bodyPage: ListingPage = "workspace";
 
+/**
+ * The same page as a signal, for the frame's islands that outlive a swap: on `/questions` the listing
+ * card folds away and its toggle goes, because the builder draws its own rail (Decision #780). `null`
+ * until a body has mounted, when the frame islands go by the page the server rendered.
+ */
+export const bodyPageShown = signal<ListingPage | null>(null);
+
 /** The panel island says this page's frame carries the workspace panel. */
 export function markPanelMounted(): void {
 	panelMounted = true;
@@ -706,6 +758,7 @@ export function markPanelMounted(): void {
  */
 export function markBodyPage(page: ListingPage): void {
 	bodyPage = page;
+	bodyPageShown.value = page;
 }
 
 function writeLocation(state: WorkspaceUrlState, mode: "push" | "replace"): void {

@@ -4023,10 +4023,12 @@ BEGIN
     -- If no stage remains unsettled, the final escrow has just been released: lift the protected phase
     -- for the whole project (disables the PII filter, unlocks the full file library — the "Contact
     -- Handover", brain.md §Messaging) and notify everyone who took part.
+    -- A personal stage (Decision #779) pays nobody, so it never holds the handover back.
     IF NOT EXISTS (
         SELECT 1 FROM projects.project_stages
         WHERE project_id = p_project_id
             AND archived_at IS NULL
+            AND NOT is_personal
             AND status NOT IN ('paid'::public.stage_status, 'cancelled'::public.stage_status)
     ) THEN
         UPDATE projects.projects

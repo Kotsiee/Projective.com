@@ -499,8 +499,9 @@ the two owner write policies above.)
 
 These policies are why the table exists (Decision #671): the project row is readable by `anon` for an
 active public listing, and the agreement the parties chose is not. No `TO public` policy and no `anon`
-grant (`00002520` revokes all, then grants `authenticated` `SELECT`, `INSERT` on the four written
-columns and `UPDATE` on all but `project_id`). An applicant reads the terms while their application is
+grant (`00002520` revokes all, then grants `authenticated` `SELECT`, `INSERT` on the six written
+columns and `UPDATE` on all but `project_id`; the two acknowledgment columns are written only as
+`save_project_terms` stamps them, Decision #778). An applicant reads the terms while their application is
 `pending`, because applying is agreeing to work under them; a withdrawn or rejected applicant no longer
 can. Writes come from the configuring side through `projects.save_project_terms`, an INVOKER upsert
 that needs both write arms. No `DELETE` policy or grant: a project's terms change and are never

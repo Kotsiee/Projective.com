@@ -21,7 +21,9 @@ There are two primary ways an engagement begins:
   > **An application is a request, too.** Applying records an **application** against one stage —
   > and one staffing role, where the stage lists them — that waits for the client (`pending`,
   > shown as _Awaiting approval_); a freelancer holds at most one pending application per seat, and
-  > cannot apply to their own project or to one that is not taking applications. The client is
+  > cannot apply to their own project or to one that is not taking applications. Where the project
+  > asks screening questions, the applicant answers them in the same step, and the answers ride the
+  > application for the client to read (§Project Creation 2, Decision #779). The client is
   > notified (`application.received`, in the app, by push and by email: in their daily or weekly digest
   > when they take one, otherwise one email per application, Decision #566), and a cover note becomes
   > the opening message of the pair's

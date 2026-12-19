@@ -402,6 +402,7 @@ export function EntityViewPage(
 							stages={project.stages}
 							summary={offerSummaryFor(view)}
 							currency={project.finance.currency ?? "USD"}
+							questions={project.screeningQuestions ?? []}
 						/>
 					)}
 					{offer && !blocked && (

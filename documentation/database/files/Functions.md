@@ -68,7 +68,7 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `fn_open_answer_uses(uuid) → TABLE`                  | `STABLE`   | ✅      | internal (`REVOKE`d)            | The open answers that carry one file, with the seller each reaches (SC13). |
 | `fn_share_answer_files(jsonb, uuid, grantee_kind, uuid, text, uuid) → integer` | `VOLATILE` | ✅ | internal (`REVOKE`d) | Grants the seller each file the answer's author owns (SC13). |
 | `fn_revoke_answer_files(text, uuid) → integer`       | `VOLATILE` | ✅      | internal (`REVOKE`d)            | Revokes, or hands on, the grants one withdrawn answer made (SC13). |
-| `fn_answer_files_trigger()`                          | trigger    | ✅      | trigger only (`REVOKE`d)        | Shares on the way in, revokes on a withdrawal, on the four answer stores (SC13). |
+| `fn_answer_files_trigger()`                          | trigger    | ✅      | trigger only (`REVOKE`d)        | Shares on the way in, revokes on a withdrawal, on the five answer stores (SC13; a project application's screening answers, Decision #779). |
 | `fn_answer_file_in_use(uuid) → boolean`              | `STABLE`   | ✅      | `authenticated` (the guard calls it) | Is one of the caller's own files carried by an open answer? (SC13) |
 | `fn_guard_answer_file_delete()`                      | trigger    | —       | trigger only (`REVOKE`d)        | The owner's own delete of a file an open answer carries is refused (`PS409`, #648 (1c)). |
 | `set_item_access(uuid, file_visibility, boolean, jsonb)` | `VOLATILE` | ✅  | `authenticated` · svc           | The Access tab's one save: tier, member switch, grants.     |
@@ -99,6 +99,7 @@ the reasoning for each `REVOKE` / `GRANT` is in [Policies.md](Policies.md#grants
 | `trg_files_items_guard_answer_file` | `BEFORE UPDATE OF deleted_at ON files.items` — refuses (`PS409`) the owner's own soft delete while an open answer carries the file (SC13, #648 (1c)) | `fn_guard_answer_file_delete` |
 | `trg_quote_requests_answer_files` | `AFTER INSERT OR UPDATE OF status ON marketplace.quote_requests WHEN (answers <> '{}')` — shares a request's files; revokes on `withdrawn` | `fn_answer_files_trigger` |
 | `trg_project_invitations_answer_files` | `AFTER INSERT OR UPDATE OF status ON projects.project_invitations WHEN (answers <> '{}')` — shares a pending invitation's files; revokes on `revoked` | `fn_answer_files_trigger` |
+| `trg_project_applications_answer_files` | `AFTER INSERT OR UPDATE OF status ON projects.project_applications WHEN (screening_answers <> '{}')` — shares an application's screening-answer files with the project's owner; revokes on `rejected` or `withdrawn` (Decision #779) | `fn_answer_files_trigger` |
 | `trg_service_instantiations_answer_files` | `AFTER INSERT ON projects.service_instantiations WHEN (intake_answers <> '{}')` — shares an engagement request's files | `fn_answer_files_trigger` |
 | `trg_cohort_memberships_answer_files` | `AFTER INSERT OR UPDATE OF order_line_id ON projects.cohort_memberships WHEN` a paid, unsponsored seat — shares the files its order line's answers carry | `fn_answer_files_trigger` |
 
@@ -503,6 +504,7 @@ file to them, tagged `source_table` / `source_id`:
 | `projects.project_invitations.answers` | a `pending` invitation is written            | `target_user_id`                                   | `inviter_user_id`           |
 | `projects.service_instantiations.intake_answers` | the request is written (Add to Projects, or a One-Off or Task paid at checkout) | the engagement's team, else its `owner_user_id` | `owner_user_id` |
 | `finance.order_lines.intake_answers` (a session line) | its paid seat (`projects.cohort_memberships`) is written | the session's team, else its owner | the seat's `user_id` |
+| `projects.project_applications.screening_answers` | the application is written (withdrawn on `rejected` or `withdrawn`) | the project's team, else its `owner_user_id` | `applicant_user_id` |
 
 A basket line never reaches anyone. `files.fn_share_answer_files` shares only files the author owns in
 their own library (`owner_type = 'user'`), stored (`source = 'supabase'`) and not deleted, so an id the
@@ -510,7 +512,8 @@ answers name that is somebody else's shares nothing; a live grant already there 
 hand-made one, or one an earlier answer made) is left as it is (`ON CONFLICT … DO NOTHING` on the live
 index). Under #402 the grant opens the file while it is not `private`.
 
-**A withdrawal** (`quote_requests.status` → `withdrawn`, `project_invitations.status` → `revoked`)
+**A withdrawal** (`quote_requests.status` → `withdrawn`, `project_invitations.status` → `revoked`,
+`project_applications.status` → `rejected` or `withdrawn`)
 runs `files.fn_revoke_answer_files`: each live grant that answer made is revoked in the author's name,
 unless another open answer still carries the same file to the same seller, which then takes the grant
 over (its `source_*`). A grant the owner made by hand never follows an answer, and `set_item_access`
@@ -519,7 +522,7 @@ clears `source_*` when the owner changes a grant's role.
 **The delete guard** (`trg_files_items_guard_answer_file`, #648 (1c)). The owner cannot soft-delete a
 file while an open answer carries it (`files.fn_open_answer_uses`): a quote request `sent` or
 `answered`, an invitation `pending`, an instantiated engagement not `completed`, `cancelled` or
-`archived`, a session seat still `active`. `PS409` with the sentence the library shows (`removeAssets`
+`archived`, a session seat still `active`, a project application still `pending` (Decision #779). `PS409` with the sentence the library shows (`removeAssets`
 answers it as a 409). The guard counts only a write the client role makes (`current_user =
 'authenticated'`, read in an invoker trigger), so the account erasure, the retention sweeps and every
 server path pass: an erasure never waits on a request a seller never answers. Its one lookup,

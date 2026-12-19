@@ -259,6 +259,24 @@ not drawn.
   header button, so a disclosure that is a page section keeps the page's outline and the id the page
   focuses, Decision #525.
 
+### `SectionFold`
+
+- One form section's header, shared by project setup and the listing workspace (Decision #779). A
+  **required** section is always open: its title is an `<hN>` (`level` 2–4, default 2) in the
+  section-header register, focusable (`tabindex="-1"`) for a section rail, with `intro` behind a "?".
+  A **secondary** section (`collapsible`) folds behind the same title inside a full-width disclosure
+  button with one chevron at the end (APG accordion: `aria-expanded`, `aria-controls`, the body a
+  labelled `region`); its `intro` opens the body in the meta register. The two kinds differ by the
+  chevron alone.
+- `open` is bindable, so a page that jumps to a folded section opens it first, and a fold whose `id`
+  the address names (`#id`, on load or `hashchange`) opens itself; on arrival, except a back or
+  forward traversal, it also scrolls itself to the top of the view, straight away and again after
+  `load`, because a client navigation that falls back to a full load reloads the address and a
+  reload restores the old scroll position instead of following the `#id`. The body stays
+  mounted and `inert` while folded and opens on a grid-rows transition, an instant jump under both
+  reduced-motion channels. `status` draws a live line under the header (`gate` amber, or `note`).
+  No box: sections separate by spacing (§3.6). `data-*` attributes pass to the section element.
+
 ### `useSnapCarousel`
 
 + **CarouselPager** (the ONE horizontal media carousel engine — the `/[handle]` hero showcase and

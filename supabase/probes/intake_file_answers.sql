@@ -19,6 +19,8 @@
 --   9. An instantiated engagement shares with its owner and holds the file until it is completed.
 --  10. A confirmed session seat shares with the session's owner (a team here) from its order line's
 --      answers, and holds the file until the seat ends.
+--  11. A project application's screening answer shares with the project's owner, holds the file while
+--      the application is pending, and lets it go when the application is rejected (Decision #779).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
@@ -165,9 +167,11 @@ BEGIN
     IF v_bp1 IS NULL OR v_bp1 = v_bp2 OR v_live IS NULL OR v_done IS NULL OR v_team_bp IS NULL OR v_cohort IS NULL THEN
         RAISE EXCEPTION 'PROBE FAIL: no fixture: need a seller with two listings and an active and a completed project, a team listing and a team session cohort (npm run db:reset)';
     END IF;
-    -- The buyer and the stranger: two people who sell none of it and sit in neither team.
+    -- The buyer and the stranger: two people who sell none of it and sit in neither team. The buyer is
+    -- an adult, because case 11 applies to a project and a minor never joins anybody else's.
     SELECT u.user_id INTO v_buyer FROM org.users_public u
      WHERE u.user_id <> v_seller
+       AND NOT org.fn_is_minor(u.user_id)
        AND NOT EXISTS (SELECT 1 FROM org.team_members tm WHERE tm.user_id = u.user_id
                           AND tm.team_id IN (v_team, v_cohort_team))
        AND NOT EXISTS (SELECT 1 FROM projects.cohort_memberships m WHERE m.user_id = u.user_id AND m.cohort_id = v_cohort)
@@ -189,7 +193,7 @@ BEGIN
     PERFORM pg_catalog.set_config('probe.cohort_team', v_cohort_team::text, true);
     PERFORM pg_catalog.set_config('probe.buyer', v_buyer::text, true);
     PERFORM pg_catalog.set_config('probe.stranger', v_stranger::text, true);
-    FOR i IN 1..10 LOOP
+    FOR i IN 1..11 LOOP
         PERFORM pg_catalog.set_config('probe.f' || i, pg_temp.library_file(v_buyer, 'brief-' || i || '.pdf')::text, true);
     END LOOP;
     PERFORM pg_catalog.set_config('probe.fx', pg_temp.library_file(v_stranger, 'theirs.pdf')::text, true);
@@ -394,6 +398,28 @@ BEGIN
     PERFORM pg_temp.ok(pg_temp.buyer_deletes(pg_temp.id('f10')) = 'PS409', '10 and holds the file while the seat runs');
     UPDATE projects.cohort_memberships SET status = 'cancelled', cancelled_at = pg_catalog.now() WHERE id = v_seat;
     PERFORM pg_temp.ok(pg_temp.buyer_deletes(pg_temp.id('f10')) = 'deleted', '10 an ended seat frees it');
+END $$;
+-- #endregion
+
+-- #region 11. A project application (Decision #779)
+DO $$
+DECLARE
+    v_app uuid;
+    v_seller uuid := pg_temp.id('seller');
+BEGIN
+    INSERT INTO projects.project_applications
+        (project_id, applicant_user_id, applicant_type, applicant_profile_id, status, screening_questions,
+         screening_answers)
+    VALUES (pg_temp.id('live'), pg_temp.id('buyer'), 'freelancer', pg_temp.id('buyer'), 'pending',
+            '[{"id":"brief","kind":"file","label":"Brief"}]'::jsonb, pg_temp.answers(pg_temp.id('f11')))
+    RETURNING id INTO v_app;
+    PERFORM pg_temp.ok(pg_temp.grant_of(pg_temp.id('f11'), 'user', v_seller) = 'projects.project_applications:' || v_app,
+        '11 an application''s screening answer grants the project''s owner');
+    PERFORM pg_temp.ok(pg_temp.buyer_deletes(pg_temp.id('f11')) = 'PS409', '11 and holds the file while it is pending');
+    UPDATE projects.project_applications SET status = 'rejected' WHERE id = v_app;
+    PERFORM pg_temp.ok(pg_temp.grant_of(pg_temp.id('f11'), 'user', v_seller) IS NULL
+        AND pg_temp.buyer_deletes(pg_temp.id('f11')) = 'deleted',
+        '11 rejecting it revokes the grant and frees the file');
 END $$;
 -- #endregion
 

@@ -25,7 +25,12 @@ import { resolveListing } from "../explore/listing-source.ts";
 import { buildLiveViewPage } from "../explore/live-view.ts";
 import { resolveSkills } from "../explore/skills.ts";
 import { reembedInBackground } from "../search/embedding-sync.ts";
-import { listingDetail, listListings, ownedListing } from "./live-catalogue.ts";
+import {
+	listingDetail,
+	listingIntakeAnswers,
+	listListings,
+	ownedListing,
+} from "./live-catalogue.ts";
 import { CopyrightBackendService } from "../moderation/CopyrightBackendService.ts";
 import {
 	applyListingMedia,
@@ -120,6 +125,18 @@ export class CatalogueBackendService {
 		return guarded("detail", actor, async (a) => {
 			const listing = await listingDetail(id, a);
 			return listing ? ok({ listing }) : fail(404, { message: "No such listing." });
+		});
+	}
+
+	/**
+	 * How many answer sets a service listing's buyer questions hold (Decision #780), addressed by its
+	 * `svc-` slug: the Buyer questions builder notes that its edits leave those answers as they were.
+	 * 404 when the listing is not the caller's or not a service.
+	 */
+	static intakeAnswers(id: string, actor: ReadActor): Promise<Result<{ answered: number }>> {
+		return guarded("intake-answers", actor, async (a) => {
+			const answered = await listingIntakeAnswers(id, a);
+			return answered === null ? fail(404, { message: "No such listing." }) : ok({ answered });
 		});
 	}
 

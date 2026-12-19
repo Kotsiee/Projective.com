@@ -1,19 +1,11 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import "../../styles/offer.css";
-import {
-	CurrencySelect,
-	InputGroup,
-	InputGroupAddon,
-	NumberInput,
-	SelectButton,
-} from "@projective/ui/fields";
+import { InputGroup, InputGroupAddon, NumberInput, SelectButton } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import { DISPLAY_CURRENCIES } from "@projective/types/finance";
 import {
 	formArchetypeOf,
-	hasBeenPublished,
 	hasVariableSessionLengths,
 	sellsRevisions,
 } from "@projective/types/catalogue";
@@ -24,7 +16,6 @@ import { draft, edit } from "../../core/workspace-store.ts";
 import {
 	askedPrice,
 	chargeHint,
-	currencyOf,
 	minorOf,
 	priceAsk,
 	priceSplitNote,
@@ -45,8 +36,8 @@ const UNIT_HINT_ID = "cat-pricing-unit-hint";
  * PricingSection — the one price the listing's form archetype is sold at (a fixed fee, a Pipeline's
  * baseline ticket, a fee per session or per seat), entered beside its currency in one fused group;
  * the live card in the panel shows the price line, so the section does not repeat it (Decision
- * #525). The currency can change until the listing first goes live; from then on orders and payouts
- * are recorded in it, so it is shown, not edited. A delivery offer prices its revision rounds here
+ * #525). The currency is the seller's account currency, set when the listing is created, and shown
+ * here as the price's fixed prefix and a quiet line, never picked (Decision #779). A delivery offer prices its revision rounds here
  * too, the extra round capped at half the price and lowered with it when the price drops.
  */
 export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
@@ -61,7 +52,6 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 	const ask = priceAsk(archetype, perHour);
 	const asked = askedPrice(listing.pricing, ask.field);
 	const minor = minorOf(asked, listing.currency);
-	const currencyFixed = hasBeenPublished(listing);
 	const extraField = useSignal<number | null>(listing.pricing.extraRevisionPrice);
 
 	const setPrice = (whole: number | null) => {
@@ -115,25 +105,9 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 			<div class="cat-sec__field">
 				<FieldHead label={ask.label} htmlFor={PRICE_ID} hint={ask.hint} hintId={PRICE_HINT_ID} />
 				<InputGroup class="cat-pricing__price" fluid>
-					{currencyFixed
-						? (
-							<InputGroupAddon class="cat-pricing__code" aria-hidden="true">
-								{listing.currency}
-							</InputGroupAddon>
-						)
-						: (
-							<CurrencySelect
-								class="cat-pricing__currency"
-								currencies={DISPLAY_CURRENCIES}
-								value={listing.currency}
-								onValueChange={(code) => {
-									const next = currencyOf(code);
-									if (next && next !== listing.currency) edit("currency", next);
-								}}
-								aria-label="Currency"
-								aria-describedby={CURRENCY_HINT_ID}
-							/>
-						)}
+					<InputGroupAddon class="cat-pricing__code" aria-hidden="true">
+						{listing.currency}
+					</InputGroupAddon>
 					<NumberInput
 						{...MONEY_FIELD}
 						{...moneyDigits(listing.currency)}
@@ -145,11 +119,7 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 						fluid
 					/>
 				</InputGroup>
-				<p class="cat-sec__hint" id={CURRENCY_HINT_ID}>
-					{currencyFixed
-						? `Priced in ${listing.currency}. The currency is fixed once a listing has been published.`
-						: "Every price on this listing is in this currency. It is fixed once the listing is published."}
-				</p>
+				<p class="cat-sec__hint" id={CURRENCY_HINT_ID}>Priced in {listing.currency}.</p>
 				{minor !== null && minor > 0 && (
 					<p class="cat-sec__hint">
 						{priceSplitNote(minor, listing.currency, listing.kind === "product")}

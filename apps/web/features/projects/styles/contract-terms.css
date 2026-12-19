@@ -147,3 +147,38 @@
 .psu-terms__actions {
 	display: contents;
 }
+
+/*
+ * The custom-terms statement (CustomTermsDialog, Decision #778): a lede naming the contract, the
+ * limits as a plain list, and what Projective does not do with the contract in the meta register.
+ * Static content, never boxed (§B.4).
+ */
+.psu-statement__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.psu-statement__lede {
+	margin: 0;
+	color: var(--on-surface);
+	line-height: var(--leading-normal);
+	overflow-wrap: anywhere;
+}
+
+.psu-statement__limits {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding-inline-start: var(--space-5);
+	color: var(--on-surface);
+	line-height: var(--leading-normal);
+}
+
+.psu-statement__meta {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+}

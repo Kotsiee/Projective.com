@@ -1459,7 +1459,14 @@ BEGIN
     -- project access alone would let a freelancer hired on one stage claim, and hold the client's
     -- money for, work on another. A live seat is the claimant's own or an accepted team's they are
     -- an active member of; a released, completed or unfunded seat is not one.
-    IF NOT projects.fn_holds_live_seat(v_stage, v_actor) THEN
+    -- A personal stage (Decision #779) has no roster: its tickets are the client side's to take, and
+    -- nobody else's.
+    IF projects.fn_stage_is_personal(v_stage) THEN
+        IF NOT projects.fn_is_client_side(v_project, v_actor) THEN
+            RAISE EXCEPTION 'The client works on this stage themselves, so its tickets can''t be claimed.'
+                USING ERRCODE = '42501';
+        END IF;
+    ELSIF NOT projects.fn_holds_live_seat(v_stage, v_actor) THEN
         RAISE EXCEPTION 'You are not hired on this ticket''s stage, so you cannot claim it.'
             USING ERRCODE = '42501';
     END IF;

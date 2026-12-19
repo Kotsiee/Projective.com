@@ -209,6 +209,29 @@ tier-4 **Try again**. `ReopenProjectDialog` props: `visible`, `title`, `kind`, `
 `data-project-complete` / `data-project-reopen`, answered by the still-mounted lane island) — moved,
 never shown beside the lane's. Styles: `styles/project-complete.css`. Not a conversion-lane surface.
 
+## `DeleteProjectDialog` and Duplicate project
+
+_`features/projects/components/`, Decision #779._
+
+**Duplicate project** is a kebab item with the `CopyIcon` glyph, no dialog: the lane kebab
+(`SidebarHeader`) and the feed card's menu (`ProjectCard`) post `/api/projects/[id]/duplicate` and
+open the copy, a draft, at `/projects/[slug]`; a refusal is a danger toast. On a draft brief the
+viewer may delete, both menus offer Delete alone, with no Cancel or Archive beside it
+(`deleteReplacesArchive` in `@projective/types/projects`): a draft has no work or hire for them to
+protect, and if the server still keeps it the dialog hands over to them. **Delete project**
+(`--danger`, last) opens `DeleteProjectDialog`, a `Dialog` (`32rem`, `.pdel`) that reads the server's
+verdict on open (`projects.project_deletability`) while a meta "Checking…" line holds the space. A
+deletable project gets a lede ("Deleting **name** removes it for good, with its stages, tickets,
+messages and history. Its files stay in your Files library."), a `FormControl` + `InputText` asking for
+the name (trimmed, any case: `confirmsTitle`; Enter confirms), the meta "This cannot be undone", and **Delete permanently**
+(`danger`), enabled only once the name matches. A blocked one gets the reason as its lede
+(`core/project-delete-model.ts` words it) and, in the commit's place, **Cancel project instead** (when
+the viewer may cancel, handing over to the Cancel dialog above) or **Archive project instead**. A
+failed read is a danger `Message` with a tier-4 **Try again**; a refused delete stays in the dialog as
+a danger `Message`. **Keep project** (secondary) holds initial focus. Props: `open: Signal<boolean>`,
+`slug`, `title`, `canCancel`, `onDeleted(slug, message)`, `onFallback(action)`. Styles:
+`styles/delete-project.css`. Not a conversion-lane surface.
+
 ## The ticket dispute
 
 **The ticket dispute (PROJECTS EX2, Decisions #548, #549): `DisputeCaseDialog` generalised,
@@ -270,20 +293,22 @@ Decline stays. A refusal is an assertive `InlineNotice`; every act re-reads the 
 
 ## `ProjectCreatePricingFields`
 
-_`features/projects/components/`, Decision #195._
+_`features/projects/components/`, Decisions #195, #778._
 
-The Quick-Init create modal's money row: a `CurrencySelect` (`DISPLAY_CURRENCIES`, the set the
-workspace's Rules section offers and the fat service accepts; filterable, fluid) beside an optional
-baseline price `NumberInput` (`MONEY_FIELD`, the currency's own exponent and minor-unit step) whose
-label and hint follow the format (`BASELINE_PRICE_LABEL` / `BASELINE_PRICE_HINT`: a per-ticket rate
-or a whole escrow budget), the label ending "(optional)". Both are `FormControl`s with their hints
-behind the "?" (Decision #305; the currency's says it is fixed to the project), Decision #404. Props
-`format`, `currency`, `amount` (MAJOR units, `null` = unpriced), `onCurrencyChange`,
-`onAmountChange`, `field(key)` (the modal's focus-tracking wrapper, keyed `currency` ·
-`baselineAmountCents` so a server refusal lands on its field), `currencyStatus` / `amountStatus` and
-optional `currencyError` / `amountError`, which replace the hint as an error line. Presentational
-only — the modal owns state and submits the minor amount. Styles: the modal's `pjc__row`
-(`projects/styles/project-create-modal.css`), token-only.
+The Quick-Init create modal's money field: one optional baseline price `NumberInput` (`MONEY_FIELD`,
+the currency's own exponent and minor-unit step) whose label and hint follow the format
+(`BASELINE_PRICE_LABEL` / `BASELINE_PRICE_HINT`: a per-ticket rate or a whole escrow budget), the
+label ending "(optional)", in a `FormControl` with its hint behind the "?" (Decision #305). The
+currency is never a control here (Decision #778): the field's note row states it as meta,
+`createCurrencyLine` ("Priced in GBP, your account currency." or "…, the linked pipeline's
+currency."), read with the field through `aria-describedby`; a price below what it can be funded at
+says that instead. Props `format`, `currency` (the account's, or a linked pipeline's), `currencySource`
+(`account` · `pipeline`), `amount` (MAJOR units, `null` = unpriced), `onAmountChange`,
+`field(key)` (the modal's focus-tracking wrapper, keyed `baselineAmountCents` so a server refusal
+lands on its field), `amountStatus` and optional `amountError`, which replaces the note as an error
+line. Presentational only — the modal owns state and submits the minor amount with the currency.
+Token-only; no styles of its own. Enter in the modal's name field moves to the next field, never
+creates (`form-keys.ts`, which skips a label's "?" hint button as a stop).
 
 ## The ticket modal's create pane, stage rows and footer
 

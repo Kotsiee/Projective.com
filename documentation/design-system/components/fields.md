@@ -286,7 +286,10 @@ reset exempts — Decision #776.
   panel slides back on screen) · any CSS length — and **`panelClass`**, the one hook for styling the
   portalled panel.
 - An option may carry **`description`**, drawn as a second, meta-register line and searched by the
-  filter (typeahead still matches the label). The trigger button paints no focus indicator of its
+  filter (typeahead still matches the label), and an **`icon`** (an `IconName`), drawn before the
+  label in the row and, for the chosen option, in the trigger (Decision #779): the option row that
+  Visibility and Timeline share, never a hyphenated gloss in the label. In a row with an icon the
+  description is a sentence, so it wraps under the title rather than being cut off. The trigger button paints no focus indicator of its
   own — not on focus and not while the arrows walk the open list, focus staying on it under
   `aria-activedescendant` — so the `.ui-field` wrapper's `--fld-focus-bd` border and
   `--fld-focus-glow` are the one indicator, inside a portal too (Decision #415);

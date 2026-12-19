@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { timestamp } from "../comms/common.ts";
 import { HIRE_MESSAGE_MAX } from "./hire.ts";
+import { IntakeAnswersSchema } from "../services/intake.ts";
 
 /**
  * projects.apply — the freelancer-led half of the hiring handshake (PRODUCT_SPEC §The Hiring Process,
@@ -30,6 +31,11 @@ export const ApplyToProjectSchema = z.object({
 	 * team's pool. `null` applies as the signed-in person.
 	 */
 	teamId: z.string().uuid().nullable().default(null),
+	/**
+	 * Answers to the project's screening questions, keyed by question id (Decision #779). Checked by the
+	 * project service against the questions with the listing's own rule (`intakeRefusal`).
+	 */
+	answers: IntakeAnswersSchema.default({}),
 });
 export type ApplyToProject = z.infer<typeof ApplyToProjectSchema>;
 

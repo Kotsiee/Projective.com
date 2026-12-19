@@ -93,11 +93,14 @@ $$;
 -- is deleted (projects.fn_stage_has_history, #163's predicate): such a stage holds no ticket and no
 -- escrow, so there is nothing to settle. A DELETE of any other stage is refused for EVERY role, the table
 -- owner included: delete_stage ARCHIVES it, settling each ticket on it first. The seeds load with
--- session_replication_role = replica, where no trigger fires.
+-- session_replication_role = replica, where no trigger fires. projects.delete_project (Decision #779)
+-- is the one exception: inside it a stage no escrow row names is deleted whatever its history.
 CREATE OR REPLACE FUNCTION projects.fn_stage_delete_cascade()
 RETURNS TRIGGER AS $$
 BEGIN
-    IF projects.fn_stage_has_history(OLD.id) THEN
+    IF projects.fn_stage_has_history(OLD.id)
+       AND NOT (projects.fn_project_being_deleted(OLD.project_id)
+                AND NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.project_stage_id = OLD.id)) THEN
         RAISE EXCEPTION USING
             ERRCODE = '42501',
             MESSAGE = 'This stage has work or money on it, so it is not deleted: archive it instead (delete_stage).',
@@ -1223,7 +1226,15 @@ BEGIN
     -- no money (Decisions #192, #208), so it is not asked.
     SELECT t.current_assignee_id INTO v_assignee
       FROM projects.tickets t WHERE t.id = p_ticket_id;
-    IF v_assignee IS NOT NULL AND NOT projects.fn_is_personal_project(v_project_id)
+    -- A personal next stage (Decision #779) has no seats: the client side carries on there, anyone
+    -- else leaves the ticket open for the client side to claim. It carries no money, so the Chain
+    -- Reaction has nothing to hold and the ticket simply moves on.
+    IF projects.fn_stage_is_personal(v_next) THEN
+        v_chain := true;
+        IF v_assignee IS NOT NULL AND NOT projects.fn_is_client_side(v_project_id, v_assignee) THEN
+            v_unfit := 'personal_stage';
+        END IF;
+    ELSIF v_assignee IS NOT NULL AND NOT projects.fn_is_personal_project(v_project_id)
         AND NOT projects.fn_holds_live_seat(v_next, v_assignee) THEN
         v_unfit := 'no_seat';
     END IF;
@@ -1304,6 +1315,10 @@ BEGIN
         v_outcome := 'chain_off';
     END IF;
 
+    -- Into a personal stage nothing is held (Decision #779): the ticket moved on with no money.
+    IF projects.fn_stage_is_personal(v_next) AND v_outcome = 'chain_held' THEN
+        v_outcome := 'chain_personal';
+    END IF;
     INSERT INTO projects.ticket_history
         (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, changes)
     VALUES
@@ -1324,17 +1339,25 @@ BEGIN
         -- client hears that it needs someone hired there (PM §0.5 #9, Decision #593).
         PERFORM comms.fn_notify(
             v_assignee, 'ticket.chain_unassigned', 'Approved — the next stage is open to claim',
-            format('"%s" moved on to %s. You aren''t hired on that stage, so the ticket is open for someone who is to claim.',
-                   v_title, COALESCE(v_next_name, 'its next stage')),
+            CASE WHEN v_unfit = 'personal_stage'
+                 THEN format('"%s" moved on to %s, which the client works on themselves.',
+                             v_title, COALESCE(v_next_name, 'its next stage'))
+                 ELSE format('"%s" moved on to %s. You aren''t hired on that stage, so the ticket is open for someone who is to claim.',
+                             v_title, COALESCE(v_next_name, 'its next stage')) END,
             'projects.tickets', p_ticket_id,
             jsonb_build_object('stage_id', v_next, 'outcome', v_outcome, 'reason', v_unfit),
             auth.uid(), 'project', v_project_id, NULL, v_href
         );
         IF v_client IS NOT NULL AND v_client IS DISTINCT FROM v_assignee THEN
             PERFORM comms.fn_notify(
-                v_client, 'ticket.chain_unassigned', 'Approved — the next stage needs a freelancer',
-                format('"%s" moved on to %s unassigned: its freelancer isn''t hired on that stage. Anyone hired there can claim it.',
-                       v_title, COALESCE(v_next_name, 'its next stage')),
+                v_client, 'ticket.chain_unassigned',
+                CASE WHEN v_unfit = 'personal_stage' THEN 'Approved — your stage is next'
+                     ELSE 'Approved — the next stage needs a freelancer' END,
+                CASE WHEN v_unfit = 'personal_stage'
+                     THEN format('"%s" moved on to %s, a stage your side works on. Claim it to carry on.',
+                                 v_title, COALESCE(v_next_name, 'its next stage'))
+                     ELSE format('"%s" moved on to %s unassigned: its freelancer isn''t hired on that stage. Anyone hired there can claim it.',
+                                 v_title, COALESCE(v_next_name, 'its next stage')) END,
                 'projects.tickets', p_ticket_id,
                 jsonb_build_object('stage_id', v_next, 'outcome', v_outcome, 'reason', v_unfit,
                                    'previous_assignee_id', v_assignee),
@@ -1342,7 +1365,7 @@ BEGIN
             );
         END IF;
     -- The payee whose work is waiting hears why; a hold already told them they can start.
-    ELSIF v_outcome NOT IN ('chain_held', 'chain_waiting') AND v_assignee IS NOT NULL THEN
+    ELSIF v_outcome NOT IN ('chain_held', 'chain_waiting', 'chain_personal') AND v_assignee IS NOT NULL THEN
         PERFORM comms.fn_notify(
             v_assignee, 'ticket.awaiting_funding', 'Approved — next stage awaits funding',
             format('"%s" moved on to %s. Its escrow isn''t held yet, so work there can''t start until the client funds it.',
@@ -1668,12 +1691,18 @@ $$;
 -- `bind_seat` holder, a published team, two active members, payout-ready shareholders. The proposal is
 -- metered against the team's pool by the insert trigger, exactly as a personal one is metered against
 -- the person's.
+--
+-- `p_answers` answers the project's screening questions (Decision #779), keyed by question id. The
+-- project service checks them against the SSOT's rule first (intakeRefusal); this door keeps only
+-- answers to questions asked, refuses a required unconditional question left blank (22023), masks text
+-- answers in the protected phase as it masks the note, and stores the questions as asked beside them.
 CREATE OR REPLACE FUNCTION projects.apply_to_project(
     p_project text,
     p_stage   text,
     p_role_id uuid DEFAULT NULL,
     p_message text DEFAULT NULL,
-    p_team_id uuid DEFAULT NULL
+    p_team_id uuid DEFAULT NULL,
+    p_answers jsonb DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1692,6 +1721,9 @@ DECLARE
     v_name        text;
     v_username    text;
     v_team_name   text;
+    v_questions   jsonb := '[]'::jsonb;
+    v_answers     jsonb := COALESCE(p_answers, '{}'::jsonb);
+    v_missing     text;
 BEGIN
     IF v_actor IS NULL THEN
         RAISE EXCEPTION 'Sign in to apply to a project.' USING ERRCODE = 'insufficient_privilege';
@@ -1784,15 +1816,49 @@ BEGIN
     -- (Decision #486 (C)), so a freelancer who could not apply anyway is told why first.
     PERFORM reviews.fn_assert_client_trust_consent(v_project.id, v_actor);
 
+    -- Screening answers (Decision #779): only answers to questions asked, every required question that
+    -- always shows answered, text masked like the note while the project is protected.
+    IF jsonb_typeof(v_answers) <> 'object' OR octet_length(v_answers::text) > 65536 THEN
+        RAISE EXCEPTION 'answers: wrong_shape' USING ERRCODE = '22023';
+    END IF;
+    IF jsonb_typeof(v_project.screening_questions) = 'array' THEN
+        v_questions := v_project.screening_questions;
+    END IF;
+    SELECT COALESCE(jsonb_object_agg(a.key, a.value), '{}'::jsonb) INTO v_answers
+      FROM jsonb_each(v_answers) a
+     WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(v_questions) q WHERE q ->> 'id' = a.key);
+    SELECT q ->> 'label' INTO v_missing
+      FROM jsonb_array_elements(v_questions) q
+     WHERE COALESCE((q ->> 'required')::boolean, false)
+       AND COALESCE(q -> 'condition', 'null'::jsonb) = 'null'::jsonb
+       AND (v_answers -> (q ->> 'id') IS NULL
+            OR jsonb_typeof(v_answers -> (q ->> 'id')) = 'null'
+            OR (jsonb_typeof(v_answers -> (q ->> 'id')) = 'string' AND btrim(v_answers ->> (q ->> 'id')) = '')
+            OR (jsonb_typeof(v_answers -> (q ->> 'id')) = 'array' AND jsonb_array_length(v_answers -> (q ->> 'id')) = 0))
+     LIMIT 1;
+    IF v_missing IS NOT NULL THEN
+        RAISE EXCEPTION '% is required.', v_missing USING ERRCODE = '22023';
+    END IF;
+
     IF v_message IS NOT NULL AND projects.is_protected_phase(v_project.id) THEN
         SELECT m.masked INTO v_message FROM comms.mask_pii(v_message) m;
     END IF;
+    IF v_answers <> '{}'::jsonb AND projects.is_protected_phase(v_project.id) THEN
+        SELECT COALESCE(jsonb_object_agg(a.key, CASE
+                   WHEN jsonb_typeof(a.value) = 'string'
+                   THEN to_jsonb((SELECT m.masked FROM comms.mask_pii(a.value #>> '{}') m))
+                   ELSE a.value END), '{}'::jsonb)
+          INTO v_answers
+          FROM jsonb_each(v_answers) a;
+    END IF;
 
     INSERT INTO projects.project_applications
-        (project_id, applicant_user_id, applicant_type, applicant_profile_id, message, status)
+        (project_id, applicant_user_id, applicant_type, applicant_profile_id, message, status,
+         screening_questions, screening_answers)
     VALUES
         (v_project.id, v_actor, CASE WHEN p_team_id IS NULL THEN 'freelancer' ELSE 'team' END,
-         COALESCE(p_team_id, v_actor), v_message, 'pending')
+         COALESCE(p_team_id, v_actor), v_message, 'pending',
+         CASE WHEN v_answers = '{}'::jsonb THEN '[]'::jsonb ELSE v_questions END, v_answers)
     RETURNING id INTO v_app;
 
     INSERT INTO projects.project_application_targets (application_id, target_type, target_id)
@@ -1847,11 +1913,11 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION projects.apply_to_project(text, text, uuid, text, uuid) IS
-'A freelancer applies, as themselves or (p_team_id) on behalf of a team they may bind to work, to a stage (optionally one of its staffing roles) of an active, public or unlisted project. A team must pass projects.fn_assert_team_can_apply (bind_seat, active, two active members, payout-ready). Masks the cover note in the protected phase, records a pending application (metered against the applicant''s proposal allowance by trigger), and notifies the owner (application.received). Project and stage accept a slug or a uuid.';
+COMMENT ON FUNCTION projects.apply_to_project(text, text, uuid, text, uuid, jsonb) IS
+'A freelancer applies, as themselves or (p_team_id) on behalf of a team they may bind to work, to a stage (optionally one of its staffing roles) of an active, public or unlisted project. A team must pass projects.fn_assert_team_can_apply (bind_seat, active, two active members, payout-ready). p_answers answers the project''s screening questions (Decision #779): kept only for questions asked, a required unconditional one must be answered, text masked in the protected phase, stored with the questions as asked. Masks the cover note in the protected phase, records a pending application (metered against the applicant''s proposal allowance by trigger), and notifies the owner (application.received). Project and stage accept a slug or a uuid.';
 
-REVOKE ALL ON FUNCTION projects.apply_to_project(text, text, uuid, text, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION projects.apply_to_project(text, text, uuid, text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.apply_to_project(text, text, uuid, text, uuid, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION projects.apply_to_project(text, text, uuid, text, uuid, jsonb) TO authenticated;
 
 -- #endregion
 
@@ -3481,7 +3547,14 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-    IF projects.fn_is_personal_project(NEW.project_id) THEN
+    -- Whether a stage is personal (Decision #779) is fixed once anything has happened on it: tickets,
+    -- seats, invitations or money were all set up under the other answer.
+    IF TG_OP = 'UPDATE' AND NEW.is_personal IS DISTINCT FROM OLD.is_personal
+       AND projects.fn_stage_has_history(NEW.id) THEN
+        RAISE EXCEPTION 'stage: a stage with work or money on it stays personal or paid as it is'
+            USING ERRCODE = 'PM403';
+    END IF;
+    IF NEW.is_personal OR projects.fn_is_personal_project(NEW.project_id) THEN
         NEW.unit_price_cents := NULL;
         NEW.extra_revision_price_cents := NULL;
         NEW.hire_trigger_active := false;
@@ -3505,6 +3578,16 @@ BEGIN
         ) THEN
             RAISE EXCEPTION 'ticket: only the owner works on a personal project' USING ERRCODE = 'PM403';
         END IF;
+    -- A personal stage of a hired project (Decision #779) is the client side's own work. Judged when
+    -- the holder or the stage changes, so a member who later leaves the business does not freeze
+    -- every other write to a ticket they still hold.
+    ELSIF NEW.current_assignee_id IS NOT NULL
+          AND (TG_OP = 'INSERT'
+               OR NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id
+               OR NEW.current_stage_id IS DISTINCT FROM OLD.current_stage_id)
+          AND projects.fn_stage_is_personal(NEW.current_stage_id)
+          AND NOT projects.fn_is_client_side(NEW.project_id, NEW.current_assignee_id) THEN
+        RAISE EXCEPTION 'ticket: only the client side works a personal stage' USING ERRCODE = 'PM403';
     END IF;
     RETURN NEW;
 END;
@@ -3531,6 +3614,11 @@ BEGIN
         RAISE EXCEPTION 'project: a personal project has no members, hiring or payments'
             USING ERRCODE = 'PM403';
     END IF;
+    -- ...and nobody is hired onto a personal stage of a hired project (Decision #779).
+    IF v_row ? 'project_stage_id'
+       AND projects.fn_stage_is_personal((v_row ->> 'project_stage_id')::uuid) THEN
+        RAISE EXCEPTION 'stage: a personal stage has no hiring or payments' USING ERRCODE = 'PM403';
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -3552,6 +3640,101 @@ BEGIN
             USING ERRCODE = 'PM403';
     END IF;
     RETURN NEW;
+END;
+$$;
+
+-- Personal stages of a hired project (Decision #779). A stage marked `is_personal` is work the client
+-- side does itself: no price, no escrow, no service fee and no commission, no freelancer hired onto it.
+-- The rules ride the same triggers as a personal project, plus these helpers:
+--   * fn_stage_is_personal — the one predicate every money and hiring door asks of a stage.
+--   * fn_is_client_side — who may hold a ticket there: the client person (a seller-owned service's
+--     buyer, never its seller, Decision #427) or an active member of the paying business; the same
+--     people projects.can_review_project admits, asked of any person rather than the caller.
+--   * fn_settle_personal_stage_if_done — a personal stage has nothing to approve or pay, so it settles
+--     by itself once no open ticket stands on it or runs through it, opens the stages waiting on it,
+--     and completes the engagement when it was the last unsettled stage. trg_ticket_settles_personal_stage
+--     asks it whenever a ticket leaves a personal stage or closes on one, whichever door moved it.
+
+CREATE OR REPLACE FUNCTION projects.fn_stage_is_personal(p_stage uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((SELECT s.is_personal FROM projects.project_stages s WHERE s.id = p_stage), false);
+$$;
+
+CREATE OR REPLACE FUNCTION projects.fn_is_client_side(p_project uuid, p_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p_user IS NOT NULL AND EXISTS (
+        SELECT 1 FROM projects.projects p
+         WHERE p.id = p_project
+           AND (COALESCE(p.client_user_id, p.owner_user_id) = p_user
+                OR (p.client_business_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM org.business_members bm
+                     WHERE bm.business_id = p.client_business_id
+                       AND bm.user_id = p_user AND bm.status = 'active')))
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION projects.fn_settle_personal_stage_if_done(p_stage uuid, p_actor uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project uuid;
+    v_status public.stage_status;
+BEGIN
+    SELECT ps.project_id, ps.status INTO v_project, v_status
+      FROM projects.project_stages ps
+     WHERE ps.id = p_stage AND ps.is_personal AND ps.archived_at IS NULL
+       FOR UPDATE;
+    IF v_project IS NULL OR v_status IN ('paid'::public.stage_status, 'cancelled'::public.stage_status) THEN
+        RETURN false;
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM projects.tickets t
+         WHERE t.project_id = v_project
+           AND t.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)
+           AND (t.current_stage_id = p_stage
+                OR EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(COALESCE(t.required_stages, '[]'::jsonb)) e
+                            WHERE pg_catalog.lower(e ->> 'stage_id') = p_stage::text))
+    ) THEN
+        RETURN false;
+    END IF;
+    UPDATE projects.project_stages
+       SET status = 'paid'::public.stage_status, completed_at = now()
+     WHERE id = p_stage;
+    PERFORM projects.fn_open_due_dependants(p_stage, p_actor);
+    PERFORM projects.fn_complete_project(v_project, p_actor, 'Every stage settled', true);
+    RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION projects.trg_ticket_settles_personal_stage()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF OLD.current_stage_id IS NOT NULL AND projects.fn_stage_is_personal(OLD.current_stage_id) THEN
+        PERFORM projects.fn_settle_personal_stage_if_done(OLD.current_stage_id, auth.uid());
+    END IF;
+    IF NEW.current_stage_id IS NOT NULL AND NEW.current_stage_id IS DISTINCT FROM OLD.current_stage_id
+       AND NEW.status IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)
+       AND projects.fn_stage_is_personal(NEW.current_stage_id) THEN
+        PERFORM projects.fn_settle_personal_stage_if_done(NEW.current_stage_id, auth.uid());
+    END IF;
+    RETURN NULL;
 END;
 $$;
 -- #endregion
@@ -3707,6 +3890,16 @@ COMMENT ON FUNCTION projects.save_project_brief (uuid, uuid, jsonb, timestamptz)
 -- PDF the caller can read (files.fn_can_read), so nobody can point their engagement at another
 -- person's file by guessing its id. Only the keys present in the patch change; choosing the standard
 -- terms clears the document in the same statement (ck_project_terms_document).
+--
+-- The custom-terms acknowledgment (Decision #778): attaching a document, or replacing one, needs
+-- `contract_acknowledged: true` in the same patch, the client having confirmed that a custom
+-- contract cannot override the law that applies, Projective's Terms and Escrow Terms, human rights
+-- or working-time and labour standards. The door stamps who and when (auth.uid(), now()) then, and
+-- also for a document already in place with no stamp (one attached before the statement existed, or
+-- whose stamp was cleared). A repeat save with the flag never re-stamps, because the form sends its
+-- whole rules object on every save; `false` changes nothing. The stamp is cleared when the document
+-- goes or the project returns to the standard terms. Publishing reads it (the service's
+-- contractPublishRefusal), not this door.
 CREATE OR REPLACE FUNCTION projects.save_project_terms(p_project_id uuid, p_patch jsonb)
 RETURNS void
 LANGUAGE plpgsql
@@ -3719,17 +3912,28 @@ DECLARE
     v_doc uuid;
     v_mime text;
     v_archived timestamptz;
+    v_held projects.project_terms%ROWTYPE;
+    v_source text;
+    v_next_doc uuid;
+    v_confirmed boolean;
+    v_ack_at timestamptz;
+    v_ack_by uuid;
 BEGIN
     IF pg_catalog.jsonb_typeof(v_patch) IS DISTINCT FROM 'object' OR v_patch = '{}'::jsonb THEN
         RAISE EXCEPTION 'Contract: a change needs a non-empty object.' USING ERRCODE = 'invalid_parameter_value';
     END IF;
     IF EXISTS (
         SELECT 1 FROM pg_catalog.jsonb_object_keys(v_patch) AS k (key)
-         WHERE k.key NOT IN ('contract_source', 'contract_document_id', 'contract_addendum')
+         WHERE k.key NOT IN ('contract_source', 'contract_document_id', 'contract_addendum', 'contract_acknowledged')
     ) THEN
-        RAISE EXCEPTION 'Contract: only the agreement, its document and the additional terms can change here.'
+        RAISE EXCEPTION 'Contract: only the agreement, its document, the additional terms and the acknowledgment can change here.'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
+    IF v_patch ? 'contract_acknowledged'
+       AND pg_catalog.jsonb_typeof(v_patch -> 'contract_acknowledged') IS DISTINCT FROM 'boolean' THEN
+        RAISE EXCEPTION 'Contract: the acknowledgment is true or false.' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    v_confirmed := COALESCE(v_patch -> 'contract_acknowledged' = 'true'::jsonb, false);
     IF NOT projects.can_edit_project_details (p_project_id) THEN
         RAISE EXCEPTION 'not_written' USING ERRCODE = 'PW403';
     END IF;
@@ -3750,27 +3954,109 @@ BEGIN
         END IF;
     END IF;
 
-    INSERT INTO projects.project_terms AS t (project_id, contract_source, contract_document_id, contract_addendum)
-    VALUES (
-        p_project_id,
-        COALESCE(v_patch ->> 'contract_source', 'platform'),
-        CASE WHEN v_patch ->> 'contract_source' = 'platform' THEN NULL ELSE v_doc END,
-        NULLIF(pg_catalog.btrim(v_patch ->> 'contract_addendum'), '')
-    )
-    ON CONFLICT (project_id) DO UPDATE
-       SET contract_source = CASE WHEN v_patch ? 'contract_source'
-                                  THEN EXCLUDED.contract_source ELSE t.contract_source END,
-           contract_document_id = CASE WHEN v_patch ->> 'contract_source' = 'platform' THEN NULL
-                                       WHEN v_patch ? 'contract_document_id' THEN EXCLUDED.contract_document_id
-                                       ELSE t.contract_document_id END,
-           contract_addendum = CASE WHEN v_patch ? 'contract_addendum'
-                                    THEN EXCLUDED.contract_addendum ELSE t.contract_addendum END,
-           updated_at = pg_catalog.now();
+    -- What the row holds after this save, read first so the acknowledgment can follow the document.
+    -- No row yet reads as the standard terms with nothing attached and nothing confirmed.
+    SELECT * INTO v_held FROM projects.project_terms t WHERE t.project_id = p_project_id;
+    v_source := COALESCE(v_patch ->> 'contract_source', v_held.contract_source, 'platform');
+    v_next_doc := CASE WHEN v_patch ->> 'contract_source' = 'platform' THEN NULL
+                       WHEN v_patch ? 'contract_document_id' THEN v_doc
+                       ELSE v_held.contract_document_id END;
+
+    IF v_source IS DISTINCT FROM 'custom' OR v_next_doc IS NULL THEN
+        v_ack_at := NULL;
+        v_ack_by := NULL;
+    ELSIF v_next_doc IS DISTINCT FROM v_held.contract_document_id OR v_held.contract_acknowledged_at IS NULL THEN
+        IF NOT v_confirmed THEN
+            IF v_next_doc IS DISTINCT FROM v_held.contract_document_id THEN
+                RAISE EXCEPTION 'Confirm the custom-terms statement before attaching your contract.'
+                    USING ERRCODE = 'invalid_parameter_value';
+            END IF;
+            -- A document already in place with no stamp stays unconfirmed until the client confirms;
+            -- publishing refuses it meanwhile.
+            v_ack_at := NULL;
+            v_ack_by := NULL;
+        ELSE
+            IF auth.uid() IS NULL THEN
+                RAISE EXCEPTION 'Contract: the custom-terms statement is confirmed by a signed-in person.'
+                    USING ERRCODE = 'insufficient_privilege';
+            END IF;
+            v_ack_at := pg_catalog.now();
+            v_ack_by := auth.uid();
+        END IF;
+    ELSE
+        v_ack_at := v_held.contract_acknowledged_at;
+        v_ack_by := v_held.contract_acknowledged_by;
+    END IF;
+
+    -- An insert for the first save and an update after it, never INSERT ... ON CONFLICT: an upsert's
+    -- proposed row meets the table's CHECKs and BEFORE INSERT triggers (the acknowledgment guard
+    -- below) before the conflict turns it into an update, so a kept stamp would be judged as a new
+    -- one. Two first saves of one project at once leave the second refused 23505, and the form saves
+    -- one at a time.
+    IF v_held.project_id IS NULL THEN
+        INSERT INTO projects.project_terms (
+            project_id, contract_source, contract_document_id, contract_addendum,
+            contract_acknowledged_at, contract_acknowledged_by
+        )
+        VALUES (
+            p_project_id,
+            v_source,
+            v_next_doc,
+            NULLIF(pg_catalog.btrim(v_patch ->> 'contract_addendum'), ''),
+            v_ack_at,
+            v_ack_by
+        );
+    ELSE
+        UPDATE projects.project_terms t
+           SET contract_source = v_source,
+               contract_document_id = v_next_doc,
+               contract_addendum = CASE WHEN v_patch ? 'contract_addendum'
+                                        THEN NULLIF(pg_catalog.btrim(v_patch ->> 'contract_addendum'), '')
+                                        ELSE t.contract_addendum END,
+               contract_acknowledged_at = v_ack_at,
+               contract_acknowledged_by = v_ack_by,
+               updated_at = pg_catalog.now()
+         WHERE t.project_id = p_project_id;
+    END IF;
 END;
 $$;
 
 COMMENT ON FUNCTION projects.save_project_terms (uuid, jsonb) IS
-'The one writer of projects.project_terms (Decision #671): upserts which agreement governs an engagement (platform | custom), the custom contract PDF and the addendum, changing only the keys present in p_patch. SECURITY INVOKER (RLS: projects.can_edit_project_details); refuses an archived project and a document the caller cannot read (files.fn_can_read) or that is not a PDF. Called through projects.apply_write_batch. Escrow, payouts and Fair Exit never read it.';
+'The one writer of projects.project_terms (Decision #671): upserts which agreement governs an engagement (platform | custom), the custom contract PDF and the addendum, changing only the keys present in p_patch. Attaching or replacing a custom document needs contract_acknowledged: true in the same patch (Decision #778); the door stamps contract_acknowledged_at/_by then, or for a document in place with no stamp, never re-stamps a repeat save, and clears the stamp when the document goes or the standard terms return. SECURITY INVOKER (RLS: projects.can_edit_project_details); refuses an archived project and a document the caller cannot read (files.fn_can_read) or that is not a PDF. Called through projects.apply_write_batch. Escrow, payouts and Fair Exit never read it.';
+
+-- The acknowledgment's own guard (Decision #778). The table's column grants let the configuring side
+-- write the row directly as well as through the door above, so a client's write (anon or
+-- authenticated) that sets a stamp, changes one, or changes the document under one must be the
+-- caller confirming now: `contract_acknowledged_by = auth.uid()` and `contract_acknowledged_at =
+-- now()`. Nobody records a confirmation for someone else, backdates one, or carries one over to a
+-- document it was not made for. A row with no document is left alone (a stamp beside nothing is
+-- never read as confirmed, and removing the file nulls the document through the foreign key), and
+-- so are the service role and the owner, which seed and repair.
+CREATE OR REPLACE FUNCTION projects.tg_project_terms_acknowledgment_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF current_user IN ('anon', 'authenticated')
+       AND NEW.contract_document_id IS NOT NULL
+       AND NEW.contract_acknowledged_at IS NOT NULL
+       AND (TG_OP = 'INSERT'
+            OR NEW.contract_acknowledged_at IS DISTINCT FROM OLD.contract_acknowledged_at
+            OR NEW.contract_acknowledged_by IS DISTINCT FROM OLD.contract_acknowledged_by
+            OR NEW.contract_document_id IS DISTINCT FROM OLD.contract_document_id)
+       AND (NEW.contract_acknowledged_by IS DISTINCT FROM auth.uid()
+            OR NEW.contract_acknowledged_at IS DISTINCT FROM pg_catalog.now())
+    THEN
+        RAISE EXCEPTION 'Contract: the custom-terms statement is confirmed by the person confirming it, when they do.'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION projects.tg_project_terms_acknowledgment_guard () IS
+'BEFORE INSERT OR UPDATE on projects.project_terms (Decision #778): a client write that sets or changes the custom-terms acknowledgment, or changes the document under one, must stamp the caller (auth.uid()) at now(); else 42501. Rows with no document, the service role and the owner pass.';
 -- #endregion
 
 CREATE OR REPLACE FUNCTION projects.apply_write_batch(p_ops jsonb)
@@ -4306,7 +4592,7 @@ DECLARE
     v_detail text;
     v_user uuid;
 BEGIN
-    SELECT ps.id, ps.project_id, ps.name, ps.chain_reaction, ps.opened_at, ps.archived_at
+    SELECT ps.id, ps.project_id, ps.name, ps.chain_reaction, ps.opened_at, ps.archived_at, ps.is_personal
       INTO s
       FROM projects.project_stages ps
      WHERE ps.id = p_stage_id
@@ -4319,7 +4605,9 @@ BEGIN
 
     UPDATE projects.project_stages SET opened_at = COALESCE(p_at, pg_catalog.now()) WHERE id = p_stage_id;
 
-    IF NOT projects.fn_is_personal_project(s.project_id) AND COALESCE(s.chain_reaction, true) THEN
+    -- A personal project or a personal stage (Decisions #192, #779) has nothing to fund.
+    IF NOT projects.fn_is_personal_project(s.project_id) AND NOT s.is_personal
+       AND COALESCE(s.chain_reaction, true) THEN
         FOR t IN
             SELECT tk.id
               FROM projects.tickets tk

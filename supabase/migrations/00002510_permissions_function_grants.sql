@@ -93,7 +93,7 @@ REVOKE ALL ON FUNCTION projects.fn_ticket_attachment_count () FROM PUBLIC, anon,
 -- Granted beside their functions in 00001130 too, but those run before the region at the top of this
 -- file resets every grant, so they are restated here. Each is a door the app calls with the user's
 -- JWT, and each resolves the caller from auth.uid().
-GRANT EXECUTE ON FUNCTION projects.apply_to_project (text, text, uuid, text, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION projects.apply_to_project (text, text, uuid, text, uuid, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.invite_to_project (uuid, uuid, uuid, text, text, bigint, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.respond_to_project_invitation (uuid, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.remove_project_member (uuid, uuid, uuid) TO authenticated;
@@ -2005,6 +2005,16 @@ REVOKE ALL ON FUNCTION projects.complete_project (uuid, text) FROM PUBLIC, anon,
 GRANT EXECUTE ON FUNCTION projects.complete_project (uuid, text) TO authenticated;
 REVOKE ALL ON FUNCTION projects.reopen_project (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION projects.reopen_project (uuid, text) TO authenticated;
+-- Duplicating and deleting a project (Decision #779): each door checks the owner itself; the blocker
+-- and the deletion flag are theirs alone.
+REVOKE ALL ON FUNCTION projects.duplicate_project (uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.duplicate_project (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.project_deletability (uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.project_deletability (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.delete_project (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.delete_project (uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_project_delete_blocker (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_project_being_deleted (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_complete_project (uuid, uuid, text, boolean) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_project_complete_blocked (uuid) FROM PUBLIC, anon, authenticated, service_role;
 
@@ -3588,6 +3598,16 @@ REVOKE ALL ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) FROM PUBLIC,
 GRANT EXECUTE ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) TO service_role;
 REVOKE ALL ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean, uuid) TO service_role;
+
+-- The buyer questions' history (Decision #780): the count and the version read are internal to the
+-- trigger and the definers; the builder's note reads its own listing's count.
+REVOKE ALL ON FUNCTION marketplace.fn_intake_answer_count (uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_intake_answer_count (uuid, timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_intake_fields_at (uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_intake_fields_at (uuid, timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.trg_intake_revision () FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION catalogue.get_listing_intake_answers (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION catalogue.get_listing_intake_answers (uuid) TO authenticated, service_role;
 -- #endregion
 
 -- #region Promoted placements (00001176, 00001178; Decisions #454, #770)

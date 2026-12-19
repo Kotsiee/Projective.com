@@ -54,6 +54,9 @@ function normalisedRules(setup: ProjectSetup): ProjectRules {
 		contractSource: rules.contractSource ?? "platform",
 		contractDocumentId: rules.contractSource === "custom" ? rules.contractDocumentId ?? null : null,
 		contractAddendum: rules.contractAddendum?.trim() ? rules.contractAddendum : null,
+		// Confirmed only beside the custom document it was confirmed for (Decision #778).
+		contractAcknowledged: rules.contractSource === "custom" && Boolean(rules.contractDocumentId) &&
+			rules.contractAcknowledged === true,
 		allowDeadlineBonuses: setup.format !== "session" && rules.allowDeadlineBonuses,
 	};
 }

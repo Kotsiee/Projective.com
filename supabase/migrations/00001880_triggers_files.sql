@@ -124,6 +124,13 @@ CREATE TRIGGER trg_project_invitations_answer_files
     FOR EACH ROW WHEN (NEW.answers <> '{}'::jsonb)
     EXECUTE FUNCTION files.fn_answer_files_trigger ();
 
+-- An application's screening answers (Decision #779) share on the way in and revoke on a rejection or
+-- withdrawal.
+CREATE TRIGGER trg_project_applications_answer_files
+    AFTER INSERT OR UPDATE OF status ON projects.project_applications
+    FOR EACH ROW WHEN (NEW.screening_answers <> '{}'::jsonb)
+    EXECUTE FUNCTION files.fn_answer_files_trigger ();
+
 CREATE TRIGGER trg_service_instantiations_answer_files
     AFTER INSERT ON projects.service_instantiations
     FOR EACH ROW WHEN (NEW.intake_answers <> '{}'::jsonb)

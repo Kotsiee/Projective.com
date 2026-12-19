@@ -105,7 +105,13 @@ anchors `psu-<key>`), so the form and its side nav cannot disagree. In render or
 | `stages` — Stages / Milestones | a staged run (`stageListVisible`); headed by `STAGE_SECTION_LABEL` — "Stages" on a pipeline, "Milestones" on a one-off | The per-stage editor (§4 Stages) |
 | `roles` — Team roles | `structure === 'single_task'`, instead of `stages` | Named roles for a stage-less engagement |
 | `attachments` — Attachments | always | Reference files |
-| `rules` — Terms & visibility | always | Visibility on publish · Timeline preset (only when `timelinePresetApplies`) · Locations · Languages · **Advanced options**: NDA · Currency · Ownership · Portfolio rights · deadline bonus (pipeline only) |
+| `rules` — Terms & visibility | always | Visibility on publish · Timeline preset (only when `timelinePresetApplies`), both `TermChoice` option rows (icon · title · one line, `VISIBILITY_CHOICES` / `TIMELINE_CHOICES`, Decision #779) · Locations · Languages |
+| `questions` — Screening questions | not personal; **folds** | A summary of the questions asked and a link to `/projects/[projectSlug]/questions`, the question builder (Decision #779) |
+| `advanced` — Advanced settings | not personal; **folds** | The currency as a `Note` (never a picker) · NDA · Auto-funding · Ownership · Portfolio rights · deadline bonus (pipeline only) |
+
+Every section header is the shared `SectionFold` (Decision #779). A section the ladder can ask for
+stays open; the optional ones in `FOLDED_SETUP_SECTIONS` fold behind the same header with a chevron,
+and open when the address names them (`#psu-questions`).
 
 **Saving.** The client state machine is `apps/web/features/projects/core/setup-state.ts` (the working
 copy and baseline live in its leaf `setup-store.ts`). Every local edit is folded through
@@ -380,7 +386,8 @@ only. Timing controls render only when `stageTimingApplies` (a staged run with m
 | :-- | :-- | :-- | :-- |
 | Name | `name` | `name` | 1–120; a blank name is a save blocker |
 | Scope | `description` | `description` + `description_text` | Max 8000; both halves written |
-| Price | `unitPriceCents` | `unit_price_cents` | Minor units, `CHECK (IS NULL OR >= 0)`; per ticket on a pipeline, the whole fee on a one-off; `null` = unpriced. Frozen per stage once a provider joins it (`lockedStagePriceIds`). §4.5 |
+| Price | `unitPriceCents` | `unit_price_cents` | Minor units, `CHECK (IS NULL OR >= 0)`; per ticket on a pipeline, the whole fee on a one-off; `null` = unpriced. Frozen per stage once a provider joins it (`lockedStagePriceIds`). Set in the row, or by the Total per ticket split (`SetupStageSplit`, `core/stage-split.ts`), which writes each stage a fixed amount, never a share. §4.5 |
+| Personal | `personal` | `is_personal` | `NOT NULL DEFAULT false` (Decision #779). Client-worked: the triggers null its prices and refuse a freelancer on it; never asked for a price (`pricedStages`). Fixed once anything has happened on it |
 | Delivery | `milestone` | `milestone` | Free text ≤ 240 (`MILESTONE_MAX`), column `NOT NULL DEFAULT ''` |
 | Required skills | `skills` | `skills text[]` | ≤ 10 (`MAX_STAGE_SKILLS`), each trimmed, 1–60 |
 | Task list | `tasks` (`StageTaskSchema`) | `default_tasks` (jsonb) | ≤ 50, each 1–240 chars; an empty step is a save blocker. Labels only — the checklist a ticket raised against the stage is seeded from |
@@ -440,9 +447,11 @@ send that payload. `nda_override` in particular stores intent and enforces nothi
 | Portfolio rights | `portfolioDisplayRights` | `portfolio_display_rights` | `allowed \| forbidden \| embargoed` |
 | Deadline bonus | `allowDeadlineBonuses` | `allow_deadline_bonuses` | Pipeline only — §4.4 |
 
-**Not collected:** `screening_questions` (`jsonb`) exists and is written by no surface; a future
-screening step lands there rather than in a new column. `target_project_start_date` likewise exists
-on the project with no control.
+**Screening questions** (Decision #779): `screeningQuestions` (`IntakeFieldsSchema`, at most 12) is
+written to `screening_questions` (`ck_projects_screening_questions`: an array or NULL) from the
+questions page, through the same `PATCH /api/projects/:slug` with its own `expectedUpdatedAt`. The
+questions are brief copy, so a save screens them with the description. **Not collected:**
+`target_project_start_date` exists on the project with no control.
 
 #### 4.3 The NDA pair
 
@@ -498,9 +507,10 @@ Preview toggle.
 - **The ladder** — `setupSteps` / `setupCompleteness` / `previewReady` / `outstandingSteps`, keyed by
   `ProjectSetupStepKey`, in `packages/types/projects/setup.ts`. Seven rows: Title · Project type ·
   Description · Pricing · Stages-or-Team roles · Rules · Publish. **Required:** Title, Project type
-  (done from creation), Pricing (`pricingSatisfied` — every price the shape collects, or the project
-  budget on a role-staffed engagement), and the staffing row. The staffing row is Stages (done once a
-  stage exists, or at once on a stage-less shape) everywhere except `single_task`, where it is Team
+  (done from creation), Pricing (`pricingSatisfied` — every price the shape collects, a personal
+  stage never asked, or the project budget on a role-staffed engagement), and the staffing row. The
+  staffing row is Stages (done once a stage exists and every stage has a scope, `stagesScoped`,
+  Decision #779; at once on a stage-less shape) everywhere except `single_task`, where it is Team
   roles — **optional** on a one-off without milestones (`teamRolesRequired`), so a Task has three
   required rows. Description, Rules and Publish never gate. The percentage is rounded once, at the
   one place it is computed, so the bar's `aria-valuenow`, its visible `NN%` and its geometry are the

@@ -65,8 +65,8 @@ function PaletteTile(
 
 /**
  * QuestionPalette — the question types a seller drags onto the canvas, or presses to add at the
- * end, each with its glyph (Decision #525). Disabled once the list is full, and absent while the
- * questions are locked by publishing.
+ * end, each with its glyph (Decision #525). It heads the builder's right rail (Decision #780) and is
+ * disabled once the list is full; a published listing's questions stay editable, so it never goes.
  */
 export function QuestionPalette(
 	props: { full: boolean; onAdd: (kind: IntakeFieldKind) => void },

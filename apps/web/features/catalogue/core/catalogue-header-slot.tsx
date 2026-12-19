@@ -5,6 +5,7 @@ import CatalogueHeader from "../islands/CatalogueHeader.island.tsx";
 import ListingHeader from "../islands/ListingHeader.island.tsx";
 import { consoleParamsOf, resolveCataloguePage, resolveListing } from "./catalogue-ssr.ts";
 import { pathSellerScope } from "./seller-scope.ts";
+import { listingPageOf } from "./listing-nav.ts";
 import {
 	isListingSlug,
 	parseConsoleUrl,
@@ -54,6 +55,7 @@ export async function catalogueHeaderFor(
 				serviceType={listing.serviceType}
 				missing={publishReadiness(listing).missing}
 				url={parseWorkspaceUrl(url)}
+				page={listingPageOf(url.pathname)?.page ?? "workspace"}
 			/>
 		);
 	}

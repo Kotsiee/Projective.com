@@ -17,7 +17,9 @@ import { goToSection } from "../components/edit/EditSectionFrame.tsx";
 import { firstMissingSection, readinessItems } from "../core/readiness-items.ts";
 import { type StatusMeta, statusMeta } from "../core/catalogue-model.ts";
 import { WorkspaceService } from "../core/WorkspaceService.ts";
+import type { ListingPage } from "../core/listing-nav.ts";
 import {
+	bodyPageShown,
 	draft,
 	readiness,
 	setWorkspaceUrl,
@@ -53,6 +55,8 @@ export interface ListingHeaderProps {
 	missing: readonly string[];
 	/** The workspace URL state the server resolved. */
 	url: WorkspaceUrlState;
+	/** The listing page the server rendered the band for; a swap moves it (`bodyPageShown`). */
+	page?: ListingPage;
 }
 
 const TAB_ICONS: Readonly<Record<WorkspaceTab, IconName>> = {
@@ -112,7 +116,9 @@ export default function ListingHeader(props: ListingHeaderProps): JSX.Element {
 	const title = live?.title ?? props.title;
 	const meta = statusMeta(live?.status ?? props.status);
 	const url = ready ? workspaceUrl.value : props.url;
-	const inspector = workspacePanelOf(url) === "inspector";
+	// The Buyer questions builder draws its own rail where the card stood (Decision #780).
+	const page = bodyPageShown.value ?? props.page ?? "workspace";
+	const inspector = workspacePanelOf(url) === "inspector" && page !== "questions";
 	const panelOpen = docked ? contextPanelDocked.value : contextDrawerOpen.value;
 	const status = live?.status ?? props.status;
 	const missing = (ready ? readiness.value?.missing : null) ?? props.missing;

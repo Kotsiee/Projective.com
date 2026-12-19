@@ -1,7 +1,7 @@
-import { hasBeenPublished, type ListingDetail } from "@projective/types/catalogue";
 import {
 	conditionAnswers,
 	conditionSources,
+	INTAKE_EXTRA_RULES_MAX,
 	INTAKE_FIELDS_MAX,
 	type IntakeCondition,
 	intakeConditionRefusal,
@@ -9,6 +9,7 @@ import {
 	type IntakeFieldKind,
 	IntakeFieldsSchema,
 	type IntakeOption,
+	type IntakeRule,
 	isMultiChoice,
 	MULTI_CHOICE_KINDS,
 	SINGLE_CHOICE_KINDS,
@@ -18,7 +19,8 @@ import {
  * intake-model — the pure rules under the Buyer questions builder (flows/service-creation.md §1.1): fresh
  * questions with ids unique in the list, kind changes that keep the question answerable, option
  * editing, the seller-side inverse of `intakeRefusal` (a question a buyer could never answer is
- * refused here, not at purchase), and the lock a published listing puts on its question ids.
+ * refused here, not at purchase), branches, follow-up rules, reordering and the unsaved-changes test.
+ * A published listing's questions stay editable (Decision #780).
  */
 
 // #region Vocabulary
@@ -368,40 +370,41 @@ export function firstLine(number: Pick<IntakeField, "defaultValue" | "min">): nu
 /** How a number follow-up is drawn: above a figure, below one, or between two. */
 export type RangeMode = "above" | "below" | "between";
 
-/** The mode a range condition is in. */
-export function rangeMode(condition: Pick<IntakeCondition, "greaterThan" | "lessThan">): RangeMode {
+/** The mode a range rule is in. */
+export function rangeMode(condition: Pick<IntakeRule, "greaterThan" | "lessThan">): RangeMode {
 	if (condition.greaterThan !== undefined && condition.lessThan !== undefined) return "between";
 	return condition.lessThan !== undefined ? "below" : "above";
 }
 
 /**
- * The condition redrawn in `mode`, keeping its figures where it can: a range always runs low to high,
- * so Between opens one `step` (else 1) above its lower figure.
+ * A rule (or a condition's first rule) redrawn in `mode`, keeping its figures where it can and every
+ * other key as it was: a range always runs low to high, so Between opens one `step` (else 1) above
+ * its lower figure.
  */
-export function withRangeMode(
-	condition: IntakeCondition,
+export function withRangeMode<R extends IntakeRule>(
+	condition: R,
 	mode: RangeMode,
 	parent: Pick<IntakeField, "defaultValue" | "min" | "step">,
-): IntakeCondition {
+): R {
 	const low = condition.greaterThan ?? condition.lessThan ?? firstLine(parent);
-	const { fieldId, effect } = condition;
-	if (mode === "above") return { fieldId, effect, greaterThan: low };
-	if (mode === "below") return { fieldId, effect, lessThan: condition.lessThan ?? low };
+	const { greaterThan: _above, lessThan: _below, anyOf: _answers, ...rest } = condition;
+	if (mode === "above") return { ...rest, greaterThan: low } as R;
+	if (mode === "below") return { ...rest, lessThan: condition.lessThan ?? low } as R;
 	const high = condition.lessThan !== undefined && condition.lessThan > low
 		? condition.lessThan
 		: low + (parent.step ?? 1);
-	return { fieldId, effect, greaterThan: low, lessThan: high };
+	return { ...rest, greaterThan: low, lessThan: high } as R;
 }
 
 /**
  * The condition with one of its figures moved, or the condition unchanged when the move would turn
  * the range around (a lower figure at or above the higher one).
  */
-export function withRangeFigure(
-	condition: IntakeCondition,
+export function withRangeFigure<R extends IntakeRule>(
+	condition: R,
 	side: "greaterThan" | "lessThan",
 	value: number,
-): IntakeCondition {
+): R {
 	const next = { ...condition, [side]: value };
 	if (
 		next.greaterThan !== undefined && next.lessThan !== undefined &&
@@ -437,15 +440,93 @@ export function intakeSummary(fields: readonly IntakeField[]): string[] {
 }
 // #endregion
 
-// #region Publish lock
-export { intakeLockRefusal } from "@projective/types/services";
+// #region Follow-up rules (Decision #780)
+/** The earlier questions a follow-up's rule may read: every yes/no, choice or number above it. */
+export function ruleSources(fields: readonly IntakeField[], id: string): IntakeField[] {
+	const ordered = toBranchOrder(fields);
+	const at = ordered.findIndex((f) => f.id === id);
+	return at < 0 ? [] : conditionSources(ordered.slice(0, at)).filter(canBeFollowed);
+}
 
 /**
- * Whether a listing's question ids are fixed: once it has been live, answers are stored under them
- * on every basket line and invitation, so a renamed or removed id would orphan them. It stays fixed
- * after a pause, an archive or a restore to draft, as `save_listing` holds it.
+ * A new rule on `source`, drawn as a fresh follow-up is: on its first answer, or, for a number, above
+ * its starting value ({@link firstLine}).
  */
-export function intakeLocked(listing: Pick<ListingDetail, "publishedAt">): boolean {
-	return hasBeenPublished(listing);
+export function newRule(source: IntakeField): IntakeRule {
+	return source.kind === "number"
+		? { fieldId: source.id, greaterThan: firstLine(source) }
+		: { fieldId: source.id, anyOf: [conditionAnswers(source)[0].value] };
+}
+
+/** The condition with one more rule, on `source`; unchanged once it holds the most it may. */
+export function withRuleAdded(condition: IntakeCondition, source: IntakeField): IntakeCondition {
+	const also = condition.also ?? [];
+	if (also.length >= INTAKE_EXTRA_RULES_MAX) return condition;
+	return { ...condition, also: [...also, newRule(source)] };
+}
+
+/** The condition with extra rule `index` replaced by `rule`. */
+export function withRuleChanged(
+	condition: IntakeCondition,
+	index: number,
+	rule: IntakeRule,
+): IntakeCondition {
+	return { ...condition, also: (condition.also ?? []).map((r, i) => (i === index ? rule : r)) };
+}
+
+/** The condition without extra rule `index`. With the last one gone, so is how they combined. */
+export function withRuleRemoved(condition: IntakeCondition, index: number): IntakeCondition {
+	const also = (condition.also ?? []).filter((_, i) => i !== index);
+	if (also.length > 0) return { ...condition, also };
+	const { also: _also, match: _match, ...rest } = condition;
+	return rest;
+}
+// #endregion
+
+// #region Reordering (Decision #780)
+/** The sibling a branch steps past, one place up or down, or `null` at either end of its list. */
+export function siblingStep(
+	fields: readonly IntakeField[],
+	id: string,
+	direction: "up" | "down",
+): string | null {
+	const nodes = intakeNodes(toBranchOrder(fields));
+	const me = nodes.find((n) => n.field.id === id);
+	if (!me) return null;
+	const siblings = nodes.filter((n) => n.parentId === me.parentId);
+	const at = siblings.indexOf(me);
+	return siblings[direction === "up" ? at - 1 : at + 1]?.field.id ?? null;
+}
+
+/** The list with question `id`'s branch one place up or down among its siblings. */
+export function stepBranch(
+	fields: readonly IntakeField[],
+	id: string,
+	direction: "up" | "down",
+): IntakeField[] {
+	const target = siblingStep(fields, id, direction);
+	return target ? moveBranch(fields, id, target) : toBranchOrder(fields);
+}
+// #endregion
+
+// #region Saving (Decision #780)
+/** A value with its object keys sorted and its `undefined` keys dropped, as JSON. */
+function canonical(value: unknown): string {
+	return JSON.stringify(value, (_key, v: unknown) => {
+		if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+		return Object.fromEntries(
+			Object.entries(v as Record<string, unknown>)
+				.filter(([, x]) => x !== undefined)
+				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+		);
+	});
+}
+
+/**
+ * Whether two question lists say the same thing, whatever order the database stored each question's
+ * keys in: the builder's "unsaved changes" test, since the questions save by hand.
+ */
+export function sameIntake(a: readonly IntakeField[], b: readonly IntakeField[]): boolean {
+	return a.length === b.length && a.every((field, i) => canonical(field) === canonical(b[i]));
 }
 // #endregion

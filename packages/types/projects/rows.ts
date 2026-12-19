@@ -124,6 +124,11 @@ export const ProjectStageRowSchema = z
 		allowedFileCategories: z.array(FileCategory).nullable(),
 		allowedFileExtensions: z.array(z.string()),
 		unitPriceCents: priceCents.nullable(),
+		/**
+		 * A personal stage (Decision #779): the client side's own work, with no price, escrow, fee or
+		 * commission and nobody hired onto it. Fixed once the stage has history.
+		 */
+		isPersonal: z.boolean(),
 		createCategory: CreateCategory.nullable(),
 		milestone: z.string(),
 		startTriggerType: StageStartTrigger,

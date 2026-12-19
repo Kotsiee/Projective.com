@@ -372,6 +372,8 @@ export { ListItem } from "./components/ListItem.tsx";
 export type { ListItemProps } from "./components/ListItem.tsx";
 export { Accordion, AccordionTab } from "./islands/Accordion.tsx";
 export type { AccordionProps, AccordionTabModel, AccordionTabProps } from "./islands/Accordion.tsx";
+export { SectionFold } from "./islands/SectionFold.tsx";
+export type { SectionFoldLevel, SectionFoldProps } from "./islands/SectionFold.tsx";
 // #endregion
 
 // #region Editorial (DocumentLayout · Prose · ContentRenderer · TOC · ReadingProgress)

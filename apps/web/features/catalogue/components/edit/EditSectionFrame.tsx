@@ -1,24 +1,24 @@
 import type { ComponentChildren, JSX } from "preact";
 import { type Signal, signal } from "@preact/signals";
-import { Accordion, AccordionTab, motionReduced } from "@projective/ui/display";
-import { HintPopover } from "@projective/ui/feedback";
+import { motionReduced, SectionFold } from "@projective/ui/display";
 import { COLLAPSED_SECTIONS, type EditSection } from "@projective/types/catalogue";
 import { SECTION_LABELS, sectionHeadingId } from "../../core/workspace-model.ts";
 import { setWorkspaceUrl, workspaceUrl } from "../../core/workspace-store.ts";
 
-const FOLDS = new Map<EditSection, Signal<number>>();
+const FOLDS = new Map<EditSection, Signal<boolean>>();
 
-function foldOf(section: EditSection): Signal<number> {
+/** The open state of a folded section, kept outside the frame so a jump from anywhere can open it. */
+function foldOf(section: EditSection): Signal<boolean> {
 	let fold = FOLDS.get(section);
 	if (!fold) {
-		fold = signal(-1);
+		fold = signal(false);
 		FOLDS.set(section, fold);
 	}
 	return fold;
 }
 
 function unfold(section: EditSection): void {
-	if (COLLAPSED_SECTIONS.includes(section)) foldOf(section).value = 0;
+	if (COLLAPSED_SECTIONS.includes(section)) foldOf(section).value = true;
 }
 
 /** Props for {@link EditSectionFrame}. */
@@ -77,62 +77,30 @@ export function goToSection(section: EditSection): void {
 }
 
 /**
- * EditSectionFrame — one Edit section: a `<section>` named by its heading, in the section-header
- * register, separated from its neighbours by spacing alone (no box, §3.6). What the section decides
- * sits behind a "?" beside the heading and describes the section (Decision #305). The heading takes focus
- * (`tabindex="-1"`) when `?section=` or the section rail brings the section into view.
+ * EditSectionFrame — one Edit section, drawn by the shared `SectionFold` (Decision #779) so a listing's
+ * sections and a project's carry one header: the section-header register, separated from their
+ * neighbours by spacing alone (no box, §3.6). What the section decides sits behind a "?" beside the
+ * heading (Decision #305). The heading takes focus (`tabindex="-1"`) when `?section=` or the section
+ * rail brings the section into view.
  *
- * A section in `COLLAPSED_SECTIONS` (SEO & reach, Decision #525) is a flush `Accordion` whose `h2`
- * header button is the heading. A "?" cannot sit inside that button, so its intro opens the panel
- * instead, in the meta register.
+ * A section in `COLLAPSED_SECTIONS` (SEO & reach, Decision #525) folds behind the same header with the
+ * chevron at the end; its open state is a module signal, so a jump to it opens it first. Its header is
+ * a button that cannot hold a "?", so its intro opens the body in the meta register.
  */
 export function EditSectionFrame(props: EditSectionFrameProps): JSX.Element {
-	const headingId = sectionHeadingId(props.section);
-	const introId = props.intro ? `${sectionDomId(props.section)}-intro` : undefined;
-	if (COLLAPSED_SECTIONS.includes(props.section)) {
-		return (
-			<section
-				class="cat-sec"
-				id={sectionDomId(props.section)}
-				data-section={props.section}
-				aria-labelledby={headingId}
-			>
-				<Accordion
-					class="cat-sec__fold"
-					variant="flush"
-					headingLevel={2}
-					activeIndex={foldOf(props.section)}
-				>
-					<AccordionTab header={SECTION_LABELS[props.section]} headerId={headingId}>
-						<div class="cat-sec__body">
-							{props.intro && <p class="cat-sec__lede">{props.intro}</p>}
-							{props.children}
-						</div>
-					</AccordionTab>
-				</Accordion>
-			</section>
-		);
-	}
+	const collapsible = COLLAPSED_SECTIONS.includes(props.section);
 	return (
-		<section
-			class="cat-sec"
+		<SectionFold
 			id={sectionDomId(props.section)}
+			headingId={sectionHeadingId(props.section)}
 			data-section={props.section}
-			aria-labelledby={headingId}
-			aria-describedby={introId}
+			class="cat-sec"
+			title={SECTION_LABELS[props.section]}
+			intro={props.intro}
+			collapsible={collapsible}
+			open={collapsible ? foldOf(props.section) : undefined}
 		>
-			<header class="cat-sec__head">
-				<h2 class="cat-sec__title" id={headingId} tabIndex={-1}>
-					{SECTION_LABELS[props.section]}
-				</h2>
-				{props.intro && (
-					<HintPopover label={`About ${SECTION_LABELS[props.section].toLowerCase()}`}>
-						{props.intro}
-					</HintPopover>
-				)}
-				{props.intro && <span id={introId} class="ui-visually-hidden">{props.intro}</span>}
-			</header>
-			<div class="cat-sec__body">{props.children}</div>
-		</section>
+			{props.children}
+		</SectionFold>
 	);
 }

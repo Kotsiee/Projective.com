@@ -278,7 +278,7 @@ more:
 | :-- | :-- |
 | **Title** | Required, at least 3 characters. Long enough to be a name, short enough not to be a brief. |
 | **Project type** | **Task**, **One-Off** or **Pipeline** — three types, stored as two formats (see below). |
-| **Currency** | Seeded from the viewer's display preference, then **fixed to the project**. |
+| **Currency** | Not asked (Decision #778): the account's own currency (its country's), or the linked pipeline's when the modal opens from one, stated in one line under the baseline, then **fixed to the project**. |
 | **Baseline** | ONE price: a pipeline's default ticket rate, or a one-off's escrow budget. Optional. |
 
 On submit the backend mints the row as `status = 'draft'`, `visibility = 'unlisted'` and provisions
@@ -331,7 +331,7 @@ say "Starts when <stage> completes", then "Opens <date>" once the day is known.
 
 A stepper would impose an order on decisions that have none, and would hide from the client how
 much is left. The setup ladder measures progress instead, and its **required** subset (title, type,
-pricing, one staffing answer) is the narrower gate that opens Publish — so a project can read well
+pricing, one staffing answer, and a scope on every stage) is the narrower gate that opens Publish — so a project can read well
 short of 100% and still be published. Preview is never gated: the client may see the brief as
 freelancers will at any point of the draft, and the preview names the required steps still open,
 without blocking (Decision #777).
@@ -360,7 +360,9 @@ as a different editor. In order:
   the client approves that stage's work; the **base price** the client set; the **service fees**
   (3.5% of each stage, at most £50, how many stages reach the cap); and the total. Every figure
   already includes the fee (`finance-model.md` §1.1).
-- **Each stage** on a vertical escrow timeline with its price and when its money is held.
+- **Each stage** on a vertical escrow timeline with its price and when its money is held. A personal
+  stage (Decision #779) keeps its place and reads "Personal · no payment" with no figure; no line of
+  What you pay counts it.
 - **Fees**. The payee is released each price less the stage commission (12%, 10%, then 8% as work with
   the same client adds up, at least £1 a stage), truncated to the minor unit. Card processing is
   stated as covered by Projective: it is never passed to the client or the freelancer, so it offers
@@ -378,16 +380,36 @@ From 1280px the panel is docked in the frame's right panel, whose toggle in the 
 (the frame remembers the choice); below that the same toggle opens it as a drawer. A personal
 project, having no money, has no panel.
 
-**One-press stage structures** (Decision #671). Above the stages the client may type one total and
-press a structure — **Single delivery** (100%), **Kickoff and delivery** (50 / 50) or **Three
-stages** (30 / 40 / 30) — or **Split total evenly** across the stages already there. A structure
-reshapes the list in place: it renames, reprices and appends, and never removes a stage (removing
-one has its own guard, §Stage Management 3), so a longer list is refused with the number to remove
-first. A stage the client has named keeps its name; only a default name takes the structure's. A
-split truncates each part and gives the remainder to the last stage, so the parts always add back to
-the total typed. A price frozen by an onboarded seat (§Stage Management 4) is never rewritten: a
-structure or split that would change one is refused with that reason. Every stage stays editable
-afterwards.
+**Pricing the stages** (Decision #779, replacing #671's one-press structures). Each stage carries
+one fixed price per ticket, in the project's own currency, which is set when the project is created
+and never switched in the editor. The client prices the stages one by one, or types a **Total per
+ticket** and divides it across the priced stages with one slider whose handles mark each stage's
+share; the client may also mix the two, pricing some stages by hand and splitting the rest. Whatever
+the route, each stage stores its own amount, never a percentage, so the total is only a way to set
+them. A split truncates each part and gives the remainder to the last stage, so the parts always add
+back to the total. A price frozen by an onboarded seat (§Stage Management 4) is never rewritten. **Every
+stage needs a scope** to publish, and every stage but a personal one a price.
+
+**Personal stages** (Decision #779, owner ruling "Client-worked, no money"). A stage may be marked
+**Personal**: work the client side does itself inside a hired project (gathering material, an
+internal review, a sign-off). It carries no price, no escrow, no service fee and no commission; only
+the client person or a member of the paying business claims or is given its tickets, and no
+freelancer is hired, invited or seated on it. It settles by itself once its tickets are done and
+counts as settled when the engagement completes. Whether a stage is personal is fixed once anything
+has happened on it. A personal **project** (Decision #192) stays what it is: one person, no money.
+
+**Templates** (Decision #779). Whole-project templates, applied to the whole project and then edited
+per instance, are planned; the setup has the place for them but ships none.
+
+**Screening questions** (Decision #779, owner ruling "Whole loop"). The client may ask freelancers
+questions before they apply, built with the same question builder as a listing's buyer questions
+(text, choices, yes/no, numbers, dates, files; follow-ups asked only when an earlier answer calls for
+them), on the project's own Screening questions page. An applicant answers them in the apply dialog;
+a required question must be answered to apply. The answers ride the application, beside the
+questions as they were asked, so a later edit never changes what an applicant answered. The client
+reads them on the application in Members → Requests. A file an applicant attaches is shared with the
+client while the application is open and withdrawn if it is declined or withdrawn. The questions are
+public brief copy and are screened as the brief is.
 
 **The agreement the work is offered under** (Decision #671). A **Contract** section chooses which
 agreement governs the engagement:
@@ -404,6 +426,18 @@ agreement governs the engagement:
   Projective's Escrow Terms, and every surface that shows a custom contract states this as a fact.
   Whether the Terms should also carry an express precedence clause is a question for counsel
   (Decision #671).
+- **The custom-terms statement** (Decision #778). Before a custom contract is attached, the client
+  is shown what it cannot override: the law that applies to both sides (including rights neither can
+  sign away), Projective's Terms of Service and Escrow Terms, human rights, and working-time,
+  minimum-pay and other labour standards. The statement says that Projective does not review,
+  approve or certify the contract and gives no legal advice. Confirming it attaches the file, and
+  Projective records **who confirmed it and when**, against that document: replacing the file asks
+  again, and removing it or returning to the standard agreement clears the record. **A project on a
+  custom contract cannot be published until its statement is confirmed**, which also covers a
+  contract attached before the statement existed. The wording is counsel's to approve.
+
+The agreements are one list of full-width rows, the chosen one ticked, so another kind of agreement
+can join it as one more row once counsel has approved its wording.
 
 Either may carry **additional terms** in the client's own words (at most 4,000 characters), shown in
 the preview and flagged on the panel as "+ Custom addendum". The panel's footer names the agreement
@@ -486,6 +520,24 @@ and the file stays in its owner's library.
   from a ticket.
 
 Who reads a ticket's files: its assignee, its client side, and anyone on the project. A stranger reading a public listing never sees them.
+
+### 4. Duplicating and deleting a project
+
+**Duplicate project** (Decision #779). Anyone who may edit a project may copy it into a new draft of
+their own, from the project's card or its menu. The copy carries the brief, the terms, every live
+stage with its scope, price, roles and dependencies, the reference files the client attached and the
+screening questions. It carries nobody: no client, member, hire, application, ticket or message. It
+is a draft, not listed, titled "… (copy)"; a personal project's copy stays personal. A bought service
+is not copied.
+
+**Delete project** (Decision #779, owner ruling "Delete all of it"). A project nobody else has been
+part of may be deleted for good: a personal project, a draft, or a project with no money, no hire,
+no applicant and no review on it. The owner types the project's name to confirm, and the project
+goes with its stages, tickets, their history and its messages; nothing can bring it back. Files stay
+in their owners' own libraries. A project with any money, hire, applicant or review, or a bought
+service, is never deleted: the same dialog says why and offers **Cancel** (when money or work must
+settle, §Escrow) or **Archive** in its place. This is the one exception to "nothing is hard-deleted"
+(PRODUCT_MANAGEMENT §5.4).
 
 ---
 

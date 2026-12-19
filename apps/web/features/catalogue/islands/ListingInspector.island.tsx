@@ -15,6 +15,7 @@ import { ReadinessList } from "../components/inspector/ReadinessList.tsx";
 import { PromotionPanel } from "../components/inspector/PromotionPanel.tsx";
 import ClientDrawer from "./ClientDrawer.island.tsx";
 import {
+	bodyPageShown,
 	cardItem,
 	draft,
 	markPanelMounted,
@@ -24,6 +25,7 @@ import {
 	workspaceUrl,
 } from "../core/workspace-store.ts";
 import { INSPECTOR_ID, workspacePanelOf } from "../core/workspace-model.ts";
+import type { ListingPage } from "../core/listing-nav.ts";
 import {
 	CONTEXT_PANEL_INFLOW_QUERY,
 	contextDrawerOpen,
@@ -42,6 +44,8 @@ export interface ListingInspectorProps {
 	readiness: PublishReadiness;
 	/** The workspace URL state the server resolved. */
 	url: WorkspaceUrlState;
+	/** The listing page the server rendered the frame for; a swap moves it (`bodyPageShown`). */
+	page?: ListingPage;
 }
 
 /**
@@ -50,14 +54,16 @@ export interface ListingInspectorProps {
  * chosen buyer (which brings its own docked body and slide-over). From
  * 1280px it docks in the frame and the header's Card button opens and closes it; below that the
  * same body slides over in a drawer. On a tab with no panel (Analytics, or Clients with nobody
- * chosen) it folds the docked column away for this page, and gives it back when the seller returns.
+ * chosen), and on the Buyer questions builder, which draws its own rail (Decision #780), it folds the
+ * docked column away for this page, and gives it back when the seller returns.
  */
 export default function ListingInspector(props: ListingInspectorProps): JSX.Element {
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
 	const folded = useRef<boolean | null>(null);
 	const ready = workspaceReady.value;
 	const url = ready ? workspaceUrl.value : props.url;
-	const panel = workspacePanelOf(url);
+	const page = bodyPageShown.value ?? props.page ?? "workspace";
+	const panel = page === "questions" ? null : workspacePanelOf(url);
 
 	useEffect(() => {
 		markPanelMounted();

@@ -1,5 +1,6 @@
 import type { DateValue, Option } from "@projective/ui/fields";
-import { currencyExponent } from "@projective/types/finance";
+import type { IconName } from "@projective/ui/icons";
+import { countryCodeOf, countryNameOf, currencyExponent } from "@projective/types/finance";
 import { FileKind } from "@projective/types/files";
 import {
 	DEADLINE_BONUS_FUNDED,
@@ -36,10 +37,47 @@ import type {
  * a member added to the schema fails to compile here instead of quietly rendering a dropdown that is
  * missing one of its own values.
  */
+/**
+ * One choice of a term, as a structured option row (Decision #779): a glyph, a short title and one
+ * line saying what it does. Never a hyphenated "Title — explanation" string, which a trigger then
+ * truncates mid-sentence and a screen reader reads as one run-on name.
+ */
+export interface SetupChoice {
+	title: string;
+	description: string;
+	icon: IconName;
+}
+
+/** Turn an exhaustive choice map into `Select` options that draw as icon + title + description rows. */
+export function choiceOptions<K extends string>(choices: Record<K, SetupChoice>): Option[] {
+	return (Object.keys(choices) as K[]).map((value) => ({
+		value,
+		label: choices[value].title,
+		description: choices[value].description,
+		icon: choices[value].icon,
+	}));
+}
+
+/** Who can find and open the project once it is published. */
+export const VISIBILITY_CHOICES: Record<ProjectVisibility, SetupChoice> = {
+	public: { title: "Public", description: "Listed on Explore for anyone to find.", icon: "globe" },
+	invite_only: {
+		title: "Invite only",
+		description: "Only people you invite can open it.",
+		icon: "lock",
+	},
+	unlisted: {
+		title: "Unlisted",
+		description: "Anyone with the link can open it. Never listed.",
+		icon: "link",
+	},
+};
+
+/** The plain title of each visibility, for a line that names it without its description. */
 export const VISIBILITY_LABEL: Record<ProjectVisibility, string> = {
-	public: "Public — listed on Explore",
-	invite_only: "Invite only — reachable by invitation",
-	unlisted: "Unlisted — reachable by link",
+	public: VISIBILITY_CHOICES.public.title,
+	invite_only: VISIBILITY_CHOICES.invite_only.title,
+	unlisted: VISIBILITY_CHOICES.unlisted.title,
 };
 
 export const IP_LABEL: Record<IpOwnershipMode, string> = {
@@ -55,11 +93,28 @@ export const PORTFOLIO_LABEL: Record<PortfolioDisplayRights, string> = {
 	embargoed: "May be shown after an embargo",
 };
 
-export const TIMELINE_LABEL: Record<TimelinePreset, string> = {
-	sequential: "Sequential — one after another",
-	simultaneous: "Simultaneous — all at once",
-	staggered: "Staggered — overlapping starts",
-	custom: "Custom",
+/** How the stages run against one another. */
+export const TIMELINE_CHOICES: Record<TimelinePreset, SetupChoice> = {
+	sequential: {
+		title: "Sequential",
+		description: "Each stage starts when the one before it ends.",
+		icon: "timeline",
+	},
+	simultaneous: {
+		title: "Simultaneous",
+		description: "Every stage starts at once.",
+		icon: "stages",
+	},
+	staggered: {
+		title: "Staggered",
+		description: "Stages overlap, each starting before the last ends.",
+		icon: "timeline-cascade",
+	},
+	custom: {
+		title: "Custom",
+		description: "You set when each stage starts.",
+		icon: "settings",
+	},
 };
 
 const FILE_KIND_LABEL: Record<string, string> = {
@@ -223,7 +278,14 @@ export const FILE_KIND_OPTIONS: Option[] = FileKind.options.map((kind) => ({
  * and "ES" typed into three projects are three requirements that never meet the same person. A fixed
  * vocabulary is what makes the restriction mean anything, and an empty selection stays the legitimate
  * answer "anywhere" / "any language" rather than an omission.
+ *
+ * Both lists read A–Z (Decision #778), so a name is found where the alphabet puts it rather than where
+ * a region or a guess at popularity did. The owner's own country and language are SUGGESTED first by
+ * {@link locationOptionsFor} and {@link languageOptionsFor}, never selected: a restriction narrows who
+ * can apply, so it stays a choice the owner makes.
  */
+const byLabel = (a: Option, b: Option): number => a.label.localeCompare(b.label, "en");
+
 export const LANGUAGE_OPTIONS: Option[] = [
 	"English",
 	"Spanish",
@@ -251,34 +313,136 @@ export const LANGUAGE_OPTIONS: Option[] = [
 	"Finnish",
 	"Hebrew",
 	"Swahili",
-].map((v) => ({ value: v, label: v }));
+].map((v) => ({ value: v, label: v })).sort(byLabel);
 
+/** The heading over the countries, and over the one region a project can be restricted to. */
+const COUNTRIES_GROUP = "Countries";
+const REGIONS_GROUP = "Regions";
+
+/**
+ * Every place a project can be restricted to: the countries A–Z, then the regions. A stored value is
+ * the country's name as the canonical list spells it (`COUNTRIES`), so a suggested country outside
+ * this list still meets the same spelling.
+ */
 export const LOCATION_OPTIONS: Option[] = [
-	{ value: "United Kingdom", label: "United Kingdom", group: "Europe" },
-	{ value: "Ireland", label: "Ireland", group: "Europe" },
-	{ value: "Germany", label: "Germany", group: "Europe" },
-	{ value: "France", label: "France", group: "Europe" },
-	{ value: "Spain", label: "Spain", group: "Europe" },
-	{ value: "Portugal", label: "Portugal", group: "Europe" },
-	{ value: "Italy", label: "Italy", group: "Europe" },
-	{ value: "Netherlands", label: "Netherlands", group: "Europe" },
-	{ value: "Poland", label: "Poland", group: "Europe" },
-	{ value: "European Union", label: "Anywhere in the EU", group: "Europe" },
-	{ value: "United States", label: "United States", group: "Americas" },
-	{ value: "Canada", label: "Canada", group: "Americas" },
-	{ value: "Mexico", label: "Mexico", group: "Americas" },
-	{ value: "Brazil", label: "Brazil", group: "Americas" },
-	{ value: "Argentina", label: "Argentina", group: "Americas" },
-	{ value: "India", label: "India", group: "Asia-Pacific" },
-	{ value: "Singapore", label: "Singapore", group: "Asia-Pacific" },
-	{ value: "Japan", label: "Japan", group: "Asia-Pacific" },
-	{ value: "Australia", label: "Australia", group: "Asia-Pacific" },
-	{ value: "New Zealand", label: "New Zealand", group: "Asia-Pacific" },
-	{ value: "United Arab Emirates", label: "United Arab Emirates", group: "Middle East & Africa" },
-	{ value: "South Africa", label: "South Africa", group: "Middle East & Africa" },
-	{ value: "Nigeria", label: "Nigeria", group: "Middle East & Africa" },
-	{ value: "Kenya", label: "Kenya", group: "Middle East & Africa" },
+	...[
+		"Argentina",
+		"Australia",
+		"Brazil",
+		"Canada",
+		"France",
+		"Germany",
+		"India",
+		"Ireland",
+		"Italy",
+		"Japan",
+		"Kenya",
+		"Mexico",
+		"Netherlands",
+		"New Zealand",
+		"Nigeria",
+		"Poland",
+		"Portugal",
+		"Singapore",
+		"South Africa",
+		"Spain",
+		"United Arab Emirates",
+		"United Kingdom",
+		"United States",
+	].map((v) => ({ value: v, label: v, group: COUNTRIES_GROUP })).sort(byLabel),
+	{ value: "European Union", label: "Anywhere in the EU", group: REGIONS_GROUP },
 ];
+
+/** The owner's own country and language, as the two lists spell them; `null` when not known. */
+export interface OwnMatch {
+	country: string | null;
+	language: string | null;
+}
+
+/** Nothing known about the owner: both lists render plain. */
+export const NO_OWN_MATCH: OwnMatch = { country: null, language: null };
+
+/**
+ * An interface locale's language as {@link LANGUAGE_OPTIONS} names it, or `null` when the list has no
+ * name for it. Keyed on the primary subtag; Chinese reads as Cantonese only where the locale says Hong
+ * Kong, Macao or `yue`, and as Mandarin otherwise.
+ */
+const LANGUAGE_OF_SUBTAG: Readonly<Record<string, string>> = {
+	ar: "Arabic",
+	bn: "Bengali",
+	da: "Danish",
+	de: "German",
+	en: "English",
+	es: "Spanish",
+	fi: "Finnish",
+	fr: "French",
+	he: "Hebrew",
+	hi: "Hindi",
+	id: "Indonesian",
+	it: "Italian",
+	iw: "Hebrew",
+	ja: "Japanese",
+	ko: "Korean",
+	nb: "Norwegian",
+	nl: "Dutch",
+	nn: "Norwegian",
+	no: "Norwegian",
+	pl: "Polish",
+	pt: "Portuguese",
+	ru: "Russian",
+	sv: "Swedish",
+	sw: "Swahili",
+	tr: "Turkish",
+	uk: "Ukrainian",
+	vi: "Vietnamese",
+	yue: "Cantonese",
+	zh: "Mandarin",
+};
+
+/** The language a BCP-47 locale speaks, as the Languages list names it, or `null`. */
+export function languageOfLocale(locale: string | null | undefined): string | null {
+	const tags = (locale ?? "").trim().toLowerCase().split(/[-_]/);
+	const primary = tags[0] ?? "";
+	if (primary === "zh" && tags.some((t) => t === "hk" || t === "mo")) return "Cantonese";
+	return LANGUAGE_OF_SUBTAG[primary] ?? null;
+}
+
+/**
+ * The owner's own match criteria from what the session knows of them: the country they confirmed
+ * (`UserContext.homeCountry`, alpha-2, named through the canonical list) and their interface locale.
+ */
+export function ownMatchOf(
+	context: { homeCountry?: string | null; locale?: string | null } | null | undefined,
+): OwnMatch {
+	const code = countryCodeOf(context?.homeCountry);
+	return {
+		country: code ? countryNameOf(code) : null,
+		language: languageOfLocale(context?.locale),
+	};
+}
+
+/** `options` with `own` moved to the top under its own heading, and every other row under `rest`. */
+function ownFirst(options: Option[], own: string | null, ownGroup: string, rest: string): Option[] {
+	if (!own) return options;
+	const known = options.find((o) => o.value === own);
+	return [
+		{ value: own, label: known?.label ?? own, group: ownGroup },
+		...options.filter((o) => o.value !== own).map((o) => ({ ...o, group: o.group ?? rest })),
+	];
+}
+
+/**
+ * The Locations list with the owner's country suggested first ("Your country"), unselected. A country
+ * the curated list does not carry is still suggested, under its canonical name.
+ */
+export function locationOptionsFor(country: string | null): Option[] {
+	return ownFirst(LOCATION_OPTIONS, country, "Your country", COUNTRIES_GROUP);
+}
+
+/** The Languages list with the owner's language suggested first ("Your language"), unselected. */
+export function languageOptionsFor(language: string | null): Option[] {
+	return ownFirst(LANGUAGE_OPTIONS, language, "Your language", "Languages");
+}
 // #endregion
 
 // #region Value conversion

@@ -9,6 +9,7 @@ import type {
 	CatalogEntity,
 	CatalogMedia,
 	ProfileRow,
+	StageRow,
 } from "./live-catalog.ts";
 import {
 	CATALOG_TTL_MS,
@@ -73,6 +74,7 @@ import {
 	type TrustFact,
 } from "@projective/types/explore";
 import { IntakeFieldSchema } from "@projective/types/services";
+import { executionBands, screeningQuestionsOf } from "@projective/types/projects";
 import type { VerificationTier as ProfileTier } from "@projective/types/profile";
 import { toMajorUnits, toMinorUnits } from "@projective/types/finance";
 import { createAnchorRegistry, slugify as anchorSlug } from "@projective/types/content";
@@ -998,22 +1000,80 @@ function acceptsApplications(
 }
 
 /**
+ * Whether a stage runs alongside the one above it, read the way the setup form reads it (live-writes'
+ * `toStageDependency`, Decision #593): only `on_project_start` runs alongside, and every other
+ * trigger waits for something. The `parallel` column is not read: the setup never writes it and no SQL
+ * function reads it, so it could say "after" where the owner's rail says "alongside" (Decision #777).
+ */
+function runsAlongside(stage: { start_trigger_type?: string | null }): boolean {
+	return stage.start_trigger_type === "on_project_start";
+}
+
+/** The columns {@link stageRunFacts} reads from a stage row. */
+export type RunStage = Pick<
+	StageRow,
+	"id" | "name" | "start_trigger_type" | "start_dependency_stage_id" | "is_personal"
+>;
+
+/** Where one stage sits in the run, as the project view states it. */
+export interface StageRunFact {
+	/** "Runs alongside X" or "After X"; absent on the first stage, which waits for nothing. */
+	dependency?: string;
+	/** Outside the first paid execution band, so its escrow is held as it opens, not before work starts. */
+	laterPaidBand: boolean;
+}
+
+/**
+ * The run as the owner's rail draws it (Decision #777), for stages in `sort_order`. A stage that runs
+ * alongside joins the band of the stage above it (`executionBands`) and names that band's first stage;
+ * a waiting stage names the stage it waits for (Decision #593), else the one above it. Money is held
+ * band by band over the paid stages only, so a personal stage (Decision #779) never opens a band and
+ * never counts as a later one.
+ */
+export function stageRunFacts(stages: readonly RunStage[]): StageRunFact[] {
+	const bandLead = new Map<string, RunStage>();
+	for (const band of executionBands(stages.map((s) => ({ s, parallel: runsAlongside(s) })))) {
+		for (const { s } of band) bandLead.set(s.id, band[0].s);
+	}
+	const laterPaidBand = new Set<string>();
+	executionBands(
+		stages.filter((s) => s.is_personal !== true).map((s) => ({ s, parallel: runsAlongside(s) })),
+	).forEach((band, b) => {
+		if (b > 0) { for (const { s } of band) laterPaidBand.add(s.id); }
+	});
+	const byId = new Map(stages.map((s) => [s.id, s]));
+	return stages.map((s, i) => {
+		const lead = bandLead.get(s.id) ?? stages[i - 1];
+		const waitsFor = byId.get(s.start_dependency_stage_id ?? "") ?? stages[i - 1];
+		return {
+			...(i === 0 ? {} : {
+				dependency: runsAlongside(s) ? `Runs alongside ${lead.name}` : `After ${waitsFor.name}`,
+			}),
+			laterPaidBand: laterPaidBand.has(s.id),
+		};
+	});
+}
+
+/**
  * The stage's own terms an applicant weighs (Decision #777): an NDA (the stage's override, else the
  * project's), and its escrow held the moment the stage before it is approved — a Chain Reaction on a
- * stage that follows another, since the first band is held before any work starts.
+ * stage outside the first paid execution band, which is held before any work starts. `laterPaidBand`
+ * comes from the same banding the owner's rail funds by (`executionBands` over the paid stages), so
+ * the two never disagree. A personal stage (Decision #779) carries no terms: nobody is hired onto it.
  */
 function stageFlags(
 	stage: {
 		nda_required?: boolean | null;
 		chain_reaction?: boolean | null;
-		parallel: boolean | null;
+		is_personal?: boolean | null;
 	},
 	project: { nda_required?: boolean | null },
-	index: number,
+	laterPaidBand: boolean,
 ): NonNullable<ProjectStage["flags"]> {
 	const flags: NonNullable<ProjectStage["flags"]> = [];
+	if (stage.is_personal === true) return flags;
 	if (stage.nda_required ?? project.nda_required ?? false) flags.push("nda");
-	if (index > 0 && !stage.parallel && stage.chain_reaction !== false) {
+	if (laterPaidBand && stage.chain_reaction !== false) {
 		flags.push("funded_on_arrival");
 	}
 	return flags;
@@ -1044,9 +1104,14 @@ function projectViewFor(
 	const currency = row.currency;
 	const owner = catalog.profileByHandle.get(item.owner.handle);
 
+	const run = stageRunFacts(stages);
 	const flow: ProjectStage[] = stages.map((s, i) => {
-		const stageRoles = roles.filter((r) => r.project_stage_id === s.id);
-		const openSeatRows = seats.filter((o) => o.project_stage_id === s.id && o.status !== "filled");
+		// A personal stage (Decision #779) is worked by the client side: no seats, roles or price to show.
+		const personal = s.is_personal === true;
+		const stageRoles = personal ? [] : roles.filter((r) => r.project_stage_id === s.id);
+		const openSeatRows = personal
+			? []
+			: seats.filter((o) => o.project_stage_id === s.id && o.status !== "filled");
 		const unit = majorOf(s.unit_price_cents, currency);
 		const roleList: StageRole[] = stageRoles.map((r) => {
 			const each = majorOf(r.budget_amount_cents ?? s.unit_price_cents, currency);
@@ -1061,7 +1126,9 @@ function projectViewFor(
 		const openSeats = seatKind === "roles"
 			? roleList.reduce((sum, r) => sum + r.openSeats, 0)
 			: openSeatRows.length;
-		const seatsTotal = Math.max(openSeats, s.seat_count ?? s.seat_limit ?? openSeats);
+		const seatsTotal = personal
+			? 0
+			: Math.max(openSeats, s.seat_count ?? s.seat_limit ?? openSeats);
 		const seatPrice = openSeatRows.length
 			? ticketPrice(
 				Math.min(
@@ -1086,7 +1153,7 @@ function projectViewFor(
 			name: s.name,
 			description: s.description_text ?? "",
 			status: stageStatus(s.status),
-			acceptingApplications: acceptsApplications(s),
+			acceptingApplications: !personal && acceptsApplications(s),
 			seatKind,
 			seatSummary: seatKind === "seats"
 				? openSeatRows[0]?.description_of_need ?? undefined
@@ -1098,12 +1165,9 @@ function projectViewFor(
 			price,
 			skills: (s.skills ?? []).map(resolveSkill),
 			deliverables: stageDeliverables(s.default_tasks),
-			dependency: i === 0
-				? undefined
-				: s.parallel
-				? `Runs alongside ${stages[i - 1].name}`
-				: `After ${stages[i - 1].name}`,
-			flags: stageFlags(s, row, i),
+			dependency: run[i].dependency,
+			flags: stageFlags(s, row, run[i].laterPaidBand),
+			...(personal ? { personal: true } : {}),
 		};
 	});
 
@@ -1142,6 +1206,7 @@ function projectViewFor(
 		stages: flow,
 		finance: { ticketPrice: projectTicket, openSeats, totalSeats, currency },
 		metrics,
+		screeningQuestions: screeningQuestionsOf(row.screening_questions),
 	};
 }
 

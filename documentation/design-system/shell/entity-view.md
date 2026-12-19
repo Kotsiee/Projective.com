@@ -147,9 +147,14 @@ The body is a two-column details ledger (type · current stage · stage count ·
 by), the roles being hired as ONE inline meta line, and the stage run on the §D.8.1 timeline track
 with its seat facts and open roles shown. Each stage's disclosure opens on its scope, its
 deliverables (the stage's default checklist) and its skills, and its facts line adds the stage's own
-terms as middot text, never tags: "NDA required", "Funded as the stage before is approved", and "Runs
-alongside X" for a parallel stage. A stage with no price yet reads "Price not set" in the price slot
-rather than a zero, since the owner's preview opens any draft (Decision #777); the preview's notice
+terms as middot text, never tags: "NDA required", "Funded as the stage before is approved" (a stage
+outside the first paid band, which the owner's rail holds before work starts), and where it sits in
+the run: "Runs alongside X" (it starts with the project, X the first stage of its band) or "After X"
+(the stage it waits for, Decision #593), read from `start_trigger_type` as the setup writes it,
+never the unread `parallel` column (Decision #777). A stage with no price yet reads "Price not set"
+in the price slot rather than a zero, since the owner's preview opens any draft (Decision #777). A
+personal stage (Decision #779) reads "Worked by the client" there and in the lane's stage list, with
+no seats, roles or terms, since nobody is hired onto it. The preview's notice
 names the required setup steps still open and links back to Details. The conversion rail is `ProjectLane` in the END column,
 the SAME `.evp-card` as `EntityLane` (D.7.1–D.7.2, Decision #523), built from the same lane parts
 (`lane-parts.tsx`) and carrying no identity band — the client is named once, in the seller line: the

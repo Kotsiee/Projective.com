@@ -1,14 +1,7 @@
 import type { JSX, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
-import {
-	Checkbox,
-	CurrencySelect,
-	MultiSelect,
-	Select,
-	SelectButton,
-	ToggleSwitch,
-} from "@projective/ui/fields";
-import { type AutoFundMode, DISPLAY_CURRENCIES } from "@projective/types/finance";
+import { Checkbox, MultiSelect, Select, SelectButton, ToggleSwitch } from "@projective/ui/fields";
+import type { AutoFundMode } from "@projective/types/finance";
 import { Icon } from "@projective/ui/icons";
 import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
 import { openPicker } from "@web/features/files/core/files-state.ts";
@@ -24,31 +17,43 @@ import type {
 } from "../../types/projects-types.ts";
 import { patchSetup } from "../../core/setup-state.ts";
 import { useAttachmentUpload } from "../../hooks/useAttachmentUpload.ts";
-import { Disclosure, Field, Note, PairRow, Section } from "./setup-primitives.tsx";
+import { Field, Note, PairRow, Section, TermChoice } from "./setup-primitives.tsx";
 import {
+	choiceOptions,
 	DEADLINE_BONUS_NOTE,
 	IP_LABEL,
-	LANGUAGE_OPTIONS,
-	LOCATION_OPTIONS,
+	languageOptionsFor,
+	locationOptionsFor,
+	NO_OWN_MATCH,
 	optionsOf,
+	type OwnMatch,
 	PORTFOLIO_LABEL,
-	TIMELINE_LABEL,
-	VISIBILITY_LABEL,
+	type SetupChoice,
+	TIMELINE_CHOICES,
+	VISIBILITY_CHOICES,
 } from "./setup-format.ts";
 import { DropZone, NDA_PICKER, PendingFileRow } from "./SetupAttachmentsSection.tsx";
 
 /**
  * SetupLegalSection — the terms a freelancer agrees to: visibility on publish, the timeline preset,
- * location and language gates, and under Advanced options the NDA, the currency, ownership of the work,
- * portfolio rights and the deadline-bonus rule.
+ * location and language gates, and in the folded Advanced settings section the NDA, auto-funding,
+ * ownership of the work, portfolio rights and the deadline-bonus rule.
  */
 
 // #region Auto-funding
 /** What each auto-fund mode does, in the words the Billing module uses (PRODUCT_SPEC §Escrow, Wallets & Finance #4). */
-export const AUTO_FUND_LABEL: Record<AutoFundMode, string> = {
-	off: "Off — fund each ticket by hand",
-	add_to_basket: "Add to basket",
-	from_wallet: "Fund from the business wallet",
+export const AUTO_FUND_CHOICES: Record<AutoFundMode, SetupChoice> = {
+	off: { title: "Off", description: "You fund each ticket by hand.", icon: "edit" },
+	add_to_basket: {
+		title: "Add to basket",
+		description: "A ticket waiting on money goes into your basket.",
+		icon: "basket",
+	},
+	from_wallet: {
+		title: "Fund from the business wallet",
+		description: "A ticket waiting on money is funded from the wallet.",
+		icon: "wallet",
+	},
 };
 
 /**
@@ -59,11 +64,13 @@ function AutoFundField({ setup }: { setup: ProjectSetup }): JSX.Element | null {
 	const inherited = setup.autoFundInherited;
 	if (!inherited) return null;
 	const options = [
-		{ label: `Business default — ${AUTO_FUND_LABEL[inherited]}`, value: "inherit" },
-		...(Object.keys(AUTO_FUND_LABEL) as AutoFundMode[]).map((value) => ({
-			label: AUTO_FUND_LABEL[value],
-			value,
-		})),
+		{
+			value: "inherit",
+			label: "Business default",
+			description: `Follows the business: ${AUTO_FUND_CHOICES[inherited].title.toLowerCase()}.`,
+			icon: "building",
+		},
+		...choiceOptions(AUTO_FUND_CHOICES),
 	];
 	return (
 		<Field
@@ -86,7 +93,7 @@ function AutoFundField({ setup }: { setup: ProjectSetup }): JSX.Element | null {
 /**
  * The confidentiality term the engagement is offered under.
  *
- * Lives inside Rules → Advanced options, with the other things a freelancer agrees to and the owner
+ * Lives in the Advanced settings section, with the other things a freelancer agrees to and the owner
  * sets once. It was previously filed beside the reference attachments because both hold a file
  * reference — which is a similarity of STORAGE, not of subject, and it produced a section whose
  * title had to name two things.
@@ -306,7 +313,7 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
  * hidden while it is on Explore.
  */
 export function RulesSection(
-	{ setup, hint }: { setup: ProjectSetup; hint?: string },
+	{ setup, hint, own = NO_OWN_MATCH }: { setup: ProjectSetup; hint?: string; own?: OwnMatch },
 ): JSX.Element {
 	const rules = setup.rules;
 	const deferred = setup.status === "draft" || setup.liveVisibility !== rules.visibility;
@@ -321,37 +328,29 @@ export function RulesSection(
 	return (
 		<Section sectionKey="rules" title="Terms & visibility" hint={hint}>
 			<PairRow paired={timed}>
-				<Field
+				<TermChoice
 					label="Visibility on publish"
 					hint={deferred
 						? "This is what applies the moment you publish."
-						: "Live now — changes here take effect immediately."}
-				>
-					<Select
-						options={optionsOf(VISIBILITY_LABEL)}
-						value={rules.visibility}
-						onValueChange={(v: string) =>
-							patchSetup({ rules: { visibility: v as ProjectVisibility } })}
-						aria-label="Visibility on publish"
-					/>
-				</Field>
+						: "Live now. Changes here take effect immediately."}
+					choices={VISIBILITY_CHOICES}
+					value={rules.visibility}
+					onChange={(visibility: ProjectVisibility) => patchSetup({ rules: { visibility } })}
+				/>
 				{timed && (
-					<Field label="Timeline">
-						<Select
-							options={optionsOf(TIMELINE_LABEL)}
-							value={rules.timelinePreset}
-							onValueChange={(v: string) =>
-								patchSetup({ rules: { timelinePreset: v as TimelinePreset } })}
-							aria-label="Timeline"
-						/>
-					</Field>
+					<TermChoice
+						label="Timeline"
+						choices={TIMELINE_CHOICES}
+						value={rules.timelinePreset}
+						onChange={(timelinePreset: TimelinePreset) => patchSetup({ rules: { timelinePreset } })}
+					/>
 				)}
 			</PairRow>
 
 			<div class="psu-row">
 				<Field label="Locations" hint="Leave empty to accept freelancers anywhere.">
 					<MultiSelect
-						options={LOCATION_OPTIONS}
+						options={locationOptionsFor(own.country)}
 						value={rules.locationRestriction}
 						onValueChange={(locationRestriction: string[]) =>
 							patchSetup({ rules: { locationRestriction } })}
@@ -364,7 +363,8 @@ export function RulesSection(
 				</Field>
 				<Field label="Languages" hint="Leave empty to accept any language.">
 					<MultiSelect
-						options={LANGUAGE_OPTIONS}
+						options={languageOptionsFor(own.language)}
+						grouping={own.language !== null}
 						value={rules.languageRequirement}
 						onValueChange={(languageRequirement: string[]) =>
 							patchSetup({ rules: { languageRequirement } })}
@@ -375,82 +375,75 @@ export function RulesSection(
 					/>
 				</Field>
 			</div>
+		</Section>
+	);
+}
+// #endregion
+
+// #region Advanced settings
+/**
+ * The terms that are set once and rarely revisited: the NDA, auto-funding, who ends up owning the
+ * work, whether it can be shown, and the deadline-bonus rule. They are all real terms a freelancer
+ * agrees to, so none is dropped; they sit in their own section, folded, under the same header and
+ * chevron as every other secondary section (Decision #779), rather than inside Terms.
+ *
+ * Visibility, timeline, locations and languages stay in Terms: they decide who ever sees the
+ * engagement, a decision the owner makes now rather than a default they inherit.
+ *
+ * The currency is not chosen here. A project is priced in the currency it was created in, its owner's
+ * account currency or its linked pipeline's (PRODUCT_SPEC §6, "You price and are paid in your own
+ * currency"; Decision #778), so the section states it as a quiet line instead of offering a picker
+ * that would only relabel every figure without converting it.
+ */
+export function AdvancedSection({ setup }: { setup: ProjectSetup }): JSX.Element {
+	const rules = setup.rules;
+	return (
+		<Section sectionKey="advanced" title="Advanced settings">
+			<Note>Priced in {setup.budget.currency}. Every figure on this page is in it.</Note>
+
+			<NdaFields setup={setup} />
+
+			<AutoFundField setup={setup} />
+
+			<div class="psu-row">
+				<Field label="Ownership of the work">
+					<Select
+						options={optionsOf(IP_LABEL)}
+						value={rules.ipOwnershipMode}
+						onValueChange={(v: string) =>
+							patchSetup({ rules: { ipOwnershipMode: v as IpOwnershipMode } })}
+						aria-label="Ownership of the work"
+					/>
+				</Field>
+				<Field label="Portfolio rights">
+					<Select
+						options={optionsOf(PORTFOLIO_LABEL)}
+						value={rules.portfolioDisplayRights}
+						onValueChange={(v: string) =>
+							patchSetup({ rules: { portfolioDisplayRights: v as PortfolioDisplayRights } })}
+						aria-label="Portfolio rights"
+					/>
+				</Field>
+			</div>
 
 			{
 				/*
-				 * Everything below is set once and rarely revisited — the money's unit, who ends up owning
-				 * the work, whether it can be shown, and the bonus rule. They are all real terms a
-				 * freelancer agrees to, so none of them is dropped; they are simply not in the reading path
-				 * of a form somebody fills in from the top every time.
-				 *
-				 * Visibility, timeline, locations and languages deliberately stay ABOVE this fold: they are
-				 * publication and matching terms that decide who ever sees the engagement, which is a
-				 * decision the owner is making right now rather than a default they inherited.
-				 *
-				 * The NDA joins them here, moved out of the attachments section. It is a term a freelancer
-				 * agrees to — the same category as ownership of the work and portfolio rights, which are
-				 * its immediate neighbours — and it was only ever filed beside the reference files because
-				 * both happen to hold an asset id.
+				 * A deadline bonus is held with each dated ticket's escrow, on One-Offs and Pipelines
+				 * alike (Decision #337, ruling M7). A Session has no tickets, so there the control is
+				 * ABSENT rather than disabled: absence is for a capability that does not exist here.
 				 */
 			}
-			<Disclosure label="Advanced options">
-				<NdaFields setup={setup} />
-
-				<AutoFundField setup={setup} />
-
-				<Field
-					label="Currency"
-					hint="Every figure on this page is priced in it. Changing it relabels those figures; it does not convert them."
-				>
-					<CurrencySelect
-						currencies={DISPLAY_CURRENCIES}
-						value={setup.budget.currency}
-						onValueChange={(next: string) => patchSetup({ budget: { currency: next } })}
-						filter
-						aria-label="Currency"
+			{setup.format !== "session" && (
+				<div class="psu-toggles">
+					<ToggleSwitch
+						value={rules.allowDeadlineBonuses}
+						onValueChange={(allowDeadlineBonuses: boolean) =>
+							patchSetup({ rules: { allowDeadlineBonuses } })}
+						label="Allow deadline bonuses on tickets"
 					/>
-				</Field>
-
-				<div class="psu-row">
-					<Field label="Ownership of the work">
-						<Select
-							options={optionsOf(IP_LABEL)}
-							value={rules.ipOwnershipMode}
-							onValueChange={(v: string) =>
-								patchSetup({ rules: { ipOwnershipMode: v as IpOwnershipMode } })}
-							aria-label="Ownership of the work"
-						/>
-					</Field>
-					<Field label="Portfolio rights">
-						<Select
-							options={optionsOf(PORTFOLIO_LABEL)}
-							value={rules.portfolioDisplayRights}
-							onValueChange={(v: string) =>
-								patchSetup({ rules: { portfolioDisplayRights: v as PortfolioDisplayRights } })}
-							aria-label="Portfolio rights"
-						/>
-					</Field>
+					<Note>{DEADLINE_BONUS_NOTE}</Note>
 				</div>
-
-				{
-					/*
-					 * A deadline bonus is held with each dated ticket's escrow, on One-Offs and Pipelines
-					 * alike (Decision #337, ruling M7). A Session has no tickets, so there the control is
-					 * ABSENT rather than disabled: absence is for a capability that does not exist here.
-					 */
-				}
-				{setup.format !== "session" && (
-					<div class="psu-toggles">
-						<ToggleSwitch
-							value={rules.allowDeadlineBonuses}
-							onValueChange={(allowDeadlineBonuses: boolean) =>
-								patchSetup({ rules: { allowDeadlineBonuses } })}
-							label="Allow deadline bonuses on tickets"
-						/>
-						<Note>{DEADLINE_BONUS_NOTE}</Note>
-					</div>
-				)}
-			</Disclosure>
+			)}
 		</Section>
 	);
 }

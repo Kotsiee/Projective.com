@@ -48,6 +48,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_quote_requests_open
     WHERE status IN ('sent', 'answered');
 -- #endregion
 
+-- #region marketplace.intake_revisions — the buyer questions' answered versions (Decision #780)
+-- An answer's question version (Decision #780): the first revision of its blueprint replaced after it.
+CREATE INDEX IF NOT EXISTS idx_intake_revisions_blueprint
+    ON marketplace.intake_revisions (blueprint_id, replaced_at, id);
+-- #endregion
+
 -- #region marketplace.quote_offers — one live offer per request
 CREATE INDEX IF NOT EXISTS idx_quote_offers_request
     ON marketplace.quote_offers (quote_request_id, created_at DESC);

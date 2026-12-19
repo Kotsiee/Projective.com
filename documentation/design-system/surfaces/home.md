@@ -309,7 +309,9 @@ hairline: Pay now, Pay later (only when a later stage exists), Base price you se
 the total, each a `--text-sm` name over a `--text-xs` `--text-secondary` note with its figure in
 `tabular-nums`. The stages are an ordered rail of `--space-6` numbered markers joined by one
 hairline connector, the markers of stages held before work starts filled `--primary` /
-`--on-primary` (the panel's one brand fill) and the rest `--surface-2`. The fees are rows split by a
+`--on-primary` (the panel's one brand fill) and the rest `--surface-2`. A personal stage
+(Decision #779) keeps its marker and its place in the run, says "Personal · no payment" in its
+meta line and draws no figure or fee line; no figure above counts it. The fees are rows split by a
 hairline: the commission row carries a small `SelectButton` ("They pay it" · "I cover it") and, when
 covering, each stage's base → covered price, a lock line on a seated stage and one outlined neutral
 `sm` **Use these prices** `Button`. Pressing it returns the switch to "They pay it" and fills an
@@ -319,26 +321,38 @@ processing is a lock glyph and "Covered by Projective", stated, not chosen. **Pr
 native `<details>`: its summary is the name over one middot meta line (agreement · No hold, no work
 · Fair Exit), a caret that turns 180° when open (no turn under either reduced-motion channel), and
 its body the agreement line with an underlined `--primary-ink` "View terms" text button and the two
-protection sentences. **`SetupStagePresets`** sits atop the Stages section: a money `NumberInput`
-for the total,
-then the three structures as hairline pill buttons (label + `--text-secondary` shares) and a
-`psu-add--sm` "Split total evenly"; one that cannot apply is `aria-disabled` under a `Tooltip` giving
-the reason, a press on it says the reason, and every outcome is said in one polite status line. After
-a structure is applied, `stageReshapeEpoch`
-remounts the stage name and price fields, whose `useControllable` seeds once. **`ContractSection`**
-(`components/setup/SetupContractSection.tsx`, the setup rail's "Contract" entry) is a lede, then
-two option cards in an auto-fit `16rem` grid, each a real `<input type="radio">` inside its own
-label (one native arrow-key group) drawn as `ui-radio` draws its ring and dot (`appearance: none`,
-`--outline` ring, `--primary` dot), so it follows the app's theme rather than the browser's scheme.
-The cards are controls and carry the section's only borders (`--surface-1`, hairline, `--radius-md`;
-the selected one `--primary`). The custom card opens a "Contract PDF" `Field`: the attachments
-`DropZone`, a file row (name, size, an underlined Preview link, a trash `Remove`; it wraps its
-controls under the name in a narrow column), "Choose a PDF" (the `AssetPicker` on documents, a
-non-PDF refused on pick) and Upload, then the unattached `Note` and the escrow `Note`. Additional
+protection sentences. **`SetupStageSplit`** (Decision #779, replacing `SetupStagePresets`) sits atop
+the Stages section once two or more stages are priced: a `Field` holding a money `NumberInput` for
+the Total per ticket (bound to the live sum, committed on Enter or blur), the shared `SplitBar` (no
+legend; read-only at a zero total), then one meta row per paid stage (name, amount · share, and a
+`ToggleButton` Hold/Held with a lock glyph, or a lock and "Staffed" for a frozen price), and one polite
+status line. A personal stage is never a segment; its header carries "Personal" in the meta register
+(`psu-stage__kind`). After a split is applied, `stageReshapeEpoch` remounts the stage name and price fields, whose
+`useControllable` seeds once. The project's currency is a `Note` in Advanced settings ("Priced in GBP. Every
+figure on this page is in it."), never a picker. **`ContractSection`**
+(`components/setup/SetupContractSection.tsx`, the setup rail's "Contract" entry) is a full-width
+lede (the radiogroup's description), then the agreements as one list of full-width rows drawn from
+`CONTRACT_OPTIONS` (Decision #778): each row a label spanning the row around a visually hidden
+`<input type="radio">` (one native arrow-key group, the whole row the hit area), a glyph, a title over
+a `--text-secondary` line, and a tick slot where a radio was, filled `--primary` / `--on-primary`
+with a `check` on the chosen row and empty otherwise. The rows are controls and carry the section's
+only borders (`--surface-1`, hairline, `--radius-md`, `--space-2` apart; the chosen one `--primary`;
+press `scale`). The standard row's preview is an icon-only `eye` button (`aria-label` "Preview the
+Standard Projective Agreement") laid over a column its label keeps empty, never inside the label.
+Choosing the custom row opens a "Contract PDF" `Field`: the attachments `DropZone`, a file row (name,
+size, an `eye` link opening the PDF, a trash `Remove`; it wraps its controls under the name in a
+narrow column), "Choose a PDF" (the `AssetPicker` on documents, a non-PDF refused on pick) and
+Upload, then the unattached `Note` or, for a file held without a confirmed statement, a `Note` and a
+`psu-add--sm` "Review the statement", or once confirmed a tick and "You confirmed the custom-terms
+statement on 12 Dec 2026." as meta, and the escrow `Note`. **`CustomTermsDialog`**
+(`styles/contract-terms.css`, `34rem`, a bottom sheet on a phone) comes before any upload, pick or
+drop: the file's name in bold in a lede, what a custom contract cannot override as a plain list
+(`CUSTOM_TERMS_LIMITS`), the disclaimer as meta, and Cancel · **I understand, attach it**; nothing
+is uploaded or attached until it is confirmed. Additional
 terms open from a `psu-add--sm` into a `Textarea` (4,000) with a "Remove additional terms" text
 button. **`ContractPreviewDialog`** (`styles/contract-terms.css`) is a `Dialog` at `40rem` titled
 with the agreement's label: unboxed parts, each an overline heading over body text or a `dl` of
 pairs (one column below 480px), the stages as a plain ordered list with `MoneyView` prices and their
 funding line as meta, and the governing documents as links with version and scope as middot meta.
 Every figure masks under screen sharing through `MoneyView`. Feature components, not `@projective/ui`
-roster entries: all four are this surface's own.
+roster entries: all four are this surface's own (the statement dialog is the Contract section's).

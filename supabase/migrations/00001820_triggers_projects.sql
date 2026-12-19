@@ -89,6 +89,14 @@ CREATE TRIGGER trg_tickets_personal_guard
     BEFORE INSERT OR UPDATE ON projects.tickets
     FOR EACH ROW EXECUTE FUNCTION projects.trg_tickets_personal_guard();
 
+-- A personal stage (Decision #779) settles once its last open ticket leaves it or closes on it. A
+-- WHEN rather than UPDATE OF, so a status a BEFORE trigger wrote still counts.
+CREATE TRIGGER trg_ticket_settles_personal_stage
+    AFTER UPDATE ON projects.tickets
+    FOR EACH ROW
+    WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.current_stage_id IS DISTINCT FROM NEW.current_stage_id)
+    EXECUTE FUNCTION projects.trg_ticket_settles_personal_stage();
+
 CREATE TRIGGER trg_personal_project_closed BEFORE INSERT ON projects.project_participants
     FOR EACH ROW EXECUTE FUNCTION projects.trg_personal_project_closed();
 CREATE TRIGGER trg_personal_project_closed BEFORE INSERT ON projects.stage_assignments
@@ -215,6 +223,14 @@ CREATE TRIGGER trg_project_terms_mask_protected
     BEFORE INSERT OR UPDATE OF contract_addendum ON projects.project_terms
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+-- The custom-terms acknowledgment is the caller's own, made now (Decision #778;
+-- projects.tg_project_terms_acknowledgment_guard, 00001130).
+CREATE TRIGGER trg_project_terms_acknowledgment_guard
+    BEFORE INSERT OR UPDATE OF contract_document_id, contract_acknowledged_at, contract_acknowledged_by
+    ON projects.project_terms
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.tg_project_terms_acknowledgment_guard();
 
 CREATE TRIGGER trg_service_instantiation_mask_protected
     BEFORE INSERT OR UPDATE OF brief, intake_answers ON projects.service_instantiations

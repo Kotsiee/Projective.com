@@ -174,6 +174,7 @@ const READS: Record<string, ReadCase> = {
 		ProjectBackendService.previewProjectComplete({ projectId: c.slug }, a),
 	linkSources: (_, a) => ProjectBackendService.linkSources({}, a),
 	provenance: (c, a) => ProjectBackendService.provenance(c.slug, a),
+	screeningAnswered: (c, a) => ProjectBackendService.screeningAnswered(c.slug, a),
 };
 
 /** Every public write of the service — covered by `liveWrite` and its siblings, not by this table. */
@@ -220,6 +221,11 @@ const WRITES = new Set([
 	"cancelProject",
 	"completeProject",
 	"reopenProject",
+	// Decision #779: a copy as a new draft, and the permanent delete. Whether a delete is allowed is
+	// read through liveWrite, so it fails closed rather than answering from fixtures.
+	"duplicateProject",
+	"projectDeletability",
+	"deleteProject",
 	"create",
 	"instantiateService",
 	"archiveDraft",
@@ -474,6 +480,10 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 	cancelProject: (c, a) => ProjectBackendService.cancelProject({ projectId: c.slug } as never, a),
 	completeProject: (c, a) => ProjectBackendService.completeProject({ projectId: c.slug }, a),
 	reopenProject: (c, a) => ProjectBackendService.reopenProject({ projectId: c.slug }, a),
+	duplicateProject: (c, a) => ProjectBackendService.duplicateProject({ projectId: c.slug }, a),
+	projectDeletability: (c, a) => ProjectBackendService.projectDeletability(c.slug, a),
+	deleteProject: (c, a) =>
+		ProjectBackendService.deleteProject({ projectId: c.slug, confirmTitle: "Anything" }, a),
 	create: (_, a) => ProjectBackendService.create({ title: "Draft", currency: "USD" } as never, a),
 	archiveDraft: (c, a) => ProjectBackendService.archiveDraft({ projectId: c.slug }, a),
 };

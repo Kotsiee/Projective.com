@@ -1,9 +1,14 @@
 import { cloneElement, type ComponentChildren, isValidElement, type JSX } from "preact";
+import { SectionFold } from "@projective/ui/display";
 import { HintPopover } from "@projective/ui/feedback";
-import type { FieldValidation } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { type FieldValidation, Select } from "@projective/ui/fields";
+import { choiceOptions, type SetupChoice } from "./setup-format.ts";
 import type { ProjectSetup, ProjectSetupStepKey } from "../../types/projects-types.ts";
-import { anchorId, type SetupSectionKey } from "../../core/setup-sections.ts";
+import {
+	anchorId,
+	FOLDED_SETUP_SECTIONS,
+	type SetupSectionKey,
+} from "../../core/setup-sections.ts";
 import { FieldGuard } from "../../core/setup-validation.ts";
 
 /**
@@ -27,6 +32,10 @@ import { FieldGuard } from "../../core/setup-validation.ts";
  * Separated by SPACING alone (§B.4 tier 1) — no box, no hairline. A section of prose and inputs is
  * static content, and the asymmetric rhythm above and below the heading already says where each one
  * begins.
+ *
+ * The header is the shared `SectionFold` (Decision #779), the same one the listing editor's sections
+ * use: a required section stays open, a secondary one (`FOLDED_SETUP_SECTIONS`) folds behind the
+ * same title with the chevron at the end.
  */
 export function Section(props: {
 	/** Which registry section this is — the anchor the side rail jumps to. */
@@ -40,18 +49,22 @@ export function Section(props: {
 	 * step's hint amber would report a requirement the ladder one region away says does not exist.
 	 */
 	hintTone?: "gate" | "note";
+	/** Open a folding section from the start (default closed). */
+	open?: boolean;
 	children: ComponentChildren;
 }): JSX.Element {
 	return (
-		<section id={anchorId(props.sectionKey)} class="psu-section">
-			<div class="psu-section__head">
-				<h2 class="psu-section__title">{props.title}</h2>
-				{props.hint && (
-					<p class="psu-section__hint" data-tone={props.hintTone ?? "gate"}>{props.hint}</p>
-				)}
-			</div>
-			<div class="psu-section__body">{props.children}</div>
-		</section>
+		<SectionFold
+			id={anchorId(props.sectionKey)}
+			class="psu-section"
+			title={props.title}
+			collapsible={FOLDED_SETUP_SECTIONS.has(props.sectionKey)}
+			open={props.open}
+			status={props.hint}
+			statusTone={props.hintTone ?? "gate"}
+		>
+			{props.children}
+		</SectionFold>
 	);
 }
 
@@ -251,29 +264,47 @@ export function Note({ children }: { children: ComponentChildren }): JSX.Element
 }
 
 /**
- * A collapsed group of settings that are set once and rarely revisited.
+ * A term picked from a short closed set, each choice drawn as a structured option row: a glyph, a
+ * title and one line saying what it does (Decision #779). Visibility and Timeline both render through
+ * this one control, so the two can never drift back into "Title — explanation" strings of their own.
+ */
+export function TermChoice<K extends string>(props: {
+	label: string;
+	hint?: string;
+	choices: Record<K, SetupChoice>;
+	value: K;
+	onChange: (next: K) => void;
+}): JSX.Element {
+	return (
+		<Field label={props.label} hint={props.hint}>
+			<Select
+				options={choiceOptions(props.choices)}
+				value={props.value}
+				onValueChange={(next: string) => props.onChange(next as K)}
+				aria-label={props.label}
+			/>
+		</Field>
+	);
+}
+
+/**
+ * A collapsed group of settings inside a section that are set once and rarely revisited, such as a
+ * stage's Advanced settings.
  *
- * Native `<details>`, deliberately. The sections of this form are SERVER components rendered by one
- * island, so a disclosure built on a signal would need its own hydration root for a control whose whole
- * job is to show and hide static markup — and it would collapse to nothing with JavaScript off, taking
- * the fields inside it out of reach. `<details>` is open-able, keyboard-operable and announced as a
- * disclosure with no script at all, and the browser already gives `<summary>` the right role and
- * `aria-expanded` handling. It is the same choice `StageProgressLedger` made for the same reason.
+ * The shared `SectionFold` at heading level 3 (Decision #779): the same title register and the same
+ * chevron as a folded section, so "Advanced settings" reads the same inside a stage as SEO & reach
+ * does on a listing. It renders inside the one island that hydrates the form, so it needs no root of
+ * its own; the folded body stays mounted (inert) so its fields keep their values.
  *
- * Content inside is NOT boxed (§B.4): the summary row and the indent carry the grouping, and a border
- * around a disclosure that already sits inside a section would be the second device on one boundary.
+ * Content inside is NOT boxed (§B.4): the header row and the spacing carry the grouping.
  */
 export function Disclosure(
 	props: { label: string; children: ComponentChildren; open?: boolean },
 ): JSX.Element {
 	return (
-		<details class="psu-disclosure" open={props.open}>
-			<summary class="psu-disclosure__summary">
-				<Icon class="psu-disclosure__chev" name="chevron-down" size="sm" />
-				<span class="psu-disclosure__label">{props.label}</span>
-			</summary>
-			<div class="psu-disclosure__body">{props.children}</div>
-		</details>
+		<SectionFold class="psu-disclosure" title={props.label} level={3} collapsible open={props.open}>
+			{props.children}
+		</SectionFold>
 	);
 }
 // #endregion

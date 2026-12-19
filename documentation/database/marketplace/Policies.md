@@ -26,6 +26,14 @@ cascaded into `catalogue.listings`, and named no team check at all. A blueprint 
 `is_published`. The derived `rating_*` columns are refused to a client by
 `trg_service_blueprints_derived` (see [../security/Functions.md](../security/Functions.md)).
 
+### `marketplace.intake_revisions`
+
+RLS is enabled with **no policy** (`00002001`), and `anon` and `authenticated` hold no privilege on it
+(`00002520`): only the definer trigger `trg_intake_revision` writes it and the `service_role` helpers
+`fn_intake_fields_at` and `fn_intake_answer_count` read it (Decision #780). A seller reaches its effect
+only through the reads that label answers (`get_quotes_with`, `projects.get_session_answers`) and the
+count `catalogue.get_listing_intake_answers`.
+
 ### `marketplace.promoted_placements`
 
 | Policy                            | Command | Roles               | Rule                                                             |

@@ -644,6 +644,7 @@ owner or subject). Columns not listed are not people.
 | `projects.project_invitations` |  |  | `inviter_user_id`, `target_user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_participants` |  |  | `profile_id†` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_status_history` |  |  | `actor_user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.project_terms` |  | `contract_acknowledged_by` |  | consent and acceptances: the custom-contract statement the client confirmed (#778; life of the account + 6 years, as `org.legal_acceptances`) |
 | `projects.projects` |  |  | `client_user_id`, `owner_user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.service_instantiations` |  |  | `owner_user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.session_attendance` |  | `user_id` |  | presence (13 months, its own job) |

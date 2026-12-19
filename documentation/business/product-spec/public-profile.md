@@ -165,7 +165,7 @@ configured rates, resolved by one rule the modal and the server both call, and a
 project takes a **placeholder assignment** — the seller is attached to the stages now and the terms
 are settled when the client prices and publishes. Picking Create opens a two-step wizard — a type
 card (Task · One-off project · Pipeline) with a prominent glyph, then the same lightweight setup the
-projects lane's Quick-Init collects (a name, the currency and an optional baseline price; the brief
+projects lane's Quick-Init collects (a name and an optional baseline price in the account's currency; the brief
 is written in the configuration workspace, Decision #404) — that mints the draft, invites the seller onto it as a placeholder assignment
 (settled at publish, exactly as Add-to-project does), and sends the client to its setup page. If the
 invitation is refused — the seller's intake has a required question, or a re-invitation cooldown is

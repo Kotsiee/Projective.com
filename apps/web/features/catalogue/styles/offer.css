@@ -346,12 +346,6 @@
 	text-decoration: none;
 }
 
-.cat-pricing__price .cat-pricing__currency {
-	flex: 0 0 auto;
-	inline-size: auto;
-	min-inline-size: calc(var(--space-7) * 2.5);
-}
-
 .cat-pricing__price .ui-number-input {
 	flex: 1 1 auto;
 	min-inline-size: 0;

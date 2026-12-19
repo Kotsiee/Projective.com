@@ -9,7 +9,6 @@ import {
 	intakeFileAnswers,
 	intakeFileMimeAllowed,
 	intakeListRefusal,
-	intakeLockRefusal,
 	intakePriceAdjustment,
 	intakeRefusal,
 	normaliseIntakeAnswers,
@@ -218,21 +217,43 @@ test("the guide price — linear per unit past the included amount, from the sta
 	assertEquals(intakePriceAdjustment(IntakeFieldsSchema.parse([{ id: "n", kind: "number", label: "N" }]), { n: 3 }), null);
 });
 
-test("the publish lock — a starting value and pricing may change, a follow-up rule may not", () => {
-	const before = IntakeFieldsSchema.parse([
-		{ id: "a", kind: "boolean", label: "A" },
-		{ id: "n", kind: "number", label: "N", defaultValue: 2 },
+test("guide pricing — a priced Yes and priced options move the guide, only while asked (#780)", () => {
+	const fields = IntakeFieldsSchema.parse([
+		{ id: "rush", kind: "boolean", label: "Rush job?", yesPriceMinor: 5000 },
+		{
+			id: "tier",
+			kind: "radio",
+			label: "Tier",
+			options: [
+				{ value: "basic", label: "Basic" },
+				{ value: "pro", label: "Pro", priceMinor: 12000 },
+			],
+		},
+		{
+			id: "extras",
+			kind: "checkboxes",
+			label: "Extras",
+			options: [
+				{ value: "icons", label: "Icons", priceMinor: 3000 },
+				{ value: "copy", label: "Copy", priceMinor: -1000 },
+			],
+			condition: { fieldId: "rush", anyOf: [true] },
+		},
+		{ id: "note", kind: "text", label: "Note" },
 	]);
-	const repriced = IntakeFieldsSchema.parse([
+	assertEquals(intakePriceAdjustment(fields, { rush: false, tier: "basic" }), 0);
+	assertEquals(intakePriceAdjustment(fields, { rush: false, tier: "pro" }), 12000);
+	assertEquals(
+		intakePriceAdjustment(fields, { rush: true, tier: "pro", extras: ["icons", "copy"] }),
+		5000 + 12000 + 3000 - 1000,
+	);
+	// A hidden follow-up's options price nothing.
+	assertEquals(intakePriceAdjustment(fields, { rush: false, tier: "basic", extras: ["icons"] }), 0);
+	const unpriced = IntakeFieldsSchema.parse([
 		{ id: "a", kind: "boolean", label: "A" },
-		{ id: "n", kind: "number", label: "N", defaultValue: 4, pricing: { model: "linear", perUnitMinor: 100 } },
+		{ id: "b", kind: "radio", label: "B", options: [{ value: "x", label: "X" }] },
 	]);
-	assertEquals(intakeLockRefusal(before, repriced), null);
-	const followed = IntakeFieldsSchema.parse([
-		{ id: "a", kind: "boolean", label: "A" },
-		{ id: "n", kind: "number", label: "N", defaultValue: 2, condition: { fieldId: "a", anyOf: [true] } },
-	]);
-	assertEquals(typeof intakeLockRefusal(before, followed), "string");
+	assertEquals(intakePriceAdjustment(unpriced, { a: true, b: "x" }), null);
 });
 
 // #region Numeric follow-ups (MARKETPLACE SC13, Decision #639 (2))
@@ -346,21 +367,104 @@ test("numeric follow-ups — a number follows a range, a choice follows answers,
 	);
 });
 
-test("numeric follow-ups — the publish lock holds the line a follow-up is drawn at", () => {
-	const before = IntakeFieldsSchema.parse([
-		{ id: "pages", kind: "number", label: "Pages" },
+test("multi-rule follow-ups — every rule, or any one, on earlier questions (#780)", () => {
+	const fields = IntakeFieldsSchema.parse([
+		{ id: "pages", kind: "number", label: "Pages", defaultValue: 4 },
 		{
-			id: "index",
+			id: "tier",
+			kind: "radio",
+			label: "Tier",
+			options: [{ value: "basic", label: "Basic" }, { value: "pro", label: "Pro" }],
+		},
+		{ id: "print", kind: "boolean", label: "Print?" },
+		{
+			id: "all",
 			kind: "text",
-			label: "Index?",
-			condition: { fieldId: "pages", greaterThan: 10 },
+			label: "Bleed?",
+			condition: {
+				fieldId: "print",
+				anyOf: [true],
+				also: [{ fieldId: "pages", greaterThan: 10 }, { fieldId: "tier", anyOf: ["pro"] }],
+			},
+		},
+		{
+			id: "any",
+			kind: "text",
+			label: "Paper?",
+			condition: {
+				fieldId: "print",
+				anyOf: [true],
+				match: "any",
+				also: [{ fieldId: "tier", anyOf: ["pro"] }],
+			},
 		},
 	]);
-	const moved = IntakeFieldsSchema.parse([
-		before[0],
-		{ ...before[1], condition: { fieldId: "pages", greaterThan: 20 } },
+	assertEquals(intakeListRefusal(fields), null);
+	assertEquals([...visibleIntakeIds(fields, { pages: 12, tier: "pro", print: true })], [
+		"pages",
+		"tier",
+		"print",
+		"all",
+		"any",
 	]);
-	assertEquals(typeof intakeLockRefusal(before, moved), "string");
+	assertEquals([...visibleIntakeIds(fields, { pages: 12, tier: "basic", print: true })], [
+		"pages",
+		"tier",
+		"print",
+		"any",
+	]);
+	// "any" still waits on the question it hangs under: a rule elsewhere never opens a closed branch.
+	const closed = IntakeFieldsSchema.parse([
+		{ id: "a", kind: "boolean", label: "A" },
+		{ id: "b", kind: "boolean", label: "B", condition: { fieldId: "a", anyOf: [true] } },
+		{
+			id: "c",
+			kind: "text",
+			label: "C",
+			condition: {
+				fieldId: "b",
+				anyOf: [true],
+				match: "any",
+				also: [{ fieldId: "a", anyOf: [false] }],
+			},
+		},
+	]);
+	assertEquals([...visibleIntakeIds(closed, { a: false, b: true })], ["a"]);
+	// A rule must read an earlier question it can follow, with answers it still offers.
+	const later = IntakeFieldsSchema.parse([
+		{ id: "a", kind: "boolean", label: "A" },
+		{
+			id: "b",
+			kind: "text",
+			label: "B",
+			condition: { fieldId: "a", anyOf: [true], also: [{ fieldId: "c", anyOf: [true] }] },
+		},
+		{ id: "c", kind: "boolean", label: "C" },
+	]);
+	assertEquals(typeof intakeListRefusal(later), "string");
+	const gone = IntakeFieldsSchema.parse([
+		fields[1],
+		{
+			id: "x",
+			kind: "text",
+			label: "X",
+			condition: {
+				fieldId: "tier",
+				anyOf: ["basic"],
+				also: [{ fieldId: "tier", anyOf: ["gold"] }],
+			},
+		},
+	]);
+	assertEquals(typeof intakeListRefusal(gone), "string");
+	assertEquals(
+		IntakeFieldSchema.safeParse({
+			id: "z",
+			kind: "text",
+			label: "Z",
+			condition: { fieldId: "a", anyOf: [true], also: [{ fieldId: "n" }] },
+		}).success,
+		false,
+	);
 });
 // #endregion
 
@@ -409,14 +513,6 @@ test("file answers — the files a seller is sent are the ones the buyer is aske
 		fileId: A,
 		name: "brief.pdf",
 	}]);
-});
-
-test("file answers — the publish lock refuses turning a question into a file question", () => {
-	const before = IntakeFieldsSchema.parse([{ id: "q", kind: "text", label: "Brief" }]);
-	const after = IntakeFieldsSchema.parse([{ id: "q", kind: "file", label: "Brief" }]);
-	assertEquals(typeof intakeLockRefusal(before, after), "string");
-	const fewer = IntakeFieldsSchema.parse([{ id: "q", kind: "file", label: "Brief", maxFiles: 3 }]);
-	assertEquals(typeof intakeLockRefusal(after, fewer), "string");
 });
 
 test("file answers — what an answer's upload may be: pictures, PDF, text, Office and ZIP, 10 MB", () => {

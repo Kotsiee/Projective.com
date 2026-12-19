@@ -1,0 +1,31 @@
+/* DeleteProjectDialog (Decision #779): the permanent delete's typed confirmation. Static content is
+   unboxed (§3 gate 6); the consequences read as one meta line (gate 7). */
+.pdel__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.pdel__lede {
+	margin: 0;
+	max-inline-size: var(--measure-narrow);
+	color: var(--on-surface);
+	line-height: var(--leading-normal);
+}
+
+.pdel__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+
+.pdel__notice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.pdel__actions {
+	display: contents;
+}

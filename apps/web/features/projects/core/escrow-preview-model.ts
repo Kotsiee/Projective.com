@@ -52,7 +52,12 @@ export type StageFunding =
 	/** Later, with Fund on arrival on: held from the paying wallet as soon as it opens. */
 	| "on_arrival"
 	/** Later, with Fund on arrival off: held when the client funds it. */
-	| "client_funds";
+	| "client_funds"
+	/**
+	 * A personal stage (Decision #779): the client side works it, so nothing is ever held for it. It keeps
+	 * its place on the timeline and enters no figure: no price, no service fee, no commission.
+	 */
+	| "personal";
 
 /** One stage of the preview timeline. */
 export interface PreviewStage {
@@ -101,6 +106,7 @@ export interface EscrowPreview {
 	staged: boolean;
 	session: boolean;
 	visibility: PreviewVisibility;
+	/** Every stage in position order, a personal one included as `funding: "personal"` with no money. */
 	stages: PreviewStage[];
 	/** What the buyer funds across every priced stage, service fees included; `null` while none is priced. */
 	totalCents: number | null;
@@ -185,8 +191,11 @@ export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
 		: "stage";
 	// A flat engagement's one delivery unit is its root stage (the form edits it as "Details").
 	const source: readonly StageSetup[] = staged ? setup.stages : setup.stages.slice(0, 1);
+	// A personal stage (Decision #779) holds nothing, so it has no line in the money preview; the rest
+	// keep their own positions in the run.
 	const bands = executionBands(
-		source.map((stage, i) => ({ stage, i, parallel: stage.dependency === "parallel" })),
+		source.map((stage, i) => ({ stage, i, parallel: stage.dependency === "parallel" }))
+			.filter(({ stage }) => stage.personal !== true),
 	);
 
 	const stages: PreviewStage[] = [];
@@ -210,8 +219,27 @@ export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
 		}
 	});
 
-	const first = stages.filter((s) => s.funding === "before_start");
-	const later = stages.filter((s) => s.funding !== "before_start");
+	// The personal stages go back on the timeline at their own positions, holding nothing (Decisions
+	// #777, #779), so the rail shows the whole run while every figure below reads paid stages only.
+	source.forEach((stage, i) => {
+		if (stage.personal !== true) return;
+		stages.push({
+			id: stage.id,
+			position: i + 1,
+			name: stage.name.trim(),
+			priceCents: null,
+			...UNPRICED,
+			belowMinimum: null,
+			deliveryDate: stage.deliveryDate,
+			funding: "personal",
+			alongside: null,
+		});
+	});
+	stages.sort((a, b) => a.position - b.position);
+	const paid = stages.filter((s) => s.funding !== "personal");
+
+	const first = paid.filter((s) => s.funding === "before_start");
+	const later = paid.filter((s) => s.funding !== "before_start");
 	const type = projectTypeOf(setup.format, setup.structure);
 	const draft = setup.status === "draft";
 
@@ -224,17 +252,17 @@ export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
 		session: setup.format === "session",
 		visibility: { draft, target: draft ? setup.rules.visibility : setup.liveVisibility },
 		stages,
-		totalCents: sumPriced(stages.map((s) => s.buyerCents)),
-		clientFeeTotalCents: sumPriced(stages.map((s) => s.clientFeeCents)),
-		netTotalCents: sumPriced(stages.map((s) => s.netCents)),
+		totalCents: sumPriced(paid.map((s) => s.buyerCents)),
+		clientFeeTotalCents: sumPriced(paid.map((s) => s.clientFeeCents)),
+		netTotalCents: sumPriced(paid.map((s) => s.netCents)),
 		startCents: sumPriced(first.map((s) => s.buyerCents)),
 		startClientFeeCents: sumPriced(first.map((s) => s.clientFeeCents)),
 		startNetCents: sumPriced(first.map((s) => s.netCents)),
 		laterCents: sumPriced(later.map((s) => s.buyerCents)),
 		laterClientFeeCents: sumPriced(later.map((s) => s.clientFeeCents)),
-		baseTotalCents: sumPriced(stages.map((s) => s.priceCents)),
-		cappedFeeCount: stages.filter((s) => feeIsCapped(s.priceCents, s.clientFeeCents)).length,
-		unpricedCount: stages.filter((s) => s.priceCents === null).length,
+		baseTotalCents: sumPriced(paid.map((s) => s.priceCents)),
+		cappedFeeCount: paid.filter((s) => feeIsCapped(s.priceCents, s.clientFeeCents)).length,
+		unpricedCount: paid.filter((s) => s.priceCents === null).length,
 	};
 }
 
@@ -272,6 +300,7 @@ export function visibilityLabel(v: PreviewVisibility): string {
 
 /** When a stage's money is held, as the line under its name. */
 export function fundingLine(stage: PreviewStage): string {
+	if (stage.funding === "personal") return "Personal · no payment";
 	if (stage.funding === "before_start") return "Held in escrow before work starts";
 	if (stage.funding === "on_arrival") {
 		return "Held from your wallet when it opens. Nothing is locked up front";

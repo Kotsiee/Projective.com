@@ -5,6 +5,7 @@ import {
 	PLATFORM_BASE_CURRENCY,
 	toDisplayCurrency,
 } from "../finance/fx.ts";
+import { countryCodeOf } from "../finance/countries.ts";
 import { DateFormat, LayoutDirection } from "../org/preferences.ts";
 import { ianaTimezone } from "../scheduling/rows.ts";
 import { AssuranceLevel } from "./mfa.ts";
@@ -182,6 +183,12 @@ export const UserContextSchema = z.object({
 	 * project or listing they make. Never the display currency (Decision #337, ruling M5 (b)).
 	 */
 	homeCurrency: z.string().min(3).max(3).optional(),
+	/**
+	 * The person's confirmed country (`org.user_preferences.country`), ISO 3166-1 alpha-2; ABSENT when
+	 * they have confirmed none or the token did not say. What a project's Locations list suggests first,
+	 * never selects (Decision #778).
+	 */
+	homeCountry: z.string().length(2).optional(),
 });
 export type UserContext = z.infer<typeof UserContextSchema>;
 // #endregion
@@ -415,6 +422,7 @@ export function resolveUserContext(claims: AccessTokenClaims | null | undefined)
 	const locale = str(active.locale) ?? str(user.locale) ?? DEFAULT_LOCALE;
 	const dateFormat = DateFormat.safeParse(active.dateFormat).data ?? null;
 	const homeCurrency = currencyForCountry(str(active.country));
+	const homeCountry = countryCodeOf(str(active.country));
 	// Carried only when the hook said, so "an old token" stays distinguishable from "auto" / "no zone":
 	// an unrecognised direction is treated as not said, an unreadable zone as no zone.
 	const layoutDirection = LayoutDirection.safeParse(active.layoutDirection).data;
@@ -447,6 +455,7 @@ export function resolveUserContext(claims: AccessTokenClaims | null | undefined)
 		...(layoutDirection ? { layoutDirection } : {}),
 		...(timezone !== undefined ? { timezone } : {}),
 		homeCurrency,
+		...(homeCountry ? { homeCountry } : {}),
 	};
 }
 // #endregion

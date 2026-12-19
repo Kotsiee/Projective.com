@@ -6,10 +6,12 @@ import {
 	BookmarkIcon,
 	CheckIcon,
 	CloseIcon,
+	CopyIcon,
 	ExternalLinkIcon,
 	KebabIcon,
 	RevisionIcon,
 	ShareIcon,
+	TrashIcon,
 } from "./glyphs.tsx";
 
 /**
@@ -23,7 +25,15 @@ import {
  */
 
 /** The kebab menu actions — the feed card's `CardMenuAction` vocabulary. */
-export type SidebarMenuAction = "open" | "share" | "complete" | "reopen" | "archive" | "cancel";
+export type SidebarMenuAction =
+	| "open"
+	| "share"
+	| "duplicate"
+	| "complete"
+	| "reopen"
+	| "archive"
+	| "cancel"
+	| "delete";
 
 interface SidebarMenuRow {
 	action: SidebarMenuAction;
@@ -40,10 +50,12 @@ interface SidebarMenuRow {
 const MENU_ITEMS: readonly SidebarMenuRow[] = [
 	{ action: "open", label: "Open in new tab", icon: ExternalLinkIcon },
 	{ action: "share", label: "Share", icon: ShareIcon },
+	{ action: "duplicate", label: "Duplicate project", icon: CopyIcon },
 	{ action: "complete", label: "Complete project", icon: CheckIcon },
 	{ action: "reopen", label: "Reopen project", icon: RevisionIcon },
 	{ action: "cancel", label: "Cancel project", icon: CloseIcon, danger: true },
 	{ action: "archive", label: "Archive project", icon: ArchiveIcon, danger: true },
+	{ action: "delete", label: "Delete project", icon: TrashIcon, danger: true },
 ];
 
 /** The primary site sidebar the `bottom-end` kebab menu must never slide under (edge-detection). */
@@ -61,6 +73,11 @@ export interface SidebarHeaderProps {
 	canCancel?: boolean;
 	/** Cancel's label — "Cancel project" on a brief, "Cancel service" on a bought service. */
 	cancelLabel?: string;
+	/**
+	 * Whether the viewer owns a brief and so is offered Duplicate and Delete (Decision #779); Delete
+	 * then asks the server whether the project may go outright.
+	 */
+	canCopyOrDelete?: boolean;
 	/** Whether the server says this viewer may complete the engagement now (`viewerCanComplete`). */
 	canComplete?: boolean;
 	/** Whether the viewer is the client side of a completed engagement, and so may reopen it. */
@@ -80,6 +97,7 @@ export function SidebarHeader(
 		onToggleStar,
 		canArchive,
 		canCancel = false,
+		canCopyOrDelete = false,
 		cancelLabel,
 		canComplete = false,
 		canReopen = false,
@@ -93,6 +111,7 @@ export function SidebarHeader(
 		.filter((mi) => {
 			if (mi.action === "archive") return canArchive;
 			if (mi.action === "cancel") return canCancel;
+			if (mi.action === "duplicate" || mi.action === "delete") return canCopyOrDelete;
 			if (mi.action === "complete") return canComplete;
 			if (mi.action === "reopen") return canReopen;
 			return true;

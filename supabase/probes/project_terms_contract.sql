@@ -10,6 +10,12 @@
 --   4. A stranger can neither read the row nor write it; a signed-out reader has no grant at all.
 --   5. A person with a pending application reads the terms they are applying under.
 --   6. A file a project names as its contract is held at an erasure (org.fn_erasure_file_held).
+--   7. The custom-terms acknowledgment (Decision #778): attaching or replacing a document needs the
+--      statement confirmed in the same save, which stamps who and when; a repeat save never
+--      re-stamps; a document held with no stamp stays unconfirmed until the client confirms; removing
+--      the document or choosing the standard terms clears the stamp; a direct write cannot stamp for
+--      someone else, backdate, or swap the document under a stamp; the table refuses half a stamp
+--      and a stamp on the standard terms.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
@@ -134,7 +140,7 @@ BEGIN
     PERFORM pg_temp.ok((pg_temp.terms()).project_id IS NULL, 'a project with no terms row reads as none');
 
     PERFORM pg_temp.save(pg_catalog.jsonb_build_object(
-        'contract_source', 'custom', 'contract_document_id', pg_temp.id('pdf')));
+        'contract_source', 'custom', 'contract_document_id', pg_temp.id('pdf'), 'contract_acknowledged', true));
     PERFORM pg_temp.ok((pg_temp.terms()).contract_source = 'custom', 'the first save creates the row');
     PERFORM pg_temp.ok((pg_temp.terms()).contract_document_id = pg_temp.id('pdf'), 'with the contract PDF');
 
@@ -188,7 +194,7 @@ BEGIN
     PERFORM pg_temp.ok(v_state = '23514', 'an addendum over 4,000 characters is refused (got ' || v_state || ')');
     PERFORM pg_temp.save(pg_catalog.jsonb_build_object(
         'contract_source', 'custom', 'contract_document_id', pg_temp.id('pdf'),
-        'contract_addendum', 'Source files are delivered in Figma.'));
+        'contract_addendum', 'Source files are delivered in Figma.', 'contract_acknowledged', true));
     RESET ROLE;
 END $$;
 -- #endregion
@@ -233,6 +239,146 @@ END $$;
 DO $$
 BEGIN
     PERFORM pg_temp.ok(org.fn_erasure_file_held(pg_temp.id('pdf')), 'a project''s contract file is held at an erasure');
+END $$;
+-- #endregion
+
+-- #region 7. The custom-terms acknowledgment (Decision #778)
+-- Everything here runs in one transaction, so now() never moves: a stamp is backdated as postgres to
+-- tell a kept stamp from a new one.
+DO $$
+BEGIN
+    -- Region 3 left the owner's PDF attached with the statement confirmed.
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_acknowledged_by = pg_temp.id('owner'),
+        'attaching a contract with the statement confirmed records who confirmed it');
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_acknowledged_at = pg_catalog.now(), 'and when');
+    UPDATE projects.project_terms SET contract_acknowledged_at = pg_catalog.now() - interval '1 day'
+     WHERE project_id = pg_temp.id('project');
+END $$;
+
+DO $$
+DECLARE
+    v_state text;
+    v_then timestamptz := pg_catalog.now() - interval '1 day';
+BEGIN
+    PERFORM pg_temp.act(pg_temp.id('owner'));
+    SET LOCAL ROLE authenticated;
+    PERFORM pg_temp.save(pg_catalog.jsonb_build_object(
+        'contract_source', 'custom', 'contract_document_id', pg_temp.id('pdf'),
+        'contract_addendum', 'Source files are delivered in Figma.', 'contract_acknowledged', true));
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_acknowledged_at = v_then,
+        'the form''s repeat save of the same document keeps the stamp');
+    PERFORM pg_temp.save(pg_catalog.jsonb_build_object('contract_addendum', 'Weekly check-in on Mondays.'));
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_acknowledged_at = v_then, 'so does a save of the addendum alone');
+    -- Past the door: the column grants let the owner write the row directly, and the guard trigger
+    -- refuses a stamp that is not theirs, made now.
+    BEGIN
+        UPDATE projects.project_terms SET contract_acknowledged_by = pg_temp.id('applicant')
+         WHERE project_id = pg_temp.id('project');
+        v_state := 'none';
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_state := '42501';
+    END;
+    PERFORM pg_temp.ok(v_state = '42501', 'a direct write naming someone else as the confirmer is refused (got ' || v_state || ')');
+    BEGIN
+        UPDATE projects.project_terms SET contract_acknowledged_at = pg_catalog.now() - interval '2 days'
+         WHERE project_id = pg_temp.id('project');
+        v_state := 'none';
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_state := '42501';
+    END;
+    PERFORM pg_temp.ok(v_state = '42501', 'so is a backdated one (got ' || v_state || ')');
+    BEGIN
+        UPDATE projects.project_terms SET contract_document_id = pg_temp.id('png')
+         WHERE project_id = pg_temp.id('project');
+        v_state := 'none';
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_state := '42501';
+    END;
+    PERFORM pg_temp.ok(v_state = '42501', 'and a document swapped under a stamp (got ' || v_state || ')');
+
+    v_state := pg_temp.refusal(pg_catalog.jsonb_build_object('contract_acknowledged', 'yes'));
+    PERFORM pg_temp.ok(v_state = '22023', 'an acknowledgment that is not true or false is refused (got ' || v_state || ')');
+    RESET ROLE;
+END $$;
+
+-- A second PDF, by re-typing the owner's other file (rolled back).
+SET LOCAL session_replication_role = replica;
+UPDATE files.items SET mime_type = 'application/pdf' WHERE id = (SELECT id FROM probe_ids WHERE k = 'png');
+SET LOCAL session_replication_role = origin;
+
+DO $$
+DECLARE
+    v_state text;
+    v_then timestamptz := pg_catalog.now() - interval '1 day';
+BEGIN
+    PERFORM pg_temp.act(pg_temp.id('owner'));
+    SET LOCAL ROLE authenticated;
+    v_state := pg_temp.refusal(pg_catalog.jsonb_build_object('contract_document_id', pg_temp.id('png')));
+    PERFORM pg_temp.ok(v_state = '22023', 'replacing the document without confirming is refused (got ' || v_state || ')');
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_document_id = pg_temp.id('pdf')
+        AND (pg_temp.terms()).contract_acknowledged_at = v_then, 'and leaves the document and its stamp');
+
+    PERFORM pg_temp.save(pg_catalog.jsonb_build_object(
+        'contract_document_id', pg_temp.id('png'), 'contract_acknowledged', true));
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_document_id = pg_temp.id('png')
+        AND (pg_temp.terms()).contract_acknowledged_at = pg_catalog.now(),
+        'replacing it with the statement confirmed stamps the new document');
+
+    PERFORM pg_temp.save('{"contract_document_id": null}'::jsonb);
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_document_id IS NULL
+        AND (pg_temp.terms()).contract_acknowledged_at IS NULL
+        AND (pg_temp.terms()).contract_acknowledged_by IS NULL, 'removing the document clears the stamp');
+    RESET ROLE;
+END $$;
+
+-- A document held with no stamp, as one attached before the statement existed is.
+UPDATE projects.project_terms SET contract_document_id = (SELECT id FROM probe_ids WHERE k = 'pdf')
+ WHERE project_id = (SELECT id FROM probe_ids WHERE k = 'project');
+
+DO $$
+DECLARE
+    v_state text;
+BEGIN
+    PERFORM pg_temp.act(pg_temp.id('owner'));
+    SET LOCAL ROLE authenticated;
+    PERFORM pg_temp.save(pg_catalog.jsonb_build_object('contract_addendum', 'Weekly check-in on Mondays.'));
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_acknowledged_at IS NULL,
+        'a document held with no stamp is saved around and stays unconfirmed');
+    PERFORM pg_temp.save(pg_catalog.jsonb_build_object('contract_acknowledged', true));
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_acknowledged_by = pg_temp.id('owner')
+        AND (pg_temp.terms()).contract_acknowledged_at = pg_catalog.now(), 'until the client confirms it');
+
+    PERFORM pg_temp.save(pg_catalog.jsonb_build_object('contract_source', 'platform'));
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_acknowledged_at IS NULL, 'the standard terms clear the stamp');
+    v_state := pg_temp.refusal(pg_catalog.jsonb_build_object(
+        'contract_source', 'custom', 'contract_document_id', pg_temp.id('pdf')));
+    PERFORM pg_temp.ok(v_state = '22023', 'a first attachment without confirming is refused (got ' || v_state || ')');
+    PERFORM pg_temp.ok((pg_temp.terms()).contract_source = 'platform', 'and writes nothing');
+    RESET ROLE;
+END $$;
+
+DO $$
+DECLARE
+    v_state text := 'none';
+BEGIN
+    BEGIN
+        UPDATE projects.project_terms
+           SET contract_source = 'custom', contract_acknowledged_at = pg_catalog.now()
+         WHERE project_id = pg_temp.id('project');
+    EXCEPTION WHEN check_violation THEN
+        v_state := '23514';
+    END;
+    PERFORM pg_temp.ok(v_state = '23514', 'the table refuses a stamp without a person (got ' || v_state || ')');
+
+    v_state := 'none';
+    BEGIN
+        UPDATE projects.project_terms
+           SET contract_acknowledged_at = pg_catalog.now(), contract_acknowledged_by = pg_temp.id('owner')
+         WHERE project_id = pg_temp.id('project');
+    EXCEPTION WHEN check_violation THEN
+        v_state := '23514';
+    END;
+    PERFORM pg_temp.ok(v_state = '23514', 'and a stamp on the standard terms (got ' || v_state || ')');
 END $$;
 -- #endregion
 

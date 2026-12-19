@@ -812,6 +812,25 @@ export async function ownedListing(
 	return l && ownsListing(l, actor) ? l : null;
 }
 
+/**
+ * How many answer sets a service listing's buyer questions hold (Decision #780), for the Buyer
+ * questions builder's note that an edit leaves the answers already given as they were. `null` when
+ * the listing is not the caller's to manage or is not a service.
+ */
+export async function listingIntakeAnswers(
+	slug: string,
+	actor: ReadActor & { accessToken: string },
+): Promise<number | null> {
+	const db = getUserClient(actor.accessToken);
+	const l = await ownedListing(db, slug, actor);
+	if (!l || !l.service_blueprint_id) return null;
+	const { data, error } = await db.schema("catalogue").rpc("get_listing_intake_answers", {
+		p_listing: l.id,
+	});
+	if (error) throw new Error(`catalogue.get_listing_intake_answers failed: ${error.message}`);
+	return typeof data === "number" && Number.isFinite(data) ? Math.max(0, Math.trunc(data)) : null;
+}
+
 /** One listing's full editable detail, or `null` when it is not the caller's to manage. */
 export async function listingDetail(
 	slug: string,

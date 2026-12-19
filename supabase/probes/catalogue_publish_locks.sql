@@ -1,14 +1,17 @@
 -- =============================================================================================
 -- Probe: what a listing's first publish fixes (Decision #217, work order C13) — save_listing lets a
--- never-published draft change its currency (mirrored onto its blueprint) and reshape its buyer
--- questions freely; once `published_at` is set, even back in draft, the currency is fixed and the
--- questions keep their ids, order and kinds while their wording and options still change
--- (00001170, flows/service-creation.md §1.1).
+-- never-published draft change its currency (mirrored onto its blueprint); once `published_at` is set,
+-- even back in draft, the currency is fixed. The buyer questions stay editable before and after
+-- (Decision #780): an edit to a version nobody answered replaces it in place, a version buyers answered
+-- is kept in marketplace.intake_revisions, each quote reads the questions its buyer was asked, and only
+-- the listing's manager reads how many answer sets it holds (00001170, 00001175,
+-- flows/service-creation.md §1.1).
 --
 -- Sections 4–8 (Decision #494, MARKETPLACE SC4): only the doors publish. Under the seller's JWT a bare
 -- UPDATE or INSERT that publishes, unpublishes, promotes or marks a blueprint published is refused
--- 42501, for listings and member articles alike; a published listing's currency, questions, delivery
--- model, last cover and last Pipeline stage hold against a direct write as they do in the doors (MK-57,
+-- 42501, for listings and member articles alike; a published listing's currency, delivery model, last
+-- cover and last Pipeline stage hold against a direct write as they do in the doors, and its questions
+-- take no direct write either (MK-57,
 -- #494 (a) and (d)); a showcase cannot name another person's file; the door still publishes and tells
 -- the owner's followers once per first publish, in one daily group (#494 (C)); a product with no file
 -- to deliver does not publish (MK-60, #488 (a)).
@@ -217,7 +220,7 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 3. After a first publish: the currency is fixed, the questions keep their shape
+-- #region 3. After a first publish: the currency is fixed, the questions stay editable (#780)
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',
     json_build_object('sub', current_setting('probe.seller'), 'role', 'authenticated')::text, true);
@@ -247,7 +250,7 @@ BEGIN
     SELECT b.intake_fields INTO v_intake FROM marketplace.service_blueprints b
       JOIN catalogue.listings l ON l.service_blueprint_id = b.id WHERE l.id = v_listing;
 
-    -- reordered · one added · one removed · a kind changed · an id renamed
+    -- reordered · one added · one removed · a kind changed · an id renamed: all save (Decision #780)
     FOR v_detail IN SELECT unnest(ARRAY['reorder', 'add', 'remove', 'kind', 'rename']) LOOP
         BEGIN
             PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake', CASE v_detail
@@ -257,11 +260,8 @@ BEGIN
                 WHEN 'kind' THEN jsonb_set(v_intake, '{0,kind}', '"textarea"')
                 ELSE jsonb_set(v_intake, '{0,id}', '"q9"')
             END));
-            RAISE EXCEPTION 'FAIL a published listing accepted a question %', v_detail;
         EXCEPTION WHEN OTHERS THEN
-            IF SQLSTATE <> '22023' THEN
-                RAISE EXCEPTION 'FAIL question %: % %', v_detail, SQLSTATE, SQLERRM;
-            END IF;
+            RAISE EXCEPTION 'FAIL a published listing refused a question %: % %', v_detail, SQLSTATE, SQLERRM;
         END;
     END LOOP;
 
@@ -274,9 +274,112 @@ BEGIN
           JOIN catalogue.listings l ON l.service_blueprint_id = b.id WHERE l.id = v_listing) <> 2 THEN
         RAISE EXCEPTION 'FAIL rewording and a new option were not saved';
     END IF;
-    RAISE NOTICE 'PASS once published the questions keep ids, order and kinds (22023 intake); wording and options save';
+    RAISE NOTICE 'PASS once published the questions stay editable: reorder, add, remove, kind and id changes save (#780)';
 END $$;
 RESET ROLE;
+
+-- Nobody answered those versions, so every edit replaced the last in place.
+SELECT pg_temp.ok(NOT EXISTS (
+    SELECT 1 FROM marketplace.intake_revisions r
+      JOIN catalogue.listings l ON l.service_blueprint_id = r.blueprint_id
+     WHERE l.id = current_setting('probe.listing')::uuid),
+    '3 an edit to questions nobody answered keeps no history (#780)');
+-- #endregion
+
+-- #region 3b. Answered versions are kept, and each answer reads the questions it was given (#780)
+-- Two buyers ask for a quote at different moments; the seller edits between them and after.
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.listing')::uuid;
+    v_blueprint uuid := (SELECT service_blueprint_id FROM catalogue.listings WHERE id = v_listing);
+    v_seller uuid := current_setting('probe.seller')::uuid;
+    v_first uuid;
+    v_second uuid;
+BEGIN
+    SELECT u.user_id INTO v_first FROM org.users_public u
+     WHERE u.user_id <> v_seller AND NOT org.fn_is_minor(u.user_id) ORDER BY u.user_id LIMIT 1;
+    SELECT u.user_id INTO v_second FROM org.users_public u
+     WHERE u.user_id NOT IN (v_seller, v_first) AND NOT org.fn_is_minor(u.user_id) ORDER BY u.user_id LIMIT 1;
+    PERFORM pg_temp.ok(v_second IS NOT NULL, '3b fixture: two adult buyers who are not the seller');
+    PERFORM set_config('probe.blueprint', v_blueprint::text, true);
+    PERFORM set_config('probe.buyer1', v_first::text, true);
+    PERFORM set_config('probe.buyer2', v_second::text, true);
+    PERFORM set_config('probe.asked1', (SELECT intake_fields::text FROM marketplace.service_blueprints WHERE id = v_blueprint), true);
+    -- Answered at the transaction's start (created_at defaults to now()).
+    INSERT INTO marketplace.quote_requests (blueprint_id, host_user_id, requester_user_id, scope, answers)
+    VALUES (v_blueprint, v_seller, v_first, 'Probe brief one', '{"q1": "Friday"}'::jsonb);
+    PERFORM pg_temp.ok(marketplace.fn_intake_answer_count(v_blueprint) = 1,
+        '3b the first answer set is counted');
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(current_setting('probe.seller')::uuid);
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.listing')::uuid;
+    v_asked jsonb := current_setting('probe.asked1')::jsonb;
+BEGIN
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake',
+        jsonb_set(v_asked, '{0,label}', '"When do you need it?"')));
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake',
+        jsonb_set(v_asked, '{0,label}', '"When do you need it by?"')));
+    PERFORM pg_temp.ok(catalogue.get_listing_intake_answers(v_listing) = 1,
+        '3b the seller reads how many answer sets their questions hold');
+END $$;
+RESET ROLE;
+
+DO $$
+DECLARE
+    v_blueprint uuid := current_setting('probe.blueprint')::uuid;
+    v_asked jsonb := current_setting('probe.asked1')::jsonb;
+    v_live jsonb := (SELECT intake_fields FROM marketplace.service_blueprints WHERE id = v_blueprint);
+BEGIN
+    PERFORM pg_temp.ok((SELECT pg_catalog.count(*) FROM marketplace.intake_revisions WHERE blueprint_id = v_blueprint) = 1,
+        '3b the answered version is kept once; the unanswered one after it was replaced in place');
+    PERFORM pg_temp.ok((SELECT fields FROM marketplace.intake_revisions WHERE blueprint_id = v_blueprint) = v_asked,
+        '3b and what is kept is the version the buyer answered');
+    PERFORM pg_temp.ok(marketplace.fn_intake_fields_at(v_blueprint, now()) = v_asked,
+        '3b an answer given before the edit reads the questions it was given');
+    PERFORM pg_temp.ok(marketplace.fn_intake_fields_at(v_blueprint, clock_timestamp()) = v_live,
+        '3b an answer given since reads the live questions');
+    PERFORM set_config('probe.asked2', v_live::text, true);
+    INSERT INTO marketplace.quote_requests (blueprint_id, host_user_id, requester_user_id, scope, answers, created_at)
+    VALUES (v_blueprint, current_setting('probe.seller')::uuid, current_setting('probe.buyer2')::uuid,
+            'Probe brief two', '{"q1": "Monday"}'::jsonb, clock_timestamp());
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(current_setting('probe.seller')::uuid);
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.listing')::uuid;
+BEGIN
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake',
+        jsonb_set(current_setting('probe.asked2')::jsonb, '{0,label}', '"Your deadline"')));
+    PERFORM pg_temp.ok(catalogue.get_listing_intake_answers(v_listing) = 2,
+        '3b both answer sets are counted');
+    PERFORM pg_temp.ok(
+        (SELECT q -> 'intake_fields' FROM jsonb_array_elements(
+            marketplace.get_quotes_with(current_setting('probe.buyer1')::uuid)) q
+          WHERE q ->> 'blueprint_id' = current_setting('probe.blueprint')) = current_setting('probe.asked1')::jsonb,
+        '3b the host reads the first buyer''s quote against the questions that buyer was asked');
+    PERFORM pg_temp.ok(
+        (SELECT q -> 'intake_fields' FROM jsonb_array_elements(
+            marketplace.get_quotes_with(current_setting('probe.buyer2')::uuid)) q
+          WHERE q ->> 'blueprint_id' = current_setting('probe.blueprint')) = current_setting('probe.asked2')::jsonb,
+        '3b and the second buyer''s against the version live when they asked');
+END $$;
+SELECT pg_temp.act(current_setting('probe.buyer1')::uuid);
+SELECT pg_temp.ok(catalogue.get_listing_intake_answers(current_setting('probe.listing')::uuid) IS NULL,
+    '3b a buyer cannot read the listing''s answer count');
+RESET ROLE;
+
+SELECT pg_temp.ok((SELECT pg_catalog.count(*) FROM marketplace.intake_revisions
+                    WHERE blueprint_id = current_setting('probe.blueprint')::uuid) = 2,
+    '3b a version answered after the last kept one is kept too');
+SELECT pg_temp.ok(NOT has_table_privilege('authenticated', 'marketplace.intake_revisions', 'SELECT')
+                  AND NOT has_function_privilege('authenticated', 'marketplace.fn_intake_fields_at(uuid, timestamptz)', 'EXECUTE'),
+    '3b no client reads the history or its helper');
 -- #endregion
 
 -- #region 4. SC4 fixtures (as postgres) — the seller's cover and file, a stranger's image, one follower

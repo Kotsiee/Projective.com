@@ -251,7 +251,10 @@ function Line(
 function WhatYouPay({ preview, idBase }: { preview: EscrowPreview; idBase: string }): JSX.Element {
 	const headingId = `psu-live-pay-${idBase}-h`;
 	const { currency } = preview;
-	const hasLater = preview.stages.some((s) => s.funding !== "before_start");
+	// A personal stage (Decision #779) is never paid, so it never makes a Pay later line on its own.
+	const hasLater = preview.stages.some((s) =>
+		s.funding !== "before_start" && s.funding !== "personal"
+	);
 	const capped = preview.cappedFeeCount > 0
 		? ` Capped on ${countOf(preview.cappedFeeCount, "stage")}.`
 		: "";
@@ -299,8 +302,12 @@ function WhatYouPay({ preview, idBase }: { preview: EscrowPreview; idBase: strin
 // #endregion
 
 // #region Stage rail
-/** One stage on the rail: its name, when its money is held, and what the client funds for it. */
+/**
+ * One stage on the rail: its name, when its money is held, and what the client funds for it. A personal
+ * stage (Decision #779) has no money to show, so it says so in its meta line and draws no figure.
+ */
 function Step({ stage, preview }: { stage: PreviewStage; preview: EscrowPreview }): JSX.Element {
+	const personal = stage.funding === "personal";
 	const meta = [
 		fundingLine(stage),
 		stage.alongside !== null ? `Runs alongside stage ${stage.alongside}` : null,
@@ -315,12 +322,14 @@ function Step({ stage, preview }: { stage: PreviewStage; preview: EscrowPreview 
 					<span class="psu-live-step__name" data-empty={stage.name === "" || undefined}>
 						{stage.name || `Untitled stage ${stage.position}`}
 					</span>
-					<span class="psu-live-step__figure">
-						<Figure minor={stage.buyerCents} currency={preview.currency} />
-					</span>
+					{!personal && (
+						<span class="psu-live-step__figure">
+							<Figure minor={stage.buyerCents} currency={preview.currency} />
+						</span>
+					)}
 				</div>
 				<p class="psu-live-step__meta">{meta}</p>
-				<FeeInside minor={stage.clientFeeCents} currency={preview.currency} />
+				{!personal && <FeeInside minor={stage.clientFeeCents} currency={preview.currency} />}
 				{stage.belowMinimum && <p class="psu-live-step__meta">{stage.belowMinimum}</p>}
 			</div>
 		</li>

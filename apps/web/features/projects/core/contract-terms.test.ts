@@ -1,12 +1,23 @@
 import { assertEquals } from "@std/assert";
-import { contractPublishBlocker, DEFAULT_PROJECT_RULES } from "@projective/types/projects";
+import {
+	CONTRACT_MISSING_MESSAGE,
+	CONTRACT_UNACKNOWLEDGED_MESSAGE,
+	contractPublishBlocker,
+	contractPublishRefusal,
+	ContractSource,
+	DEFAULT_PROJECT_RULES,
+} from "@projective/types/projects";
 import { blankStage } from "../types/projects-types.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
 import {
+	acknowledgedOnLabel,
+	CONTRACT_OPTIONS,
 	contractFileNames,
 	contractFileOf,
 	contractLabelOf,
 	contractSummaryOf,
+	CUSTOM_TERMS_DISCLAIMER,
+	CUSTOM_TERMS_LIMITS,
 	fileSizeLabel,
 	governingDocuments,
 	rememberContractFile,
@@ -52,16 +63,58 @@ test("the standard agreement is the default, and an addendum is flagged", () => 
 	assertEquals(contractLabelOf(setupOf({ contractAddendum: "   " }).rules).addendum, false);
 });
 
-test("a custom contract without its PDF blocks publishing", () => {
+test("a custom contract publishes only with its PDF and a confirmed statement (#778)", () => {
+	assertEquals(contractPublishRefusal(setupOf().rules), null);
 	assertEquals(contractPublishBlocker(setupOf().rules), null);
+	assertEquals(contractPublishRefusal(setupOf({ contractSource: "custom" }).rules), {
+		code: "contract_missing",
+		message: CONTRACT_MISSING_MESSAGE,
+	});
+	// Attached before the statement existed, or its stamp cleared: still refused, with its own reason.
 	assertEquals(
-		typeof contractPublishBlocker(setupOf({ contractSource: "custom" }).rules),
-		"string",
+		contractPublishRefusal(setupOf({ contractSource: "custom", contractDocumentId: "f1" }).rules),
+		{ code: "contract_unacknowledged", message: CONTRACT_UNACKNOWLEDGED_MESSAGE },
 	);
 	assertEquals(
 		contractPublishBlocker(setupOf({ contractSource: "custom", contractDocumentId: "f1" }).rules),
+		CONTRACT_UNACKNOWLEDGED_MESSAGE,
+	);
+	assertEquals(
+		contractPublishRefusal(
+			setupOf({ contractSource: "custom", contractDocumentId: "f1", contractAcknowledged: true })
+				.rules,
+		),
 		null,
 	);
+	// A confirmation means nothing on the standard terms, which publish either way.
+	assertEquals(contractPublishRefusal(setupOf({ contractAcknowledged: false }).rules), null);
+});
+
+test("the agreements list is one entry per contract source, the standard one first (#778)", () => {
+	assertEquals(
+		CONTRACT_OPTIONS.map((option) => option.source),
+		[...ContractSource.options],
+	);
+	assertEquals(CONTRACT_OPTIONS[0].source, "platform");
+	assertEquals(CONTRACT_OPTIONS.filter((option) => option.previewable).map((o) => o.source), [
+		"platform",
+	]);
+});
+
+test("the custom-terms statement names its four limits and claims no review (#778)", () => {
+	assertEquals(CUSTOM_TERMS_LIMITS.length, 4);
+	const text = CUSTOM_TERMS_LIMITS.join(" ");
+	for (const limit of ["law", "Escrow Terms", "Human rights", "labour standards"]) {
+		assertEquals(text.includes(limit), true, limit);
+	}
+	assertEquals(CUSTOM_TERMS_DISCLAIMER.includes("does not review, approve or certify"), true);
+	assertEquals(/\bcertified\b|\bapproved by Projective\b/i.test(text), false);
+});
+
+test("a confirmation date reads as a day, and a missing or malformed one as none", () => {
+	assertEquals(acknowledgedOnLabel("2026-12-12T10:30:00.000Z"), "12 Dec 2026");
+	assertEquals(acknowledgedOnLabel(null), null);
+	assertEquals(acknowledgedOnLabel("not a date"), null);
 });
 
 test("the contract file is named from this session, then the server, then generically", () => {

@@ -268,7 +268,9 @@ CREATE TABLE files.item_grants (
     CONSTRAINT item_grants_source_check CHECK ((source_table IS NULL) = (source_id IS NULL)),
     CONSTRAINT item_grants_source_table_check CHECK (source_table IS NULL OR source_table IN (
         'marketplace.quote_requests', 'projects.project_invitations',
-        'projects.service_instantiations', 'finance.order_lines'
+        'projects.service_instantiations', 'finance.order_lines',
+        -- A project application's screening answers (Decision #779).
+        'projects.project_applications'
     ))
 );
 -- #endregion

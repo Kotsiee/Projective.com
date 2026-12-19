@@ -206,6 +206,7 @@ function stage(id: string, over: Record<string, unknown> = {}) {
 		unit_price_cents: null,
 		assignment_mode: null,
 		chain_reaction: true,
+		is_personal: false,
 		fixed_start_date: null,
 		start_dependency_stage_id: null,
 		start_dependency_lag_days: null,

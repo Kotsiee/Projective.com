@@ -15,6 +15,11 @@ import type {
 } from "../types/projects-types.ts";
 import type { ProjectsResult } from "../types/results.ts";
 import type { MarkViewSeenResult, ProjectNavView } from "../types/projects-types.ts";
+import type {
+	ProjectDeletability,
+	ProjectDeleted,
+	ProjectDuplicated,
+} from "@projective/types/projects";
 
 /**
  * ProjectSidebarService — the THIN client controller for the `/projects` middle-nav feed.
@@ -159,6 +164,29 @@ export const ProjectSidebarService = {
 			`/api/projects/${encodeURIComponent(slug)}`,
 			body,
 		);
+	},
+
+	/** Copy an engagement as a new unpublished draft of the caller's, with nobody on it (Decision #779). */
+	duplicate(slug: string): Promise<ProjectsResult<ProjectDuplicated>> {
+		return postProjects<ProjectDuplicated>(
+			`/api/projects/${encodeURIComponent(slug)}/duplicate`,
+			{},
+		);
+	},
+
+	/** Whether the engagement may be deleted outright, and if not, what keeps it (Decision #779). */
+	deletability(slug: string): Promise<ProjectsResult<ProjectDeletability>> {
+		return getProjects<ProjectDeletability>(`/api/projects/${encodeURIComponent(slug)}/delete`);
+	},
+
+	/**
+	 * Delete an engagement permanently, the owner having typed its name. Not the archive: the row and
+	 * its history go, and only a project nobody else depends on qualifies (Decision #779).
+	 */
+	deletePermanently(slug: string, confirmTitle: string): Promise<ProjectsResult<ProjectDeleted>> {
+		return postProjects<ProjectDeleted>(`/api/projects/${encodeURIComponent(slug)}/delete`, {
+			confirmTitle,
+		});
 	},
 };
 

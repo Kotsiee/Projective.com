@@ -1,0 +1,176 @@
+/*
+ * SectionFold — the one section header a long form uses, and the fold a secondary section sits
+ * behind. Separated by spacing alone (§B.4): no box, no fill, no rule. The host lays the sections out
+ * (the gap between them is the host's); this owns the header, the status line and the body rhythm.
+ *
+ * Every title is the section-header register (§A.4): --text-xs, semibold, uppercase, wide tracking.
+ * A required section and a folded one differ by the chevron alone, never by type.
+ */
+
+/* #region Section */
+.ui-fold {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+
+.ui-fold__head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-block-size: var(--fld-h-sm);
+}
+
+.ui-fold__heading {
+	margin: 0;
+	font: inherit;
+}
+
+.ui-fold__title {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-snug);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+/* A rail moves focus to the title so the reader lands on its name; the jump itself is the cue. */
+.ui-fold__title:focus {
+	outline: none;
+}
+
+.ui-fold__status {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--warning);
+}
+
+.ui-fold__status[data-tone="note"] {
+	color: var(--text-secondary);
+}
+
+.ui-fold__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-inline-size: 0;
+}
+
+.ui-fold__lede {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region Fold */
+/*
+ * The toggle is a full-width ghost row: as tall as a small field, the title at the start, the chevron
+ * at the end. Its inline padding is pulled back by the same amount (negative inline margin), so the
+ * title starts on the same line as a static section's title while the hover wash still has room.
+ */
+.ui-fold__toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	inline-size: calc(100% + 2 * var(--space-2));
+	min-block-size: var(--fld-h-sm);
+	margin-inline: calc(-1 * var(--space-2));
+	padding: var(--space-1) var(--space-2);
+	font: inherit;
+	text-align: start;
+	color: var(--text-secondary);
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--spring-snappy);
+}
+
+.ui-fold__toggle:hover {
+	background: var(--surface-2);
+}
+
+.ui-fold__toggle:hover .ui-fold__title {
+	color: var(--on-surface);
+}
+
+.ui-fold__toggle:focus-visible {
+	outline: none;
+	border-color: var(--focus-ring);
+}
+
+.ui-fold__toggle:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.ui-fold__chev {
+	display: inline-flex;
+	flex: none;
+	color: var(--text-secondary);
+	transition: transform var(--dur-medium) var(--spring-standard);
+}
+
+.ui-fold--open .ui-fold__chev {
+	transform: rotate(180deg);
+}
+
+.ui-fold__panel {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows var(--dur-medium) var(--spring-standard);
+}
+
+.ui-fold--open .ui-fold__panel {
+	grid-template-rows: 1fr;
+}
+
+/*
+ * `overflow: clip` only while folded: an open body may hold a select or a date picker whose panel
+ * must not be cut at the fold's edge.
+ */
+.ui-fold__panel-inner {
+	min-block-size: 0;
+	overflow: clip;
+}
+
+.ui-fold--open .ui-fold__panel-inner {
+	overflow: visible;
+}
+
+/* The gap above a folded section's body is the section's own row gap, so nothing moves on open. */
+.ui-fold--collapsible {
+	gap: 0;
+}
+
+.ui-fold--collapsible > .ui-fold__status {
+	margin-block-start: var(--space-1);
+}
+
+.ui-fold--open .ui-fold__body {
+	padding-block-start: var(--space-3);
+}
+/* #endregion */
+
+/* #region Reduced motion — both channels */
+@media (prefers-reduced-motion: reduce) {
+	.ui-fold__toggle:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-fold__toggle:active {
+	transform: none;
+}
+/* #endregion */

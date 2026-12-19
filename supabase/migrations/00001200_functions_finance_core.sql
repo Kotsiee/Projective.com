@@ -1351,6 +1351,12 @@ BEGIN
     LEFT JOIN projects.project_stages ps ON ps.id = t.current_stage_id
     WHERE t.id = p_ticket_id;
 
+    -- A personal stage carries no money (Decision #779): there is nothing to hold for work the client
+    -- side does itself, so the hold is a no-op rather than an unpriced refusal.
+    IF v.stage_id IS NOT NULL AND projects.fn_stage_is_personal(v.stage_id) THEN
+        RETURN NULL;
+    END IF;
+
     v_price := v.amount;
     IF v_price > 0 AND v.stage_id IS NOT NULL THEN
         v_cutoff := projects.fn_ticket_stage_bonus_cutoff(p_ticket_id, v.stage_id);

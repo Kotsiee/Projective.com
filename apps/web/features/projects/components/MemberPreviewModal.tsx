@@ -243,6 +243,20 @@ export function MemberPreviewModal(props: MemberPreviewModalProps): JSX.Element 
 						<blockquote class="mem-preview__note">{subject.request.message}</blockquote>
 					)}
 
+					{subject.kind === "request" && (subject.request.screening ?? []).length > 0 && (
+						<section class="mem-preview__section" aria-labelledby="mem-preview-answers">
+							<h3 class="mem-preview__label" id="mem-preview-answers">Their answers</h3>
+							<dl class="mem-preview__answers">
+								{(subject.request.screening ?? []).map((line, index) => (
+									<div key={index} class="mem-preview__answer">
+										<dt>{line.question}</dt>
+										<dd>{line.answer}</dd>
+									</div>
+								))}
+							</dl>
+						</section>
+					)}
+
 					{load.state === "loading" && <Skeleton shape="text" lines={3} />}
 					{profile && profileFacts(profile).length > 0 && (
 						<section class="mem-preview__section" aria-label="Public profile">

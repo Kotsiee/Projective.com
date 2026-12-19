@@ -1149,14 +1149,16 @@ GRANT UPDATE (
 -- --- projects: an engagement's terms are the parties' (Decision #671) ---
 --
 -- The schema-wide grant (00002500) is narrowed to what projects.save_project_terms (INVOKER) writes:
--- the contract choice, its document and the addendum. The key is set on insert and never re-pointed,
--- and nothing deletes a terms row. Never granted to anon: the table exists to keep this off the
--- public listing read.
+-- the contract choice, its document, the addendum and the custom-terms acknowledgment (Decision
+-- #778). The key is set on insert and never re-pointed, and nothing deletes a terms row. Never
+-- granted to anon: the table exists to keep this off the public listing read.
 REVOKE ALL ON projects.project_terms FROM anon, authenticated;
 GRANT SELECT ON projects.project_terms TO authenticated;
-GRANT INSERT (project_id, contract_source, contract_document_id, contract_addendum)
+GRANT INSERT (project_id, contract_source, contract_document_id, contract_addendum,
+    contract_acknowledged_at, contract_acknowledged_by)
     ON projects.project_terms TO authenticated;
-GRANT UPDATE (contract_source, contract_document_id, contract_addendum, updated_at)
+GRANT UPDATE (contract_source, contract_document_id, contract_addendum,
+    contract_acknowledged_at, contract_acknowledged_by, updated_at)
     ON projects.project_terms TO authenticated;
 
 -- --- projects: a ticket's files (Decision #679) ---
@@ -1192,6 +1194,11 @@ REVOKE ALL ON marketplace.promotion_events, marketplace.promotion_daily, marketp
 marketplace.promotion_rate_cards, marketplace.promotion_mutes FROM anon, authenticated;
 GRANT ALL ON marketplace.promotion_events, marketplace.promotion_daily, marketplace.promotion_slots,
 marketplace.promotion_rate_cards, marketplace.promotion_mutes TO service_role;
+
+-- --- marketplace: the buyer questions' answered versions (Decision #780) ---
+-- Written by a trigger and read by definers; no client touches it.
+REVOKE ALL ON marketplace.intake_revisions FROM anon, authenticated;
+GRANT ALL ON marketplace.intake_revisions TO service_role;
 
 
 -- --- projects: seats and the roster are door-written (PROJECTS ST5, Decision #139) ---

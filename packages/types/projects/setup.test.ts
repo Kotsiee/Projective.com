@@ -440,10 +440,31 @@ test("a fully configured project reads 100%", () => {
 		// PRICED, and that is not incidental. A project-level amount no longer stands in for a stage
 		// that costs nothing: the pricing rung asks every stage for its own figure, because that is the
 		// one `finance.fn_hold_ticket_escrow` reads when a ticket on it is claimed.
-		stages: [priced("stage-1", 0, 1_000_00)],
+		// Scoped as well: every stage says what it delivers before the run can publish (Decision #779).
+		stages: [{ ...priced("stage-1", 0, 1_000_00), description: "<p>Logo and guidelines</p>" }],
 		status: "active",
 	});
 	assertEquals(setupCompleteness(steps), 100);
+});
+
+test("a stage without a scope holds the stages rung; a personal stage asks for no price", () => {
+	const scoped = { ...priced("paid", 0, 500_00), description: "<p>Build it</p>" };
+	const own = {
+		...blankStage("own", "Sign-off", 1),
+		personal: true,
+		description: "<p>We review it</p>",
+	};
+	const unscoped = setupSteps({
+		...base,
+		title: "Rebrand",
+		stages: [scoped, { ...own, description: "" }],
+	});
+	assertEquals(unscoped.find((s) => s.key === "stages")?.done, false);
+	assertEquals(unscoped.find((s) => s.key === "pricing")?.done, true);
+
+	const ready = setupSteps({ ...base, title: "Rebrand", stages: [scoped, own] });
+	assertEquals(ready.find((s) => s.key === "stages")?.done, true);
+	assertEquals(pricedStages(base.structure, [scoped, own]).map((s) => s.id), ["paid"]);
 });
 
 // #endregion
@@ -469,7 +490,7 @@ test("an incomplete project can still be previewable — the bar is not the gate
 	const steps = setupSteps({
 		...base,
 		title: "Rebrand",
-		stages: [{ ...stage, unitPriceCents: 120_00 }],
+		stages: [{ ...stage, unitPriceCents: 120_00, description: "<p>Concepts</p>" }],
 	});
 	assertEquals(previewReady(steps), true);
 	assert(setupCompleteness(steps) < 100);
@@ -522,6 +543,19 @@ test("reconcileSetup RE-DERIVES the trio and never believes the caller", () => {
 	assertEquals(setup.previewReady, previewReady(setup.steps));
 });
 
+test("reconcileSetup carries the screening questions, a patch's list over the stored one (#779)", () => {
+	const stored = [{ id: "q1", kind: "text" as const, label: "Portfolio link", required: true }];
+	const saved = [{ id: "q2", kind: "boolean" as const, label: "Can you start this week?" }];
+	const base = { screeningQuestions: stored } as unknown as ProjectSetupPatch;
+	assertEquals(reconcileSetup(base).screeningQuestions?.map((q) => q.id), ["q1"]);
+	assertEquals(
+		reconcileSetup(base, { screeningQuestions: saved } as unknown as ProjectSetupPatch)
+			.screeningQuestions?.map((q) => q.id),
+		["q2"],
+	);
+	assertEquals(reconcileSetup({}).screeningQuestions, []);
+});
+
 test("reconcileSetup fills a defaulted, coherent setup from nothing", () => {
 	const setup = reconcileSetup({});
 	assertEquals(setup.format, "pipeline");
@@ -570,7 +604,12 @@ test("reconcileSetup agrees with the standalone helpers on the same input", () =
 		title: "Rebrand",
 		format: "session",
 		description: "<p>Six weekly sittings.</p>",
-		stages: [{ ...stage, name: "Session 1", unitPriceCents: 80_00 }],
+		stages: [{
+			...stage,
+			name: "Session 1",
+			unitPriceCents: 80_00,
+			description: "<p>A sitting</p>",
+		}],
 		status: "active",
 	};
 	const setup = reconcileSetup(input);

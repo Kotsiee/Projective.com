@@ -157,6 +157,14 @@ CREATE TRIGGER trg_service_blueprints_published_locks
     BEFORE UPDATE ON marketplace.service_blueprints
     FOR EACH ROW EXECUTE FUNCTION catalogue.trg_published_locks();
 
+-- The buyer questions' history (Decision #780): the version an edit replaces is kept when buyers
+-- answered it (marketplace.trg_intake_revision, 00001175). It replaces the publish lock the questions
+-- carried before (#494, lifted by #780).
+DROP TRIGGER IF EXISTS trg_service_blueprints_intake_revision ON marketplace.service_blueprints;
+CREATE TRIGGER trg_service_blueprints_intake_revision
+    AFTER UPDATE OF intake_fields ON marketplace.service_blueprints
+    FOR EACH ROW EXECUTE FUNCTION marketplace.trg_intake_revision();
+
 DROP TRIGGER IF EXISTS listing_media_keeps_cover ON catalogue.listing_media;
 CREATE CONSTRAINT TRIGGER listing_media_keeps_cover
     AFTER DELETE OR UPDATE ON catalogue.listing_media

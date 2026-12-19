@@ -140,6 +140,11 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 	const { stage, currency, itemLabel, session, predecessorOptions } = props;
 	const scoped = stage.description.trim().length > 0;
 	const priced = stage.unitPriceCents !== null;
+	// A personal stage (Decision #779) is the client side's own work: none of a hire's fields apply.
+	const ownWork = stage.personal === true;
+	const hire = !props.personal && !ownWork;
+	// Fixed once anything has happened on the saved stage — the database's `fn_stage_has_history`.
+	const ownWorkFixed = stage.slug !== null && !stage.removable;
 	const fieldId = (part: string) => `psu-stage-${stage.id}-${part}`;
 	const nameKey = `stage:${stage.id}:name`;
 	const exponent = currencyExponent(currency);
@@ -154,7 +159,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 	// A frozen price is not an unfinished one, so the gate stands down rather than accusing a field the
 	// owner is forbidden to complete. Unlocked, this is the original verdict unchanged.
 	const price = useFieldValidation({
-		problem: props.priceLocked || props.personal
+		problem: props.priceLocked || !hire
 			? null
 			: priced
 			? belowMinimumNote(stage.unitPriceCents, currency, session ? "booking" : itemLabel)
@@ -216,7 +221,25 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 
 			<TaskList stage={stage} itemLabel={props.itemLabel} onPatch={props.onPatch} />
 
-			{!session && !props.personal && (
+			{!props.personal && !session && (
+				<Field
+					label="Personal stage"
+					hint={ownWorkFixed
+						? `Work has started on this ${itemLabel}, so who does it is fixed.`
+						: `Your side does this ${itemLabel} itself: no price, escrow or fees, and nobody is hired onto it. It settles when its tickets are done.`}
+				>
+					<ToggleSwitch
+						size="sm"
+						label="Your side does this work"
+						value={ownWork}
+						disabled={ownWorkFixed}
+						onValueChange={(on: boolean) =>
+							props.onPatch(on ? { personal: true, unitPriceCents: null } : { personal: false })}
+					/>
+				</Field>
+			)}
+
+			{!session && hire && (
 				<Field
 					label="Required skills"
 					hint="Up to ten. A stage asking for twenty is asking for nobody."
@@ -241,7 +264,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 				 * the board should draw.
 				 */
 			}
-			<PairRow paired={props.oneOff && !props.personal}>
+			<PairRow paired={props.oneOff && hire}>
 				{
 					/*
 					 * The lock reason arrives as the `hint`, so it is announced through the control's own
@@ -250,7 +273,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 					 * carries no hint otherwise, so nothing is displaced to make room for it.
 					 */
 				}
-				{!props.personal && (
+				{hire && (
 					<Field
 						label={priceLabel}
 						htmlFor={fieldId("price")}
@@ -353,7 +376,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 				</FieldGroup>
 			)}
 
-			{!props.personal && (
+			{hire && (
 			<FieldGroup id={fieldId("capacity-head")} label="Capacity & resourcing">
 				<PairRow paired={stage.capacity === "limited"}>
 					<Field label="Capacity">
@@ -407,7 +430,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 						/>
 					</Field>
 
-					{!props.personal && (
+					{hire && (
 						<Field label="NDA">
 							<Select
 								options={ndaOverrideOptions(props.projectRequiresNda)}
@@ -425,7 +448,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 						 * a session or a personal project, which hold no chained escrow.
 						 */
 					}
-					{!props.personal && !props.session && props.index > 0 && (
+					{hire && !props.session && props.index > 0 && (
 						<Field
 							label="Fund on arrival"
 							hint="When the previous stage is approved, hold this stage's escrow from your wallet straight away so work carries on. Off, the ticket waits here until you fund it."

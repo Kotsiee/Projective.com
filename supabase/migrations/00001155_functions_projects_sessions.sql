@@ -3596,13 +3596,23 @@ BEGIN
                 'withheld', org.fn_is_minor(m.user_id),
                 'answers', CASE WHEN m.sponsor_membership_id IS NOT NULL OR org.fn_is_minor(m.user_id)
                                 THEN '{}'::jsonb
-                                ELSE projects.fn_host_session_answers(v_fields, l.intake_answers,
+                                ELSE projects.fn_host_session_answers(asked.fields, l.intake_answers,
                                          comms.fn_surface_mask_scope(v_project.id, NULL, m.user_id)) END
-            ) ORDER BY m.joined_at, m.id)
+            ) || CASE WHEN asked.fields IS DISTINCT FROM v_fields
+                      THEN pg_catalog.jsonb_build_object('questions', asked.fields)
+                      ELSE '{}'::jsonb END
+              ORDER BY m.joined_at, m.id)
               FROM projects.cohort_memberships m
               JOIN projects.cohorts c ON c.id = m.cohort_id AND c.project_id = v_project.id
               LEFT JOIN org.users_public u ON u.user_id = m.user_id
               LEFT JOIN finance.order_lines l ON l.id = m.order_line_id
+              -- The questions this booking was asked (Decision #780): sent with it when the listing
+              -- has changed them since.
+              CROSS JOIN LATERAL (
+                  SELECT CASE WHEN l.id IS NULL OR v_project.source_blueprint_id IS NULL THEN v_fields
+                              ELSE marketplace.fn_intake_fields_at(v_project.source_blueprint_id, l.created_at)
+                         END AS fields
+              ) asked
              WHERE m.status IN ('active', 'completed')
         ), '[]'::jsonb)
     );
@@ -3610,7 +3620,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION projects.get_session_answers(uuid) IS
-'The host''s read of every live or finished booking''s intake answers on a session engagement (MK-55, Decision #752): the listing''s questions and, per seat-holder, their order line''s answers masked as Tier 2 masks counterparty text (comms.fn_surface_mask_scope), a claimed seat listed under its buyer, a holder who reads as a minor withheld. NULL unless the caller hosts the engagement (projects.fn_is_session_host).';
+'The host''s read of every live or finished booking''s intake answers on a session engagement (MK-55, Decision #752): the listing''s questions and, per seat-holder, their order line''s answers masked as Tier 2 masks counterparty text (comms.fn_surface_mask_scope) with, once the listing has changed its questions since, the questions they were asked (Decision #780), a claimed seat listed under its buyer, a holder who reads as a minor withheld. NULL unless the caller hosts the engagement (projects.fn_is_session_host).';
 -- #endregion
 
 -- #region 12. Auto-release — negative consent

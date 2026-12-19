@@ -1767,10 +1767,17 @@ BEGIN
                      JOIN projects.project_stages ps ON ps.id = e.project_stage_id
                     WHERE ps.project_id = p_project_id AND e.status IN ('held', 'reserved'))
         OR EXISTS (SELECT 1 FROM projects.project_stages ps
-                    WHERE ps.project_id = p_project_id AND ps.archived_at IS NULL
+                    WHERE ps.project_id = p_project_id AND ps.archived_at IS NULL AND NOT ps.is_personal
                       AND ps.status NOT IN ('paid'::public.stage_status, 'cancelled'::public.stage_status)) THEN
         RETURN false;
     END IF;
+
+    -- A personal stage (Decision #779) has nothing to approve or pay: with every ticket closed it is
+    -- settled, including one that never had a ticket.
+    UPDATE projects.project_stages
+       SET status = 'paid'::public.stage_status, completed_at = COALESCE(completed_at, now())
+     WHERE project_id = p_project_id AND is_personal AND archived_at IS NULL
+       AND status NOT IN ('paid'::public.stage_status, 'cancelled'::public.stage_status);
 
     v_actor := COALESCE(p_actor, v_project.client_user_id, v_project.owner_user_id);
     UPDATE projects.projects SET status = 'completed'::public.project_status, updated_at = now()
@@ -1880,6 +1887,7 @@ BEGIN
                                                       'cancelled'::public.ticket_status)),
         'stages_to_close', (SELECT count(*) FROM projects.project_stages ps
                              WHERE ps.project_id = p_project_id AND ps.archived_at IS NULL
+                               AND NOT ps.is_personal
                                AND ps.status NOT IN ('paid'::public.stage_status, 'cancelled'::public.stage_status))
     );
 END;
@@ -1967,10 +1975,10 @@ BEGIN
     END LOOP;
 
     UPDATE projects.project_stages ps
-       SET status = CASE WHEN EXISTS (SELECT 1 FROM finance.escrows e
+       SET status = CASE WHEN ps.is_personal OR EXISTS (SELECT 1 FROM finance.escrows e
                                        WHERE e.project_stage_id = ps.id AND e.status = 'released')
                          THEN 'paid'::public.stage_status ELSE 'cancelled'::public.stage_status END,
-           completed_at = CASE WHEN EXISTS (SELECT 1 FROM finance.escrows e
+           completed_at = CASE WHEN ps.is_personal OR EXISTS (SELECT 1 FROM finance.escrows e
                                              WHERE e.project_stage_id = ps.id AND e.status = 'released')
                                THEN COALESCE(ps.completed_at, now()) ELSE ps.completed_at END
      WHERE ps.project_id = p_project_id AND ps.archived_at IS NULL
@@ -2045,6 +2053,435 @@ BEGIN
         'projects.projects', p_project_id
     );
     RETURN jsonb_build_object('project_id', p_project_id, 'kind', v_noun, 'status', 'active');
+END;
+$$;
+-- #endregion
+
+-- #region 3c. Duplicating and deleting a project (Decision #779)
+-- Two owner doors on the project kebab. DUPLICATE copies what the owner wrote: the brief and terms, every
+-- live stage with its scope, price, dependency and staffing roles, the required skills and the reference
+-- files. It copies nobody: no ticket, member, hire, applicant, invitation or message, and the copy is a
+-- draft, unlisted, owned by the person who pressed it and filed under the same workspace. A bought
+-- service is never copied, because its terms are its seller's.
+--
+-- DELETE is permanent, and only for a project nothing outside its owner's side depends on: no money row
+-- of any kind (escrow, invoice, basket line, order line, inbound payment, dispute, Fair Exit window, IP
+-- deed, audit pack, sale request, rating, maintenance contract), no hire or other participant, no
+-- applicant, no review, no bought service, and no ticket worked by anyone off the client side. A
+-- personal project always qualifies, being money-free by construction (Decision #713). Every other
+-- project archives or cancels as before, so its history survives (root CLAUDE.md §5). The owner types the
+-- project's name to confirm. Tickets, stages, channels, messages and history go with it; the files stay
+-- in their owners' Files libraries, because only the links to them are removed. Message revisions stay
+-- too: a revision is evidence and is never removed (comms.tg_message_revisions_append_only).
+--
+-- The ticket and stage deletion protocols refuse a row with history for every role. Inside this door the
+-- transaction-local setting `projects.deleting_project` names the project being removed, and both
+-- protocols stand down for that project's rows only, and only where no escrow row names them.
+
+-- Whether this transaction is deleting the project (the setting delete_project writes, local to it).
+-- Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION projects.fn_project_being_deleted(p_project uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT p_project IS NOT NULL
+       AND COALESCE(pg_catalog.current_setting('projects.deleting_project', true), '') = p_project::text;
+$$;
+
+-- Why a project cannot be deleted, or NULL when it can: the first of not_found, not_owner,
+-- bought_service, money, hires, applicants, reviews. DEFINER, so the facts are read whatever the caller
+-- may see; the owner check comes first, so nobody else learns anything about the project.
+-- Internal: read through project_deletability and delete_project (00002510).
+CREATE OR REPLACE FUNCTION projects.fn_project_delete_blocker(p_project uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project record;
+BEGIN
+    SELECT p.id, p.owner_user_id, p.client_user_id, p.client_business_id, p.source_blueprint_id
+      INTO v_project
+      FROM projects.projects p WHERE p.id = p_project;
+    IF v_project.id IS NULL THEN
+        RETURN 'not_found';
+    END IF;
+    IF auth.uid() IS NULL OR NOT (
+        v_project.owner_user_id = auth.uid()
+        OR (v_project.client_business_id IS NOT NULL
+            AND org.fn_member_can('business', v_project.client_business_id, 'manage_projects'))
+    ) THEN
+        RETURN 'not_owner';
+    END IF;
+    IF v_project.client_user_id IS NOT NULL OR v_project.source_blueprint_id IS NOT NULL
+       OR EXISTS (SELECT 1 FROM projects.service_instantiations si WHERE si.project_id = p_project) THEN
+        RETURN 'bought_service';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM finance.escrows e
+                 JOIN projects.project_stages ps ON ps.id = e.project_stage_id
+                WHERE ps.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM finance.escrows e
+                    JOIN projects.tickets t ON t.id = e.ticket_id
+                   WHERE t.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM finance.invoices i
+                    JOIN projects.project_stages ps ON ps.id = i.project_stage_id
+                   WHERE ps.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM finance.basket_items b
+                   WHERE b.stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project)
+                      OR b.ticket_id IN (SELECT t.id FROM projects.tickets t WHERE t.project_id = p_project))
+       OR EXISTS (SELECT 1 FROM finance.order_lines o
+                   WHERE o.project_id = p_project
+                      OR o.stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project)
+                      OR o.ticket_id IN (SELECT t.id FROM projects.tickets t WHERE t.project_id = p_project))
+       OR EXISTS (SELECT 1 FROM finance.inbound_payments ip
+                   WHERE ip.project_stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project)
+                      OR ip.ticket_id IN (SELECT t.id FROM projects.tickets t WHERE t.project_id = p_project))
+       OR EXISTS (SELECT 1 FROM finance.disputes d
+                   WHERE d.stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project)
+                      OR d.ticket_id IN (SELECT t.id FROM projects.tickets t WHERE t.project_id = p_project))
+       OR EXISTS (SELECT 1 FROM projects.fair_exit_windows w
+                   WHERE w.stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project))
+       OR EXISTS (SELECT 1 FROM projects.ip_transfer_deeds d WHERE d.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM projects.audit_packs a WHERE a.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM catalogue.sale_requests s WHERE s.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM finance.ratings r WHERE r.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM projects.maintenance_contracts m WHERE m.project_id = p_project) THEN
+        RETURN 'money';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM projects.stage_assignments sa
+                 JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+                WHERE ps.project_id = p_project)
+       OR EXISTS (SELECT 1 FROM projects.project_participants pp
+                   WHERE pp.project_id = p_project
+                     AND NOT (pp.profile_type::text = 'business'
+                              AND pp.profile_id = v_project.client_business_id
+                              AND pp.role = 'owner'))
+       OR EXISTS (SELECT 1 FROM projects.tickets t
+                   WHERE t.project_id = p_project
+                     AND t.current_assignee_id IS NOT NULL
+                     AND NOT projects.fn_is_client_side(p_project, t.current_assignee_id))
+       OR EXISTS (SELECT 1 FROM projects.cohort_memberships cm
+                    JOIN projects.cohorts c ON c.id = cm.cohort_id
+                   WHERE c.project_id = p_project) THEN
+        RETURN 'hires';
+    END IF;
+    IF EXISTS (SELECT 1 FROM projects.project_applications a WHERE a.project_id = p_project) THEN
+        RETURN 'applicants';
+    END IF;
+    IF EXISTS (SELECT 1 FROM reviews.entity_reviews r WHERE r.project_id = p_project) THEN
+        RETURN 'reviews';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+-- The kebab's read: may the caller delete this project outright, and if not, why not. A refusal names
+-- its reason so the menu can offer Archive or Cancel in its place.
+CREATE OR REPLACE FUNCTION projects.project_deletability(p_project_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_reason text := projects.fn_project_delete_blocker(p_project_id);
+BEGIN
+    IF v_reason IN ('not_found', 'not_owner') THEN
+        RAISE EXCEPTION 'Only the project''s owner can delete it.' USING ERRCODE = '42501';
+    END IF;
+    RETURN jsonb_build_object('project_id', p_project_id, 'deletable', v_reason IS NULL, 'reason', v_reason);
+END;
+$$;
+
+-- Delete a project and everything only it holds, after the owner typed its name. Refuses with 55000 and
+-- the reason as DETAIL when anything outside the owner's side depends on it (fn_project_delete_blocker).
+CREATE OR REPLACE FUNCTION projects.delete_project(p_project_id uuid, p_confirm_title text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project record;
+    v_reason text;
+    v_removed integer;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to delete a project.' USING ERRCODE = '42501';
+    END IF;
+    SELECT p.id, p.slug, p.title INTO v_project
+      FROM projects.projects p WHERE p.id = p_project_id FOR UPDATE;
+    v_reason := projects.fn_project_delete_blocker(p_project_id);
+    IF v_reason IN ('not_found', 'not_owner') THEN
+        RAISE EXCEPTION 'Only the project''s owner can delete it.' USING ERRCODE = '42501';
+    END IF;
+    IF v_reason IS NOT NULL THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '55000',
+            MESSAGE = CASE v_reason
+                WHEN 'bought_service' THEN 'A bought service is not deleted: cancel it instead.'
+                WHEN 'money' THEN 'Money has moved on this project, so it is not deleted: archive or cancel it instead.'
+                WHEN 'hires' THEN 'People are working on this project, so it is not deleted: archive or cancel it instead.'
+                WHEN 'applicants' THEN 'People have applied to this project, so it is not deleted: archive it instead.'
+                ELSE 'This project has reviews, so it is not deleted: archive it instead.'
+            END,
+            DETAIL = jsonb_build_object('reason', v_reason, 'project_id', p_project_id)::text;
+    END IF;
+    IF lower(btrim(COALESCE(p_confirm_title, ''))) <> lower(btrim(v_project.title)) THEN
+        RAISE EXCEPTION 'Type the project''s name exactly to delete it.' USING ERRCODE = '22023';
+    END IF;
+
+    PERFORM pg_catalog.set_config('projects.deleting_project', p_project_id::text, true);
+
+    -- 1. Work: revision requests and submissions (their files' links cascade), the tickets' own files'
+    -- links (before the tickets, so the attachment counter updates live rows), then the tickets with
+    -- their history.
+    DELETE FROM projects.stage_revision_requests r
+     WHERE r.ticket_id IN (SELECT t.id FROM projects.tickets t WHERE t.project_id = p_project_id)
+        OR r.project_stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project_id);
+    DELETE FROM projects.stage_submissions s
+     WHERE s.ticket_id IN (SELECT t.id FROM projects.tickets t WHERE t.project_id = p_project_id)
+        OR s.project_stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project_id);
+    DELETE FROM projects.ticket_attachments a
+     WHERE a.ticket_id IN (SELECT t.id FROM projects.tickets t WHERE t.project_id = p_project_id);
+    DELETE FROM projects.tickets t WHERE t.project_id = p_project_id;
+
+    -- 2. What hangs off the stages: open seats, staffing roles, and a session project's cohort tree.
+    DELETE FROM projects.stage_open_seats s
+     WHERE s.project_stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project_id);
+    DELETE FROM projects.stage_staffing_roles r
+     WHERE r.project_stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project_id);
+    DELETE FROM projects.curriculum_lessons l
+     WHERE l.module_id IN (
+        SELECT m.id FROM projects.curriculum_modules m
+         WHERE m.project_stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project_id)
+            OR m.cohort_id IN (SELECT c.id FROM projects.cohorts c WHERE c.project_id = p_project_id));
+    DELETE FROM projects.curriculum_modules m
+     WHERE m.project_stage_id IN (SELECT ps.id FROM projects.project_stages ps WHERE ps.project_id = p_project_id)
+        OR m.cohort_id IN (SELECT c.id FROM projects.cohorts c WHERE c.project_id = p_project_id);
+    DELETE FROM projects.waitlists w WHERE w.cohort_id IN (SELECT c.id FROM projects.cohorts c WHERE c.project_id = p_project_id);
+    DELETE FROM projects.cohort_seat_holds h WHERE h.cohort_id IN (SELECT c.id FROM projects.cohorts c WHERE c.project_id = p_project_id);
+    DELETE FROM projects.cohort_seat_mail m WHERE m.cohort_id IN (SELECT c.id FROM projects.cohorts c WHERE c.project_id = p_project_id);
+    DELETE FROM projects.session_events e WHERE e.cohort_id IN (SELECT c.id FROM projects.cohorts c WHERE c.project_id = p_project_id);
+    DELETE FROM projects.cohorts c WHERE c.project_id = p_project_id;
+
+    -- 3. Channels and their messages, with each message's reactions, pins, favourites and file links.
+    DELETE FROM comms.message_reactions x
+     WHERE x.message_table = 'comms.project_messages'
+       AND x.message_id IN (SELECT m.id FROM comms.project_messages m
+                              JOIN comms.project_channels c ON c.id = m.channel_id
+                             WHERE c.project_id = p_project_id);
+    DELETE FROM comms.message_reaction_changes x
+     WHERE x.message_table = 'comms.project_messages'
+       AND x.message_id IN (SELECT m.id FROM comms.project_messages m
+                              JOIN comms.project_channels c ON c.id = m.channel_id
+                             WHERE c.project_id = p_project_id);
+    DELETE FROM comms.message_pins x
+     WHERE x.message_table = 'comms.project_messages'
+       AND x.message_id IN (SELECT m.id FROM comms.project_messages m
+                              JOIN comms.project_channels c ON c.id = m.channel_id
+                             WHERE c.project_id = p_project_id);
+    DELETE FROM comms.message_favorites x
+     WHERE x.message_table = 'comms.project_messages'
+       AND x.message_id IN (SELECT m.id FROM comms.project_messages m
+                              JOIN comms.project_channels c ON c.id = m.channel_id
+                             WHERE c.project_id = p_project_id);
+    DELETE FROM comms.message_attachments x
+     WHERE x.message_table = 'comms.project_messages'
+       AND x.message_id IN (SELECT m.id FROM comms.project_messages m
+                              JOIN comms.project_channels c ON c.id = m.channel_id
+                             WHERE c.project_id = p_project_id);
+    DELETE FROM comms.channel_files f
+     WHERE f.channel_type = 'project'
+       AND f.channel_id IN (SELECT c.id FROM comms.project_channels c WHERE c.project_id = p_project_id);
+    DELETE FROM comms.project_messages m
+     WHERE m.channel_id IN (SELECT c.id FROM comms.project_channels c WHERE c.project_id = p_project_id);
+    DELETE FROM comms.project_channel_participants x
+     WHERE x.channel_id IN (SELECT c.id FROM comms.project_channels c WHERE c.project_id = p_project_id);
+    DELETE FROM comms.project_channel_reads x
+     WHERE x.channel_id IN (SELECT c.id FROM comms.project_channels c WHERE c.project_id = p_project_id);
+    DELETE FROM org.user_bookmarks b
+     WHERE b.entity_type = 'project_channel'
+       AND b.entity_id IN (SELECT c.id FROM comms.project_channels c WHERE c.project_id = p_project_id);
+    DELETE FROM comms.project_channels c WHERE c.project_id = p_project_id;
+    DELETE FROM comms.dm_thread_projects d WHERE d.project_id = p_project_id;
+
+    -- 4. The stages, dependants before what they wait on, so the stage protocol re-points nothing.
+    LOOP
+        DELETE FROM projects.project_stages s
+         WHERE s.project_id = p_project_id
+           AND NOT EXISTS (SELECT 1 FROM projects.project_stages d WHERE d.start_dependency_stage_id = s.id);
+        GET DIAGNOSTICS v_removed = ROW_COUNT;
+        EXIT WHEN v_removed = 0;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM projects.project_stages s WHERE s.project_id = p_project_id) THEN
+        RAISE EXCEPTION 'A stage on this project could not be removed.' USING ERRCODE = '55000';
+    END IF;
+
+    -- 5. The project's own records, then the row; its terms, status history, invitations, events and
+    -- search entry cascade with it.
+    DELETE FROM projects.project_participants x WHERE x.project_id = p_project_id;
+    DELETE FROM projects.project_attachments x WHERE x.project_id = p_project_id;
+    DELETE FROM projects.project_required_skills x WHERE x.project_id = p_project_id;
+    DELETE FROM projects.user_preferences x WHERE x.project_id = p_project_id;
+    DELETE FROM projects.project_activity x WHERE x.project_id = p_project_id;
+    DELETE FROM reviews.review_reminders x WHERE x.project_id = p_project_id;
+    DELETE FROM reviews.client_trust_consents x WHERE x.project_id = p_project_id;
+    DELETE FROM org.recent_views v WHERE v.entity_type = 'project' AND v.entity_id = p_project_id;
+    DELETE FROM projects.projects p WHERE p.id = p_project_id;
+
+    PERFORM pg_catalog.set_config('projects.deleting_project', '', true);
+    RETURN jsonb_build_object('project_id', p_project_id, 'slug', v_project.slug, 'deleted', true);
+END;
+$$;
+
+-- Copy a project as a new draft owned by the caller (see the region head). The caller must be able to
+-- edit the source and must still belong to its workspace, with manage_projects on a business, exactly
+-- as projects.fn_create_project asks of a new project. Returns {id, slug} of the copy.
+CREATE OR REPLACE FUNCTION projects.duplicate_project(p_project_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_actor uuid := auth.uid();
+    v_source projects.projects%ROWTYPE;
+    v_new uuid := gen_random_uuid();
+    v_slug text;
+    v_map jsonb := '{}'::jsonb;
+    v_stage record;
+    v_stage_id uuid;
+    v_sort integer := 0;
+BEGIN
+    IF v_actor IS NULL THEN
+        RAISE EXCEPTION 'Sign in to duplicate a project.' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_source FROM projects.projects p WHERE p.id = p_project_id;
+    IF v_source.id IS NULL OR NOT projects.can_edit_project_details(p_project_id) THEN
+        RAISE EXCEPTION 'Only the project''s owner can duplicate it.' USING ERRCODE = '42501';
+    END IF;
+    IF v_source.client_user_id IS NOT NULL OR v_source.source_blueprint_id IS NOT NULL THEN
+        RAISE EXCEPTION 'A bought service is not copied: its terms are its seller''s.'
+            USING ERRCODE = '55000', DETAIL = jsonb_build_object('reason', 'bought_service')::text;
+    END IF;
+    IF v_source.client_business_id IS NOT NULL THEN
+        IF NOT org.fn_member_can('business', v_source.client_business_id, 'manage_projects') THEN
+            RAISE EXCEPTION 'missing_permission: manage_projects'
+                USING ERRCODE = 'PK403',
+                      HINT = 'Ask the business owner or an admin for the "manage_projects" permission.';
+        END IF;
+        PERFORM org.fn_assert_business_active(v_source.client_business_id);
+    END IF;
+    IF v_source.owner_team_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM org.team_members tm
+         WHERE tm.team_id = v_source.owner_team_id AND tm.user_id = v_actor AND tm.status = 'active'
+    ) THEN
+        RAISE EXCEPTION 'You are not an active member of this team' USING ERRCODE = '42501';
+    END IF;
+    IF v_source.owner_enterprise_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM org.enterprise_members om
+         WHERE om.enterprise_id = v_source.owner_enterprise_id AND om.user_id = v_actor AND om.status = 'active'
+    ) THEN
+        RAISE EXCEPTION 'You are not an active member of this enterprise' USING ERRCODE = '42501';
+    END IF;
+
+    -- The row, column for column, so a column added to the table is copied without touching this door;
+    -- only what belongs to the original's life, not its content, is reset.
+    INSERT INTO projects.projects
+    SELECT (jsonb_populate_record(NULL::projects.projects, to_jsonb(v_source) || jsonb_build_object(
+        'id', v_new,
+        'slug', NULL,
+        'owner_user_id', v_actor,
+        'client_user_id', NULL,
+        'title', left(v_source.title, 153) || ' (copy)',
+        'status', 'draft',
+        'visibility', 'unlisted',
+        'created_at', now(),
+        'updated_at', now(),
+        'last_activity_at', now(),
+        'handover_unlocked_at', NULL,
+        'archived_at', NULL,
+        'source_project_id', NULL,
+        'source_ticket_id', NULL,
+        'source_blueprint_id', NULL
+    ))).*
+    RETURNING slug INTO v_slug;
+
+    -- Every live stage, in order, as an open stage nobody has started. A dependency is written once
+    -- every copy exists, so the dependency guard sees both ends inside the new project.
+    FOR v_stage IN
+        SELECT ps.* FROM projects.project_stages ps
+         WHERE ps.project_id = p_project_id
+           AND ps.archived_at IS NULL
+           AND ps.status <> 'cancelled'::public.stage_status
+         ORDER BY ps.sort_order, ps.created_at
+    LOOP
+        v_stage_id := gen_random_uuid();
+        v_map := v_map || jsonb_build_object(v_stage.id::text, v_stage_id);
+        INSERT INTO projects.project_stages
+        SELECT (jsonb_populate_record(NULL::projects.project_stages, to_jsonb(v_stage) || jsonb_build_object(
+            'id', v_stage_id,
+            'project_id', v_new,
+            'slug', NULL,
+            'sort_order', v_sort,
+            'status', 'open',
+            'revisions_used', 0,
+            'start_dependency_stage_id', NULL,
+            'start_trigger_type', CASE WHEN v_stage.start_trigger_type = 'dependent_on_stage'::public.start_trigger_type
+                                       THEN 'on_project_start' ELSE v_stage.start_trigger_type::text END,
+            'created_at', now(),
+            'opened_at', NULL,
+            'started_at', NULL,
+            'completed_at', NULL,
+            'archived_at', NULL
+        ))).*;
+        INSERT INTO projects.stage_staffing_roles (
+            project_stage_id, role_title, quantity, budget_type, budget_amount_cents, skills,
+            additional_instructions, allow_proposals
+        )
+        SELECT v_stage_id, r.role_title, r.quantity, r.budget_type, r.budget_amount_cents, r.skills,
+               r.additional_instructions, r.allow_proposals
+          FROM projects.stage_staffing_roles r WHERE r.project_stage_id = v_stage.id;
+        PERFORM comms.get_or_create_project_channel(v_new, v_stage_id, v_stage.name);
+        v_sort := v_sort + 1;
+    END LOOP;
+
+    UPDATE projects.project_stages c
+       SET start_dependency_stage_id = (v_map ->> o.start_dependency_stage_id::text)::uuid,
+           start_trigger_type = o.start_trigger_type
+      FROM projects.project_stages o
+     WHERE o.project_id = p_project_id
+       AND o.start_dependency_stage_id IS NOT NULL
+       AND v_map ? o.id::text
+       AND v_map ? o.start_dependency_stage_id::text
+       AND c.id = (v_map ->> o.id::text)::uuid;
+
+    PERFORM comms.get_or_create_project_channel(v_new, NULL, 'Discussion');
+
+    IF v_source.client_business_id IS NOT NULL THEN
+        INSERT INTO projects.project_participants (project_id, profile_type, profile_id, role)
+        VALUES (v_new, 'business', v_source.client_business_id, 'owner');
+    END IF;
+    INSERT INTO projects.project_required_skills (project_id, skill_id)
+    SELECT v_new, s.skill_id FROM projects.project_required_skills s WHERE s.project_id = p_project_id;
+    -- The brief's own reference files; a file carried in from a pipeline ticket stays with its source.
+    INSERT INTO projects.project_attachments (project_id, attachment_id)
+    SELECT v_new, a.attachment_id FROM projects.project_attachments a
+     WHERE a.project_id = p_project_id AND a.carried_from_ticket_id IS NULL;
+
+    INSERT INTO projects.project_activity (project_id, actor_user_id, kind, payload, entity_table, entity_id)
+    VALUES (v_new, v_actor, 'project_duplicated',
+            jsonb_build_object('from_project_id', p_project_id), 'projects.projects', v_new);
+    RETURN jsonb_build_object('id', v_new, 'slug', v_slug);
 END;
 $$;
 -- #endregion

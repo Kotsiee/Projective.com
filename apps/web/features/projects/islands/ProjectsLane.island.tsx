@@ -18,6 +18,7 @@ import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.
 import { type CardMenuAction, ProjectCard } from "../components/ProjectCard.tsx";
 import { ArchiveProjectDialog } from "../components/ArchiveProjectDialog.tsx";
 import { CancelProjectDialog } from "../components/CancelProjectDialog.tsx";
+import { DeleteProjectDialog } from "../components/DeleteProjectDialog.tsx";
 import { isSettleFirstRefusal } from "../core/project-cancel-model.ts";
 import { LaneTabs } from "../components/LaneTabs.tsx";
 import { RoleToggle } from "../components/RoleToggle.tsx";
@@ -31,7 +32,7 @@ import { PlusIcon, SearchIcon, SlidersIcon } from "../components/glyphs.tsx";
 import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
 import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
 import { ProjectSidebarService } from "../core/ProjectSidebarService.ts";
-import { defaultProjectSortDir } from "../types/projects-types.ts";
+import { canCancelEngagement, defaultProjectSortDir } from "../types/projects-types.ts";
 import { readCachedParams, writeCachedParams } from "../core/filter-cache.ts";
 import {
 	FEED_CACHE_TTL_MS,
@@ -218,6 +219,11 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 	 */
 	const cancelTarget = useSignal<ProjectSummary | null>(null);
 	const cancelOpen = useSignal<boolean>(false);
+	/** The card whose kebab asked to delete it permanently, while that dialog is up (Decision #779). */
+	const deleteTarget = useSignal<ProjectSummary | null>(null);
+	const deleteOpen = useSignal<boolean>(false);
+	/** A duplicate in flight, so a double press makes one copy. */
+	const duplicating = useSignal<boolean>(false);
 	/** Mounted only when no other island has already put a stack up (they share one signal). */
 	const toastMounted = useSignal<boolean>(false);
 	const toast = useToast();
@@ -453,6 +459,67 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 
 	function onMenuAction(id: string, action: CardMenuAction): void {
 		const item = payload.value.items.find((r) => r.id === id);
+		if (!item) return;
+		if (action === "cancel") {
+			cancelTarget.value = item;
+			cancelOpen.value = true;
+			return;
+		}
+		if (action === "duplicate") {
+			void duplicateProject(item);
+			return;
+		}
+		if (action === "delete") {
+			deleteTarget.value = item;
+			deleteOpen.value = true;
+			return;
+		}
+		archiveTarget.value = item;
+		archiveOpen.value = true;
+	}
+
+	/**
+	 * Copy the card's project as a new unpublished draft (Decision #779) and open the copy's setup, as a
+	 * fresh create does: the owner's next act is to rename and adjust it.
+	 */
+	async function duplicateProject(item: ProjectSummary): Promise<void> {
+		if (duplicating.value) return;
+		duplicating.value = true;
+		const res = await ProjectSidebarService.duplicate(item.slug);
+		duplicating.value = false;
+		if (!res.ok || !res.data) {
+			notify("danger", res.message ?? "That did not duplicate. Please try again.");
+			return;
+		}
+		invalidateCache(PROJECTS_CACHE_PREFIX);
+		if (res.data.slug === item.slug) {
+			notify("success", res.message ?? "Project duplicated.");
+			return;
+		}
+		try {
+			globalThis.location.assign(`/projects/${res.data.slug}`);
+		} catch { /* no-op */ }
+	}
+
+	/**
+	 * The card's project is gone for good (Decision #779). Deleting the engagement open in the body
+	 * leaves for the bare feed, as an archive does; any other re-reads the feed.
+	 */
+	function onDeleted(slug: string, message: string | null): void {
+		deleteTarget.value = null;
+		invalidateCache(PROJECTS_CACHE_PREFIX);
+		if (isActiveCard(slug)) {
+			globalThis.location.href = "/projects";
+			return;
+		}
+		notify("success", message ?? "Project deleted.");
+		void run(params.value, false);
+	}
+
+	/** A blocked delete handed over to the soft door that fits it. */
+	function onDeleteFallback(action: "archive" | "cancel"): void {
+		const item = deleteTarget.value;
+		deleteTarget.value = null;
 		if (!item) return;
 		if (action === "cancel") {
 			cancelTarget.value = item;
@@ -709,6 +776,21 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 				visible={archiveOpen}
 				title={archiveTarget.value?.title ?? null}
 				onAccept={() => void archiveProject()}
+			/>
+
+			<DeleteProjectDialog
+				open={deleteOpen}
+				slug={deleteTarget.value?.slug ?? null}
+				title={deleteTarget.value?.title ?? null}
+				canCancel={deleteTarget.value
+					? canCancelEngagement(
+						deleteTarget.value.kind,
+						deleteTarget.value.viewerRole,
+						deleteTarget.value.status,
+					)
+					: false}
+				onDeleted={onDeleted}
+				onFallback={onDeleteFallback}
 			/>
 
 			{cancelTarget.value

@@ -114,6 +114,34 @@ test("with one band there is nothing to pay later, and nothing priced has no bas
 	assertEquals(escrowPreviewOf(setupOf()).baseTotalCents, null);
 });
 
+test("a personal stage keeps its place on the timeline and enters no figure (#777, #779)", () => {
+	const preview = escrowPreviewOf(setupOf({
+		stages: [
+			stage("1", { personal: true }),
+			stage("2", { unitPriceCents: 100_000 }),
+			stage("3", { personal: true }),
+			stage("4", { unitPriceCents: 100_000 }),
+		],
+	}));
+	assertEquals(
+		preview.stages.map((s) => [s.position, s.funding]),
+		[[1, "personal"], [2, "before_start"], [3, "personal"], [4, "on_arrival"]],
+	);
+	const personal = preview.stages[0];
+	assertEquals(
+		[personal.priceCents, personal.buyerCents, personal.clientFeeCents, personal.netCents],
+		[null, null, null, null],
+	);
+	assertEquals(fundingLine(personal), "Personal · no payment");
+	// Only the two paid stages count: £1,000 + £35 now and the same later, and nothing is unpriced.
+	assertEquals([preview.startCents, preview.laterCents, preview.totalCents], [
+		103_500,
+		103_500,
+		207_000,
+	]);
+	assertEquals([preview.baseTotalCents, preview.unpricedCount], [200_000, 0]);
+});
+
 test("a later stage's commission starts where the stages before it left the same freelancer", () => {
 	const preview = escrowPreviewOf(setupOf({
 		stages: [

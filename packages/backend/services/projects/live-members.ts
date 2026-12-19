@@ -34,6 +34,12 @@ import {
 	toMemberRole,
 } from "./live-support.ts";
 import { resolveChannelRef } from "./live-support.ts";
+import {
+	IntakeAnswersSchema,
+	intakeAnswerText,
+	visibleIntakeFields,
+} from "@projective/types/services";
+import { screeningQuestionsOf } from "@projective/types/projects";
 
 /**
  * live-members — the RLS-scoped Postgres read path behind `ProjectBackendService.members`.
@@ -123,7 +129,7 @@ const INVITATION_COLUMNS =
 
 /** The `projects.project_applications` columns one request needs, with its target rows embedded. */
 const APPLICATION_COLUMNS =
-	"id, applicant_user_id, applicant_type, message, created_at, invite_link_id, project_application_targets(target_type, target_id)";
+	"id, applicant_user_id, applicant_type, message, screening_questions, screening_answers, created_at, invite_link_id, project_application_targets(target_type, target_id)";
 
 /**
  * The `projects.stage_assignments.status` values that mean the seat is HELD.
@@ -284,6 +290,27 @@ interface InvitationRow {
 	wrong_recipient_at: string | null;
 }
 
+/**
+ * An application's screening answers as the client reads them (Decision #779): each question shown
+ * and answered, in the words of the questions as they were asked. A stored pair that no longer parses
+ * reads as none rather than hiding the whole request.
+ */
+export function screeningLines(
+	questions: unknown,
+	answers: unknown,
+): { question: string; answer: string }[] {
+	const fields = screeningQuestionsOf(questions);
+	const given = IntakeAnswersSchema.safeParse(answers ?? {});
+	if (fields.length === 0 || !given.success) return [];
+	return visibleIntakeFields(fields, given.data).flatMap((field) => {
+		const answer = given.data[field.id];
+		const text = answer === undefined ? "" : intakeAnswerText(field, answer);
+		return text.trim().length > 0
+			? [{ question: clamp(field.label, 120), answer: clamp(text, 4000) }]
+			: [];
+	});
+}
+
 /** One `projects.project_applications` row, as selected by {@link APPLICATION_COLUMNS}. */
 interface ApplicationRow {
 	id: string;
@@ -291,6 +318,9 @@ interface ApplicationRow {
 	/** `freelancer` or `team` — the `assignment_type` the accept will cast it to. */
 	applicant_type: string;
 	message: string | null;
+	/** The screening questions as asked and the answers given (Decision #779); unknown until parsed. */
+	screening_questions?: unknown;
+	screening_answers?: unknown;
 	created_at: string;
 	/** The stage invite link the request arrived through, or null for a listing application. */
 	invite_link_id: string | null;
@@ -888,6 +918,7 @@ async function fetchApplications(
 			stageName: stageId ? (stageNames.get(stageId) ?? null) : null,
 			roleName: role?.role_title ? clamp(role.role_title, 120) : null,
 			message: row.message ? clamp(row.message, 4000) : null,
+			screening: screeningLines(row.screening_questions, row.screening_answers),
 			appliedAt,
 			appliedLabel: clamp(agoLabel(appliedAt, nowMs), 28),
 			viaInviteLink: !!row.invite_link_id,

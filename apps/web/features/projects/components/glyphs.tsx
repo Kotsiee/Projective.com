@@ -169,6 +169,14 @@ export const TrashIcon = (
 	</Svg>
 );
 
+/** Two overlapping sheets — Duplicate (Decision #779): a copy of the project as a new draft. */
+export const CopyIcon = (
+	<Svg>
+		<rect x="8.5" y="8.5" width="11" height="11" rx="2.2" />
+		<path d="M15.5 8.5v-2a2 2 0 0 0-2-2H6.5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+	</Svg>
+);
+
 /** A flag on a pole — Report (T&S R2): send something to a Projective reviewer. */
 export const FlagIcon = (
 	<Svg>

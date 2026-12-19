@@ -594,3 +594,26 @@ CREATE TABLE marketplace.quote_events (
     CONSTRAINT quote_events_detail_check CHECK (jsonb_typeof(detail) = 'object')
 );
 -- #endregion
+
+-- #region Intake revisions (Decision #780)
+-- The buyer questions a listing asked before an edit replaced them, kept only when buyers answered that
+-- version. A seller may add, edit, reorder or remove a published listing's questions at any time, and
+-- every answer is read against the questions as they stood when it was given. Written only by
+-- marketplace.trg_intake_revision (00001175) when the version an edit replaces holds answers given since
+-- the last kept version (marketplace.fn_intake_answer_count); an edit to a version nobody answered
+-- replaces it in place and leaves no row, so a seller's run of small edits never piles up history.
+-- `replaced_at` is when this version stopped being asked (clock_timestamp(), so the rows one transaction
+-- writes keep their order): an answer given at T reads the first revision replaced after T, else the
+-- live questions (marketplace.fn_intake_fields_at). Never updated, and deleted only with its blueprint.
+-- No client reads it: the seller-side readers are definers (00001155, 00001177).
+CREATE TABLE marketplace.intake_revisions (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    blueprint_id uuid NOT NULL,
+    fields jsonb NOT NULL,
+    replaced_at timestamp with time zone NOT NULL DEFAULT clock_timestamp(),
+
+    CONSTRAINT intake_revisions_pkey PRIMARY KEY (id),
+    CONSTRAINT intake_revisions_blueprint_fkey FOREIGN KEY (blueprint_id) REFERENCES marketplace.service_blueprints(id) ON DELETE CASCADE,
+    CONSTRAINT intake_revisions_fields_check CHECK (jsonb_typeof(fields) = 'array' AND jsonb_array_length(fields) <= 12)
+);
+-- #endregion

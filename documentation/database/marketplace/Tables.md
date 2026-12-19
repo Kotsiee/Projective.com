@@ -50,7 +50,25 @@ against the list on the way in, so the modal's gate and the server's cannot drif
 
 The seller-side EDITOR for this column is the catalogue console (`ListingDetail.intake` /
 `UpdateListingInput.intake`); see [`flows/service-creation.md`](../../flows/service-creation.md)
-for what that surface must write.
+for what that surface must write. The list stays editable after publishing (Decision #780); a
+version people answered is kept in `marketplace.intake_revisions`, below.
+
+## `marketplace.intake_revisions` — question lists people answered (Decision #780)
+
+| Column         | Type          | Notes |
+| :-- | :-- | :-- |
+| `id`           | `bigint`      | PK, `GENERATED ALWAYS AS IDENTITY`. Orders two versions replaced in one instant. |
+| `blueprint_id` | `uuid` FK     | `marketplace.service_blueprints(id)`, `ON DELETE CASCADE`. |
+| `fields`       | `jsonb`       | NOT NULL. The `intake_fields` array as it was before the update that replaced it; `CHECK` array, ≤ 12, like the live column. |
+| `replaced_at`  | `timestamptz` | NOT NULL `DEFAULT clock_timestamp()`. When it stopped being the live list. |
+
+Written only by the AFTER UPDATE trigger `trg_service_blueprints_intake_revision`
+(`marketplace.trg_intake_revision`, [Functions.md](Functions.md)), and only when someone answered the
+replaced list since the last kept version (`marketplace.fn_intake_answer_count`): a run of saves with
+nobody answering between them keeps nothing, and an unanswered version is overwritten in place. Read
+through `marketplace.fn_intake_fields_at`, which resolves the questions in force when an answer was
+given. Index `idx_intake_revisions_blueprint (blueprint_id, replaced_at, id)` (`00004012`). RLS on
+with no policy; only `service_role` holds table privileges ([Policies.md](Policies.md)).
 
 ## `marketplace.service_blueprints` — what the listing page shows
 

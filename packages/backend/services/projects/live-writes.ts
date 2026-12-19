@@ -3,7 +3,7 @@ import {
 	type ChatMessage,
 	type CommitTicket,
 	CONTRACT_ADDENDUM_MAX,
-	contractPublishBlocker,
+	contractPublishRefusal,
 	countsAsOnboarded,
 	type CreatedProject,
 	CreatedProjectSchema,
@@ -47,6 +47,7 @@ import {
 	reconcileSetup,
 	resolveStageStart,
 	ROLE_INSTRUCTIONS_MAX,
+	screeningQuestionsOf,
 	SHAPE_LOCK_REASON,
 	shapeLocked,
 	SKILL_LABEL_MAX,
@@ -64,6 +65,7 @@ import {
 	type UpdateProject,
 } from "@projective/types/projects";
 import type { SendMessageInput } from "@projective/types/messaging";
+import type { IntakeField } from "@projective/types/services";
 import { flattenRichText, plainTextToHtml } from "@projective/types/richtext";
 import type { SupabaseClient } from "supabaseClient";
 import { businessAuthorityRefusalFromMessage } from "../../core/business-authority.ts";
@@ -175,6 +177,8 @@ const RICH_TEXT_MAX = 8000;
 interface SetupProjectRow {
 	/** A personal project (Decision #192); optional so a row read before the column existed parses. */
 	is_personal?: boolean | null;
+	/** The screening questions (Decision #779), the listing's `IntakeField` list; unknown until parsed. */
+	screening_questions?: unknown;
 	id: string;
 	slug: string;
 	title: string;
@@ -237,6 +241,8 @@ interface SetupStageRow {
 	nda_required?: boolean | null;
 	/** `NOT NULL DEFAULT true`: every row states it. */
 	chain_reaction: boolean;
+	/** `NOT NULL DEFAULT false`: a personal stage (Decision #779). */
+	is_personal: boolean;
 	slug?: string | null;
 }
 
@@ -295,6 +301,7 @@ const SETUP_PROJECT_COLUMNS = [
 	"updated_at",
 	"auto_fund_override",
 	"is_personal",
+	"screening_questions",
 	"source_blueprint_id",
 ].join(", ");
 
@@ -318,6 +325,7 @@ const SETUP_STAGE_COLUMNS = [
 	"allowed_file_kinds",
 	"nda_required",
 	"chain_reaction",
+	"is_personal",
 	"slug",
 ].join(", ");
 
@@ -485,6 +493,8 @@ function toStageSetup(
 		// deliberate exemption nobody granted.
 		ndaRequired: row.nda_required ?? null,
 		chainReaction: row.chain_reaction,
+		// Written only when on, so a paid stage's setup stays as it always read.
+		...(row.is_personal ? { personal: true } : {}),
 		// Passed in rather than read here, because the count comes from a table this projection does
 		// not otherwise touch and one query answers it for every stage at once (see
 		// {@link fetchOnboardedCounts}).
@@ -653,7 +663,9 @@ function toSetup(
 		kind: row.source_blueprint_id ? "service" : "project",
 		autoFundInherited,
 		personal: row.is_personal === true,
+		screeningQuestions: screeningQuestionsOf(row.screening_questions),
 		contractDocument,
+		contractAcknowledgedAt: termsAcknowledgedAt(terms),
 	});
 }
 // #endregion
@@ -944,6 +956,8 @@ export interface ProjectTermsRow {
 	contract_source: string | null;
 	contract_document_id: string | null;
 	contract_addendum: string | null;
+	/** When the custom-terms statement was confirmed for this document (Decision #778), or `null`. */
+	contract_acknowledged_at: string | null;
 }
 
 /**
@@ -958,7 +972,7 @@ async function fetchProjectTerms(
 ): Promise<ProjectTermsRow | null> {
 	const { data, error } = await projectsDb(actor)
 		.from("project_terms")
-		.select("contract_source, contract_document_id, contract_addendum")
+		.select("contract_source, contract_document_id, contract_addendum, contract_acknowledged_at")
 		.eq("project_id", projectRowId)
 		.maybeSingle();
 	if (error || !data) return null;
@@ -992,18 +1006,30 @@ async function fetchContractDocument(
 /**
  * The terms as the setup's rules carry them. As with the NDA, the document is masked by the source, so
  * a projection can never name a contract the engagement is not offered under, and anything that is not
- * literally `custom` reads as the standard.
+ * literally `custom` reads as the standard. The acknowledgment (Decision #778) is read the same way:
+ * it counts only beside the custom document it was stamped for, so a stamp left behind by a removed
+ * file never reads as confirmed.
  */
 export function termsToRules(
 	terms: ProjectTermsRow | null,
-): Pick<ProjectRules, "contractSource" | "contractDocumentId" | "contractAddendum"> {
+): Pick<
+	ProjectRules,
+	"contractSource" | "contractDocumentId" | "contractAddendum" | "contractAcknowledged"
+> {
 	const custom = terms?.contract_source === "custom";
+	const documentId = custom ? terms?.contract_document_id ?? null : null;
 	const addendum = terms?.contract_addendum?.trim() ? terms.contract_addendum : null;
 	return {
 		contractSource: custom ? "custom" : "platform",
-		contractDocumentId: custom ? terms?.contract_document_id ?? null : null,
+		contractDocumentId: documentId,
 		contractAddendum: addendum === null ? null : clamp(addendum, CONTRACT_ADDENDUM_MAX),
+		contractAcknowledged: documentId !== null && Boolean(terms?.contract_acknowledged_at),
 	};
+}
+
+/** When the statement was confirmed for the contract in force, or `null` (Decision #778). */
+export function termsAcknowledgedAt(terms: ProjectTermsRow | null): string | null {
+	return termsToRules(terms).contractAcknowledged ? terms?.contract_acknowledged_at ?? null : null;
 }
 
 /**
@@ -1025,6 +1051,12 @@ export function termsColumnPatch(rules: UpdateProject["rules"]): Record<string, 
 	if (rules.contractAddendum !== undefined) {
 		const text = rules.contractAddendum?.trim() ? rules.contractAddendum : null;
 		patch.contract_addendum = text === null ? null : clamp(text, CONTRACT_ADDENDUM_MAX);
+	}
+	// Only ever `true`, and only beside a custom contract: the door stamps who and when on an attach
+	// or a first confirmation and ignores a repeat, so the whole rules object the form sends on every
+	// save is safe to forward (Decision #778). Nothing here un-confirms; removing the document does.
+	if (rules.contractAcknowledged === true && rules.contractSource !== "platform") {
+		patch.contract_acknowledged = true;
 	}
 	return patch;
 }
@@ -1267,6 +1299,10 @@ export function refusalFrom(message: string, field?: string, detail?: string | n
 		message.includes(UNCLAIMED_WORK_MESSAGE) ||
 		message.includes("still open") ||
 		message.includes("unsettled") ||
+		// `save_project_terms` (Decisions #671, #778): a contract that is not a PDF, or one attached
+		// without the custom-terms statement confirmed in the same save.
+		message.includes("Attach your contract as a PDF") ||
+		message.includes("custom-terms statement") ||
 		// `comms.tg_guard_message_reply` / `tg_guard_dm_message_reply`: a reply whose original is not
 		// in the sender's own channel or thread. Matched on the full sentence the triggers share with
 		// the services' own pre-check, so the two refusals read identically.
@@ -1470,6 +1506,8 @@ function clampDelayDays(value: number | null | undefined): number {
  */
 function projectColumnPatch(input: UpdateProject): Record<string, unknown> {
 	const patch: Record<string, unknown> = {};
+	// The screening list is the brief door's (save_project_brief), so it rides the brief, not the batch.
+	if (input.screeningQuestions !== undefined) patch.screening_questions = input.screeningQuestions;
 	if (input.title !== undefined) patch.title = clamp(input.title, TITLE_MAX);
 	if (input.format !== undefined) patch.format = input.format;
 	if (input.structure !== undefined) patch.structure_variation = input.structure;
@@ -1584,6 +1622,9 @@ export function stageTermsPatch(
 	if (stage.allowedFileKinds !== undefined) patch.allowed_file_kinds = stage.allowedFileKinds;
 	if (stage.ndaRequired !== undefined) patch.nda_required = stage.ndaRequired;
 	if (stage.chainReaction !== undefined) patch.chain_reaction = stage.chainReaction;
+	// A personal stage (Decision #779) carries no price: the database nulls it, and refuses the flip
+	// once the stage has history.
+	if (stage.personal !== undefined) patch.is_personal = stage.personal;
 	// Clamped per entry and emptied of blanks, matching what `toStage` reads back — a `Chips` control
 	// yields whatever was typed, and a skill that is whitespace is a row nobody can match against.
 	if (stage.skills !== undefined) {
@@ -1763,7 +1804,11 @@ async function reconcileStages(
 			if (Object.keys(patch).length > 0) batch.update("project_stages", stage.id, patch, "stages");
 			// After the stage's own columns, so a save that the stage write was going to refuse cannot
 			// leave its roles rewritten behind it.
-			if (stage.roles !== undefined) {
+			// A personal stage (Decision #779) hires nobody, so it keeps no roles: turning it personal
+			// clears them, and the database refuses a new one.
+			if (stage.personal === true) {
+				planStageRoleWrites(batch, stage.id, [], rolesByStage.get(stage.id) ?? []);
+			} else if (stage.roles !== undefined) {
 				planStageRoleWrites(batch, stage.id, stage.roles, rolesByStage.get(stage.id) ?? []);
 			}
 			keep.add(stage.id);
@@ -1804,7 +1849,9 @@ async function reconcileStages(
 		// A role is keyed to `project_stage_id`, so it points at the reference `create_stage` will fill.
 		// A stage minted in this pass has no stored roles, so the plan is resolved against an empty set
 		// rather than against a read that can only come back empty.
-		if (stage.roles !== undefined) planStageRoleWrites(batch, newId, stage.roles, []);
+		if (stage.roles !== undefined && stage.personal !== true) {
+			planStageRoleWrites(batch, newId, stage.roles, []);
+		}
 		ordered.push(newId);
 	}
 
@@ -2305,6 +2352,17 @@ function writeRefusalOf(result: { status: number; message?: string; errors?: Fie
 	};
 }
 
+/** Every word a screening list shows a freelancer, one phrase a line, for the public-copy screen. */
+function screeningQuestionsText(fields: readonly IntakeField[]): string {
+	return fields.flatMap((field) => [
+		field.label,
+		field.hint ?? "",
+		field.placeholder ?? "",
+		field.unit ?? "",
+		...field.options.map((option) => option.label),
+	]).filter((text) => text.trim().length > 0).join("\n");
+}
+
 // #region The brief door (T&S SN4; Decisions #621 (C), #650 (B))
 /** The brief's columns: written by `projects.save_project_brief` alone, never by the write batch. */
 const BRIEF_COLUMNS = ["title", "description", "description_text", "screening_questions"] as const;
@@ -2576,15 +2634,21 @@ export async function applyProjectUpdate(
 	// same sentence as the client's `publishSetup`, re-checked here because the button is not the door.
 	if (input.status === "active" && row.status === "draft") {
 		const stored = termsToRules(await fetchProjectTerms(actor, row.id));
-		const blocker = contractPublishBlocker({
+		const contractDocumentId = input.rules?.contractDocumentId !== undefined
+			? input.rules.contractDocumentId
+			: stored.contractDocumentId;
+		// A stored confirmation covers only the document it was stamped for; this same batch stamps
+		// one the client confirms now, through the terms door above (Decision #778).
+		const kept = contractDocumentId === stored.contractDocumentId &&
+			stored.contractAcknowledged === true;
+		const refusal = contractPublishRefusal({
 			contractSource: input.rules?.contractSource ?? stored.contractSource,
-			contractDocumentId: input.rules?.contractDocumentId !== undefined
-				? input.rules.contractDocumentId
-				: stored.contractDocumentId,
+			contractDocumentId,
+			contractAcknowledged: kept || input.rules?.contractAcknowledged === true,
 		});
-		if (blocker) {
+		if (refusal) {
 			return {
-				refusal: { status: 422, message: blocker, errors: { contract: "contract_missing" } },
+				refusal: { status: 422, message: refusal.message, errors: { contract: refusal.code } },
 			};
 		}
 	}
@@ -2656,9 +2720,16 @@ export async function applyProjectUpdate(
 	// old brief back, so a refused save still leaves nothing of itself behind.
 	let restore: { actorId: string; previous: Record<string, unknown>; updatedAt: string } | null = null;
 	if (brief) {
+		// The screening questions are brief copy too (Decision #779): a freelancer reads every word of them.
+		const briefText = [
+			typeof brief.description_text === "string" ? brief.description_text : "",
+			Array.isArray(brief.screening_questions)
+				? screeningQuestionsText(brief.screening_questions as IntakeField[])
+				: "",
+		].filter((part) => part.length > 0).join("\n");
 		const cleared = await clearPublicCopyWrite(actor, "project_brief", {
 			title: input.title,
-			description: typeof brief.description_text === "string" ? brief.description_text : undefined,
+			description: briefText.length > 0 ? briefText : undefined,
 		});
 		if (!cleared.ok) return { refusal: writeRefusalOf(cleared.refusal) };
 		const saved = await saveBrief(cleared.actorId, row.id, brief, expected || null);

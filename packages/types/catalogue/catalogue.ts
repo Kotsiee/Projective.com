@@ -266,8 +266,8 @@ export const ListingDetailSchema = ListingSummarySchema.extend({
 	span: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
 	/**
 	 * When the listing first went live, kept through a pause, an archive and a restore to draft;
-	 * `null` while it never has. Once set, the currency and the buyer questions' ids are fixed
-	 * ({@link hasBeenPublished}).
+	 * `null` while it never has. Once set, the currency is fixed ({@link hasBeenPublished}); the
+	 * buyer questions stay editable (Decision #780).
 	 */
 	publishedAt: z.string().nullable().default(null),
 	/**
@@ -654,9 +654,9 @@ export interface PublishReadinessContext {
 
 /**
  * Whether a listing has ever been live. From then on its currency is fixed (orders, payouts and
- * analytics are recorded in it) and its buyer questions keep their ids, order and kinds (answers are
- * stored under them), even after it is paused, archived or restored to draft. `save_listing` holds
- * the same line on `published_at`.
+ * analytics are recorded in it), even after it is paused, archived or restored to draft.
+ * `save_listing` holds the same line on `published_at`. Its buyer questions stay editable; a version
+ * buyers answered is kept in `marketplace.intake_revisions` (Decision #780).
  */
 export function hasBeenPublished(listing: Pick<ListingDetail, "publishedAt">): boolean {
 	return listing.publishedAt !== null;

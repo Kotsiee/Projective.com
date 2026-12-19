@@ -882,6 +882,8 @@ BEGIN
                     ELSE tk.current_assignee_id = p_subject_id END
            AND tk.status IN ('claimed', 'in_progress', 'in_review', 'completed')
            AND NOT projects.fn_is_personal_project(tk.project_id)
+           -- The client side's own work on a personal stage is nobody's delivery (Decision #779).
+           AND NOT projects.fn_stage_is_personal(tk.current_stage_id)
     ),
     paid AS (
         -- The work somebody was paid for: to the subject itself, or, for a person, to a team they are on.
@@ -1375,6 +1377,7 @@ BEGIN
            AND tk.current_assignee_id IS NOT NULL
            AND tk.archived_at IS NULL
            AND NOT projects.fn_is_personal_project(tk.project_id)
+           AND NOT projects.fn_stage_is_personal(tk.current_stage_id)
            AND projects.fn_ticket_stage_due_on(tk.id, tk.current_stage_id)
                < (pg_catalog.now() AT TIME ZONE 'UTC')::date
     )

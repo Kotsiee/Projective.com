@@ -1097,7 +1097,7 @@ BEGIN
                        'listing_currency', pg_catalog.upper(b.currency),
                        'listing_delivery_model', b.delivery_model,
                        'free_revisions', b.free_revisions,
-                       'intake_fields', b.intake_fields,
+                       'intake_fields', marketplace.fn_intake_fields_at(b.id, q.created_at),
                        'offers_sent', (SELECT pg_catalog.count(*) FROM marketplace.quote_offers c WHERE c.quote_request_id = q.id),
                        'offer', CASE WHEN o.id IS NULL THEN NULL ELSE pg_catalog.jsonb_build_object(
                            'id', o.id,

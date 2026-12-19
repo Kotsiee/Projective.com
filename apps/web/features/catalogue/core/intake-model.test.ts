@@ -1,21 +1,29 @@
 import { assert, assertEquals } from "@std/assert";
-import { type IntakeField, IntakeFieldsSchema, intakeRefusal } from "@projective/types/services";
+import {
+	type IntakeCondition,
+	type IntakeField,
+	IntakeFieldsSchema,
+	intakeRefusal,
+} from "@projective/types/services";
 import {
 	addFollowUp,
 	canBeFollowed,
 	insertQuestion,
 	INTAKE_KIND_LABELS,
-	intakeLocked,
-	intakeLockRefusal,
 	intakeNodes,
 	intakeProblems,
 	intakeSummary,
 	moveBranch,
 	newIntakeField,
+	newRule,
 	nextFieldId,
 	optionValue,
 	PALETTE_KINDS,
 	removeBranch,
+	ruleSources,
+	sameIntake,
+	siblingStep,
+	stepBranch,
 	toBranchOrder,
 	withKind,
 	withOptionAdded,
@@ -23,6 +31,9 @@ import {
 	withOptionRemoved,
 	withRangeFigure,
 	withRangeMode,
+	withRuleAdded,
+	withRuleChanged,
+	withRuleRemoved,
 } from "./intake-model.ts";
 import { test } from "@projective/testing";
 
@@ -112,48 +123,18 @@ test("intakeProblems is the seller-side inverse of intakeRefusal", () => {
 	assertEquals(intakeProblems([question("q1"), question("q2", { kind: "boolean" })]), []);
 });
 
-test("the publish lock allows wording and option edits only", () => {
-	const before = [
-		question("q1"),
-		question("q2", { kind: "radio", options: [{ value: "a", label: "A" }] }),
-	];
-	assert(intakeLocked({ publishedAt: "2026-10-01T09:00:00Z" }));
-	assert(!intakeLocked({ publishedAt: null }));
-
-	const reworded = [
-		{ ...before[0], label: "What's the deadline?", hint: "A date is fine" },
-		withOptionAdded(withOptionLabel(before[1], 0, "Option A"), "B"),
-	];
-	assertEquals(intakeLockRefusal(before, reworded), null);
-
-	assertEquals(
-		intakeLockRefusal(before, [before[1], before[0]]),
-		"Questions can't be added, removed or reordered once the listing has been published.",
-	);
-	assertEquals(
-		intakeLockRefusal(before, [...before, question("q3")]),
-		"Questions can't be added, removed or reordered once the listing has been published.",
-	);
-	assertEquals(
-		intakeLockRefusal(before, [withKind(before[0], "textarea"), before[1]]),
-		"Only a question's wording, options, starting value and pricing can change once the listing has been published.",
-	);
-	assertEquals(
-		intakeLockRefusal(before, [{ ...before[0], required: true }, before[1]]),
-		"Only a question's wording, options, starting value and pricing can change once the listing has been published.",
-	);
-});
-
-test("the publish lock ignores the key order jsonb stores a question in", () => {
+test("unsaved changes ignore the key order jsonb stores a question in (#780)", () => {
 	const stored = [question("q1", { hint: "A date is fine" })];
 	const reordered = stored.map((f) =>
 		Object.fromEntries(Object.entries(f).reverse()) as unknown as IntakeField
 	);
-	assertEquals(intakeLockRefusal(stored, reordered), null);
-	assertEquals(intakeLockRefusal(stored, [{ ...reordered[0], hint: undefined }]), null);
+	assertEquals(sameIntake(stored, reordered), true);
+	assertEquals(sameIntake(stored, [{ ...reordered[0], placeholder: undefined }]), true);
+	assertEquals(sameIntake(stored, [{ ...reordered[0], hint: "Any date" }]), false);
+	assertEquals(sameIntake(stored, [...stored, question("q2")]), false);
 	assertEquals(
-		intakeLockRefusal(stored, [{ ...reordered[0], id: "q9" }]),
-		"Questions can't be added, removed or reordered once the listing has been published.",
+		sameIntake([question("q1"), question("q2")], [question("q2"), question("q1")]),
+		false,
 	);
 });
 
@@ -240,7 +221,7 @@ test("a number can be followed: the follow-up starts above its starting value", 
 
 test("a number range changes mode and figures, and never turns around", () => {
 	const parent = { defaultValue: 8, min: 1, step: 2 };
-	const above = { fieldId: "pages", greaterThan: 8, effect: "show" as const };
+	const above: IntakeCondition = { fieldId: "pages", greaterThan: 8, effect: "show" };
 	assertEquals(withRangeMode(above, "below", parent), {
 		fieldId: "pages",
 		effect: "show",
@@ -258,14 +239,55 @@ test("a number range changes mode and figures, and never turns around", () => {
 });
 // #endregion
 
-test("file questions — the palette's seventh tile; never followed; its cap is locked once published (SC13)", () => {
+test("file questions — the palette's seventh tile; never followed (SC13)", () => {
 	assertEquals(PALETTE_KINDS.length, 7);
 	assertEquals(PALETTE_KINDS[6], "file");
 	assertEquals(INTAKE_KIND_LABELS.file, "File upload");
 	const field = newIntakeField("file", []);
 	assertEquals([field.kind, field.options], ["file", []]);
 	assertEquals(canBeFollowed(field), false);
-	const two = { ...field, maxFiles: 2 };
-	assertEquals(typeof intakeLockRefusal([field], [two]), "string");
-	assertEquals(intakeLockRefusal([two], [{ ...two, label: "Your files" }]), null);
+});
+
+test("a question steps one place among its siblings, its branch with it (#780)", () => {
+	const fields = [yesNo("a"), after("a1", "a"), after("a2", "a"), question("b"), question("c")];
+	assertEquals(siblingStep(fields, "b", "up"), "a");
+	assertEquals(siblingStep(fields, "a", "up"), null);
+	assertEquals(siblingStep(fields, "a2", "up"), "a1");
+	assertEquals(siblingStep(fields, "a2", "down"), null);
+	assertEquals(ids(stepBranch(fields, "a", "down")), ["b", "a", "a1", "a2", "c"]);
+	assertEquals(ids(stepBranch(fields, "a2", "up")), ["a", "a2", "a1", "b", "c"]);
+	assertEquals(ids(stepBranch(fields, "c", "down")), ids(fields));
+});
+
+test("a follow-up gains, changes and drops rules on any earlier question (#780)", () => {
+	const pages = question("p", { kind: "number", defaultValue: 6 });
+	const tier = question("t", {
+		kind: "radio",
+		options: [{ value: "basic", label: "Basic" }, { value: "pro", label: "Pro" }],
+	});
+	const rush = yesNo("r");
+	const follow = after("f", "r");
+	const fields = [yesNo("a"), pages, tier, rush, follow, question("z")];
+	// Branch order: a rule reads what a buyer meets first, so never a later root.
+	assertEquals(ids(ruleSources(fields, "f")), ["a", "p", "t", "r"]);
+	assertEquals(ids(ruleSources([yesNo("a"), after("f", "a"), pages], "f")), ["a"]);
+	assertEquals(ruleSources(fields, "a"), []);
+	assertEquals(newRule(pages), { fieldId: "p", greaterThan: 6 });
+	assertEquals(newRule(tier), { fieldId: "t", anyOf: ["basic"] });
+	const condition = follow.condition!;
+	const two = withRuleAdded(withRuleAdded(condition, pages), tier);
+	assertEquals(two.also?.length, 2);
+	const changed = withRuleChanged(two, 1, { fieldId: "t", anyOf: ["pro"] });
+	assertEquals(changed.also?.[1].anyOf, ["pro"]);
+	const one = withRuleRemoved({ ...changed, match: "any" }, 0);
+	assertEquals([one.also?.length, one.match], [1, "any"]);
+	const none = withRuleRemoved(one, 0);
+	assertEquals([none.also, none.match], [undefined, undefined]);
+	let full = condition;
+	for (let i = 0; i < 6; i++) full = withRuleAdded(full, pages);
+	assertEquals(full.also?.length, 4);
+	assertEquals(
+		intakeProblems([yesNo("a"), pages, tier, rush, { ...follow, condition: changed }]),
+		[],
+	);
 });

@@ -399,6 +399,11 @@ timeline in a sentence. Requesting it commissions nothing, and a buyer holds one
 listing, so one ask cannot flood a seller's pipeline. A group session is never quoted (above,
 Decision #521).
 
+- **A seller's questions stay theirs to change (Decision #780).** A seller may add, reword, retype,
+  reorder or remove a listing's questions at any time, published or not. Nothing a buyer already
+  answered is rewritten: the seller reads every answer under the questions as they were when it was
+  given. An option, a Yes or each unit of a number may move the guide a quote request shows; it never
+  changes a fixed price, and the price the seller sends is the one charged.
 - **A seller can send a quote first (Decision #522).** From a conversation the buyer started (or the
   buyer's row in the seller's client pipeline), the seller picks one of their published services and
   sends an offer on it. A seller can never quote someone who has not written to them, so a quote is

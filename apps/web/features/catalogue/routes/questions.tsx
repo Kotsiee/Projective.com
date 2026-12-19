@@ -24,7 +24,12 @@ export default define.page<typeof handler>(function ListingQuestionsPage({ data,
 			page="questions"
 			frame={{ slug: data.listing.id, team: data.url.team, panel: listingPanelOf(url) }}
 		>
-			<ListingQuestions key={stamp} initial={data.listing} url={data.url} />
+			<ListingQuestions
+				key={stamp}
+				initial={data.listing}
+				url={data.url}
+				answered={data.answered}
+			/>
 		</ListingBody>
 	);
 });

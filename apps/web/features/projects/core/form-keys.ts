@@ -82,8 +82,18 @@ const ENTER_OWNERS =
  */
 const MULTILINE = 'textarea, [contenteditable="true"], .ql-editor';
 
-/** The nearest boundary an advance may walk within, so focus never leaves the form for the chrome. */
+/**
+ * The nearest boundary an advance may walk within, so focus never leaves the form for the chrome. A
+ * form with none of these (the listing create dialog's body) passes its own root as the host.
+ */
 const ADVANCE_SCOPE = "form, .psu, .psu-shell, .pjc__panel";
+
+/**
+ * Tab stops an advance walks PAST: a field's "?" hint (Decision #305) explains a field and takes no
+ * input, so landing on it turns the next Enter into "open the help" (Decision #778, measured: Enter
+ * on the create modal's Project name stopped on "About project type"). Tab still reaches it.
+ */
+const NOT_A_STOP = ".ui-hint__trigger";
 
 /** The numeric field families whose `<input>` is auto-selected on keyboard entry. */
 const NUMERIC_HOSTS = ".ui-number-input, .ui-field--number";
@@ -183,7 +193,9 @@ export function advanceFrom(from: HTMLElement, host?: HTMLElement | null): boole
 	 * The anchor itself is kept regardless, because a contenteditable may report `tabIndex` -1 while
 	 * genuinely holding focus.
 	 */
-	const order = getTabbable(scope).filter((el) => el.tabIndex >= 0 || el === from);
+	const order = getTabbable(scope).filter((el) =>
+		el === from || (el.tabIndex >= 0 && !el.matches(NOT_A_STOP))
+	);
 	// The event's target is not always the element the tab order knows about: a keystroke inside a
 	// rich-text editor can be reported against a node the editor owns rather than the editing host
 	// itself, and an index of -1 would silently do nothing. Climb to the nearest ancestor the order

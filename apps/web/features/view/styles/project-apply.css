@@ -64,3 +64,10 @@
 	display: inline-flex;
 	gap: var(--space-3);
 }
+
+/* The project's screening questions (Decision #779): a labelled group of the listing's own intake controls. */
+.pam__questions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}

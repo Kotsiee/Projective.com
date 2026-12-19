@@ -30,6 +30,8 @@ import {
 	edit,
 	flush,
 	flushBeacon,
+	heldIntake,
+	holdsUnsavedEdits,
 	hydrateWorkspace,
 	markBodyPage,
 	notice,
@@ -41,6 +43,7 @@ import {
 	retry,
 	saved,
 	saveFieldErrors,
+	saveIntake,
 	saveState,
 	setAutoSave,
 	setWorkspaceUrl,
@@ -472,6 +475,49 @@ test("store: a save refused on a field keeps the field's sentence until a save l
 	await retry();
 	assertEquals(saveState.value, "saved");
 	assertEquals(saveFieldErrors.value, {});
+	resetWorkspace();
+	configureWorkspace();
+});
+
+test("store: held questions are unsaved until their Save, which sends them (Decision #780)", async () => {
+	const { fake, server } = setup();
+	const fields = [{
+		id: "q1",
+		kind: "text" as const,
+		label: "Your goal",
+		required: true,
+		multiple: false,
+		slider: false,
+		options: [],
+	}];
+	heldIntake.value = { listingId: "svc-23456789ab", fields };
+	assertEquals(holdsUnsavedEdits(), true);
+	assertEquals(await saveIntake(), null);
+	assertEquals(server.listing.intake.map((f) => f.label), ["Your goal"]);
+	assertEquals([heldIntake.value, saveState.value, holdsUnsavedEdits()], [null, "saved", false]);
+	assertEquals(fake.updates.length, 1);
+	resetWorkspace();
+	configureWorkspace();
+});
+
+test("store: refused questions go back to the builder, and the draft to the saved ones", async () => {
+	const { fake } = setup();
+	const fields = [{
+		id: "q1",
+		kind: "text" as const,
+		label: "Your goal",
+		required: false,
+		multiple: false,
+		slider: false,
+		options: [],
+	}];
+	heldIntake.value = { listingId: "svc-23456789ab", fields };
+	fake.script({ ok: false, message: "Network error — please try again." });
+	assertEquals(await saveIntake(), "Network error — please try again.");
+	assertEquals(heldIntake.value?.fields, fields);
+	assertEquals([draft.value?.intake, saveState.value], [[], "saved"]);
+	assertEquals(await saveIntake([fields[0], fields[0]]), 'Two questions share the id "q1".');
+	assertEquals(fake.updates.length, 1);
 	resetWorkspace();
 	configureWorkspace();
 });

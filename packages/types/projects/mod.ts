@@ -19,6 +19,7 @@ export * from "./message-rich.ts";
 export * from "./files.ts";
 export * from "./submissions.ts";
 export * from "./settlement.ts";
+export * from "./copy-delete.ts";
 export * from "./board.ts";
 export * from "./setup.ts";
 export * from "./archetype.ts";

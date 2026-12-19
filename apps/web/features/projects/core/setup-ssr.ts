@@ -49,6 +49,15 @@ export interface ProjectSetupBootstrap {
  * parameter here alone would only make the app and the service disagree about what to call one
  * string, which is worse than a name that has outgrown its origin.
  */
+/**
+ * How many applications already answered the project's screening questions (Decision #779), for the
+ * questions page's note. Calls the fat service directly, as {@link resolveProjectSetup} does.
+ */
+export async function resolveScreeningAnswered(slug: string, actor: ReadActor): Promise<number> {
+	const res = await ProjectBackendService.screeningAnswered(slug, actor);
+	return res.ok && res.data ? res.data.answered : 0;
+}
+
 export async function resolveProjectSetup(
 	slug: string,
 	actor: ReadActor,

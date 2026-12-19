@@ -3,6 +3,7 @@ import ProjectSetupForm from "../../islands/ProjectSetupForm.island.tsx";
 import ProjectPageStyleAnchor from "../../islands/ProjectPageStyleAnchor.island.tsx";
 import SetupSectionNav from "../../islands/SetupSectionNav.island.tsx";
 import type { ProjectSetup } from "../../types/projects-types.ts";
+import type { OwnMatch } from "./setup-format.ts";
 import {
 	PROJECT_READ_FAILED_TITLE,
 	type ProjectReadFailureView,
@@ -48,12 +49,14 @@ export interface ProjectSetupScreenProps {
 	 * the way forward. Set, the page says so; it is never drawn as "Project not found" (PRD-B8).
 	 */
 	failure?: ProjectReadFailureView | null;
+	/** The viewer's own country and language, which the Terms section suggests first (Decision #778). */
+	own?: OwnMatch;
 }
 // #endregion
 
 /** The owner's Stage-2 workspace for one engagement, a failed read said plainly, or a calm miss. */
 export function ProjectSetupScreen(
-	{ setup, failure = null }: ProjectSetupScreenProps,
+	{ setup, failure = null, own }: ProjectSetupScreenProps,
 ): JSX.Element {
 	if (!setup && failure) {
 		return (
@@ -98,7 +101,7 @@ export function ProjectSetupScreen(
 		<div class="psu-frame">
 			<div class="psu-shell">
 				<SetupSectionNav setup={setup} />
-				<ProjectSetupForm setup={setup} />
+				<ProjectSetupForm setup={setup} own={own} />
 			</div>
 		</div>
 	);

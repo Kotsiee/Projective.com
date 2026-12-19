@@ -26,3 +26,26 @@
 .cat-sub__head .cat-sec__title:focus {
 	outline: none;
 }
+
+/* A builder page (the questions builder, Decision #780) takes the frame's full width: its own right
+ * rail stands where the listing card would, so the intro runs full width under the title. */
+.cat-sub--builder {
+	max-inline-size: none;
+}
+
+.cat-sub--builder .cat-sub__head {
+	align-items: stretch;
+}
+
+.cat-sub--builder .cat-sec__lede {
+	max-inline-size: none;
+}
+
+.cat-sub__title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}

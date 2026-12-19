@@ -10,6 +10,7 @@ import {
 import { EngagementKind, ProjectFormat, ProjectStatus } from "./summary.ts";
 import { hasRichTextProse } from "../richtext/plain-text.ts";
 import { AutoFundMode } from "../finance/billing.ts";
+import { type IntakeField, IntakeFieldsSchema } from "../services/intake.ts";
 
 /**
  * projects.setup — the Zod SSOT for the project **configuration** projection: what the owner's
@@ -330,6 +331,17 @@ export const StageSetupSchema = z.object({
 	 */
 	chainReaction: z.boolean(),
 	/**
+	 * A PERSONAL stage — `project_stages.is_personal` (Decision #779): work the client side does itself
+	 * inside a hired project. It carries no price, no escrow, no service fee and no commission; only
+	 * the client side (the owner and the client's members) can claim or work its tickets, and no
+	 * freelancer is ever hired onto it. It settles when its tickets are done, and counts as settled for
+	 * Complete. The database forces its price to null and refuses a freelancer on it.
+	 *
+	 * Optional rather than `.default(false)`, for the same `.partial()` reason as `chainReaction`: a
+	 * save that did not mention it must not switch a personal stage back to a paid one. Absent = paid.
+	 */
+	personal: z.boolean().optional(),
+	/**
 	 * How many tickets have prepaid this stage (a `reserved` escrow) — SERVER-derived, never editable
 	 * (Decision #556 (c)). A prepaid stage keeps the price it was bought at, so the editor says a new
 	 * price leaves these as they are. Absent when none has, or the read was refused.
@@ -639,16 +651,47 @@ export const CONTRACT_MISSING_MESSAGE =
 	"Attach your contract PDF, or switch to Projective's standard terms, before publishing.";
 
 /**
- * The publish gate for the contract: a custom contract needs its PDF. `null` when the engagement may
- * publish on this count. Shared by the client's `publishSetup` and the service's status transition, so
- * the button and the door refuse the same thing with the same sentence.
+ * Why a project whose own contract is attached but whose custom-terms statement was never confirmed
+ * cannot publish (Decision #778): a file attached before the statement existed, or one whose stamp
+ * was cleared.
  */
+export const CONTRACT_UNACKNOWLEDGED_MESSAGE =
+	"Confirm the custom-terms statement for your contract, or switch to Projective's standard terms, before publishing.";
+
+/** What a custom contract still lacks before publishing, as the service reports it under `contract`. */
+export type ContractPublishRefusal = {
+	code: "contract_missing" | "contract_unacknowledged";
+	message: string;
+};
+
+/**
+ * The publish gate for the contract: a custom contract needs its PDF, and the client's confirmation
+ * that it cannot override the law that applies, Projective's Terms and Escrow Terms, human rights or
+ * labour standards (Decision #778). `null` when the engagement may publish on this count. Shared by
+ * the client's `publishSetup` and the service's status transition, so the button and the door refuse
+ * the same thing with the same sentence.
+ */
+export function contractPublishRefusal(
+	rules: {
+		contractSource?: ContractSource;
+		contractDocumentId?: string | null;
+		contractAcknowledged?: boolean;
+	},
+): ContractPublishRefusal | null {
+	if (rules.contractSource !== "custom") return null;
+	if (!rules.contractDocumentId) {
+		return { code: "contract_missing", message: CONTRACT_MISSING_MESSAGE };
+	}
+	return rules.contractAcknowledged === true
+		? null
+		: { code: "contract_unacknowledged", message: CONTRACT_UNACKNOWLEDGED_MESSAGE };
+}
+
+/** {@link contractPublishRefusal}'s sentence alone, for a gate that reports only the first blocker. */
 export function contractPublishBlocker(
-	rules: { contractSource?: ContractSource; contractDocumentId?: string | null },
+	rules: Parameters<typeof contractPublishRefusal>[0],
 ): string | null {
-	return rules.contractSource === "custom" && !rules.contractDocumentId
-		? CONTRACT_MISSING_MESSAGE
-		: null;
+	return contractPublishRefusal(rules)?.message ?? null;
 }
 
 export const ProjectRulesSchema = z.object({
@@ -698,6 +741,13 @@ export const ProjectRulesSchema = z.object({
 	 * the form's "opened, nothing typed yet" and is saved as `null`.
 	 */
 	contractAddendum: z.string().max(CONTRACT_ADDENDUM_MAX).nullable().optional(),
+	/**
+	 * Whether the client confirmed the custom-terms statement for the contract attached now (Decision
+	 * #778). Read as `projects.project_terms.contract_acknowledged_at IS NOT NULL`; the form sets it
+	 * `true` when the client confirms in the statement dialog, and the door then records who and when.
+	 * Meaningless on the standard terms or with nothing attached, where it is `false`.
+	 */
+	contractAcknowledged: z.boolean().optional(),
 	portfolioDisplayRights: PortfolioDisplayRights,
 	timelinePreset: TimelinePreset,
 	allowDeadlineBonuses: z.boolean(),
@@ -731,6 +781,7 @@ export const DEFAULT_PROJECT_RULES: ProjectRules = {
 	contractSource: "platform",
 	contractDocumentId: null,
 	contractAddendum: null,
+	contractAcknowledged: false,
 	portfolioDisplayRights: "allowed",
 	timelinePreset: "sequential",
 	allowDeadlineBonuses: false,
@@ -939,6 +990,12 @@ export const ProjectSetupSchema = z.object({
 	 */
 	personal: z.boolean().optional(),
 	/**
+	 * The screening questions a freelancer answers when they apply (`projects.projects.screening_questions`,
+	 * Decision #779): the listing's buyer-question shape (`IntakeField`), asked of an applicant instead.
+	 * Their answers ride the application (`project_applications.screening_answers`). Absent reads as none.
+	 */
+	screeningQuestions: IntakeFieldsSchema.optional(),
+	/**
 	 * The client business's auto-fund mode, which {@link ProjectRules.autoFundOverride} `null` inherits.
 	 * `null` (or absent) when no business pays for the project — the override control is then hidden.
 	 */
@@ -951,6 +1008,12 @@ export const ProjectSetupSchema = z.object({
 	 * this only names it. Read from the BASE alone: a patch cannot assert what a stored file is called.
 	 */
 	contractDocument: ProjectAttachmentSchema.nullable().optional(),
+	/**
+	 * When the custom-terms statement was confirmed for the contract in place (ISO timestamp,
+	 * `projects.project_terms.contract_acknowledged_at`, Decision #778), or `null`. SERVER-derived and
+	 * read from the BASE alone: a patch cannot assert when someone confirmed.
+	 */
+	contractAcknowledgedAt: z.string().nullable().optional(),
 	/** The ladder, in display order. */
 	steps: z.array(ProjectSetupStepSchema),
 	/** 0..100, integer. Server-computed so the bar and the gate cannot disagree. */
@@ -1277,14 +1340,28 @@ export function pricingSatisfied(
  * back from behind a section that does not render them.
  *
  * A role-staffed engagement asks for none — its figure is the project's own — and callers reach that
- * branch through {@link pricedAtProjectLevel} before ever getting here.
+ * branch through {@link pricedAtProjectLevel} before ever getting here. A personal stage (Decision #779)
+ * is never asked: the client side works it, so it has no price to give. A run of personal stages alone
+ * therefore stays unpriced, since there is nobody to hire.
  */
 export function pricedStages(
 	structure: ProjectStructure,
 	stages: readonly StageSetup[],
 ): readonly StageSetup[] {
 	if (pricedAtProjectLevel(structure)) return [];
-	return hasStages(structure) ? stages : stages.slice(0, 1);
+	return (hasStages(structure) ? stages : stages.slice(0, 1)).filter((s) => s.personal !== true);
+}
+
+/**
+ * Whether every stage of a staged run says what it delivers (Decision #779): a stage's scope is the
+ * brief its tickets are worked against, paid or personal, so publishing waits on each one. A
+ * stage-less engagement is measured by its own description instead.
+ */
+export function stagesScoped(
+	input: Pick<ProjectSetupStepsInput, "structure" | "stages">,
+): boolean {
+	if (!hasStages(input.structure)) return true;
+	return input.stages.every((s) => hasProse(s.description));
 }
 
 /**
@@ -1640,9 +1717,11 @@ export function setupSteps(input: ProjectSetupStepsInput): ProjectSetupStep[] {
 				// as `required` either way, so the ladder keeps one staffing row rather than growing and
 				// shrinking as the toggle moves — a ladder whose LENGTH changes makes its own percentage
 				// jump for a reason the reader cannot see.
-				done: !hasStages(input.structure) || input.stages.length > 0,
+				done: !hasStages(input.structure) || (input.stages.length > 0 && stagesScoped(input)),
 				required: true,
-				hint: `Add at least one ${stageItem}.`,
+				hint: input.stages.length > 0
+					? `Say what every ${stageItem} delivers.`
+					: `Add at least one ${stageItem}.`,
 			},
 		{
 			key: "rules",
@@ -1850,8 +1929,13 @@ export function reconcileSetup(
 		autoFundInherited: base.autoFundInherited ?? null,
 		// From the BASE alone, like `viewerIsClient`'s authority: a fact about the row a patch cannot assert.
 		personal: base.personal ?? false,
+		// The screening questions (Decision #779): the questions page saves them as a patch, and every
+		// other save carries the stored list through untouched.
+		screeningQuestions: patch.screeningQuestions ?? base.screeningQuestions ?? [],
 		// From the BASE alone: what a stored file is called is the store's answer, not the form's.
 		contractDocument: base.contractDocument ?? null,
+		// From the BASE alone: when someone confirmed is the store's record, not the form's.
+		contractAcknowledgedAt: base.contractAcknowledgedAt ?? null,
 	};
 
 	const steps = setupSteps(merged);
@@ -1898,8 +1982,20 @@ export const UpdateProjectSchema = z.object({
 	roles: z.array(
 		ProjectRoleSetupSchema.partial().extend({ id: z.string().max(80).optional() }),
 	).max(20).optional(),
+	/** The whole screening list, replacing the stored one (Decision #779); written by the brief door. */
+	screeningQuestions: IntakeFieldsSchema.optional(),
 });
 export type UpdateProject = z.infer<typeof UpdateProjectSchema>;
+
+/**
+ * A stored screening list (`projects.projects.screening_questions`, Decision #779) as every reader
+ * carries it. A list that no longer parses (an older shape, a hand edit) reads as none rather than
+ * failing the read around it; the apply door still holds a required question on its own.
+ */
+export function screeningQuestionsOf(value: unknown): IntakeField[] {
+	const parsed = IntakeFieldsSchema.safeParse(value ?? []);
+	return parsed.success ? parsed.data : [];
+}
 
 /** The field error a stale setup save carries on `form`, beside `details.current`. */
 export const STALE_SETUP_WRITE = "stale_write";

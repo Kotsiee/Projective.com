@@ -12,7 +12,13 @@ import {
 } from "@projective/ui/navigation";
 import { StatusIcon } from "./StatusIcon.tsx";
 import { BookmarkIcon, KebabIcon, OwnerRoleIcon, WorkerRoleIcon } from "./glyphs.tsx";
-import { canArchiveEngagement, canCancelEngagement, isOwnerRole } from "../types/projects-types.ts";
+import {
+	canArchiveEngagement,
+	canCancelEngagement,
+	canCopyOrDeleteEngagement,
+	deleteReplacesArchive,
+	isOwnerRole,
+} from "../types/projects-types.ts";
 import type { ProjectStatus, ProjectSummary } from "../types/projects-types.ts";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 
@@ -56,7 +62,7 @@ const RESTED = new Set<ProjectStatus>(["completed", "cancelled", "archived"]);
  * that also offers it is not rendered below the lane breakpoint, so at 390 px the card is the only way
  * a client can end an engagement (Decision #467; #456 flag (d)).
  */
-export type CardMenuAction = "archive" | "cancel";
+export type CardMenuAction = "archive" | "cancel" | "duplicate" | "delete";
 
 /**
  * Higher-level layout zone the kebab menu must never slide under. A `bottom-end` menu triggered near
@@ -126,8 +132,18 @@ export function ProjectCard(
 	const isShared = item.scopeType !== "personal";
 	const hasFooter = isShared || Boolean(item.activity);
 
+	const copyRows: MenuItem[] = canCopyOrDeleteEngagement(item.kind, item.viewerRole)
+		? [{
+			key: "duplicate",
+			label: "Duplicate project",
+			icon: "copy",
+			command: () => onMenuAction?.(item.id, "duplicate"),
+		}]
+		: [];
+	// A deletable draft offers Delete alone; its dialog hands over to Cancel or Archive if it is kept.
+	const deletesInstead = deleteReplacesArchive(item.kind, item.viewerRole, item.status);
 	const ownerRows: MenuItem[] = [
-		...(canCancelEngagement(item.kind, item.viewerRole, item.status)
+		...(!deletesInstead && canCancelEngagement(item.kind, item.viewerRole, item.status)
 			? [{
 				key: "cancel",
 				label: item.kind === "service" ? "Cancel service" : "Cancel project",
@@ -136,13 +152,22 @@ export function ProjectCard(
 				command: () => onMenuAction?.(item.id, "cancel"),
 			}]
 			: []),
-		...(canArchiveEngagement(item.kind, item.viewerRole)
+		...(!deletesInstead && canArchiveEngagement(item.kind, item.viewerRole)
 			? [{
 				key: "archive",
 				label: "Archive project",
 				icon: "archive-box",
 				danger: true,
 				command: () => onMenuAction?.(item.id, "archive"),
+			}]
+			: []),
+		...(canCopyOrDeleteEngagement(item.kind, item.viewerRole)
+			? [{
+				key: "delete",
+				label: "Delete project",
+				icon: "trash",
+				danger: true,
+				command: () => onMenuAction?.(item.id, "delete"),
 			}]
 			: []),
 	];
@@ -156,6 +181,7 @@ export function ProjectCard(
 				onShare: () => requestShare({ href, title: item.title, noun: "project" }),
 				onCopied,
 			}),
+			...copyRows,
 		],
 		ownerRows,
 	);

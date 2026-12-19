@@ -3,7 +3,7 @@ import "../../styles/offer.css";
 import "../../styles/intake.css";
 import { listingSubPageHref } from "@projective/types/catalogue";
 import type { ListingDetail } from "../../types/catalogue-types.ts";
-import { intakeLocked, intakeNodes, intakeSummary } from "../../core/intake-model.ts";
+import { intakeNodes, intakeSummary } from "../../core/intake-model.ts";
 import { EditSectionFrame } from "./EditSectionFrame.tsx";
 import { SubPageLink } from "./SubPageLink.tsx";
 
@@ -13,7 +13,8 @@ const SUMMARY_ID = "cat-intake-summary";
  * IntakeSection — the Edit page's summary of the questions a buyer answers before hiring
  * (flows/service-creation.md §1.1): how many there are, how many must be answered, how many follow up on an
  * earlier answer, and the questions everyone is asked, in order. They are written in the listing's
- * own builder (`/catalogue/[id]/questions`, Decision #525), which this section links to.
+ * own builder (`/catalogue/[id]/questions`, Decisions #525, #780), which this section links to; they stay
+ * editable after publishing.
  */
 export function IntakeSection(props: { listing: ListingDetail; team?: string }): JSX.Element {
 	const { listing } = props;
@@ -31,7 +32,6 @@ export function IntakeSection(props: { listing: ListingDetail; team?: string }):
 					{summary.length > 0
 						? summary.join(" · ")
 						: "No questions. Buyers can hire you straight away."}
-					{intakeLocked(listing) && summary.length > 0 && " · Wording only, since publishing"}
 				</p>
 				<SubPageLink
 					href={listingSubPageHref(listing.id, "questions", props.team)}

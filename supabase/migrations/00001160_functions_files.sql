@@ -2567,7 +2567,17 @@ AS $$
       JOIN projects.cohorts c ON c.id = m.cohort_id
       JOIN projects.projects p ON p.id = c.project_id
      WHERE m.status = 'active' AND m.sponsor_membership_id IS NULL
-       AND f.id = ANY (files.fn_answer_file_ids(l.intake_answers));
+       AND f.id = ANY (files.fn_answer_file_ids(l.intake_answers))
+    UNION ALL
+    -- A project application's screening answers (Decision #779), open while it waits for an answer.
+    SELECT 'projects.project_applications'::text, a.id,
+           CASE WHEN p.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+           COALESCE(p.owner_team_id, p.owner_user_id)
+      FROM f
+      JOIN projects.project_applications a ON a.applicant_user_id = f.owner_user_id
+      JOIN projects.projects p ON p.id = a.project_id
+     WHERE a.status = 'pending'
+       AND f.id = ANY (files.fn_answer_file_ids(a.screening_answers));
 $$;
 
 -- Grants the seller a viewer grant on each file the answers carry that the author owns, in their own
@@ -2651,7 +2661,9 @@ END;
 $$;
 
 -- The trigger behind every answer store (00001880): shares on the way in, revokes on a withdrawal.
--- One function, branched on the table, so the four stores cannot drift apart on who the seller is.
+-- One function, branched on the table, so the five stores cannot drift apart on who the seller is. An
+-- application's screening answers (Decision #779) go to the project's owner (its team, when a team
+-- owns it) and are withdrawn when the application is rejected or withdrawn.
 CREATE OR REPLACE FUNCTION files.fn_answer_files_trigger ()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -2684,6 +2696,18 @@ BEGIN
             END IF;
         ELSIF NEW.status = 'revoked' AND OLD.status IS DISTINCT FROM 'revoked' THEN
             PERFORM files.fn_revoke_answer_files('projects.project_invitations', NEW.id);
+        END IF;
+    WHEN 'projects.project_applications' THEN
+        IF TG_OP = 'INSERT' THEN
+            SELECT CASE WHEN p.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+                   COALESCE(p.owner_team_id, p.owner_user_id)
+              INTO v_kind, v_id
+              FROM projects.projects p
+             WHERE p.id = NEW.project_id;
+            PERFORM files.fn_share_answer_files(NEW.screening_answers, NEW.applicant_user_id, v_kind, v_id,
+                'projects.project_applications', NEW.id);
+        ELSIF NEW.status IN ('rejected', 'withdrawn') AND OLD.status IS DISTINCT FROM NEW.status THEN
+            PERFORM files.fn_revoke_answer_files('projects.project_applications', NEW.id);
         END IF;
     WHEN 'projects.service_instantiations' THEN
         SELECT CASE WHEN p.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,

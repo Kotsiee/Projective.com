@@ -198,6 +198,7 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('projects.project_invitations', 'inviter_user_id', 'KEEP'),
     ('projects.project_invitations', 'target_user_id', 'KEEP'),
     ('projects.project_status_history', 'actor_user_id', 'KEEP'),
+    ('projects.project_terms', 'contract_acknowledged_by', 'HOLD'),
     ('projects.projects', 'client_user_id', 'KEEP'),
     ('projects.projects', 'owner_user_id', 'KEEP'),
     ('projects.service_instantiations', 'owner_user_id', 'KEEP'),

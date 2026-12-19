@@ -59,6 +59,11 @@ const FLAG_WORDS: Record<NonNullable<ProjectStage["flags"]>[number], string> = {
 	nda: "NDA required",
 	funded_on_arrival: "Funded as the stage before is approved",
 };
+/**
+ * What a personal stage (Decision #779) shows where a price would be: the client side works it, so an
+ * applicant reads it as part of the run they are not hired onto, never as free work (Decision #777).
+ */
+export const PERSONAL_STAGE_LABEL = "Worked by the client";
 // #endregion
 
 export interface StageProgressLedgerProps {
@@ -129,7 +134,10 @@ export function StageProgressLedger(
 					);
 				}
 				for (const flag of stage.flags ?? []) facts.push(FLAG_WORDS[flag]);
-				const unpriced = unpricedLabel !== undefined && !(stage.price.max > 0);
+				const unpriced = !stage.personal && unpricedLabel !== undefined && !(stage.price.max > 0);
+				const priceWords = stage.personal
+					? PERSONAL_STAGE_LABEL
+					: (unpriced && unpricedLabel) || null;
 
 				const expandable = !!stage.deliverables?.length || !!stage.skills.length ||
 					(hasSeats && stage.seatKind === "roles") || !!stage.description || facts.length > 0;
@@ -172,7 +180,7 @@ export function StageProgressLedger(
 								*/
 								}
 								<span class="evp-track__price">
-									{unpriced ? <span class="evp-track__priceunit">{unpricedLabel}</span> : (
+									{priceWords !== null ? <span class="evp-track__priceunit">{priceWords}</span> : (
 										<>
 											<MoneyView
 												minor={toMinorUnits(stage.price.min, currency ?? "USD") ?? 0}

@@ -9,6 +9,7 @@ import { pathSellerScope } from "./seller-scope.ts";
 import { isSeller } from "./catalogue-model.ts";
 import { consolePanelOf } from "./client-model.ts";
 import { workspacePanelOf } from "./workspace-model.ts";
+import { listingPageOf } from "./listing-nav.ts";
 import {
 	isListingSlug,
 	listingSubPageOf,
@@ -63,6 +64,7 @@ export async function cataloguePanelFor(
 			card={listingCardItem(listing)}
 			readiness={publishReadiness(listing)}
 			url={state}
+			page={listingPageOf(url.pathname)?.page ?? "workspace"}
 		/>
 	);
 }
