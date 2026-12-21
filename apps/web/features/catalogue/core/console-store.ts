@@ -10,8 +10,9 @@ import {
 	type ConsoleUrlState,
 	defaultSortDir,
 	parseConsoleUrl,
-	type ServiceType,
 } from "../types/catalogue-types.ts";
+import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
+import { pageCatalogueTeam } from "./api-scope.ts";
 
 /**
  * console-store — the `/catalogue` console's cross-island state (plan §6.4). The console renders four
@@ -332,7 +333,8 @@ let syncing = false;
 function readLocation(): void {
 	const location = locationPort();
 	if (!location) return;
-	const state = parseConsoleUrl(new URL(location.href));
+	// `?create=` belongs to the global create host, which opens the modal and strips it (Decision #788).
+	const state = mergeConsoleUrl(parseConsoleUrl(new URL(location.href)), { createOpen: false });
 	batch(() => {
 		consoleUrl.value = state;
 		searchDraft.value = state.search;
@@ -424,18 +426,11 @@ export function keepSelection(ids: readonly string[]): void {
 	applySelection({ type: "keep", ids });
 }
 
-/** Open the quick-create modal, optionally seeded (`?create=`). */
-export function openCreate(kind?: CatalogueKind, model?: ServiceType): void {
-	setConsoleUrl({
-		createOpen: true,
-		createKind: kind,
-		createModel: kind === "service" ? model : undefined,
-	});
-}
-
-/** Close the quick-create modal, stripping `?create=` in place. */
-export function closeCreate(): void {
-	if (!consoleUrl.peek().createOpen) return;
-	setConsoleUrl({ createOpen: false }, "replace");
+/**
+ * Open the New listing modal for the catalogue this page shows (a team's, on a team's page), optionally
+ * on a kind. The modal is the global create host's (Decision #788), so the console mounts none.
+ */
+export function openCreate(kind?: CatalogueKind): void {
+	openCreateModal({ entity: "listing", kind, team: pageCatalogueTeam() });
 }
 // #endregion

@@ -313,12 +313,23 @@ export function lowestActivePrice(prices: readonly number[]): number | null {
 export const ProjectClassification = z.enum(["pipeline", "one-off"]);
 export type ProjectClassification = z.infer<typeof ProjectClassification>;
 
+/**
+ * What Explore's Stage filter asks of a project (Decision #777): `hiring`, a stage with a seat left is
+ * taking applications; `planning`, no stage has started; `in-progress`, a stage has work under way. A
+ * hiring project may also be either of the others.
+ */
+export const ProjectStageFilter = z.enum(["hiring", "planning", "in-progress"]);
+export type ProjectStageFilter = z.infer<typeof ProjectStageFilter>;
+
 /** An open project accepting applications (text-forward — projects never carry item media). */
 export const ProjectItemSchema = z.object({
 	...itemBase,
 	type: z.literal("projects"),
 	org: z.string(),
+	/** The NAME of the stage the project is on, as its client wrote it; blank once none is left. */
 	stage: z.string(),
+	/** The Stage filter's options the project answers; absent answers none. */
+	stageFilters: z.array(ProjectStageFilter).optional(),
 	/** The escrow budget, pre-formatted in its own currency — the fallback when `budgetMinor` is absent. */
 	budget: z.string(),
 	/**
@@ -420,7 +431,13 @@ export type ExploreItem = z.infer<typeof ExploreItemSchema>;
 
 // #region Promos
 /** The Home sections a promo can join (`sponsored`) or follow (`cta` · `editorial`). */
-export const PromoAnchorSchema = z.enum(["services", "freelancers", "projects", "products", "articles"]);
+export const PromoAnchorSchema = z.enum([
+	"services",
+	"freelancers",
+	"projects",
+	"products",
+	"articles",
+]);
 export type PromoAnchor = z.infer<typeof PromoAnchorSchema>;
 
 /** A help/support article listed by an editorial promo. */

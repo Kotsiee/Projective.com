@@ -2,28 +2,29 @@ import type { JSX } from "preact";
 import { batch, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { SKELETON_DELAY_MS } from "@projective/ui/feedback";
+import { Button } from "@projective/ui/fields";
+import { Icon } from "@projective/ui/icons";
+// The conversation body's wrapper. The header that also carries it is absent when a conversation is not found.
+import "@web/features/projects/styles/channel-header.css";
 import "../styles/messages.css";
 import "../styles/inbox.css";
 import {
-	LaneBar,
-	LaneCollapseButton,
-	LaneCreateButton,
+	CanvasContextMenu,
 	LaneEmpty,
+	LaneFilterIcons,
 	LaneFilterPopover,
-	LaneFooterSlots,
-	LaneHead,
-	LaneIconButton,
-	LaneList,
-	type LaneTabOption,
-	LaneTabs,
 	type LaneToggleOption,
 	LaneToggleRow,
+	MiddleLane,
+	type MiddleLaneTab,
+	useLaneState,
 } from "@projective/ui/navigation";
 import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.tsx";
-import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
-import { CHAT_ACTIVITY_EVENT, MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
+import { laneCollapse } from "@web/features/shell/core/lane-collapse.tsx";
+import { CHAT_ACTIVITY_EVENT } from "@web/utils/lane-events.ts";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
-import { MessagingIcon } from "../components/messaging-glyphs.tsx";
+import { MessagingIcon, type MessagingIconName } from "../components/messaging-glyphs.tsx";
 import { ConversationRow } from "../components/ConversationRow.tsx";
 import {
 	ConversationListSkeleton,
@@ -31,7 +32,6 @@ import {
 	skeletonRowCount,
 } from "../components/InboxSkeletons.tsx";
 import { MessagesFilterPanel } from "../components/MessagesFilterPanel.tsx";
-import { MessagesRail } from "../components/MessagesRail.tsx";
 import { NewConversationModal } from "../components/NewConversationModal.tsx";
 import { DeleteConversationDialog } from "../components/DeleteConversationDialog.tsx";
 import {
@@ -46,15 +46,17 @@ import {
 	rememberConversationList,
 } from "../core/messages-cache.ts";
 import { pollOutcomeOf, startLivePoll } from "../core/live-poll.ts";
+import { inboxAreaMenu } from "../core/conversation-menu.ts";
 import { conversationHref } from "../core/conversation-model.ts";
 import { folderOverrides, moveConversation, withFolder } from "../core/folder-moves.ts";
 import {
 	deleteConversationForMe,
 	deletedConversations,
 	muteOverrides,
+	setConversationMuted,
 	withMute,
 } from "../core/conversation-overlays.ts";
-import { readMarks, withRead } from "../core/read-marks.ts";
+import { markConversationSeen, readMarks, withRead } from "../core/read-marks.ts";
 import { openNewConversation } from "../core/messaging-state.ts";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
 import { liveMessagingRole, readDevSeam, subscribeDevSeam } from "../core/messaging-view.ts";
@@ -88,18 +90,14 @@ import {
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 
 /**
- * MessagesSidebar — the `/messages` inbox lane, the messaging counterpart of the `/projects` feed lane.
- * It renders BOTH presentations at once and lets CSS reveal exactly one via
- * `.ui-splitter[data-mode="collapsed"]`: an expanded stack and a collapsed {@link MessagesRail}. It
- * mounts the New Conversation + Message Settings modals (driven by the shared `messaging-state`
- * signals, so the conversation Members tab + header can open them too).
+ * MessagesSidebar — the `/messages` inbox lane, on the shared `MiddleLane` (Decision #789): the folder
+ * tabs, the search with its filters, the quick-filter row, one {@link ConversationRow} per conversation,
+ * and the footer's New message, Message requests and Message settings. The lane lays itself out for its
+ * width, so there is one list, whatever the lane's state. It mounts the New Conversation modal (driven
+ * by the shared `messaging-state` signals, so the canvas can open it too).
  *
- * **Chrome parity.** Every control is a shared `@projective/ui/navigation` lane primitive — the
- * {@link LaneHead}/{@link LaneFooter} bands, {@link LaneSearch}, {@link LaneIconButton},
- * {@link LaneToggleRow} (both the partition switch and the quick filters), {@link LaneList},
- * {@link LaneCollapseButton} — the
- * same components the `/projects` lane composes. Parity is therefore structural (one source of truth),
- * not a visual copy: a change to lane chrome lands on both surfaces at once.
+ * A narrow lane folds the quick-filter row away. The filter button then counts what is on, and its
+ * popover leads with the same filters, so none is ever on with no way to see it or turn it off.
  *
  * THIN: first paint from SSR; search + advanced facets refine through the API (`MessagingService`).
  * The folder tabs (Primary · Requests · Archived) partition the loaded set client-side; a folder move
@@ -137,9 +135,16 @@ const SEARCH_DEBOUNCE_MS = 220;
 /** How often a visible lane re-reads its list in the background. */
 const INBOX_REFRESH_MS = 30_000;
 
+/** What each folder shows where the lane folds its word away. */
+const FOLDER_ICON: Record<InboxFolder, MessagingIconName> = {
+	primary: "chat",
+	requests: "inbox",
+	archived: "archive",
+};
+
 /** Within a folder: everything, or only what the viewer starred (a single-select icon toggle row). */
 const VIEW_TOGGLES: readonly LaneToggleOption<ConversationView>[] = [
-	{ key: "inbox", label: "All", icon: <MessagingIcon name="inbox" /> },
+	{ key: "inbox", label: "All", icon: <MessagingIcon name="chat" /> },
 	{ key: "starred", label: "Starred", icon: <MessagingIcon name="star" /> },
 ];
 
@@ -156,6 +161,12 @@ const QUICK_TOGGLES = [
 ];
 
 type QuickKey = (typeof QUICK_TOGGLES)[number]["key"];
+
+/** The quick filters as the popover offers them while the lane has folded their row away. */
+const FOLDED_FILTERS = [
+	{ value: "starred" as const, label: "Starred", icon: <MessagingIcon name="star" /> },
+	{ value: "unread" as const, label: "Unread", icon: <MessagingIcon name="mail" /> },
+];
 
 /** The active conversation id from the pathname (`/messages/{id}/…`), or null. */
 function conversationIdFromPath(path: string): string | null {
@@ -187,7 +198,10 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	const filterOpen = useSignal(false);
 	const loading = useSignal(false);
 	const error = useSignal<string | null>(null);
-	const collapsed = useSignal(false);
+	/** The last read of the list failed, so what is on screen (or missing from it) is not its answer. */
+	const readFailed = useSignal(false);
+	const laneRef = useRef<HTMLDivElement>(null);
+	const width = useLaneState(laneRef);
 
 	const searchTimer = useRef<number | null>(null);
 	const reqId = useRef(0);
@@ -221,6 +235,7 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		serverList.value = page.conversations;
 		shownKey.current = key;
 		shownPage.current = page;
+		readFailed.value = false;
 	}
 
 	/**
@@ -275,6 +290,7 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 			if (id !== reqId.current) return;
 			error.value = (err instanceof Error && err.message) ||
 				"Couldn't refresh your conversations.";
+			readFailed.value = true;
 			persistFilters();
 		} finally {
 			if (id === reqId.current) {
@@ -315,11 +331,23 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		persistFilters();
 	}
 
+	/** Everything the filter button counts, back to its default. The folder and the search stay. */
 	function resetFilters(): void {
-		filter.value = {};
-		sort.value = DEFAULT_CONVERSATION_SORT;
-		dir.value = defaultConversationSortDir(DEFAULT_CONVERSATION_SORT);
+		batch(() => {
+			filter.value = {};
+			view.value = "inbox";
+			unread.value = false;
+			sort.value = DEFAULT_CONVERSATION_SORT;
+			dir.value = defaultConversationSortDir(DEFAULT_CONVERSATION_SORT);
+		});
 		void apply();
+	}
+
+	/** The way out of a list that nothing matches: every filter, and the search with them. */
+	function clearAll(): void {
+		if (searchTimer.current) clearTimeout(searchTimer.current);
+		q.value = "";
+		resetFilters();
 	}
 
 	function onSearch(value: string): void {
@@ -379,7 +407,7 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	}, []);
 	// #endregion
 
-	// #region Hydrate: SSR write-through, saved filters, dev-seam role, lane density
+	// #region Hydrate: SSR write-through, saved filters, dev-seam role
 	useEffect(() => {
 		// The server's answer is the freshest this tab holds for its query: write it through first, so
 		// restored filters that name the same query are painted, not re-read.
@@ -415,11 +443,6 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 				}
 			} catch { /* ignore */ }
 		}
-		// Seed the collapse toggle from the splitter's persisted density (matches the projects lane).
-		try {
-			const el = globalThis.document?.querySelector(".ui-splitter");
-			collapsed.value = (el as HTMLElement | null)?.dataset.mode === "collapsed";
-		} catch { /* no DOM — non-fatal */ }
 		// Dev-seam messaging-view override + live subscription.
 		const recompute = () => {
 			const next = liveMessagingRole(props.role, readDevSeam());
@@ -463,12 +486,13 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		)
 	);
 	const unreadByFolder = useComputed(() => folderUnreadCounts(merged.value));
-	const folderTabs = useComputed<LaneTabOption<InboxFolder>[]>(() =>
+	const folderTabs = useComputed<MiddleLaneTab<InboxFolder>[]>(() =>
 		INBOX_FOLDERS.map((f) => {
 			const count = f === "requests" ? unreadByFolder.value.requests : 0;
 			return {
-				value: f,
+				key: f,
 				label: INBOX_FOLDER_LABELS[f],
+				icon: <MessagingIcon name={FOLDER_ICON[f]} />,
 				dot: count > 0,
 				hint: count > 0 ? `${count} unread` : undefined,
 			};
@@ -479,8 +503,11 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	const products = useComputed(() => productOptions(optionSource.value));
 	const entities = useComputed(() => entityOptions(optionSource.value));
 	const filterCount = useComputed(() => activeFilterCount({ filter: filter.value }));
+	const starredOnly = useComputed(() => view.value === "starred");
+	/** Everything the reader has set but the search and the folder, the quick filters included. */
 	const popoverCount = useComputed(() =>
-		filterCount.value + (isDefaultConversationSort(sort.value, dir.value) ? 0 : 1)
+		filterCount.value + (isDefaultConversationSort(sort.value, dir.value) ? 0 : 1) +
+		(starredOnly.value ? 1 : 0) + (unread.value ? 1 : 0)
 	);
 	const activeQuick = useComputed<QuickKey[]>(() => (unread.value ? ["unread"] : []));
 	// #endregion
@@ -540,6 +567,30 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		const refused = await moveConversation(id, from, to);
 		if (refused) error.value = refused;
 	}
+	async function toggleMute(id: string): Promise<void> {
+		const c = merged.peek().find((x) => x.id === id);
+		if (!c) return;
+		const out = await setConversationMuted(id, !c.muted);
+		if (out.ok) said.value = out.message;
+		else error.value = out.message;
+	}
+	/** Mark read without opening it; a message that arrives afterwards makes it unread again. */
+	async function markRead(c: ConversationSummary): Promise<void> {
+		if (await markConversationSeen(c.id, c.updatedAt)) said.value = "Marked as read.";
+		else error.value = "That couldn't be marked as read. Try again.";
+	}
+	/** The empty-area menu's places: a folder, and whether only its unread conversations show. */
+	function showInbox(next: InboxFolder, unreadOnly: boolean): void {
+		const reread = unread.peek() !== unreadOnly;
+		batch(() => {
+			folder.value = next;
+			view.value = "inbox";
+			unread.value = unreadOnly;
+		});
+		// The folder is a partition of the rows held; unread is part of the server's query.
+		if (reread) void apply();
+		else persistFilters();
+	}
 	/** Ask, then delete for the viewer only (COMMS MS5). */
 	function del(id: string): void {
 		const c = merged.value.find((x) => x.id === id);
@@ -563,105 +614,99 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		unread.value = !unread.value;
 		void apply();
 	}
+	/** Starred, or everything: a partition of the rows held. */
+	function onView(next: ConversationView): void {
+		view.value = next;
+		persistFilters();
+	}
+	function onFolder(next: InboxFolder): void {
+		folder.value = next;
+		persistFilters();
+	}
 	// #endregion
 
-	/** Drive the whole middle-nav lane's width via the splitter (shared collapse event). */
-	function setLaneCollapsed(next: boolean): void {
-		collapsed.value = next;
-		try {
-			globalThis.dispatchEvent(
-				new CustomEvent(MIDDLE_LANE_TOGGLE_EVENT, { detail: { collapsed: next } }),
-			);
-		} catch { /* SSR / no window — non-fatal */ }
-	}
-
-	const emptyNote = q.value || filterCount.value > 0 || activeQuick.value.length > 0
-		? "Try clearing a filter or widening your search."
-		: view.value === "starred"
-		? "Star a conversation to pin it here."
-		: folder.value === "archived"
-		? "Conversations you archive are kept here."
-		: folder.value === "requests"
-		? "Messages from people you haven't worked with yet wait here until you reply."
-		: "Conversations you start or receive will appear here.";
+	const inRequests = folder.value === "requests";
+	/** Nothing to show because the read failed, which is not the same as nothing to list. */
+	const failed = readFailed.value && error.value !== null && displayed.value.length === 0;
+	const narrowed = q.value.trim().length > 0 || filterCount.value > 0 || unread.value;
+	const folded = width.value === "compact" || width.value === "rail";
 
 	return (
-		<div class="msg-sidebar" data-role={role.value}>
-			{/* Collapsed rail — CSS reveals it only at the narrow density. */}
-			<MessagesRail
-				recent={displayed.value.slice(0, 8)}
-				activeId={activeId}
-				onNew={() => openNewConversation()}
-				onSettings={() => openSettings("messaging")}
-				onExpand={() => setLaneCollapsed(false)}
-			/>
-
-			{/* Expanded stack. */}
-			<div class="msg-sidebar__full">
-				<LaneHead>
-					<LaneTabs<InboxFolder>
-						label="Inbox folders"
-						class="msg-sidebar__folders"
-						value={folder.value}
-						options={folderTabs.value}
-						onSelect={(next) => {
-							folder.value = next;
-							persistFilters();
-						}}
+		<div class="msg-sidebar" data-role={role.value} ref={laneRef}>
+			{
+				/*
+				 * `busy` recedes the list to say the rows on screen are stale, which is the right answer for
+				 * as long as they are still the rows on screen. Once the placeholder has replaced them there
+				 * is nothing stale left to recede, and the list's opacity would take the placeholder down
+				 * with it. A quiet re-read of a painted cache entry recedes nothing either: those rows are
+				 * this query's own, re-checked the way the background refresh re-checks them.
+				 */
+			}
+			<MiddleLane<InboxFolder>
+				label="Conversations"
+				tabs={{
+					label: "Inbox folders",
+					activeKey: folder.value,
+					items: folderTabs.value,
+					onSelect: onFolder,
+					panelId: "msg-lane-list",
+				}}
+				search={
+					<LaneSearchField
+						value={q.value}
+						placeholder="Search conversations"
+						label="Search conversations"
+						icon={<MessagingIcon name="search" />}
+						onInput={onSearch}
 					/>
-
-					<LaneBar>
-						<LaneSearchField
-							value={q.value}
-							placeholder="Search conversations"
-							label="Search conversations"
-							icon={<MessagingIcon name="search" />}
-							onInput={onSearch}
-						/>
-
-						<LaneFilterPopover
-							open={filterOpen}
-							active={popoverCount.value}
-							icon={<MessagingIcon name="filter" />}
-							onReset={resetFilters}
-							sort={{
-								options: CONVERSATION_SORT_OPTIONS,
-								value: sort.value,
-								direction: dir.value,
-								onSort,
-								onDirection,
-							}}
-						>
-							<MessagesFilterPanel
-								role={role.value}
-								params={{ filter: filter.value }}
-								services={services.value}
-								products={products.value}
-								entities={entities.value}
-								onApply={(next) => {
-									filter.value = next.filter ?? {};
-									void apply();
-								}}
+				}
+				tools={
+					<LaneFilterPopover
+						open={filterOpen}
+						active={popoverCount.value}
+						icon={<MessagingIcon name="filter" />}
+						onReset={resetFilters}
+						sort={{
+							options: CONVERSATION_SORT_OPTIONS,
+							value: sort.value,
+							direction: dir.value,
+							onSort,
+							onDirection,
+						}}
+					>
+						{folded && (
+							<LaneFilterIcons
+								label="Quick filters"
+								options={FOLDED_FILTERS}
+								active={[
+									...(starredOnly.value ? ["starred" as const] : []),
+									...activeQuick.value,
+								]}
+								onToggle={(key) =>
+									key === "starred"
+										? onView(starredOnly.value ? "inbox" : "starred")
+										: onQuick(key)}
 							/>
-						</LaneFilterPopover>
-
-						{/* The lane's one create, in its head (Decision #775): the footer keeps utilities only. */}
-						<LaneCreateButton
-							presentation="icon"
-							label="New message"
-							icon={<MessagingIcon name="compose" />}
-							onClick={() => openNewConversation()}
+						)}
+						<MessagesFilterPanel
+							role={role.value}
+							params={{ filter: filter.value }}
+							services={services.value}
+							products={products.value}
+							entities={entities.value}
+							onApply={(next) => {
+								filter.value = next.filter ?? {};
+								void apply();
+							}}
 						/>
-					</LaneBar>
-
+					</LaneFilterPopover>
+				}
+				filters={
 					<LaneToggleRow
 						label="Inbox views"
 						options={VIEW_TOGGLES}
 						active={[view.value]}
-						onToggle={(next) => {
-							view.value = next;
-							persistFilters();
-						}}
+						onToggle={onView}
 						trailing={{
 							label: "Quick filters",
 							options: QUICK_TOGGLES,
@@ -669,79 +714,98 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 							onToggle: onQuick,
 						}}
 					/>
-				</LaneHead>
-
-				{
-					/*
-					 * `busy` recedes the list to say the rows on screen are stale, which is the right answer
-					 * for as long as they are still the rows on screen. Once the placeholder has replaced
-					 * them there is nothing stale left to recede, and the list's opacity would take the
-					 * placeholder down with it — a child cannot climb back out of its parent's opacity
-					 * group. A quiet re-read of a painted cache entry recedes nothing either: those rows
-					 * are this query's own, re-checked the way the background refresh re-checks them. The
-					 * announcement carries the state for assistive technology in both phases.
-					 */
 				}
-				<LaneList label="Conversations" busy={loading.value && !quiet.value && !skeleton.value}>
-					<InboxLoadingStatus busy={skeleton.value} label="Loading conversations…" />
-					<p class="ui-visually-hidden" role="status" aria-live="polite">{said.value}</p>
-					{error.value && (
-						<div class="msg-lane-error" role="alert">
-							<p class="msg-lane-error__text">{error.value}</p>
-							<button type="button" class="msg-lane-error__retry" onClick={() => void apply(true)}>
-								Retry
-							</button>
-						</div>
-					)}
-					{skeleton.value
-						? <ConversationListSkeleton rows={skeletonRows.value} />
-						: displayed.value.length === 0
-						? (
+				busy={loading.value && !quiet.value && !skeleton.value}
+				primary={{
+					label: "New message",
+					shortLabel: "New",
+					onClick: () => openNewConversation(),
+				}}
+				secondary={{
+					label: "Message requests",
+					icon: <MessagingIcon name="inbox" />,
+					count: unreadByFolder.value.requests,
+					pressed: inRequests,
+					onClick: () => onFolder(inRequests ? "primary" : "requests"),
+				}}
+				settings={{ label: "Message settings", onClick: () => openSettings("messaging") }}
+				collapse={laneCollapse()}
+			>
+				<InboxLoadingStatus busy={skeleton.value} label="Loading conversations…" />
+				<p class="ui-visually-hidden" role="status" aria-live="polite">{said.value}</p>
+				{error.value && !failed && (
+					<div class="msg-lane-error" role="alert">
+						<p class="msg-lane-error__text">{error.value}</p>
+						<button type="button" class="msg-lane-error__retry" onClick={() => void apply(true)}>
+							Retry
+						</button>
+					</div>
+				)}
+				{skeleton.value
+					? <ConversationListSkeleton rows={skeletonRows.value} />
+					: failed
+					? (
+						<div class="msg-lane-failure" role="alert">
 							<LaneEmpty
-								icon={<MessagingIcon name="inbox" />}
-								title="Nothing here yet"
-								note={emptyNote}
+								icon={<Icon name="refresh" />}
+								title="Conversations didn't load"
+								note={error.value ?? undefined}
+								actions={
+									<Button
+										size="sm"
+										variant="outlined"
+										severity="secondary"
+										label="Try again"
+										loading={loading.value}
+										onClick={() => void apply(true)}
+									/>
+								}
 							/>
-						)
-						: (
-							displayed.value.map((c) => (
-								<ConversationRow
-									key={c.id}
-									conversation={c}
-									href={conversationHref(c.id)}
-									active={activeId === c.id}
-									onToggleStar={toggleStar}
-									onMove={(id, to) => void move(id, to)}
-									onDelete={del}
-									onCopied={(ok) => {
-										said.value = ok ? "Link copied" : "Couldn't copy the link";
-									}}
-								/>
-							))
-						)}
-				</LaneList>
-
-				<LaneFooterSlots
-					collapse={
-						<LaneCollapseButton
-							collapsed={collapsed.value}
-							icon={<SidebarToggleIcon />}
-							onToggle={() => setLaneCollapsed(!collapsed.value)}
+						</div>
+					)
+					: displayed.value.length === 0
+					? (
+						<ConversationsEmpty
+							folder={folder.value}
+							narrowed={narrowed}
+							starred={starredOnly.value}
+							onClear={clearAll}
 						/>
-					}
-					utilities={
-						<LaneIconButton
-							icon={<MessagingIcon name="settings" />}
-							label="Message settings"
-							tooltipPlacement="top"
-							onClick={() => openSettings("messaging")}
-						/>
-					}
-				/>
-			</div>
+					)
+					: (
+						displayed.value.map((c) => (
+							<ConversationRow
+								key={c.id}
+								conversation={c}
+								href={conversationHref(c.id)}
+								active={activeId === c.id}
+								onToggleStar={toggleStar}
+								onMove={(id, to) => void move(id, to)}
+								onToggleMute={(id) => void toggleMute(id)}
+								onMarkRead={(row) => void markRead(row)}
+								onDelete={del}
+								onCopied={(ok) => {
+									said.value = ok ? "Link copied" : "Couldn't copy the link";
+								}}
+							/>
+						))
+					)}
+			</MiddleLane>
 
-			{/* The new-conversation modal (driven by the shared messaging-state signal). Message settings open in the contextual Settings modal (Decision #150). */}
+			{/* Driven by the shared messaging-state signal; the canvas and the phone's inbox open it too. */}
 			<NewConversationModal />
+			<CanvasContextMenu
+				surface="lane"
+				aria-label="Conversations lane actions"
+				model={() =>
+					inboxAreaMenu({
+						compose: () => openNewConversation(),
+						folder: folder.value,
+						unreadOnly: unread.value,
+						onFolder: showInbox,
+						lane: laneToggleRows(),
+					})}
+			/>
 			<DeleteConversationDialog
 				open={deleteOpen}
 				conversation={deleting.value}
@@ -750,3 +814,59 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		</div>
 	);
 }
+
+// #region Nothing to list
+/** Nothing to list, in words that say why, with the way out where there is one. */
+function ConversationsEmpty(
+	{ folder, narrowed, starred, onClear }: {
+		folder: InboxFolder;
+		/** A search or a filter is on. */
+		narrowed: boolean;
+		starred: boolean;
+		onClear: () => void;
+	},
+): JSX.Element {
+	if (narrowed) {
+		return (
+			<LaneEmpty
+				icon={<MessagingIcon name="search" />}
+				title="No conversations match"
+				note="Nothing matches the search and filters you have set."
+				actions={
+					<Button
+						size="sm"
+						variant="outlined"
+						severity="secondary"
+						label="Clear filters"
+						onClick={onClear}
+					/>
+				}
+			/>
+		);
+	}
+	if (starred) {
+		return (
+			<LaneEmpty
+				icon={<MessagingIcon name="star" />}
+				title="Nothing starred"
+				note="Star a conversation to keep it here."
+			/>
+		);
+	}
+	return (
+		<LaneEmpty
+			icon={<MessagingIcon name={FOLDER_ICON[folder]} />}
+			title={folder === "requests"
+				? "No requests"
+				: folder === "archived"
+				? "Nothing archived"
+				: "Nothing here yet"}
+			note={folder === "requests"
+				? "Messages from people you haven't worked with yet wait here until you reply."
+				: folder === "archived"
+				? "Conversations you archive are kept here."
+				: "Conversations you start or receive appear here."}
+		/>
+	);
+}
+// #endregion

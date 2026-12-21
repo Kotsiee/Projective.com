@@ -36,14 +36,15 @@
 	--fh-fs-micro: var(--text-xs);
 	/** The filter panel's icon-only source toggles — one step up from `--fh-row`; each is its only label. */
 	--fh-toggle: 2.5rem;
-	/** The collapsed rail's width, matched to the global sidebar so the two rails read as one column. */
-	--fh-rail-w: var(--shell-sidebar-w);
 }
 /* #endregion */
 
-/* #region Lane — the dual presentation */
-.fh-lanewrap,
-.fh-lane {
+/* #region Lane */
+/*
+ * The lane's anatomy is the shared `MiddleLane`'s. What is here is the one thing only Files has: a tree
+ * that the compact and closed states draw as a flat list instead.
+ */
+.fh-lanewrap {
 	display: flex;
 	flex-direction: column;
 	block-size: 100%;
@@ -51,46 +52,20 @@
 	inline-size: 100%;
 }
 
-/*
- * Both presentations are always in the DOM and the splitter's density decides which paints. No width
- * observer, so SSR and the hydrated island agree on the first frame — a navigation tree that flickers
- * between two shapes on every load reads as a broken lane.
- */
-.fh-rail {
+/* The rename field is laid over a row's name, so the list is the box it is placed in. */
+.fh-lane__treebox {
+	position: relative;
+}
+
+/* The field's floor is wider than a compact row, so here it stops where the row does. */
+.fh-lane__treebox > .fh-rename {
+	max-inline-size: calc(100% - var(--fh-rename-x));
+}
+
+/* The tree has no narrow form. It is the first paint of every state, so CSS holds it back there until
+   the lane has read its width and drawn the flat list. */
+[data-lane-state]:is([data-lane-state="rail"], [data-lane-state="compact"]) .fh-lane__tree {
 	display: none;
-}
-
-.ui-splitter[data-mode="collapsed"] .fh-lane {
-	display: none;
-}
-
-.ui-splitter[data-mode="collapsed"] .fh-rail {
-	display: flex;
-}
-
-/*
- * The FILES lane's collapsed rail width.
- *
- * Set on the FRAME, not on the splitter: `--shell-lane-rail-w` is the one number both the
- * collapsed lane's `inline-size` and the nested frame's inset accumulator read, so the lane's
- * trailing edge and the Green canvas's rounded corner stay one boundary. An `inline-size`
- * override here would move the lane and leave the seam behind (a measured 14px of canvas painting
- * under the rail). `:has()` scopes it, so every other lane keeps its own rail width.
- */
-.ui-middle-nav:has(.fh-rail) {
-	--shell-lane-rail-w: var(--fh-rail-w);
-}
-/* #endregion */
-
-/* #region Lane — expanded */
-.fh-lane__head {
-	padding: var(--space-3);
-}
-
-.fh-lane__tree {
-	flex: 1 1 auto;
-	min-block-size: 0;
-	overflow-y: auto;
 }
 
 /*
@@ -105,101 +80,7 @@
 	color: var(--warning);
 }
 
-/*
- * The allowance, pinned at the foot. One hairline separates it from the scrolling tree (§B.4 — a
- * single hairline, never a box), and it never scrolls away: it is a standing fact about this library
- * rather than a row of it.
- */
-.fh-lane__quota {
-	flex: none;
-	padding: var(--space-3);
-	border-block-start: var(--hairline);
-}
-
-/*
- * Shared with me (Decision #570) and Purchases (Decision #488) sit under the tree, outside it: pages
- * of their own, not folders.
- */
-.fh-lane__pages {
-	flex: none;
-	padding: var(--space-1) var(--space-2);
-	border-block-start: var(--hairline);
-}
-/* #endregion */
-
-/* #region Lane — collapsed rail */
-.fh-rail {
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
-	padding-block: var(--space-3);
-	block-size: 100%;
-	min-block-size: 0;
-}
-
-.fh-rail__items {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-1);
-	flex: 1 1 auto;
-	min-block-size: 0;
-	overflow-y: auto;
-}
-
-/* Mirrors the global rail's collapsed `.ui-nav-item` exactly, so the two columns read as one control. */
-.fh-rail__item {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	inline-size: var(--shell-nav-block);
-	block-size: var(--shell-nav-block);
-	padding: 0;
-	border: none;
-	border-radius: var(--radius-base);
-	background: none;
-	color: var(--text-secondary);
-	cursor: pointer;
-	text-decoration: none;
-	transition:
-		background-color var(--dur-fast) var(--ease-standard);
-}
-
-.fh-rail__item:hover {
-	background: var(--surface-2);
-	color: var(--on-surface);
-}
-
-.fh-rail__item[data-active="true"] {
-	background: var(--surface-2);
-	color: var(--on-surface);
-}
-
-.fh-rail__item:focus-visible {
-	outline: none;
-}
-
-.fh-rail__bottom {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
-	margin-block-start: auto;
-	flex: none;
-}
-
-/*
- * A SCOPED override of the shared meter, not a second meter: at rail width the figures cannot be read,
- * so the track survives and the words move into the Tooltip that already wraps it. The fill is still
- * never transitioned — motion may decorate transform/opacity, never a property that ENCODES data.
- */
-.fh-rail__quota {
-	display: block;
-	inline-size: calc(var(--fh-rail-w) - var(--space-5));
-}
-
-.fh-rail__quota .fh-quota__figure,
-.fh-rail__quota .fh-quota__caption {
+[data-lane-state="rail"] .fh-lane__error {
 	display: none;
 }
 /* #endregion */
@@ -753,6 +634,15 @@
 	flex: none;
 }
 
+/* Beside the middle lane these two are its footer's (Decision #785). The server cannot tell the width,
+   so it draws them and this holds them back until the cluster has dropped them itself. */
+@media (min-width: 768px) {
+	.fh-actions[data-lane-writes="true"]
+		.ui-tooltip__anchor:has(> :is(.fh-actions__upload, .fh-actions__icon--new-folder)) {
+		display: none;
+	}
+}
+
 /*
  * A SCOPED override of the shared `.ui-viewrig`: it already owns the layout, the mode glyph and the
  * slider cap; this only strips the padding it would add inside a band that already pads itself, and
@@ -1107,7 +997,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.fh-rail__item,
 	.fh-filter__option,
 	.fh-filter__toggle,
 	.fh-headerband__icon {

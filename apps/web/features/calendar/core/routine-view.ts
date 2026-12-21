@@ -76,11 +76,20 @@ export function joinRoutine(event: CalendarEvent, routine: Routine): EntryOrgani
 }
 
 /**
- * What a blank entry starts with beyond its time: the routine it is made in, and what that routine
- * lends it. Spread over the blank by the composer, so it can never move, rename or re-identify it.
+ * What a blank entry starts with beyond its time: the routine it is made in and what that routine lends
+ * it, or what a duplicate carries over from its original (`duplicateSeed`). Spread over the blank by the composer, so it can never move, rename or re-identify it.
  */
 export type EntrySeed = Partial<
-	Pick<CalendarEvent, "routineId" | "availabilityBehavior" | "recurrenceRule">
+	Pick<
+		CalendarEvent,
+		| "routineId"
+		| "availabilityBehavior"
+		| "recurrenceRule"
+		| "location"
+		| "description"
+		| "accent"
+		| "externalSync"
+	>
 >;
 
 /**

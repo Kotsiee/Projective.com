@@ -93,8 +93,11 @@ UPDATE finance.wallets w SET approval_threshold_cents = NULL
  WHERE p.id = :'project' AND w.owner_type = 'business' AND w.owner_id = p.client_business_id;
 UPDATE security.platform_params SET value = '{"default": 0}'::jsonb WHERE key = 'vault_approval_threshold_cents';
 SELECT set_config('request.jwt.claims', '', true);
+-- The next stage is open here: this probe is the price of a hold as a ticket arrives. A seeded later stage waits for
+-- the one before it (Seed.md, `waitsFor`), and a waiting stage holds nothing until it opens, which is
+-- stage_dependency_engine.sql's.
 UPDATE projects.project_stages
-   SET unit_price_cents = 80000, chain_reaction = true
+   SET unit_price_cents = 80000, chain_reaction = true, opened_at = now()
  WHERE id = :'next_stage';
 -- Undated, so stage two holds its price alone (a deadline bonus beside it is deadline_bonus.sql's).
 UPDATE projects.tickets

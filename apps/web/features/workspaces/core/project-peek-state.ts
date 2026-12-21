@@ -39,7 +39,7 @@ export const liveProjects = signal<{ handle: string; read: EntityProjectsRead } 
  */
 export const projectsAllowance = signal<ProposalAllowanceStatus | null>(null);
 
-/** A pulse: the footer rig's Create project asks the body, which mounts the create modal, to open it. */
+/** A pulse: the footer rig's Create project asks the body, which knows whom it is billed to, to open it. */
 export const projectCreateRequested = signal(0);
 
 /** Ask the body to open the create modal. */

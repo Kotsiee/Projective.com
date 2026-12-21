@@ -95,32 +95,47 @@
    matches the medium-weight labels (Part D.1). Scoped to the sidebar so lane/other NavIcon uses keep
    their lighter default. CSS `stroke-width` overrides the SVG attribute. */
 .ui-shell-sidebar .ui-nav-item__icon svg,
-.ui-shell-sidebar .ui-sidebar-sublink__icon svg,
+.ui-shell-sidebar .ui-sidebar-sublink__mark svg,
 .ui-shell-sidebar__toggle .shell-toggle {
 	stroke-width: 1.9;
 }
 
 /* #endregion */
 
-/* #region Nested disclosure groups (YouTube-style recent workspaces / Dashboard quick-links) */
-.ui-sidebar-group__row {
-	display: flex;
-	align-items: center;
+/* #region Collapsible sub-menus — the entry's link and its chevron are two targets; the panel folds
+   beneath them. The host opens a group by setting the four `--ui-sidebar-group-*` properties on it, from
+   whatever it paints before first paint. */
+.ui-sidebar-group {
+	--ui-sidebar-group-track: 0fr;
+	--ui-sidebar-group-opacity: 0;
+	--ui-sidebar-group-visibility: hidden;
+	--ui-sidebar-group-turn: 90deg;
+	/* One row: the list's line height, and the unit a group holds for rows still on their way. */
+	--ui-sidebar-sublink: 32px;
+	--ui-sidebar-group-caret: 28px;
 }
 
-.ui-sidebar-group__row .ui-tooltip__anchor {
-	flex: 1 1 auto;
-	min-inline-size: 0;
+/* The chevron lies over the link's end, so an entry with a sub-menu is as wide as one without. */
+.ui-sidebar-group__row {
+	position: relative;
+}
+
+:root[data-sidebar="expanded"] .ui-sidebar-group__row .ui-nav-item {
+	padding-inline-end: calc(var(--ui-sidebar-group-caret) + var(--space-2));
 }
 
 .ui-sidebar-group__caret {
-	flex: 0 0 auto;
+	position: absolute;
+	inset-block-start: calc((var(--ui-shell-sidebar-link) - var(--ui-sidebar-group-caret)) / 2);
+	inset-inline-end: calc(
+		(var(--shell-sidebar-w) - var(--ui-shell-sidebar-link)) / 2 + var(--space-1)
+	);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 28px;
-	block-size: 28px;
-	margin-inline-end: var(--space-2);
+	inline-size: var(--ui-sidebar-group-caret);
+	block-size: var(--ui-sidebar-group-caret);
+	padding: 0;
 	border: 0;
 	/* Muted: the wrapper has NO background shift on hover — only the glyph itself transitions. */
 	background: transparent;
@@ -138,18 +153,19 @@
 	inline-size: 16px;
 	block-size: 16px;
 	color: var(--text-secondary);
-	transform: rotate(90deg);
+	transform: rotate(var(--ui-sidebar-group-turn));
 	transition:
 		transform var(--dur-fast) var(--ease-standard),
 		color var(--dur-fast) var(--ease-standard);
 }
 
-.ui-sidebar-group__caret:hover svg {
+.ui-sidebar-group__caret:is(:hover, :focus-visible) svg {
 	color: var(--on-surface);
 }
 
-.ui-sidebar-group[data-open="true"] .ui-sidebar-group__caret svg {
-	transform: rotate(-90deg);
+/* On the entry's solid fill the chevron takes the label's ink. */
+.ui-sidebar-group__row:has(.ui-nav-item--active) .ui-sidebar-group__caret svg {
+	color: var(--on-primary);
 }
 
 /* Hide the disclosure caret entirely in the collapsed rail (no room, no sublinks). */
@@ -157,71 +173,133 @@
 	display: none;
 }
 
-/* Sublinks only exist in the expanded rail (no room in the collapsed icon column). */
-.ui-sidebar-sublinks {
-	list-style: none;
-	/* The guide line drops from the parent link's glyph centre — the rail's centreline. */
-	margin: var(--space-1) 0 var(--space-1) calc(var(--shell-sidebar-w) / 2);
-	padding-inline-start: var(--space-2);
-	/* Single-edge guide line (§B.4 — hairline, never a box). */
-	border-inline-start: var(--hairline);
+/* The panel folds by its grid track, so it closes over whatever height its rows have. Closed, it is out
+   of the tab order and the accessibility tree. */
+.ui-sidebar-group__panel {
+	display: grid;
+	grid-template-rows: var(--ui-sidebar-group-track);
+	opacity: var(--ui-sidebar-group-opacity);
+	visibility: var(--ui-sidebar-group-visibility);
+	transition:
+		grid-template-rows var(--dur-medium) var(--spring-standard),
+		opacity var(--dur-medium) var(--ease-standard),
+		visibility var(--dur-medium);
+}
+
+/* No room for rows in the collapsed icon column. */
+:root[data-sidebar="collapsed"] .ui-sidebar-group__panel {
 	display: none;
 }
 
-:root[data-sidebar="expanded"] .ui-sidebar-group[data-open="true"] .ui-sidebar-sublinks {
-	display: block;
-}
-
-.ui-sidebar-sublink {
-	position: relative;
-	/* containing block for its own update-dot (so it never escapes the row) */
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	block-size: 32px;
-	padding-inline: var(--space-2);
-	border-radius: var(--radius-sm);
-	color: var(--text-secondary);
-	font-weight: 300;
-	text-decoration: none;
-	white-space: nowrap;
+/* A row's inset box starts one `--space-2` before the entry's label, so its picture lines up under it. */
+.ui-sidebar-sublinks {
+	list-style: none;
+	min-block-size: 0;
+	margin: 0;
+	padding: 0;
+	padding-inline-start: calc(
+		(var(--shell-sidebar-w) + var(--ui-shell-sidebar-link)) / 2 - var(--space-2)
+	);
+	padding-inline-end: calc((var(--shell-sidebar-w) - var(--ui-shell-sidebar-link)) / 2);
 	overflow: hidden;
 }
 
-.ui-sidebar-sublink:hover {
+/* Rows still on their way: the room they took last time, so nothing beneath them moves. */
+.ui-sidebar-sublinks:empty::before {
+	content: "";
+	display: block;
+	block-size: calc(var(--ui-sidebar-group-lines, 0) * var(--ui-sidebar-sublink));
+}
+
+/* Clear of the entry's fill. A margin on the first row, since the list's own padding would not fold. */
+.ui-sidebar-sublinks > li:first-child,
+.ui-sidebar-sublinks:empty::before {
+	margin-block-start: var(--space-1);
+}
+
+.ui-sidebar-sublinks__placeholder,
+.ui-sidebar-sublinks__empty {
+	display: flex;
+	align-items: center;
+	block-size: var(--ui-sidebar-sublink);
+	padding-inline: var(--space-2);
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+
+.ui-sidebar-sublink {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	inline-size: 100%;
+	block-size: var(--ui-sidebar-sublink);
+	padding-block: 0;
+	padding-inline: var(--space-2);
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--on-surface);
+	font: inherit;
+	font-size: var(--text-sm);
+	text-align: start;
+	text-decoration: none;
+	white-space: nowrap;
+	overflow: hidden;
+	cursor: pointer;
+	transition: background-color var(--dur-fast) var(--ease-standard);
+}
+
+/* Show more, and a failed read's Try again. */
+.ui-sidebar-sublink--quiet {
+	color: var(--text-secondary);
+}
+
+/* Keyboard focus wears the hover state: the owner's no-ring directive leaves it the only focus cue. */
+.ui-sidebar-sublink:is(:hover, :focus-visible) {
 	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
 	color: var(--on-surface);
 }
 
-.ui-sidebar-sublink--active {
-	color: var(--on-surface);
-	font-weight: 400;
+/* The page itself: a tint and weight, under an entry that keeps the solid fill. */
+.ui-sidebar-sublink--active,
+.ui-sidebar-sublink--active:is(:hover, :focus-visible) {
+	background: color-mix(in srgb, var(--on-surface) var(--tint), transparent);
+	font-weight: var(--fw-medium);
 }
 
 .ui-sidebar-sublink:focus-visible {
 	outline: none;
 }
 
-.ui-sidebar-sublink__icon {
+.ui-sidebar-sublink__mark {
+	flex: none;
 	display: inline-flex;
-	inline-size: 16px;
-	block-size: 16px;
-	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	inline-size: 20px;
+	block-size: 20px;
+	font-size: var(--icon-sm);
 	color: var(--text-secondary);
 }
 
-/* Owner avatar leading a workspace sublink — circular, replaces the generic icon. */
-.ui-sidebar-sublink__avatar {
-	display: inline-flex;
-	flex: 0 0 auto;
-	inline-size: 22px;
-	block-size: 22px;
+.ui-sidebar-sublink__mark svg {
+	inline-size: 1em;
+	block-size: 1em;
 }
 
 .ui-sidebar-sublink__text {
+	flex: 1 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.ui-sidebar-sublink__dot {
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	background: var(--primary);
+	border-radius: var(--radius-full);
 }
 
 /* #endregion */

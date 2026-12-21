@@ -107,6 +107,16 @@
 	color: var(--on-surface-variant);
 }
 
+/* The tick of a `choice` row. The slot stays while the row is unticked, so nothing moves as it is set. */
+.ui-action-menu__tick {
+	display: inline-flex;
+	flex: none;
+	justify-content: center;
+	inline-size: 1rem;
+	margin-inline-start: auto;
+	color: var(--primary-ink);
+}
+
 @keyframes ui-action-menu-enter-sub {
 	from {
 		opacity: 0;

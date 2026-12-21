@@ -37,7 +37,14 @@ export const PROJECTS_PATH = "/projects";
  * `teams-freelancer` is carried to `/home` by the dashboard guard when a client or an operator-mode
  * account asks for `/teams` (Decision #228 (A)).
  */
-export type ProjectNoticeCode = "project-not-found" | "room-not-found" | "teams-freelancer";
+export type ProjectNoticeCode =
+	| "project-not-found"
+	| "room-not-found"
+	| "teams-freelancer"
+	| ProjectDoneCode;
+
+/** What a write from the `/projects` index did, said once the page has re-read its rows. */
+export type ProjectDoneCode = "project-archived" | "project-cancelled" | "project-deleted";
 
 /**
  * The sentence each code renders.
@@ -51,7 +58,21 @@ const MESSAGES: Readonly<Record<ProjectNoticeCode, string>> = {
 	"project-not-found": "Project does not exist",
 	"room-not-found": "That room doesn’t exist or isn’t open to you",
 	"teams-freelancer": "Teams are for freelancer accounts",
+	"project-archived": "Project archived",
+	"project-cancelled": "Project cancelled, and anything it held is settled",
+	"project-deleted": "Project deleted",
 };
+
+const DONE: ReadonlySet<string> = new Set<ProjectDoneCode>([
+	"project-archived",
+	"project-cancelled",
+	"project-deleted",
+]);
+
+/** Whether a code reports something that worked, rather than somewhere the reader could not go. */
+export function noticeSeverity(value: string): "success" | "warning" {
+	return DONE.has(value) ? "success" : "warning";
+}
 
 /**
  * The raw `notice` value in a query string, or `null` when the key is absent.

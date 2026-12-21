@@ -26,8 +26,7 @@
  * on a block child is inert, so the lane sized to its own content and the status strip and collapse
  * toggle sat directly under the last list row, part-way up a column that ran to the bottom of the
  * viewport. Taking the parent's full height is what gives `.ui-lane-list`'s `flex: 1 1 auto` room to
- * grow into, which is what pushes the two footer bands to the bottom edge. `/wallet` sizes `.wlt-lane`
- * exactly this way; this lane was the one that did not.
+ * grow into, which is what pushes the two footer bands to the bottom edge.
  */
 .bsk-lane {
 	display: flex;
@@ -208,7 +207,7 @@
  * A STATE, not a control: it carries its own words as well as its tone, so the meaning survives a
  * colour-blind palette and a greyscale print (§B.6 / §C.3).
  *
- * Geometry is `/wallet`'s `.wlt-lane__verify` verbatim — `flex: none`, one hairline on the leading
+ * Geometry: `flex: none`, one hairline on the leading
  * edge, `--space-3` on all four sides and the micro type step — so the strip that sits immediately
  * above the collapse toggle lands on the same axis and the same height on both surfaces. `flex: none`
  * is what keeps it a band rather than a flex item the list can squeeze once the lane is short.

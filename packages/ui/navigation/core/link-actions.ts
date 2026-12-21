@@ -62,6 +62,59 @@ export async function copyLink(href: string): Promise<boolean> {
 	}
 }
 
+// #region Link rows
+/** Input to {@link copyLinkRow}. */
+export interface CopyLinkInput {
+	href: string;
+	label?: string;
+	/** Told whether the link reached the clipboard, so the host can confirm or explain. */
+	onCopied?: (ok: boolean) => void;
+}
+
+/** Open `href` in this tab. */
+export function openRow(input: { href: string; label?: string }): MenuItem {
+	return {
+		key: "link-open",
+		label: input.label ?? "Open",
+		icon: "arrow-right",
+		url: input.href,
+	};
+}
+
+/** Open `href` in a new tab: an anchor, so the browser's own link rules apply. */
+export function openInNewTabRow(input: { href: string; label?: string }): MenuItem {
+	return {
+		key: "link-open-new-tab",
+		label: input.label ?? "Open in new tab",
+		icon: "external-link",
+		url: input.href,
+		target: "_blank",
+	};
+}
+
+/** Open `href` in a new window through {@link openInNewWindow}. */
+export function openInNewWindowRow(input: { href: string; label?: string }): MenuItem {
+	return {
+		key: "link-open-new-window",
+		label: input.label ?? "Open in new window",
+		icon: "arrow-up-right",
+		command: () => openInNewWindow(input.href),
+	};
+}
+
+/** Put `href`, made absolute, on the clipboard. */
+export function copyLinkRow(input: CopyLinkInput): MenuItem {
+	return {
+		key: "link-copy",
+		label: input.label ?? "Copy link",
+		icon: "link",
+		command: () => {
+			void copyLink(input.href).then((ok) => input.onCopied?.(ok));
+		},
+	};
+}
+// #endregion
+
 /**
  * The browser utility rows for a card or list item that stands for a linkable entity: Open · Open in
  * new tab · Copy link · Share · Save. A row the platform or caller cannot honour is left out, never
@@ -80,22 +133,9 @@ export function linkActionItems(input: LinkActionsInput): MenuItem[] {
 			: undefined);
 
 	const rows: Record<LinkAction, MenuItem | null> = {
-		open: { key: "link-open", label: "Open", icon: "arrow-right", url: input.href },
-		"open-new-tab": {
-			key: "link-open-new-tab",
-			label: "Open in new tab",
-			icon: "external-link",
-			url: input.href,
-			target: "_blank",
-		},
-		"copy-link": {
-			key: "link-copy",
-			label: "Copy link",
-			icon: "link",
-			command: () => {
-				void copyLink(input.href).then((ok) => input.onCopied?.(ok));
-			},
-		},
+		open: openRow({ href: input.href }),
+		"open-new-tab": openInNewTabRow({ href: input.href }),
+		"copy-link": copyLinkRow({ href: input.href, onCopied: input.onCopied }),
 		share: share ? { key: "link-share", label: "Share", icon: "share", command: share } : null,
 		save: input.save
 			? {
@@ -166,12 +206,7 @@ export function linkOpenItem(input: LinkOpenInput): MenuItem {
 		items: composeMenu(
 			[
 				...linkActionItems({ href, title: label, include: ["open", "open-new-tab"] }),
-				{
-					key: "link-open-new-window",
-					label: "Open in new window",
-					icon: "arrow-up-right",
-					command: () => openInNewWindow(href),
-				},
+				openInNewWindowRow({ href }),
 			],
 			input.copy === false
 				? []

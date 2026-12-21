@@ -10,18 +10,20 @@ import { formatPercentBp } from "@projective/types/finance/format";
 import { feeWords, publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import {
+	blankStage,
 	executionBands,
 	hasStages,
+	pricedAtProjectLevel,
 	PROJECT_TYPE_LABEL,
 	projectTypeOf,
 } from "../types/projects-types.ts";
 import type { ProjectSetup, ProjectVisibility, StageSetup } from "../types/projects-types.ts";
 
 /**
- * escrow-preview-model — the pure projection behind the owner's live escrow panel on
- * `/projects/[slug]/details`: what the configuration in hand costs, who funds what and when, and what
- * a payee nets. Every figure is derived from the draft on each keystroke, so the panel cannot disagree
- * with the form beside it.
+ * escrow-preview-model — the pure projection of the money on `/projects/[slug]/details`: what the
+ * configuration in hand costs, who funds what and when, and what a payee nets. The live preview's stage
+ * figures, the pricing section's total and fees and the agreement's breakdown all read it (Decision
+ * #781), and it is derived from the draft on each keystroke, so none of them can disagree with the form.
  *
  * **The money is finance-model.md's, not a display approximation.**
  *
@@ -179,7 +181,23 @@ function sumPriced(values: readonly (number | null)[]): number | null {
 	return priced.length === 0 ? null : priced.reduce((a, b) => a + b, 0);
 }
 
-/** Project a configuration into the panel's figures. */
+/**
+ * The stages the figures are read from. A flat engagement's one delivery unit is its root stage (the
+ * form edits it as "Details"). A Task is priced by its Budget field ({@link pricedAtProjectLevel}), so
+ * its root stage takes that amount: read off the stage, the figure would stay at the price the draft
+ * was created with while the owner types a new one. A bought service's Task can carry its price on the
+ * stage alone, so an empty Budget falls back to the stage there and nowhere else.
+ */
+function moneyStages(setup: ProjectSetup): readonly StageSetup[] {
+	if (hasStages(setup.structure)) return setup.stages;
+	const root = setup.stages.slice(0, 1);
+	if (!pricedAtProjectLevel(setup.structure)) return root;
+	const stage = root[0] ?? blankStage("root", "", 0);
+	const bought = setup.kind === "service" ? stage.unitPriceCents : null;
+	return [{ ...stage, unitPriceCents: setup.budget.amountCents ?? bought }];
+}
+
+/** Project a configuration into its figures. */
 export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
 	const currency = setup.budget.currency;
 	const staged = hasStages(setup.structure);
@@ -189,8 +207,7 @@ export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
 		: setup.format === "pipeline"
 		? "ticket"
 		: "stage";
-	// A flat engagement's one delivery unit is its root stage (the form edits it as "Details").
-	const source: readonly StageSetup[] = staged ? setup.stages : setup.stages.slice(0, 1);
+	const source = moneyStages(setup);
 	// A personal stage (Decision #779) holds nothing, so it has no line in the money preview; the rest
 	// keep their own positions in the run.
 	const bands = executionBands(
@@ -286,16 +303,6 @@ export function commissionLabel(feeBp: number | null): string {
  */
 export function commissionWords(currency: string, payer = "you release to them"): string {
 	return feeWords(publishedFees(currency), payer).commission;
-}
-
-/** Where the engagement sits, as one meta-line fragment. */
-export function visibilityLabel(v: PreviewVisibility): string {
-	const target = v.target === "public"
-		? "Public on Explore"
-		: v.target === "invite_only"
-		? "Invite only"
-		: "Unlisted";
-	return v.draft ? `Unlisted draft · ${target} once published` : target;
 }
 
 /** When a stage's money is held, as the line under its name. */

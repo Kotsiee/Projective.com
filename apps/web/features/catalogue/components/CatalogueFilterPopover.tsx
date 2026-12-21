@@ -9,6 +9,7 @@ import {
 	LaneFilterPopover,
 } from "@projective/ui/navigation";
 import type { CreateCategory } from "@projective/types/org";
+import { SERVICE_MODEL_ICON } from "@web/utils/delivery-models.ts";
 import { TrendIcon } from "./catalogue-glyphs.tsx";
 import {
 	CREATE_CATEGORY_OPTIONS,
@@ -47,14 +48,6 @@ const STATUS_GLYPH: Readonly<Record<ListingStatus, JSX.Element>> = {
 	archived: <Icon name="archive-box" />,
 };
 
-const MODEL_GLYPH: Readonly<Record<ServiceType, JSX.Element>> = {
-	"Pipeline": <Icon name="stages" />,
-	"One-Off": <Icon name="ticket" />,
-	"Direct Deliverable": <Icon name="submission" />,
-	"Session": <Icon name="video" />,
-	"Group Session": <Icon name="members" />,
-};
-
 const CREATE_GLYPH: Readonly<Record<CreateCategory, JSX.Element>> = {
 	create: <Icon name="category-create" />,
 	run: <Icon name="category-run" />,
@@ -79,7 +72,7 @@ export const HIGHLIGHT_FILTERS: readonly LaneFilterIconOption<ConsoleHighlight>[
 const MODEL_FILTERS: readonly LaneFilterIconOption<ServiceType>[] = SERVICE_MODELS.map((m) => ({
 	value: m,
 	label: m,
-	icon: MODEL_GLYPH[m],
+	icon: <Icon name={SERVICE_MODEL_ICON[m]} />,
 }));
 
 const CATEGORY_FILTERS: readonly LaneFilterIconOption<CreateCategory>[] = CREATE_CATEGORY_OPTIONS

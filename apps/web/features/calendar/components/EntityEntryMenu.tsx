@@ -1,56 +1,28 @@
 import type { JSX, RefObject } from "preact";
-import { signal } from "@preact/signals";
 import type { CalendarContextTarget, CalendarRange } from "@projective/ui/calendar";
-import { Tooltip, useToast } from "@projective/ui/feedback";
+import { Tooltip } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
-import { ActionMenu, copyLink, type MenuItem } from "@projective/ui/navigation";
+import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import type { CalendarEvent } from "@projective/types/scheduling";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import {
 	type EntityCalendarScope,
-	entityRowActions,
+	entityEntryEditable,
 	entryLinkOf,
 	projectHrefOf,
 } from "../core/entity-agenda.ts";
-import { openEventModal, requestDeleteConfirm, selectEvent } from "../core/calendar-state.ts";
-
-/**
- * Whether a body has mounted a toast host for the menu's Copy link to speak through: one module signal
- * feeds every host, so the body mounts one only when the shell has none ({@link EntityEntryMenu}).
- */
-export const entityToastHost = signal(false);
-
-/** The rows an entry's menu offers, built from {@link entityRowActions}. */
-function entryRows(
-	event: CalendarEvent,
-	scope: EntityCalendarScope,
-	canAuthor: boolean,
-	from: "grid" | "list",
-	say: (ok: boolean) => void,
-): MenuItem[] {
-	const project = projectHrefOf(event);
-	const rows: Record<string, MenuItem> = {
-		view: { label: "View details", icon: "eye", command: () => selectEvent(event, from) },
-		edit: { label: "Edit", icon: "edit", command: () => openEventModal(event.id) },
-		project: {
-			label: "Open project",
-			icon: "external-link",
-			command: () => project && globalThis.location.assign(project),
-		},
-		copy: {
-			label: "Copy link",
-			icon: "link",
-			command: () => void copyLink(entryLinkOf(scope.path, event.id)).then(say),
-		},
-		delete: {
-			label: "Delete",
-			icon: "trash",
-			danger: true,
-			command: () => requestDeleteConfirm(event),
-		},
-	};
-	return entityRowActions(event, canAuthor).map((key) => rows[key]);
-}
+import { calendarAreaMenu, eventMenu } from "../core/event-menu.ts";
+import {
+	calendarPage,
+	calendarView,
+	openEventModal,
+	requestDeleteConfirm,
+	requestDuplicate,
+	selectEvent,
+	showCalendarView,
+} from "../core/calendar-state.ts";
+import { useEntryClipboard } from "../hooks/useEntryClipboard.ts";
 
 /** Props for {@link EntityEntryMenu}. */
 export interface EntityEntryMenuProps {
@@ -74,37 +46,52 @@ export interface EntityEntryMenuProps {
 
 /**
  * EntityEntryMenu — the ONE menu an entry has on a team's or business's calendar (Decision #725), on a
- * panel row (its trailing kebab, and a right-click on the row) and on the grid (a right-click): View
- * details · Edit · Open project · Copy link · Delete, each only where the entry can honour it
- * ({@link entityRowActions}). On the grid, a right-click on an empty slot offers New event to a
- * `manage_calendar` holder, and nothing to anyone else. `/calendar`'s own entries keep
- * `EntryActionMenu`, whose colour and routine rows belong to a person's agenda.
+ * panel row (its trailing kebab, and a right-click on the row) and on the grid (a right-click): the
+ * agenda's own event menu ({@link eventMenu}) with Open project, its Edit · Duplicate · Delete only on
+ * the entity's own entries the viewer may change ({@link entityEntryEditable}). On the grid, a
+ * right-click on empty time offers the view and the lane's toggle, under New event on that slot for a
+ * `manage_calendar` holder. `/calendar`'s own entries keep `EntryActionMenu`, whose colour and routine
+ * rows belong to a person's agenda.
  */
-export function EntityEntryMenu(props: EntityEntryMenuProps): JSX.Element | null {
-	const toast = useToast();
-	const say = (ok: boolean) => {
-		if (!document.querySelector(".ui-toast")) entityToastHost.value = true;
-		toast.show({
-			severity: ok ? "success" : "warning",
-			summary: ok ? "Link copied" : "Couldn't copy the link",
-			life: 3000,
-		});
-	};
+export function EntityEntryMenu(props: EntityEntryMenuProps): JSX.Element {
+	const clipboard = useEntryClipboard();
 	const event = props.event ?? props.target?.event as CalendarEvent | undefined;
 	const range = props.target?.range ?? null;
-	const model: MenuItem[] = event
-		? entryRows(event, props.scope, props.canAuthor, props.from, say)
-		: props.canAuthor && range && props.onCreateAt
-		? [{ label: "New event", icon: "plus", command: () => props.onCreateAt?.(range) }]
-		: [];
+
+	const model = (): MenuItem[] => {
+		if (event) {
+			const link = entryLinkOf(props.scope.path, event.id);
+			const editable = entityEntryEditable(event, props.canAuthor);
+			return eventMenu(event, {
+				open: (ev) => selectEvent(ev, props.from),
+				edit: editable ? (ev) => openEventModal(ev.id) : undefined,
+				duplicate: editable ? requestDuplicate : undefined,
+				projectHref: projectHrefOf(event),
+				href: link,
+				copied: clipboard.linkCopied,
+				copyDetails: (ev) =>
+					void clipboard.copyDetails(ev, calendarPage.peek()?.timezone ?? "UTC", link),
+				remove: editable ? requestDeleteConfirm : undefined,
+			});
+		}
+		return calendarAreaMenu({
+			create: props.canAuthor && range && props.onCreateAt
+				? [{
+					key: "new",
+					label: "New event",
+					icon: "calendar-plus",
+					command: () => props.onCreateAt?.(range),
+				}]
+				: [],
+			view: calendarView.value,
+			onView: showCalendarView,
+			lane: laneToggleRows(),
+		});
+	};
 	const label = event ? "Event actions" : "Calendar actions";
 
-	if (!props.event) {
-		// The grid's: a right-click alone opens it, and a press on nothing it can act on opens nothing.
-		return model.length > 0
-			? <ActionMenu model={model} surface={props.surface} aria-label={label} />
-			: null;
-	}
+	// The grid's: a right-click alone opens it.
+	if (!props.event) return <ActionMenu model={model} surface={props.surface} aria-label={label} />;
 	return (
 		<ActionMenu
 			model={model}

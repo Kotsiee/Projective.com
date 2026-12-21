@@ -1,13 +1,7 @@
 import type { JSX } from "preact";
-import { Tooltip } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
-import {
-	workspaceHref,
-	type WorkspaceKind,
-	type WorkspaceRoster,
-} from "@projective/types/workspace";
-import { useContextSwitch } from "../core/useContextSwitch.ts";
-import { contextSwitchCopy } from "../core/lane-model.ts";
+import type { WorkspaceRoster } from "@projective/types/workspace";
+import { type ActingSwitchTarget, useActingSwitch } from "../hooks/useActingSwitch.ts";
 import { cloneGlyph, ExitGlyph, SwitchGlyph } from "../core/workspace-glyphs.tsx";
 
 /**
@@ -21,12 +15,9 @@ import { cloneGlyph, ExitGlyph, SwitchGlyph } from "../core/workspace-glyphs.tsx
  *
  * It is a **tier-4 utility** of the Button matrix (§B.8.1): `<Button severity="neutral"
  * variant="outlined">` reading "Act as team" or "Stop acting" — never a fill, because the lane's one
- * filled control is its create action, and acting is a mode rather than a commitment. Its words come
- * from {@link contextSwitchCopy}, so the lane model, the rail and this control say the same thing.
- *
- * The multi-step sequence (switch → re-mint the token → hard navigation) belongs to
- * {@link useContextSwitch}; this component's whole job is to state the current truth and to stay
- * honest while that sequence is in flight.
+ * filled control is its create action, and acting is a mode rather than a commitment. Its words and its
+ * behaviour are {@link useActingSwitch}'s, which the console lane's footer circle also reads, so the two
+ * say and do the same thing.
  *
  * ## Why the transition state replaces the label instead of covering it
  * A switch is a full document load and takes real time. A spinner beside a label that still reads
@@ -84,104 +75,23 @@ export function isActingEntity(id: string, actingId: string | null): boolean {
 }
 // #endregion
 
-// #region Props
-export interface ContextSwitchControlProps {
-	kind: WorkspaceKind;
-	/** The entity's row id — what the session switch binds to. */
-	id: string;
-	/** Display name — the transition state names the DESTINATION, so this is load-bearing copy. */
-	name: string;
-	/** `@handle` without the `@`, cached as a chrome hint for the account popover's pre-paint. */
-	handle: string;
-	/**
-	 * Whether the session is acting as this entity. Derive it from {@link isActingEntity} on a list, or
-	 * from the single-entity `WorkspaceDetail.isActing` in a console — never from a raw per-row flag.
-	 */
-	acting: boolean;
-	/** Where to land after switching in. Defaults to this entity's console. */
-	destination?: string;
-	/**
-	 * `block` — a labelled Button with its error line beneath. `pill` — the console lane footer's compact
-	 * rounded Button (Decision #306), its error spoken as an alert. `icon` — the collapsed rail's
-	 * icon-only Button, named by its `aria-label` and a portal Tooltip (§B.6).
-	 */
-	variant?: "block" | "pill" | "icon";
-}
-// #endregion
-
 // #region Component
 /** The acting-context switch. See the module header for the transition and failure contracts. */
-export function ContextSwitchControl(props: ContextSwitchControlProps): JSX.Element {
-	const { switching, error, switchTo, exitToPersonal } = useContextSwitch();
-	const copy = contextSwitchCopy(props.kind, props.name, props.acting);
-	const busy = switching.value;
-
-	const enter = () =>
-		switchTo(props.kind, props.id, {
-			destination: props.destination ?? workspaceHref(props.kind, props.handle),
-			handle: props.handle,
-		});
-
-	// No destination: exiting leaves the viewer exactly where they are — they are still a member, only
-	// their attribution changed, so relocating them would be a non-sequitur.
-	const exit = () => exitToPersonal();
-	const onClick = copy.action === "exit" ? exit : enter;
-	const glyph = cloneGlyph(copy.action === "exit" ? ExitGlyph : SwitchGlyph);
-	const name = busy ? copy.busyLabel : copy.ariaLabel;
-
-	if (props.variant === "icon") {
-		return (
-			<span class="wsp-ctxswitch wsp-ctxswitch--icon" data-kind={props.kind} aria-live="polite">
-				<Tooltip content={name} placement="right">
-					<Button
-						severity="neutral"
-						variant="outlined"
-						size="sm"
-						iconOnly
-						icon={glyph}
-						loading={busy}
-						aria-label={name}
-						onClick={onClick}
-					/>
-				</Tooltip>
-				{error.value && <span class="ui-visually-hidden" role="alert">{error.value}</span>}
-			</span>
-		);
-	}
-
-	if (props.variant === "pill") {
-		return (
-			<span class="wsp-ctxswitch wsp-ctxswitch--pill" data-kind={props.kind} aria-live="polite">
-				<Button
-					class="ui-hit wsp-ctxswitch__pill"
-					severity="neutral"
-					variant="outlined"
-					size="sm"
-					rounded
-					icon={glyph}
-					loading={busy}
-					label={busy ? copy.busyLabel : copy.label}
-					aria-label={name}
-					onClick={onClick}
-				/>
-				{error.value && <span class="ui-visually-hidden" role="alert">{error.value}</span>}
-			</span>
-		);
-	}
-
+export function ContextSwitchControl(props: ActingSwitchTarget): JSX.Element {
+	const acting = useActingSwitch(props);
 	return (
 		<div class="wsp-ctxswitch" data-kind={props.kind} aria-live="polite">
 			<Button
 				severity="neutral"
 				variant="outlined"
 				size="sm"
-				icon={glyph}
-				loading={busy}
-				label={busy ? copy.busyLabel : copy.label}
-				aria-label={name}
-				onClick={onClick}
+				icon={cloneGlyph(acting.copy.action === "exit" ? ExitGlyph : SwitchGlyph)}
+				loading={acting.busy}
+				label={acting.busy ? acting.copy.busyLabel : acting.copy.label}
+				aria-label={acting.name}
+				onClick={acting.press}
 			/>
-			{error.value && <p class="wsp-ctxswitch__error" role="alert">{error.value}</p>}
+			{acting.error && <p class="wsp-ctxswitch__error" role="alert">{acting.error}</p>}
 		</div>
 	);
 }

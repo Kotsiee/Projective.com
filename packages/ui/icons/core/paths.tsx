@@ -681,6 +681,13 @@ const OBJECTS = {
 	"folder": () => (
 		<path d="M3.5 7.5a2 2 0 0 1 2-2h3.3l2 2.5h7.7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
 	),
+	/** Make a folder — `folder` with `plus` inside it. */
+	"folder-plus": () => (
+		<>
+			<path d="M3.5 7.5a2 2 0 0 1 2-2h3.3l2 2.5h7.7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+			<path d="M12 11v5.6M9.2 13.8h5.6" />
+		</>
+	),
 	/** An attachment — a paperclip. */
 	"attachment": () => <path d="M8 12.5l6.5-6.5a3 3 0 0 1 4.2 4.2l-8 8a5 5 0 0 1-7-7l7.5-7.5" />,
 	/** A submission — an outbox tray with an up arrow. */

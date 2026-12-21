@@ -260,16 +260,6 @@ export const WorkerRoleIcon = (
 );
 // #endregion
 
-// #region Lane chrome glyphs
-/** An inbox tray — the footer's combined "incoming requests" toggle (badge-counted). */
-export const InboxIcon = (
-	<Svg>
-		<path d="M6 4h12l2 9v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z" />
-		<path d="M4 13h4a4 4 0 0 0 8 0h4" />
-	</Svg>
-);
-// #endregion
-
 // #region Status glyphs (the icon-only Status matrix in the filter popover)
 const STATUS_DRAFT = (
 	<Svg>

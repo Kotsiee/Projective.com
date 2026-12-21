@@ -1,32 +1,35 @@
 import type { JSX } from "preact";
-import { InputText, NumberInput, SelectButton, useFieldValidation } from "@projective/ui/fields";
+import { InputText, NumberInput, SelectButton } from "@projective/ui/fields";
 import { RichTextEditor } from "@projective/ui/editor";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import {
 	columnsForProjectType,
 	pricedAtProjectLevel,
 	PROJECT_PRICE_LOCK_REASON,
+	PROJECT_TITLE_REQUIRED,
 	projectPriceLocked,
-	ProjectTypeChoice,
+	type ProjectTypeChoice,
 	projectTypeOf,
 	SHAPE_LOCK_REASON,
 	shapeLocked,
 } from "../../types/projects-types.ts";
 import type { ProjectSetup } from "../../types/projects-types.ts";
 import { budgetSectionLabel } from "../../core/setup-sections.ts";
-import { patchSetup, setupReveal } from "../../core/setup-state.ts";
+import { patchSetup } from "../../core/setup-state.ts";
 import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import { fieldStatus } from "../../core/setup-validation.ts";
-import { Field, Note, outstanding, Section, Validated } from "./setup-primitives.tsx";
+import { Field, FieldProblem, Note, Section } from "./setup-primitives.tsx";
+import { SetupFees } from "./SetupFees.tsx";
+import { DeliveryModelField } from "@web/components/DeliveryModelField.tsx";
+import { PROJECT_DELIVERY_MODELS, PROJECT_MODEL_HELP } from "@web/utils/delivery-models.ts";
 import {
 	LEGACY_HOURLY_NOTE,
 	minorUnit,
 	MONEY_FIELD,
 	SESSION_KIND_OPTIONS,
+	SESSION_PROJECT_MODELS,
 	SESSION_TYPE_VALUE,
 	toMajor,
-	typeHint,
-	typeOptions,
 } from "./setup-format.ts";
 
 /**
@@ -50,7 +53,7 @@ import {
  * either behind would let the ladder and the section set disagree about what is being sold — which
  * is why all three are written together rather than patched one at a time.
  *
- * `session` never reaches here as a destination: {@link typeOptions} only ever offers it on a project
+ * `session` never reaches here as a destination: {@link SESSION_PROJECT_MODELS} is only ever offered on a project
  * that already is one, where re-picking it is the value it already holds and fires no change.
  */
 function shapeForProjectType(
@@ -90,11 +93,16 @@ export function BasicsSection(
 	// shape underneath the owner once they start writing. The name is the thing they are most likely
 	// to revise later, which is why it no longer leads.
 	return (
-		<Section sectionKey="basics" title="Basics" hint={hint}>
-			<Field label="Project name" htmlFor="psu-title" fieldKey="title">
+		<Section sectionKey="basics" title="Basics">
+			<Field
+				label="Project name"
+				htmlFor="psu-title"
+				fieldKey="title"
+				requirement={hint}
+				problem={setup.title.trim() ? undefined : PROJECT_TITLE_REQUIRED}
+			>
 				<InputText
 					id="psu-title"
-					aria-describedby="psu-title-problem"
 					value={setup.title}
 					onValueChange={(next: string) => patchSetup({ title: next })}
 					placeholder="Name the engagement"
@@ -106,46 +114,22 @@ export function BasicsSection(
 
 			{
 				/*
-				 * The lock reason REPLACES the hint rather than joining it. `Field` renders one hint, in
-				 * two places at once — a visually-hidden node the control's `aria-describedby` points at,
-				 * and the "?" disclosure beside the label — so putting the reason there is what makes it
-				 * reachable to a screen reader and to a pointer without a native `title`, which §B.6 rules
-				 * out. What the format MEANS matters less than why it can no longer be chosen at the one
-				 * moment the control refuses.
+				 * Picking **Task** is what turns milestones off and **One-off** is what turns them on: the
+				 * three models are the whole question, and `shapeForProjectType` writes the stored pair.
+				 * Once a freelancer is onboarded the cards stay on screen, disabled, with the reason under
+				 * them, because the owner still needs to read what they are selling.
 				 */
 			}
-			{
-				/*
-				 * THE type control: three segments, and no toggle beside it.
-				 *
-				 * "Break this into milestones" used to sit under this selector as a separate switch, and
-				 * between them the two controls encoded the product's three offerings in four
-				 * combinations — one of which (a pipeline with stages off) is a shape nothing in the
-				 * product has a name for, and two of which (a one-off with stages off, and a Task) are
-				 * the same thing stored two different ways depending on which surface minted it.
-				 *
-				 * Picking **Task** is what turns milestones off; picking **One-off** is what turns them
-				 * on. The bit is still recorded on the same `structure_variation` column it always was —
-				 * nothing about the storage changed — it simply stopped being a question asked twice.
-				 */
-			}
-			<Field
-				label="Project type"
-				hint={shapeFrozen ? SHAPE_LOCK_REASON : typeHint(setup)}
-			>
-				<SelectButton
-					options={typeOptions(setup.format)}
-					value={type ?? SESSION_TYPE_VALUE}
-					onValueChange={(v: string | string[]) => {
-						const next = Array.isArray(v) ? v[0] : v;
-						// `session` is only ever the value already held, so a change to it is not a change.
-						if (next === SESSION_TYPE_VALUE) return;
-						patchSetup(shapeForProjectType(next as ProjectTypeChoice));
-					}}
-					disabled={shapeFrozen}
-					aria-label="Project type"
-				/>
-			</Field>
+			<DeliveryModelField
+				models={setup.format === "session" ? SESSION_PROJECT_MODELS : PROJECT_DELIVERY_MODELS}
+				value={type ?? SESSION_TYPE_VALUE}
+				onChange={(next) => {
+					// `session` is only ever the value already held, so a change to it is not a change.
+					if (next !== SESSION_TYPE_VALUE) patchSetup(shapeForProjectType(next));
+				}}
+				help={PROJECT_MODEL_HELP}
+				locked={shapeFrozen ? SHAPE_LOCK_REASON : undefined}
+			/>
 
 			{setup.format === "session" && (
 				<Field label="Session kind" hint="A group session seats a cohort in the same booking.">
@@ -164,20 +148,14 @@ export function BasicsSection(
 // #endregion
 
 // #region Description
+const DESCRIPTION_NOTE_ID = "psu-description-note";
+
 /** The engagement's scope, as prose a freelancer judges their fit against. */
 export function DescriptionSection(
 	{ setup, hint }: { setup: ProjectSetup; hint?: string },
 ): JSX.Element {
-	const scope = useFieldValidation({
-		problem: outstanding(setup, "description")
-			? "Describe the work so a freelancer can judge whether they fit it."
-			: null,
-		reveal: setupReveal,
-		problemStatus: "gate",
-	});
-
 	return (
-		<Section sectionKey="description" title="Description" hint={hint}>
+		<Section sectionKey="description" title="Description">
 			{
 				/*
 				 * Keyed on the uuid, never the slug. Quill owns its DOM after mount, so the key decides
@@ -185,21 +163,24 @@ export function DescriptionSection(
 				 * would tear down and re-seed the editor in the middle of the sentence that caused it.
 				 */
 			}
-			<Validated validation={scope} messageId="psu-description-problem">
+			<div class="psu-validated">
 				<RichTextEditor
 					key={setup.id}
 					value={setup.description}
 					onValueChange={(description: string) => patchSetup({ description })}
 					placeholder="Describe the work, its goals and its context…"
-					// The LADDER's verdict, not a second `trim()` beside it. `hasProse` strips the markup an
-					// emptied editor still emits, so a re-test here would tick the step off for a scope nobody
-					// wrote — and disagree with the progress bar reading the same field one region away.
-					status={scope.status.value}
 					minRows={5}
 					aria-label="Project description"
-					aria-describedby="psu-description-problem"
+					aria-describedby={hint ? DESCRIPTION_NOTE_ID : undefined}
 				/>
-			</Validated>
+				{
+					/*
+					 * The ladder's own sentence, said once, here. A note rather than the amber gate: the
+					 * ladder counts a description and does not require one, so publishing never waits on it.
+					 */
+				}
+				<FieldProblem id={DESCRIPTION_NOTE_ID} text={hint} status="note" />
+			</div>
 		</Section>
 	);
 }
@@ -250,7 +231,7 @@ export function BudgetSection(
 	);
 
 	return (
-		<Section sectionKey="budget" title={budgetSectionLabel(setup)} hint={hint}>
+		<Section sectionKey="budget" title={budgetSectionLabel(setup)}>
 			{
 				/*
 				 * No `.psu-row` around a lone field: that class is a two-column grid, so a single child
@@ -265,6 +246,7 @@ export function BudgetSection(
 				label={session ? "Rate per session" : "Amount"}
 				htmlFor="psu-budget-amount"
 				fieldKey="budget.amount"
+				requirement={priceLocked ? undefined : hint}
 				hint={priceLocked ? PROJECT_PRICE_LOCK_REASON : undefined}
 			>
 				<NumberInput
@@ -301,6 +283,8 @@ export function BudgetSection(
 					{" · each session carries its own duration below"}
 				</Note>
 			)}
+
+			<SetupFees setup={setup} />
 		</Section>
 	);
 }

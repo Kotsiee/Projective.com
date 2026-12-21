@@ -4,6 +4,7 @@ import { Icon } from "@projective/ui/icons";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import {
 	ROLE_INSTRUCTIONS_MAX,
+	ROLE_NAME_REQUIRED,
 	ROLE_SECTION_LABEL,
 	teamRolesRequired,
 } from "../../types/projects-types.ts";
@@ -75,7 +76,12 @@ export function RoleListSection(
 					return (
 						<li key={role.id} class="psu-role">
 							<div class="psu-role__head">
-								<Field label="Role name" htmlFor={`psu-role-${role.id}-name`} fieldKey={nameKey}>
+								<Field
+									label="Role name"
+									htmlFor={`psu-role-${role.id}-name`}
+									fieldKey={nameKey}
+									problem={role.name.trim() ? undefined : ROLE_NAME_REQUIRED}
+								>
 									<InputText
 										id={`psu-role-${role.id}-name`}
 										value={role.name}

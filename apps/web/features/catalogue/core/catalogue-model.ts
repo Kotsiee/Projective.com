@@ -98,15 +98,6 @@ export const SORT_OPTIONS: readonly PickOption[] = [
 	{ label: "Rating", value: "rating" },
 ];
 
-/** The five service delivery models (the Services model filter + the create-modal picker). */
-export const MODEL_OPTIONS: readonly PickOption[] = [
-	{ label: "Pipeline", value: "Pipeline" },
-	{ label: "One-Off", value: "One-Off" },
-	{ label: "Direct Deliverable", value: "Direct Deliverable" },
-	{ label: "Session", value: "Session" },
-	{ label: "Group Session", value: "Group Session" },
-];
-
 /** The five delivery models, typed, in menu order. */
 export const SERVICE_MODELS: readonly ServiceType[] = [
 	"Pipeline",

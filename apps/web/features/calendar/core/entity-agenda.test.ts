@@ -2,8 +2,8 @@ import { assertEquals } from "@std/assert";
 import type { CalendarEvent } from "@projective/types/scheduling";
 import {
 	effectiveAuthoring,
+	entityEntryEditable,
 	entityKindOf,
-	entityRowActions,
 	entriesOnDay,
 	entryLinkOf,
 	entryStatusOf,
@@ -91,16 +91,15 @@ test("entryStatusOf: overdue deadlines, tentative dates, cancelled anything; ses
 	assertEquals(entryStatusOf(entry("s", { start: 1 * H, end: 2 * H }), now), null);
 });
 
-test("entityRowActions: authoring rows only on the entity's own entries its manager hosts", () => {
+test("entityEntryEditable: only the entity's own entries, hosted by someone who may author", () => {
 	const own = entry("o", { viewerIsMember: true, viewerIsHost: true });
-	assertEquals(entityRowActions(own, true), ["view", "edit", "copy", "delete"]);
-	assertEquals(entityRowActions(own, false), ["view", "copy"]);
-	assertEquals(entityRowActions(entry("p", { projectId: "prj-a", viewerIsHost: true }), true), [
-		"view",
-		"project",
-		"copy",
-	]);
-	assertEquals(entityRowActions(entry("m", { viewerIsMember: true }), true), ["view", "copy"]);
+	assertEquals(entityEntryEditable(own, true), true);
+	assertEquals(entityEntryEditable(own, false), false);
+	assertEquals(
+		entityEntryEditable(entry("p", { projectId: "prj-a", viewerIsHost: true }), true),
+		false,
+	);
+	assertEquals(entityEntryEditable(entry("m", { viewerIsMember: true }), true), false);
 });
 
 test("effectiveAuthoring: the dev axis overrides the real capability both ways", () => {

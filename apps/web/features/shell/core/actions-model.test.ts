@@ -1,7 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { PERSONAL_MEMBER_CONTEXT, type UserContext } from "@projective/types/auth";
 import { parseConsoleUrl } from "@projective/types/catalogue";
-import { createMenuOptions, PROJECT_CREATE_HREF } from "./actions-model.ts";
+import { createMenuOptions, createOffered, PROJECT_CREATE_HREF } from "./actions-model.ts";
+import { createRequestOf } from "./create-request.ts";
 import { staticRouteServes } from "./route-tree.ts";
 import { test } from "@projective/testing";
 
@@ -96,5 +97,33 @@ test("createMenuOptions — Service and Product open the catalogue console's cre
 	}
 	assertEquals(byKey.get("project"), PROJECT_CREATE_HREF);
 	assertEquals(PROJECT_CREATE_HREF, "/projects?create=1");
+});
+// #endregion
+
+// #region The global create host (Decision #788)
+test("every Create option is an address the global create host opens, and is offered to who sees it", () => {
+	for (const ctx of [client, freelancer, { ...freelancer, contextType: "team" as const }]) {
+		for (const option of createMenuOptions(ctx)) {
+			const request = createRequestOf(option.href);
+			assert(request, `${option.key} (${option.href}) opens no modal`);
+			assert(createOffered(ctx, request), `${option.key} is in the menu but not offered`);
+		}
+	}
+});
+
+test("createOffered — a create the menu withholds is withheld from a link and an arrival too", () => {
+	assertEquals(createOffered(client, { entity: "team" }), false);
+	assertEquals(createOffered(client, { entity: "listing" }), false);
+	assertEquals(createOffered(client, { entity: "business" }), true);
+	const minor = { ...freelancer, restricted: true };
+	assertEquals(createOffered(minor, { entity: "project" }), true);
+	assertEquals(createOffered(minor, { entity: "listing", team: "lunar-studio" }), false);
+	assertEquals(createOffered(minor, { entity: "business" }), false);
+});
+
+test("createOffered — whoever acts as a team may list, in its own console or in a named team's", () => {
+	const asTeam: UserContext = { ...client, isFreelancer: false, contextType: "team" };
+	assertEquals(createOffered(asTeam, { entity: "listing", kind: "service" }), true);
+	assertEquals(createOffered(client, { entity: "listing", team: "lunar-studio" }), true);
 });
 // #endregion

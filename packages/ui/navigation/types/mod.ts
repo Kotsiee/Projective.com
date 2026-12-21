@@ -9,5 +9,5 @@ export type Persona = "user" | "guest";
 /** Nested-frame surface tone (0 = `--surface` … 3 = `--surface-3`). */
 export type FrameSurface = 0 | 1 | 2 | 3;
 
-/** Middle-nav (Blue) density derived from the Splitter width (Part D.2). */
-export type LaneMode = "collapsed" | "compact" | "full";
+/** Middle-nav (Blue) lane sizing and width states (§D.2). */
+export type { LaneMode, LaneState } from "../core/lane-width.ts";

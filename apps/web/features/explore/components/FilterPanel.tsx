@@ -37,8 +37,9 @@ import {
  * the mobile filter sheet.
  *
  * The panel's own header ("Filters", the applied count, "Clear all") is STICKY in whichever box
- * scrolls the panel — the guest column, the signed-in lane, the phone sheet — on a solid surface, so
- * a long facet list never scrolls the title away or slides the first section under it.
+ * scrolls the panel — the guest column, the phone sheet — on a solid surface, so a long facet list
+ * never scrolls the title away or slides the first section under it. The signed-in lane has a pinned
+ * header of its own and draws it there.
  */
 export interface FilterPanelProps {
 	facets: Facet[];
@@ -55,6 +56,44 @@ export interface FilterPanelProps {
 	 * the applied count and "Clear all", and is not rendered at all while nothing is set.
 	 */
 	titled?: boolean;
+	/**
+	 * Whether the panel draws a head at all (default `true`). The signed-in lane passes `false`: its own
+	 * pinned header holds the {@link FilterPanelHead}.
+	 */
+	head?: boolean;
+}
+
+/**
+ * The panel's title, applied count and "Clear all", without the row around them — the sticky head of
+ * the panel itself, or the pinned header of the lane that hosts it.
+ */
+export function FilterPanelHead(
+	{ activeCount, onClear, titled = true }: Pick<
+		FilterPanelProps,
+		"activeCount" | "onClear" | "titled"
+	>,
+): JSX.Element {
+	return (
+		<>
+			<div class="ex-filters__heading">
+				{titled && <h2 class="ex-filters__title">Filters</h2>}
+				{activeCount > 0 && (
+					<p class="ex-filters__applied" aria-live="polite">
+						{activeCount} {activeCount === 1 ? "filter" : "filters"} applied
+					</p>
+				)}
+			</div>
+			{activeCount > 0 && (
+				<Button
+					class="ex-filters__clear"
+					variant="text"
+					size="sm"
+					label="Clear all"
+					onClick={onClear}
+				/>
+			)}
+		</>
+	);
 }
 
 /** How long a continuous control (a dragged range) settles before its value is committed. */
@@ -318,28 +357,13 @@ function FilterSection(
 // #endregion
 
 export function FilterPanel(props: FilterPanelProps): JSX.Element {
-	const { facets, values, onChange, onClear, activeCount, locale, titled = true } = props;
+	const { facets, values, onChange, onClear, activeCount, locale } = props;
+	const { titled = true, head = true } = props;
 	return (
 		<div class="ex-filters">
-			{(titled || activeCount > 0) && (
+			{head && (titled || activeCount > 0) && (
 				<div class="ex-filters__head">
-					<div class="ex-filters__heading">
-						{titled && <h2 class="ex-filters__title">Filters</h2>}
-						{activeCount > 0 && (
-							<p class="ex-filters__applied" aria-live="polite">
-								{activeCount} {activeCount === 1 ? "filter" : "filters"} applied
-							</p>
-						)}
-					</div>
-					{activeCount > 0 && (
-						<Button
-							class="ex-filters__clear"
-							variant="text"
-							size="sm"
-							label="Clear all"
-							onClick={onClear}
-						/>
-					)}
+					<FilterPanelHead activeCount={activeCount} onClear={onClear} titled={titled} />
 				</div>
 			)}
 

@@ -5,7 +5,7 @@
  *
  *  - ≥ 768px — the conversation list lives in the middle-nav LANE (the same `MessagesSidebar` an
  *    open conversation shows beside itself), so the body is an EMPTY STATE: a centred glyph, one
- *    sentence pointing at the list, and the New message / New group actions.
+ *    sentence pointing at the list, and the New message / New group actions (the shared `EmptyState`).
  *  - ≤ 767px — the shell removes `.ui-middle-nav__lane` (`middle-nav.css`), so the list would be
  *    gone with it. The duty TRANSFERS to the body: the inbox list, its search and its actions
  *    render here instead. Transferred, never duplicated — the desktop block is `display: none`
@@ -32,14 +32,6 @@
 /* Phone: the transferred inbox — hidden until the lane is gone. */
 .msg-root__mobile {
 	display: none;
-}
-
-.msg-root__cta {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--space-2);
-	margin-block-start: var(--space-2);
 }
 
 @media (max-width: 767px) {

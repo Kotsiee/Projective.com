@@ -24,7 +24,7 @@ import {
  *
  * - the console (`/catalogue`): the client drawer on the Clients view whenever `?client=` names a
  *   buyer, and nothing on any other view;
- * - the item workspace (`/catalogue/[id]`): the live card and publish checklist on the Edit tab, or
+ * - the item workspace (`/catalogue/[id]`): the live card and its readiness line on the Edit tab, or
  *   the client drawer when `?client=` is set; nothing on Preview, whose frame takes the full width,
  *   nor on a tab without a panel. The Edit sub-pages (`/plan`, `/questions`, Decision #525) carry
  *   the same live card; the buyer simulation (`/simulate`) carries none.
@@ -61,6 +61,7 @@ export async function cataloguePanelFor(
 			slug={listing.id}
 			kind={listing.kind}
 			serviceType={listing.serviceType}
+			status={listing.status}
 			card={listingCardItem(listing)}
 			readiness={publishReadiness(listing)}
 			url={state}

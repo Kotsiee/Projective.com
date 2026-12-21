@@ -57,7 +57,8 @@ The routed tab body + `ChatComposer` flow in the canvas beneath it:
   `TabStrip` `tone="header"` (`@projective/ui/navigation`, Decision #324) — project `ChannelHeader`,
   messaging `ConversationHeader`, the `/messages` root `InboxHeader` (its folder tabs, in-place
   `onSelect` tabs), the workspace `WorkspaceHeaderBand` / `WorkspaceChannelHeader` (`/teams`,
-  `/businesses`), the catalogue `CatalogueHeader` (Listings · Analytics · Clients) /
+  `/businesses`), the catalogue `CatalogueHeader` (Listings · Analytics · Clients · Promotions, from 768px up only where
+  the catalogue has no lane of its own — Decision #785) /
   `ListingHeader` (Edit · Preview · Analytics · Clients, Clients dotted while buyers wait) on
   `/catalogue`, `/catalogue/[id]` and `/teams/:h/catalogue*`, and the owner's `ProjectSetupHeader`
   (Details · Preview on `/projects/[slug]/details|preview`; Preview always opens, and on a draft
@@ -163,7 +164,8 @@ The routed tab body + `ChatComposer` flow in the canvas beneath it:
   the bar quoting who and what is being answered (× or Escape cancels); the sent reply's bubble opens
   with a tonal **quote** that jumps to the original, paging earlier history in first when needed.
 - **Highlight mode, selection and the unfocused keyboard (Decision #131).** A right-click on a
-  message (the browser menu is suppressed), Up/Down with the composer unfocused, or a Ctrl/Shift
+  message (the browser's own menu stays over text the reader has selected, or with Shift held,
+  Decision #787), Up/Down with the composer unfocused, or a Ctrl/Shift
   click enters **highlight mode**: every message neither selected nor under the keyboard cursor is
   blurred and stepped back (`filter: blur` + opacity — not `backdrop-filter`), the chosen ones lift
   with a ring and `--elevation-high`, and the cursor's message shows its actions as a **context
@@ -358,6 +360,28 @@ inspector uses it (`workspacePanelDockFor`), and so does every file drive's `Fil
 owner opens it from the header band's Details toggle rather than on a pick: `selectionPanelOpen`
 follows the files-only remembered choice in `features/files/core/details-panel.ts` (closed by
 default), kept apart from the shell's Details preference because that one defaults open (Decision #399).
+
+## The inbox lane
+
+_`MessagesSidebar`, `features/messaging`. Decision #789._
+
+The conversation list beside `/messages` and an open conversation is a `MiddleLane` (§C.1):
+
+- **Header.** Tabs Primary · Requests · Archived, then the search and the filter popover. When open, the
+  Starred and Unread quick filters stand under the search; compact and closed they move into the
+  popover, and the button counts them there with the rest. Unread is a filter, not a tab, so it can
+  narrow any of the three.
+- **Rows** (`ConversationRow` over `LaneRow`). Open: the avatar, the name and one line of time and last
+  message. Expanded: a longer last message, with the time at the row's end. Compact: the avatar, the
+  name and an unread dot. Closed: the avatars, with their dots. The row's kebab and its right-click open
+  one menu (`conversationMenu`, Decision #787).
+- **Footer.** The teal New message, the black Message requests circle with its unread count (pressed
+  while Requests is shown), Message settings and the close toggle, in the shared lane's order.
+- **States.** A failed read with nothing to show says "Conversations didn't load" with Try again, never
+  "no matches". A failed read over rows already on screen keeps them, under one line.
+- **Below 768px** there is no lane: `/messages` is the inbox list itself (#339 (e)).
+
+The two empty canvases, no conversation open and conversation not found, are the shared `EmptyState`.
 
 ## `QuoteThreadCard`
 

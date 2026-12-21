@@ -270,8 +270,7 @@ export function getResults(
 	const stageFacet = params.filters.stage;
 	if (stageFacet?.length) {
 		items = items.filter((it) =>
-			it.type === "projects" &&
-			stageFacet.some((s) => it.stage.toLowerCase().startsWith(s.replace("-", " ")))
+			it.type === "projects" && !!it.stageFilters?.some((f) => stageFacet.includes(f))
 		);
 	}
 	const priceRange = rangeBounds(params.filters.price);

@@ -32,9 +32,16 @@ export async function getCatalogue<T>(path: string): Promise<CatalogueResult<T>>
 	}
 }
 
-/** POST JSON to a catalogue endpoint, folding the response into a soft {@link CatalogueResult}. */
-export function postCatalogue<T>(path: string, payload: unknown): Promise<CatalogueResult<T>> {
-	return sendCatalogue<T>("POST", path, payload);
+/**
+ * POST JSON to a catalogue endpoint, folding the response into a soft {@link CatalogueResult}. `team`
+ * overrides the page's own scope ({@link catalogueApiPath}).
+ */
+export function postCatalogue<T>(
+	path: string,
+	payload: unknown,
+	team?: string | null,
+): Promise<CatalogueResult<T>> {
+	return sendCatalogue<T>("POST", path, payload, team);
 }
 
 /** PUT JSON to an endpoint the workspace writes (a whole preset), folded the same way. */
@@ -52,9 +59,10 @@ async function sendCatalogue<T>(
 	method: "POST" | "PUT" | "DELETE",
 	path: string,
 	payload: unknown,
+	team?: string | null,
 ): Promise<CatalogueResult<T>> {
 	try {
-		const res = await apiFetch(catalogueApiPath(path), {
+		const res = await apiFetch(catalogueApiPath(path, team), {
 			method,
 			headers: payload === undefined
 				? { accept: "application/json" }

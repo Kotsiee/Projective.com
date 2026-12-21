@@ -292,36 +292,41 @@ Both messaging hosts gate through `useSkeletonGate`'s `pending` form (Decision #
   (Decision #705). Each failure sentence stays as it was.
 
 **The project configuration's live preview, stage structures and contract (feature components,
-Decisions #671, #777).** Four parts of `/projects/[slug]/details` (`apps/web/features/projects/`).
+Decisions #671, #777, #781).** The parts of `/projects/[slug]/details` (`apps/web/features/projects/`).
 **`SetupLivePanel`** (island, `styles/setup-live-panel.css`) is the middle-nav frame's right panel
 on that one address (`projectPanelFor`, a #129 consumer), docked from 1280px and a right `Drawer`
 below it, both opened and closed by the header band's `psu-panel-toggle` (`aria-controls`,
-`aria-expanded`). It is the client's money view (Decision #777), with no Client · Freelancer switch.
-A `--text-xs` caption heads it (dropped in the drawer, whose own header names it). The live card is
-the title (`--text-lg`), one middot meta line and the total in `MoneyView` (`exact`, `tabular-nums`)
-in a `--surface-2` well (`--card-radius`, `--card-pad`): a tonal step, the same well the
-listing inspector's card sits in, never a border. High contrast flattens the ramp, so there the well
-keeps its edge as a `--hairline-strong` outline (`CanvasText` under forced colours). On
-a draft the **Before you publish** checklist follows: the ladder's steps minus Publish, a check or
-an empty circle each, "Optional" as middot meta, and an undone row a text button that closes the
-drawer and jumps to its section (press `scale`). Then the money, as one `dl` of groups split by a
-hairline: Pay now, Pay later (only when a later stage exists), Base price you set, Service fees and
-the total, each a `--text-sm` name over a `--text-xs` `--text-secondary` note with its figure in
-`tabular-nums`. The stages are an ordered rail of `--space-6` numbered markers joined by one
-hairline connector, the markers of stages held before work starts filled `--primary` /
-`--on-primary` (the panel's one brand fill) and the rest `--surface-2`. A personal stage
-(Decision #779) keeps its marker and its place in the run, says "Personal · no payment" in its
-meta line and draws no figure or fee line; no figure above counts it. The fees are rows split by a
-hairline: the commission row carries a small `SelectButton` ("They pay it" · "I cover it") and, when
-covering, each stage's base → covered price, a lock line on a seated stage and one outlined neutral
-`sm` **Use these prices** `Button`. Pressing it returns the switch to "They pay it" and fills an
-always-mounted `role="status"` line with an Undo text button, which takes focus; Undo hands focus
-back to the switch's chosen option. A figure and the full stop after it never wrap apart. Card
-processing is a lock glyph and "Covered by Projective", stated, not chosen. **Protections** is a
-native `<details>`: its summary is the name over one middot meta line (agreement · No hold, no work
-· Fair Exit), a caret that turns 180° when open (no turn under either reduced-motion channel), and
-its body the agreement line with an underlined `--primary-ink` "View terms" text button and the two
-protection sentences. **`SetupStageSplit`** (Decision #779, replacing `SetupStagePresets`) sits atop
+`aria-expanded`). It holds a preview and nothing to decide (Decision #781): a `--text-xs` caption
+(dropped in the drawer, whose own header names it) over **`ProjectPreviewCard`**, which reads like a
+page in three parts. The identity is the title (`--text-lg`, clamped to three lines) over two
+`MetaLine`s, type · currency and state · visibility: the type is a fact, so it is text and never a pill
+(§B.11). The timeline is one line between two hairlines, a glyph and a phrase that truncates. The work
+sits under a `--text-sm` heading whose "?" (`HintPopover`) holds the escrow rules, in the shape of the
+type. **Task** and **One-off** stand in a `--surface-2` well (`psu-flow__block`), the tonal step the
+listing's live card uses: name and price on one baseline, then a Task's `StatusDot` (which differs by
+shape as well as hue) with its words, or a One-off's milestones once there are two. **Pipeline** is an
+ordered rail of numbered markers joined by one hairline connector on the panel itself, each row a name
+(two lines at most), a price and at most one `--text-secondary` cue line. A Task draws a rail for its
+checklist only. An unset name or price is a phrase in the secondary ink ("Untitled project", "Not priced
+yet"), never a zero or a gap, and figures are `tabular-nums`. High contrast flattens the ramp, so there
+the well keeps its edge as a `--hairline-strong` outline (`CanvasText` under forced colours).
+**`SetupFees`** (`styles/setup-fees.css`) closes the section that prices the project: "You fund" and the
+total, then rows split by a hairline. The commission row carries a small `SelectButton` ("They pay it" ·
+"I cover it") and, when covering, each stage's base → covered price, a lock line on a seated stage and
+one outlined neutral `sm` **Use these prices** `Button`. Pressing it returns the switch to "They pay it"
+and fills an always-mounted `role="status"` line with an Undo text button, which takes focus; Undo hands
+focus back to the switch's chosen option. A figure and the full stop after it never wrap apart. Card
+processing is a lock glyph and "Covered by Projective", stated, not chosen. **`PublishDialog`**
+(`styles/publish-dialog.css`) is what Publish always opens, so the button is never locked or dimmed for a
+missing step. While one is open it is the checklist: a check or an empty circle each, "Optional" as
+middot meta, an open row a text button (press `scale`), and **Finish setup** as the primary. Either one
+closes the dialog and moves focus to the field (`afterOverlay`, which waits for the dialog's focus trap
+to let go of the page). With nothing required open it is the confirmation: one sentence on who will see
+the project, **`SetupProtections`** (the agreement line with an underlined "View terms" text button and
+the protection sentences, the same component the Contract section draws) and what freezes when the first
+freelancer joins. The form's section nav marks a section with an open required step on its `DockTabs`
+glyph (`pending`). `ContractPreviewDialog` carries **What you pay**, the itemised `Breakdown` (Pay now,
+Pay later, Base price, Service fees, total), for the client side only. **`SetupStageSplit`** (Decision #779, replacing `SetupStagePresets`) sits atop
 the Stages section once two or more stages are priced: a `Field` holding a money `NumberInput` for
 the Total per ticket (bound to the live sum, committed on Enter or blur), the shared `SplitBar` (no
 legend; read-only at a zero total), then one meta row per paid stage (name, amount · share, and a

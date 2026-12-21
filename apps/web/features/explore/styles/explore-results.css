@@ -341,7 +341,7 @@
 
 /*
  * The panel header is STICKY in whichever box scrolls the panel (`.ex-filters-lane` in the guest
- * column, the lane's splitter body signed in, `.ex-sheet__body` on a phone), so a long facet list never
+ * column, `.ex-sheet__body` on a phone; the signed-in lane pins it in its own header), so a long list never
  * scrolls "Filters" — or "Clear all" — out of view. It paints the host's SOLID surface and bleeds
  * across the host's gutter, so nothing scrolls visibly beside or under it, and its one hairline is the
  * only rule between it and the first section. The hosts carry no block-start padding of their own:
@@ -542,14 +542,79 @@
 }
 /* #endregion */
 
-/* #region Filter lane wrapper (both desktop hosts) */
+/* #region Filter lane — the signed-in shell's middle-nav lane */
 /*
- * The FilterPanel's wrapper in its two desktop hosts: the authenticated shell's middle-nav lane
- * (`.ui-splitter__body`, mounted there by the `ExploreFilterLane` island) and a guest's own
- * `.ex-dash__aside` column above. It is the same controlled `.ex-filters` panel in both; this
- * wrapper just gives it padding and, inside the guest column, fills the fixed-height panel with its
- * own internal scroll.
+ * The `ExploreFilterLane` island puts the same `.ex-filters` panel in the shared `MiddleLane`, which
+ * owns the padding, the scroll and the pinned header and footer. This box is what the results bar's
+ * toggle names and what the frame rules above find the lane by; it fills the lane it sits in.
  */
+.ex-filterlane {
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.ex-filterlane__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-block-size: var(--fld-h-sm);
+}
+
+.ex-filterlane__open {
+	display: none;
+}
+
+/* The first section's own padding already sets it off the header's hairline. */
+.ex-filterlane .ex-filters {
+	margin-block-start: calc(-1 * var(--space-3));
+}
+
+[data-lane-state="rail"] .ex-filterlane__head {
+	display: none;
+}
+
+[data-lane-state="rail"] .ex-filterlane__open {
+	display: inline-flex;
+}
+
+/* The rail's one hit target, the size of the footer's circles below it. */
+.ex-filterlane__open .ui-lane-iconbtn {
+	inline-size: var(--shell-lane-action);
+	block-size: var(--shell-lane-action);
+}
+
+/* Compact: one tight line per control, and no sentence that only explains one. */
+[data-lane-state="compact"] .ex-filterlane .ex-filters__summary {
+	padding-block: var(--space-3);
+}
+
+[data-lane-state="compact"] .ex-filterlane .ex-filters__body {
+	padding-block-end: var(--space-3);
+}
+
+[data-lane-state="compact"] .ex-filterlane .ex-filters__checks {
+	gap: var(--space-2);
+}
+
+[data-lane-state="compact"] .ex-filterlane .ex-filters__hint {
+	display: none;
+}
+
+/* Two money boxes side by side cut a five-figure price here, so the narrowest lane stacks them. */
+@container ui-middle-lane (max-width: 199px) {
+	.ex-filterlane .ui-range-slider__inputs {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.ex-filterlane .ui-range-slider__dash {
+		display: none;
+	}
+}
+/* #endregion */
+
+/* #region Filter column wrapper — a guest's own column */
+/* The panel's padding and, in the fixed-height column, its internal scroll. */
 .ex-filters-lane {
 	/* No block-start padding: the panel's sticky header supplies its own, so nothing can scroll
 	   through a strip above it. The inline padding is the header's bleed distance. */

@@ -40,6 +40,18 @@
 	}
 }
 
+/* Two short tiles sharing a column beside a tall one: the pots over the payment methods. */
+.wlt-board__stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+	min-inline-size: 0;
+}
+
+.wlt-board__stack > .wlt-tile:last-child {
+	flex: 1 1 auto;
+}
+
 .wlt-tile {
 	display: flex;
 	flex-direction: column;

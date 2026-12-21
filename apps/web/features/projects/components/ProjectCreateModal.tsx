@@ -13,6 +13,7 @@ import {
 	canPrefillFromTicket,
 	createInputForType,
 	prefillFromTicket,
+	PROJECT_TITLE_REQUIRED,
 	PROJECT_TYPE_LABEL,
 } from "../types/projects-types.ts";
 import type {
@@ -345,7 +346,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	const titleStatus = statusOf("title", titleVerdict.value);
 	const titleError = fieldErrors.value.title ??
 		(titleStatus === "required"
-			? "Give your project a name."
+			? PROJECT_TITLE_REQUIRED
 			: titleStatus === "invalid"
 			? `Use at least ${TITLE_MIN} characters.`
 			: null);
@@ -449,7 +450,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		step.value = 1;
 		const chosen = type.value;
 		setTimeout(() => {
-			const selector = chosen ? `[data-type="${chosen}"]` : ".pjc__type";
+			const selector = chosen ? `[data-type="${chosen}"]` : "[data-type]";
 			panelRef.current?.querySelector<HTMLButtonElement>(selector)?.focus();
 		}, 0);
 	};
@@ -574,7 +575,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 							<h2 class="pjc__heading">{heading}</h2>
 							{stepped && (
 								<p class="pjc__step" aria-live="polite">
-									{onTypeStep ? "Step 1 of 2 · Choose a type" : "Step 2 of 2 · Details"}
+									{onTypeStep ? "Step 1 of 2 · Choose a delivery model" : "Step 2 of 2 · Details"}
 								</p>
 							)}
 						</div>

@@ -16,6 +16,7 @@ import {
 } from "@projective/types/catalogue";
 import { buyerTotalFor, formatMoney } from "@projective/types/finance";
 import { CHAIN_REACTION_DEFAULT } from "@projective/types/projects";
+import { humanIssue } from "@web/utils/human-issue.ts";
 
 /**
  * offer-model — the pure rules under the Edit tab's Offer section: list editing with caps, the
@@ -230,7 +231,7 @@ export function offerProblem(offer: ListingOffer): OfferProblem | null {
 			unnamed("role", clean.teamRoles, "teamRoles");
 		if (problem) return problem;
 	}
-	const parsed = ListingOfferSchema.safeParse(clean);
+	const parsed = ListingOfferSchema.safeParse(clean, { error: humanIssue });
 	if (parsed.success) return null;
 	const issue = parsed.error.issues[0];
 	return { path: issue.path.join("."), message: issue.message };

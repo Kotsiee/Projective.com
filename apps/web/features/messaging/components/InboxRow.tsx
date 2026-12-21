@@ -33,6 +33,7 @@ export interface InboxRowProps {
 	onToggleStar: (id: string) => void;
 	onMove: (id: string, folder: InboxFolder) => void;
 	onToggleMute: (id: string) => void;
+	onMarkRead: (conversation: ConversationSummary) => void;
 	onDelete: (id: string) => void;
 	/** Told whether the menu's Copy link reached the clipboard. */
 	onCopied?: (ok: boolean) => void;
@@ -108,6 +109,7 @@ export function InboxRow(props: InboxRowProps): JSX.Element {
 				surface={rowRef}
 				onToggleStar={props.onToggleStar}
 				onToggleMute={props.onToggleMute}
+				onMarkRead={props.onMarkRead}
 				onMove={props.onMove}
 				onDelete={props.onDelete}
 				onCopied={props.onCopied}

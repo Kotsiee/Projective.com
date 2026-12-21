@@ -128,7 +128,7 @@ Web Storage is process-wide.
 | Carrier | Value | Owner | Notes |
 | :-- | :-- | :-- | :-- |
 | `localStorage` `LocalKeys.MIDDLE_LANE_WIDTH` | whole px | `useSplitter` (`@projective/ui/navigation`) | The durable per-device copy. |
-| Cookie `pj.lane_w` (`CookieKeys.LANE_WIDTH`) | whole px in `[56, 560]` | the splitter's `onCommit` → `writeLaneWidthCookie`, and the pre-paint restorer | A mirror only: `path=/; max-age=31536000; samesite=lax`, `Secure` on HTTPS, not HttpOnly. It is non-authoritative, and anything malformed reads as absent. |
+| Cookie `pj.lane_w` (`CookieKeys.LANE_WIDTH`) | whole px in `[56, 560]`, read as the nearest of the lane's width states (Decision #782) | the splitter's `onCommit` → `writeLaneWidthCookie`, and the pre-paint restorer | A mirror only: `path=/; max-age=31536000; samesite=lax`, `Secure` on HTTPS, not HttpOnly. It is non-authoritative, and anything malformed reads as absent. |
 | `ctx.state.laneWidth: number \| null` | the cookie's width | `routes/_middleware.ts` via `utils/lane-width-context.ts` `resolveLaneWidth(req)` | A header read with no I/O. |
 | `<html style="--shell-lane-w:Npx">` | the width | `_app.tsx` (SSR), then the restorer | The lane, the seam and the canvas all read the root variable. |
 

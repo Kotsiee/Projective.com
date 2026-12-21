@@ -31,10 +31,19 @@ export type StartTrigger = z.infer<typeof StartTrigger>;
 
 /** One stage of a Pipeline / One-Off service (`service_blueprints.stage_template`). */
 export const BlueprintStageSchema = z.object({
-	name: z.string().trim().min(1).max(80),
-	description: z.string().max(600).default(""),
+	name: z.string().trim().min(1, "Give every stage a name.").max(
+		80,
+		"Keep each stage name to 80 characters or fewer.",
+	),
+	description: z.string().max(600, "Keep each stage description to 600 characters or fewer.")
+		.default(""),
 	/** What this stage hands over — the "what you get" bullets on the expanded stage. */
-	deliverables: z.array(z.string().trim().min(1).max(160)).max(12).default([]),
+	deliverables: z.array(
+		z.string().trim().min(1, "Write what this deliverable is.").max(
+			160,
+			"Keep each deliverable to 160 characters or fewer.",
+		),
+	).max(12, "List up to 12 deliverables on a stage.").default([]),
 	/** The stage's delivery time in whole days, as the seller states it; absent when they state none. */
 	turnaroundDays: z.number().int().min(1).max(90).nullable().optional(),
 	/**
@@ -55,10 +64,16 @@ export type BlueprintStage = z.infer<typeof BlueprintStageSchema>;
 
 /** One named role on a Direct Deliverable's team (`service_blueprints.team_roles`). */
 export const BlueprintTeamRoleSchema = z.object({
-	name: z.string().trim().min(1).max(80),
-	summary: z.string().max(240).default(""),
+	name: z.string().trim().min(1, "Give every role a name.").max(
+		80,
+		"Keep each role name to 80 characters or fewer.",
+	),
+	summary: z.string().max(240, "Keep each role summary to 240 characters or fewer.").default(""),
 	skills: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
-	count: z.number().int().min(1).max(20).default(1),
+	count: z.number().int().min(1, "Enter between 1 and 20 people.").max(
+		20,
+		"Enter between 1 and 20 people.",
+	).default(1),
 });
 export type BlueprintTeamRole = z.infer<typeof BlueprintTeamRoleSchema>;
 

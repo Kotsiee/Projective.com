@@ -16,7 +16,8 @@ import {
 	spentSortValue,
 	statusSortValue,
 } from "../core/roster-model.ts";
-import { EntityStateMarks, type WorkspaceCardAction, workspaceMenu } from "./WorkspaceCard.tsx";
+import { workspaceMenu, type WorkspaceMenuActions } from "../core/workspace-menu.ts";
+import { EntityStateMarks } from "./WorkspaceCard.tsx";
 import { EntityMark } from "./EntityMark.tsx";
 
 /**
@@ -48,8 +49,6 @@ export interface WorkspaceTableProps {
 	items: WorkspaceSummary[];
 	/** Resolves each row's console href. */
 	hrefFor: (summary: WorkspaceSummary) => string;
-	/** Whether a context switch is in flight, so the acting action cannot be double-fired. */
-	busy?: boolean;
 	/** Accessible name for the grid. */
 	label: string;
 	/**
@@ -57,8 +56,8 @@ export interface WorkspaceTableProps {
 	 * kind's real columns and row height, never its empty state (`RosterSkeleton`).
 	 */
 	loading?: boolean;
-	/** Dispatches a menu action upward; the island owns every side effect. */
-	onAction: (action: WorkspaceCardAction, summary: WorkspaceSummary) => void;
+	/** What each row's menu runs; the island owns every side effect. */
+	menu: WorkspaceMenuActions;
 }
 // #endregion
 
@@ -159,7 +158,7 @@ function columnFor(column: RosterColumn): DataColumn<WorkspaceSummary> {
 // #region Table
 /** The roster's list presentation — a `DataTable` over the kind's columns (`rosterColumns`). */
 export function WorkspaceTable(props: WorkspaceTableProps): JSX.Element {
-	const { kind, items, hrefFor, busy = false, label, onAction } = props;
+	const { kind, items, hrefFor, label, menu } = props;
 	const columns = useMemo(() => rosterColumns(kind).map(columnFor), [kind]);
 
 	return (
@@ -173,7 +172,7 @@ export function WorkspaceTable(props: WorkspaceTableProps): JSX.Element {
 			selectionMode="none"
 			multiSort={false}
 			rowHref={hrefFor}
-			rowActions={(row) => workspaceMenu(row, hrefFor(row), busy, onAction)}
+			rowActions={(row) => workspaceMenu(row, menu)}
 			rowState={(row) => (row.isActing ? "acting" : null)}
 			rowHeight={60}
 			virtualize={false}

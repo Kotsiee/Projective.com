@@ -181,7 +181,10 @@ const GuideMinorSchema = z.number().int().min(-INTAKE_GUIDE_MINOR_MAX).max(INTAK
 /** One option a choice field offers. */
 export const IntakeOptionSchema = z.object({
 	value: z.string().min(1).max(80),
-	label: z.string().min(1).max(120),
+	label: z.string().min(1, "Give every choice a name.").max(
+		120,
+		"Keep each choice to 120 characters or fewer.",
+	),
 	/** A one-line gloss under the label, for a choice that needs explaining. */
 	hint: z.string().max(160).optional(),
 	/**
@@ -291,7 +294,10 @@ export const IntakeFieldSchema = z.object({
 	/** Stable within the seller's field list — the key an answer is stored under. */
 	id: z.string().min(1).max(60),
 	kind: IntakeFieldKind,
-	label: z.string().min(1).max(120),
+	label: z.string().min(1, "Write the question.").max(
+		120,
+		"Keep each question to 120 characters or fewer.",
+	),
 	/** The one-line explanation under the label. */
 	hint: z.string().max(240).optional(),
 	required: z.boolean().default(false),

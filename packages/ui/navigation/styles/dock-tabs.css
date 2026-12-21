@@ -200,7 +200,40 @@
 }
 
 .ui-docktab__icon {
+	position: relative;
 	display: inline-flex;
+}
+
+/*
+ * The unfinished mark (Decision #781): a dot in the attention hue, on the glyph's corner, or at the
+ * label's end on a tab with no glyph. Absolutely placed in both, so it costs the tab no width and
+ * nothing moves as it clears. It is never the only signal: the tab's own words say it too.
+ */
+.ui-docktab__icon[data-pending="true"]::after,
+.ui-docktab__dot {
+	content: "";
+	position: absolute;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	border-radius: var(--radius-full);
+	background: var(--warning);
+}
+
+.ui-docktab__icon[data-pending="true"]::after {
+	inset-block-start: calc(-1 * var(--space-px));
+	inset-inline-end: calc(-1 * var(--space-px));
+}
+
+.ui-docktab__dot {
+	inset-block-start: var(--space-2);
+	inset-inline-end: calc(-1 * var(--space-2));
+}
+
+@media (forced-colors: active) {
+	.ui-docktab__icon[data-pending="true"]::after,
+	.ui-docktab__dot {
+		background: Highlight;
+	}
 }
 /* #endregion */
 

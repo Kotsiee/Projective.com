@@ -69,6 +69,7 @@ import {
 	viewerRankOf,
 } from "../core/members-model.ts";
 import { afterPanelLeaves } from "../core/overlay-handoff.ts";
+import { LEAVE_PARAM } from "../core/workspace-menu.ts";
 import { MemberCard } from "../components/MemberCard.tsx";
 import { MemberTable } from "../components/MemberTable.tsx";
 import { OrgChart } from "../components/OrgChart.tsx";
@@ -161,6 +162,18 @@ export default function MembersScreen(props: MembersScreenProps): JSX.Element {
 		url.searchParams.delete("invite");
 		globalThis.history.replaceState(null, "", `${url.pathname}${url.search}`);
 		if (detail.peek().viewerCapabilities.includes("invite_members")) openInvite();
+	}, []);
+
+	// `?leave=1` — a roster menu's Leave links here with it, so the one confirmation asks. An owner
+	// hands the seat over before leaving, so the flag means nothing to them.
+	useEffect(() => {
+		const url = new URL(globalThis.location.href);
+		if (url.searchParams.get(LEAVE_PARAM) !== "1") return;
+		url.searchParams.delete(LEAVE_PARAM);
+		globalThis.history.replaceState(null, "", `${url.pathname}${url.search}`);
+		const { members, viewerMemberId } = detail.peek();
+		const self = members.find((m) => m.id === viewerMemberId) ?? members.find((m) => m.isSelf);
+		if (self && self.rolePreset !== "owner") confirmLeave.value = true;
 	}, []);
 
 	useSignalEffect(() => {

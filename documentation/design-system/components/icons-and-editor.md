@@ -52,6 +52,8 @@ The base every feature-owned glyph module renders through.
   stepping right) is the Timeline (Gantt) VIEW, distinct from `timeline`'s history track, and
   `pin-clock` (a marker holding a clock face) is Go to now, distinct from `pin-location`'s place
   (Decision #378);
+- `folder-plus` (`folder` holding a plus) is New folder, distinct from `plus`, which is a lane's create
+  (Decision #785);
 - `receipt` (`document`'s slip with a torn foot) is a bill, an invoice or a statement (Decision #681);
   `alert-circle` (a ring holding an exclamation mark) is a message that did not go out, failed or
   blocked (Decision #684), distinct from `error`;

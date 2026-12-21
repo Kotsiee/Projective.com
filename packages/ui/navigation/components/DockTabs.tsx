@@ -12,6 +12,12 @@ export interface DockTabItem {
 	href: string;
 	/** A leading glyph (an `Icon`), drawn before the label. */
 	icon?: ComponentChildren;
+	/**
+	 * Something behind this tab is unfinished (Decision #781), said in a few words ("not finished").
+	 * Drawn as a small dot on the glyph's corner and read out after the label. It takes no room, so a tab
+	 * never moves as the mark comes and goes. A tab with no `icon` shows it after the label.
+	 */
+	pending?: string;
 }
 
 /** Props for {@link DockTabs}. */
@@ -141,9 +147,25 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 										onClick={props.onNavigate ? (e) => props.onNavigate!(e, item.key) : undefined}
 									>
 										{item.icon
-											? <span class="ui-docktab__icon" aria-hidden="true">{item.icon}</span>
+											? (
+												<span
+													class="ui-docktab__icon"
+													data-pending={item.pending ? "true" : undefined}
+													aria-hidden="true"
+												>
+													{item.icon}
+												</span>
+											)
 											: null}
 										{item.label}
+										{item.pending
+											? (
+												<>
+													{item.icon ? null : <span class="ui-docktab__dot" aria-hidden="true" />}
+													<span class="ui-visually-hidden">, {item.pending}</span>
+												</>
+											)
+											: null}
 									</a>
 								</li>
 							);

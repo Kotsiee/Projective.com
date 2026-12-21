@@ -450,6 +450,10 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   far-right **Review Submission** trigger is resolved by `submissionsFooterFor` (composed after
   `channelFooterFor` / `filesFooterFor` in the `(dashboard)` layout's single footer slot).
 
+- **A roster's Leave opens on the members page** (Decision #787). `/teams/:teamHandle/members?leave=1`
+  and its `/businesses` twin open the leave confirmation on arrival and strip the flag with
+  `replaceState`: it is an instruction, so a reload or Back never asks again. The page decides whether
+  the reader may leave; the flag grants nothing.
 - **The Members tab's sections are a query parameter** (Decision #136). `…/members` is the roster;
   `?view=requests` and `?view=invitations` select the open applications and the sent invitations, on
   the project (`/projects/[projectSlug]/members`) and stage (`…/[channelId]/members`) routes alike.
@@ -495,7 +499,7 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   me, a page state of the `/files` route like the purchases view (`isSharedView`; the href is
   `sharedWithMeHref()`, `@projective/types/files`). The handler reads
   `FilesBackendService.sharedWithMe` (`files.list_shared_with_me`) server-side and renders
-  `SharedWithMe` in the library body's box; its lane row sits beside Purchases (and in the header
+  `SharedWithMe` in the library body's box; it is the lane's Shared tab (Decision #785; the header
   band's Browse menu below 768px). The same chrome stands down as on purchases. Each row opens the
   file at `/inspect/{fileId}`, which answers for whoever may read it.
 - **A console drive's mounts are `?path=` states, not routes (Decision #723).** On

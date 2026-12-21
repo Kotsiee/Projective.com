@@ -308,9 +308,12 @@ UPDATE projects.tickets
 -- The next stage is held at its own price (Decision #598), so it is priced inside the seeded wallet.
 -- Someone may already be seated on it, which locks its price (trg_stage_price_lock), so the fixture
 -- lifts triggers for this one statement.
+-- The next stage is open here: F is about who takes the work on as a ticket arrives. A seeded later stage waits for
+-- the one before it (Seed.md, `waitsFor`), and a waiting stage holds nothing until it opens, which is
+-- stage_dependency_engine.sql's.
 SET LOCAL session_replication_role = replica;
 UPDATE projects.project_stages
-   SET unit_price_cents = 10000
+   SET unit_price_cents = 10000, opened_at = now()
  WHERE id = :'f_next';
 SET LOCAL session_replication_role = origin;
 

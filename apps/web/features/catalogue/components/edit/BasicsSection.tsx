@@ -1,48 +1,27 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { RichTextEditor } from "@projective/ui/editor";
-import {
-	AutoComplete,
-	InputText,
-	Select,
-	SelectButton,
-	type Suggestion,
-} from "@projective/ui/fields";
-import { ServiceType } from "@projective/types/catalogue";
-import { CreateCategory } from "@projective/types/org";
+import { AutoComplete, InputText, type Suggestion } from "@projective/ui/fields";
+import { LISTING_TITLE_MAX, LISTING_TITLE_REQUIRED } from "@projective/types/catalogue";
+import { DeliveryModelField } from "@web/components/DeliveryModelField.tsx";
+import { LISTING_DELIVERY_MODELS, LISTING_MODEL_HELP } from "@web/utils/delivery-models.ts";
 import type { ListingDetail, SkillRef } from "../../types/catalogue-types.ts";
-import { CREATE_CATEGORY_OPTIONS, SERVICE_MODELS } from "../../core/catalogue-model.ts";
 import { edit, editDescription, saveFieldErrors } from "../../core/workspace-store.ts";
 import { WorkspaceService } from "../../core/WorkspaceService.ts";
+import { CreateCategoryField } from "../CreateCategoryField.tsx";
 import { EditSectionFrame } from "./EditSectionFrame.tsx";
 import { FieldHead } from "./FieldHead.tsx";
 
 const SKILLS_MAX = 24;
-const NOT_YET = "none";
 
 const TITLE_ID = "cat-basics-title";
 const TITLE_ERROR_ID = "cat-basics-title-error";
 const DESC_ERROR_ID = "cat-basics-description-error";
 const DESC_ID = "cat-basics-desc";
-const CREATE_ID = "cat-basics-create";
-const CREATE_LABEL = "CREATE category";
-const CREATE_HINT_ID = "cat-basics-create-hint";
 const SKILLS_ID = "cat-basics-skills";
 const SKILLS_HINT_ID = "cat-basics-skills-hint";
-const MODEL_LABEL = "Delivery model";
-const MODEL_HINT_ID = "cat-basics-model-hint";
-const CREATE_HINT =
-	"Which kind of work this is. It decides where the listing counts towards your standing.";
-const MODEL_DRAFT_HINT = "How buyers engage you. It can change only while this listing is a draft.";
-const MODEL_FIXED_HINT =
-	"Fixed once published, because bookings and projects depend on it. To offer this another way, archive it and create a new listing.";
-
-const CREATE_OPTIONS = [
-	...CREATE_CATEGORY_OPTIONS.map((c) => ({ label: c.label, value: c.value, description: c.hint })),
-	{ label: "Not yet", value: NOT_YET, description: "Decide later; it counts towards no category." },
-];
-
-const MODEL_OPTIONS = SERVICE_MODELS.map((m) => ({ label: m, value: m }));
+const MODEL_FIXED =
+	"The delivery model is fixed once published, because bookings and projects depend on it. To offer this another way, archive it and create a new listing.";
 
 function labelOf(item: Suggestion): string {
 	return typeof item === "string" ? item : item.label;
@@ -52,9 +31,9 @@ function labelOf(item: Suggestion): string {
  * BasicsSection — what the listing is, in this order (Decision #305): its title (whose visible label
  * is its accessible name), the CREATE category, for a service its delivery model, the rich
  * description, and the skills it is found under (`org.skills`, through the skills typeahead). Each
- * field's explanation sits behind a "?" beside its label. The model can change only while the
- * listing is a draft: once published, bookings and projects depend on it, so it shows as text with
- * the way to change it.
+ * field's explanation sits behind a "?" beside its label. The category and the model are the New
+ * listing modal's own two fields. The model can change only while the listing is a draft: once
+ * published, bookings and projects depend on it, so its cards are disabled and say how to change it.
  */
 export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 	const { listing } = props;
@@ -94,10 +73,16 @@ export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 		edit("skills", refs);
 	}
 
-	const category = CREATE_CATEGORY_OPTIONS.find((c) => c.value === listing.createCategory);
 	const isDraft = listing.status === "draft";
-	// A save the database refused on a field (public copy carrying a contact detail, T&S P2a).
-	const titleError = saveFieldErrors.value.title;
+	// An emptied title says so at once, without waiting for the save it will refuse, and stops saying so
+	// the moment there is one. Any other error is one the server refused the last save on (public copy
+	// carrying a contact detail, T&S P2a).
+	const refusedTitle = saveFieldErrors.value.title;
+	const titleError = !listing.title.trim()
+		? LISTING_TITLE_REQUIRED
+		: refusedTitle === LISTING_TITLE_REQUIRED
+		? undefined
+		: refusedTitle;
 	const descriptionError = saveFieldErrors.value.description;
 
 	return (
@@ -108,8 +93,9 @@ export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 					id={TITLE_ID}
 					value={listing.title}
 					onValueChange={(v) => edit("title", v)}
-					maxLength={200}
-					status={titleError ? "invalid" : listing.title.trim() ? "default" : "required"}
+					maxLength={LISTING_TITLE_MAX}
+					status={titleError ? "invalid" : "default"}
+					aria-describedby={titleError ? TITLE_ERROR_ID : undefined}
 					required
 					block
 				/>
@@ -118,49 +104,19 @@ export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 					: null}
 			</div>
 
-			<div class="cat-sec__field">
-				<FieldHead
-					label={CREATE_LABEL}
-					htmlFor={CREATE_ID}
-					hint={category?.hint ?? CREATE_HINT}
-					hintId={CREATE_HINT_ID}
-				/>
-				<Select
-					id={CREATE_ID}
-					options={CREATE_OPTIONS}
-					value={listing.createCategory ?? NOT_YET}
-					onValueChange={(v) => {
-						const parsed = CreateCategory.safeParse(v);
-						edit("createCategory", parsed.success ? parsed.data : null);
-					}}
-					aria-describedby={CREATE_HINT_ID}
-					fluid
-				/>
-			</div>
+			<CreateCategoryField
+				value={listing.createCategory}
+				onChange={(next) => edit("createCategory", next)}
+			/>
 
 			{listing.kind === "service" && (
-				<div class="cat-sec__field">
-					<FieldHead
-						label={MODEL_LABEL}
-						decorative={isDraft}
-						hint={isDraft ? MODEL_DRAFT_HINT : MODEL_FIXED_HINT}
-						hintId={MODEL_HINT_ID}
-					/>
-					{isDraft
-						? (
-							<SelectButton
-								options={MODEL_OPTIONS}
-								value={listing.serviceType ?? "One-Off"}
-								onValueChange={(v) => {
-									const parsed = ServiceType.safeParse(v);
-									if (parsed.success) edit("serviceType", parsed.data);
-								}}
-								aria-label={MODEL_LABEL}
-								aria-describedby={MODEL_HINT_ID}
-							/>
-						)
-						: <p class="cat-sec__value">{listing.serviceType ?? "Not set"}</p>}
-				</div>
+				<DeliveryModelField
+					models={LISTING_DELIVERY_MODELS}
+					value={listing.serviceType}
+					onChange={(next) => edit("serviceType", next)}
+					help={LISTING_MODEL_HELP}
+					locked={isDraft ? undefined : MODEL_FIXED}
+				/>
 			)}
 
 			<div class="cat-sec__field">
@@ -178,6 +134,7 @@ export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 					minRows={6}
 					maxAutoHeight="28rem"
 					aria-label="Description"
+					aria-describedby={descriptionError ? DESC_ERROR_ID : undefined}
 				/>
 				{descriptionError
 					? <p id={DESC_ERROR_ID} class="cat-sec__error" role="alert">{descriptionError}</p>

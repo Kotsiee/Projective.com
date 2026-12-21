@@ -1,0 +1,20 @@
+/*
+ * nav-sections — which rail sub-menus are open. `:root[data-nav-open]` lists their keys and is written
+ * before first paint (`core/nav-sections.ts`), then by the ShellSidebar island on each toggle, so an open
+ * section is drawn open on the first frame. The folding itself is `sidebar.css`; the keys are the app's.
+ */
+:root[data-nav-open~="projects"] .ui-sidebar-group[data-section="projects"],
+:root[data-nav-open~="catalogue"] .ui-sidebar-group[data-section="catalogue"],
+:root[data-nav-open~="teams"] .ui-sidebar-group[data-section="teams"],
+:root[data-nav-open~="business"] .ui-sidebar-group[data-section="business"],
+:root[data-nav-open~="wallet"] .ui-sidebar-group[data-section="wallet"] {
+	--ui-sidebar-group-track: 1fr;
+	--ui-sidebar-group-opacity: 1;
+	--ui-sidebar-group-visibility: visible;
+	--ui-sidebar-group-turn: -90deg;
+}
+
+/* A picture this small fits one line of initials at the smallest step. */
+.ui-sidebar-sublink__mark .ui-avatar {
+	font-size: var(--text-2xs);
+}

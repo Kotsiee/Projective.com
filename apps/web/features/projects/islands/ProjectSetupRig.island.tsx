@@ -11,11 +11,9 @@ import {
 } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { Icon, type IconName } from "@projective/ui/icons";
-import {
-	type ProjectSetup,
-	PUBLISH_LOCK_NOTICES,
-	STALE_SETUP_MESSAGE,
-} from "../types/projects-types.ts";
+import { type ProjectSetup, STALE_SETUP_MESSAGE } from "../types/projects-types.ts";
+import { PublishDialog } from "../components/setup/PublishDialog.tsx";
+import { openPublishItems } from "../core/publish-checklist.ts";
 import { useSaveShortcut } from "../hooks/useSaveShortcut.ts";
 import { useRelativeClock } from "../hooks/useRelativeClock.ts";
 import { resolveSaveStatus } from "../core/save-status.ts";
@@ -55,14 +53,10 @@ import {
  * **Neither Publish nor Archive renders on a bought service** (Decision #456): its seller configures it
  * but never sets its status, which its money moves (active at the first held escrow), and only its
  * client cancels it, from the lane.
- * **Publish is locked, not absent, while a required step is outstanding** — it keeps its lock glyph,
- * stays focusable, refuses on press and names what is missing in its Tooltip, so the control teaches
- * the path instead of hiding it.
- *
- * **Publish confirms first.** Publishing is the moment the ONBOARDING LOCKS become reachable: from the
- * first freelancer hired the type freezes and the prices begin to freeze stage by stage. The dialog
- * says so once, from {@link PUBLISH_LOCK_NOTICES} — the same module whose predicates the write path
- * enforces — while it is still free to change.
+ * **Publish always opens {@link PublishDialog}** (Decision #781). While a required step is outstanding
+ * the dialog is the checklist, each open row going to its field, and the button's Tooltip names what is
+ * missing; once none is, the dialog is the confirmation. It opens during a save too: `publishSetup`
+ * waits for that save before it sends, so an edit committed by the press itself never swallows it.
  */
 export interface ProjectSetupRigProps {
 	/** The server-resolved configuration; the live draft supersedes it once the body has hydrated. */
@@ -97,7 +91,8 @@ function RigIcon(props: {
 
 export default function ProjectSetupRig({ setup }: ProjectSetupRigProps): JSX.Element {
 	const confirmArchive = useSignal(false);
-	const confirmPublish = useSignal(false);
+	const publishOpen = useSignal(false);
+	const publishing = useSignal(false);
 
 	/** Adopt the device's auto-save preference after mount; `localStorage` does not exist on the server. */
 	useEffect(hydrateAutoSave, []);
@@ -115,12 +110,7 @@ export default function ProjectSetupRig({ setup }: ProjectSetupRigProps): JSX.El
 	const archived = live.archivedAt !== null;
 	const service = live.kind === "service";
 	const canPublish = live.status === "draft" && !live.personal && !service;
-	const publishLocked = !live.previewReady || saving;
-	const publishReason = live.previewReady
-		? "Saving…"
-		: `Finish ${
-			live.steps.filter((s) => s.required && !s.done).map((s) => s.label).join(" · ")
-		} to publish.`;
+	const outstanding = openPublishItems(live);
 
 	const status = resolveSaveStatus({
 		saving,
@@ -144,15 +134,10 @@ export default function ProjectSetupRig({ setup }: ProjectSetupRigProps): JSX.El
 		<Button
 			size="sm"
 			label="Publish"
-			icon={<Icon name={live.previewReady ? "upload" : "lock"} size="sm" />}
-			loading={saving && live.previewReady}
-			aria-disabled={publishLocked}
+			icon={<Icon name="upload" size="sm" />}
+			loading={publishing.value}
 			class="psu-rig__commit"
-			data-locked={publishLocked ? "true" : undefined}
-			onClick={() => {
-				if (publishLocked) return;
-				confirmPublish.value = true;
-			}}
+			onClick={() => (publishOpen.value = true)}
 		/>
 	);
 
@@ -195,35 +180,28 @@ export default function ProjectSetupRig({ setup }: ProjectSetupRigProps): JSX.El
 						onClick={() => (confirmArchive.value = true)}
 					/>
 				)}
-				{canPublish && (publishLocked
+				{canPublish && (outstanding.length > 0
 					? (
-						<Tooltip content={publishReason} placement="top">
+						<Tooltip
+							content={`Left to do: ${outstanding.map((item) => item.label).join(" · ")}`}
+							placement="top"
+						>
 							{publishButton}
 						</Tooltip>
 					)
 					: publishButton)}
 			</div>
 
-			<ConfirmDialog
-				visible={confirmPublish}
-				header="Publish Project"
-				message={
-					<div class="psu-rig__publish">
-						<p class="psu-rig__publish-lead">
-							Publishing "{live.title || "this project"}" opens it to freelancers. Some of its terms
-							are frozen from the moment the first one joins:
-						</p>
-						<ul class="psu-rig__publish-notices">
-							{PUBLISH_LOCK_NOTICES.map((notice) => <li key={notice}>{notice}</li>)}
-						</ul>
-					</div>
-				}
-				acceptLabel="Publish Project"
-				rejectLabel="Cancel"
-				onAccept={() => {
-					void publishSetup();
-				}}
-			/>
+			{canPublish && (
+				<PublishDialog
+					open={publishOpen}
+					setup={live}
+					onPublish={() => {
+						publishing.value = true;
+						void publishSetup().finally(() => (publishing.value = false));
+					}}
+				/>
+			)}
 
 			<ConfirmDialog
 				visible={confirmArchive}

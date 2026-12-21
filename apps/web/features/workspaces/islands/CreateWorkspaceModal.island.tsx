@@ -1,7 +1,7 @@
 import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent, VNode } from "preact";
-import { batch, useSignal } from "@preact/signals";
+import { batch, type Signal, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import "../styles/workspace.css";
+import "../styles/workspace-create.css";
 import { Dialog, InlineNotice, ProgressSpinner } from "@projective/ui/feedback";
 import { Button, FormControl, InputText, useFieldValidation } from "@projective/ui/fields";
 import { Link } from "@projective/ui/navigation";
@@ -9,14 +9,12 @@ import {
 	CreateWorkspaceInputSchema,
 	WORKSPACE_HANDLE_MAX,
 	WORKSPACE_NAME_MAX,
-	workspaceHref,
 	type WorkspaceKind,
 } from "@projective/types/workspace";
 import { PayoutGateLink } from "@features/settings/components/PayoutGateLink.tsx";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
 import { settingsHref } from "@features/settings/core/settings-registry.ts";
 import { WorkspaceService } from "../core/WorkspaceService.ts";
-import { closeCreate, createModalOpen, createSeedKind } from "../core/workspace-state.ts";
 import { CheckGlyph, cloneGlyph, DeclineGlyph } from "../core/workspace-glyphs.tsx";
 import { handleProblem } from "../core/handle-check.ts";
 import {
@@ -63,9 +61,9 @@ import { useHandleCheck } from "../hooks/useHandleCheck.ts";
  * handle the namespace has just called available. Every button takes its tone from `tierProps` and
  * every rule the dialog renders lives in `core/create-model.ts`, where it is unit-tested.
  *
- * Shared by `/teams` and `/businesses` (Decision #61): the kind is fixed by the route that mounts it
- * and is never asked (BU1). `Dialog` portals to `document.body`, so the lane's glass chrome cannot
- * clip it.
+ * Shared by teams and businesses (Decision #61): the kind is fixed by the control that opened it and
+ * is never asked (BU1). Mounted once, by the global `CreateHost` (Decision #788), so it opens over any
+ * page. `Dialog` portals to `document.body`, so the lane's glass chrome cannot clip it.
  */
 
 /** The form's id — the footer's commit sits outside the body and submits it by reference. */
@@ -75,15 +73,17 @@ const FORM_ID = "wsp-create-form";
 const PLAN_HREF = settingsHref("billing", "plan");
 
 export interface CreateWorkspaceModalProps {
-	/**
-	 * The route's kind (`/teams`, `/businesses`). Omitted, the dialog creates the kind its trigger
-	 * seeded (`openCreate(kind)`) — it never asks.
-	 */
-	kind?: WorkspaceKind;
+	/** What it creates — it never asks. */
+	kind: WorkspaceKind;
+	/** Whether it is open. A `Signal`, because `Dialog` writes its own dismissal into it. */
+	open: Signal<boolean>;
+	onClose: () => void;
+	/** The new draft's kind and handle: its address. */
+	onCreated: (created: { kind: WorkspaceKind; handle: string }) => void;
 }
 
 export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps): JSX.Element {
-	const kind: WorkspaceKind = props.kind ?? createSeedKind.value;
+	const { kind } = props;
 
 	const name = useSignal("");
 	const handle = useSignal("");
@@ -133,7 +133,7 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps): 
 	}
 
 	function close(): void {
-		closeCreate();
+		props.onClose();
 		reset();
 	}
 
@@ -221,17 +221,16 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps): 
 			return;
 		}
 
-		const created = res.data;
-		close();
-		// Land INSIDE the new draft, at its handle — the console's one address. Deliberately no context
-		// switch: creating a team is not the same act as beginning to work as it.
-		globalThis.location.assign(workspaceHref(created.kind, created.handle));
+		reset();
+		// The host lands the reader INSIDE the new draft, at its handle. Deliberately no context switch:
+		// creating a team is not the same act as beginning to work as it.
+		props.onCreated({ kind: res.data.kind, handle: res.data.handle });
 	}
 	// #endregion
 
 	return (
 		<Dialog
-			visible={createModalOpen}
+			visible={props.open}
 			header={copy.header}
 			modal
 			width="27rem"

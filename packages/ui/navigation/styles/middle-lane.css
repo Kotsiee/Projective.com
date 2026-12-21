@@ -1,0 +1,708 @@
+/*
+ * MiddleLane (`ui-middle-lane`) and its rows (`ui-lane-row`) — the one anatomy of a middle-nav lane
+ * (DESIGN_SYSTEM.md §D.2, Decision #782): header, one scrolling body, footer.
+ *
+ * Everything keys off the splitter's `data-lane-state`, never a width query of the viewport, so the
+ * server's markup is already laid out for the state it was sent in. The rules below are the `open`
+ * state; `expanded`, `compact` and `rail` follow in their own regions and restate only what changes.
+ * Outside a splitter (a phone's drawer) the open state stands.
+ *
+ * Words a state folds away use the visually-hidden technique rather than `display: none`: they stay in
+ * the accessible name, and `Tooltip whenTruncated` finds them clipped and shows them.
+ */
+
+/* #region Lane */
+.ui-middle-lane {
+	/* The splitter's handle takes this much of the lane's width when it is in flow. */
+	--ui-middle-lane-handle: 4px;
+	--ui-middle-lane-pad: var(--space-4);
+	/* Search stops growing here, so an expanded lane widens its rows and not its controls. */
+	--ui-middle-lane-search-max: 17.5rem;
+	/* Centres a footer action on the rail, and holds the close toggle to that spot when open. */
+	--ui-middle-lane-dock: calc((var(--shell-lane-rail-w, 56px) - var(--shell-lane-action)) / 2);
+
+	container: ui-middle-lane / inline-size;
+	display: flex;
+	flex-direction: column;
+	/* Laid out at its state's own minimum from the first frame of a reopen, and revealed by the
+	   splitter as it widens, so the tabs and the footer never reflow through the widths in between. */
+	min-inline-size: calc(var(--lane-band-min, 0px) - var(--ui-middle-lane-handle));
+	block-size: 100%;
+	overflow: hidden;
+	color: var(--on-surface);
+}
+
+.ui-middle-lane__header,
+.ui-middle-lane__footer {
+	flex: none;
+	background: var(--surface-1);
+}
+
+.ui-middle-lane__header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-4) var(--ui-middle-lane-pad) var(--space-3);
+	border-block-end: var(--hairline);
+}
+
+.ui-middle-lane__context {
+	min-inline-size: 0;
+}
+
+.ui-middle-lane__body {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding-block: var(--space-3) var(--space-5);
+	padding-inline: var(--ui-middle-lane-pad);
+}
+
+.ui-middle-lane__body[aria-busy="true"] {
+	opacity: 0.55;
+	pointer-events: none;
+	transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.ui-middle-lane__content {
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
+.ui-middle-lane__rail {
+	display: none;
+}
+/* #endregion */
+
+/* #region Tabs */
+/* Text tabs: the glyph is for the narrower states, except on a locked tab, where it is the lock. */
+.ui-middle-lane .ui-tabstrip__tab:not([aria-disabled="true"]) .ui-tabstrip__icon {
+	display: none;
+}
+/* #endregion */
+
+/* #region Search and tools */
+.ui-middle-lane__bar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.ui-middle-lane__search {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	max-inline-size: var(--ui-middle-lane-search-max);
+}
+
+.ui-middle-lane__search > .ui-tooltip__anchor {
+	display: flex;
+	inline-size: 100%;
+}
+
+.ui-middle-lane__tools {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin-inline-start: auto;
+}
+
+/* The rail's way back to the field it has no room for. */
+.ui-middle-lane__reopen {
+	display: none;
+}
+
+.ui-middle-lane__filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-2);
+	min-inline-size: 0;
+}
+/* #endregion */
+
+/* #region Footer */
+.ui-middle-lane__footer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding-block: var(--space-3);
+	border-block-start: var(--hairline);
+}
+
+.ui-middle-lane__footnote {
+	padding-inline: var(--ui-middle-lane-pad);
+}
+
+.ui-middle-lane__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-inline-size: 0;
+	padding-inline: var(--ui-middle-lane-dock);
+}
+
+.ui-middle-lane__primary,
+.ui-middle-lane__secondary,
+.ui-middle-lane__settings,
+.ui-middle-lane__collapse {
+	flex: none;
+	display: inline-flex;
+}
+
+.ui-middle-lane__primary {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+/* The lane's own controls sit at the start; what the lane makes sits together at the end. */
+:is(.ui-middle-lane__secondary, .ui-middle-lane__primary) {
+	margin-inline-start: auto;
+}
+
+.ui-middle-lane__secondary + .ui-middle-lane__primary {
+	margin-inline-start: var(--space-1);
+}
+
+/* One hit target for every footer control, in every state. */
+.ui-button.ui-middle-lane__action {
+	--btn-height: var(--shell-lane-action);
+	min-inline-size: var(--shell-lane-action);
+	max-inline-size: 100%;
+}
+
+.ui-button.ui-middle-lane__action.ui-button--icon-only {
+	--btn-font: var(--icon-sm);
+}
+
+/* The glyph sits close to its words, so twelve letters still fit the default 280px lane. */
+.ui-middle-lane__primary .ui-button.ui-middle-lane__action {
+	gap: var(--space-1);
+}
+
+.ui-middle-lane__primary .ui-button__icon {
+	flex: none;
+	font-size: var(--icon-sm);
+}
+
+.ui-middle-lane__primary .ui-button__label {
+	position: relative;
+	display: inline-flex;
+	min-inline-size: 0;
+}
+
+.ui-middle-lane__words {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	line-height: var(--leading-tight);
+}
+
+.ui-middle-lane__words--short {
+	display: none;
+}
+
+/* A toggle that is on trades the ink fill for the brand's, the lane's one engaged fill. */
+.ui-middle-lane__secondary .ui-button[aria-pressed="true"] {
+	--btn-accent: var(--primary);
+	--btn-on: var(--on-primary);
+}
+
+/* Drawn in from the corner: the primary is its neighbour on that side. */
+.ui-middle-lane__secondary .ui-button__badge {
+	inset-inline-end: -0.125rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--on-primary);
+	background: var(--primary);
+	outline: 2px solid var(--surface-1);
+}
+
+.ui-middle-lane__settings .ui-button[aria-current="page"] {
+	color: var(--on-surface);
+	background: var(--surface-2);
+}
+
+/* The toggle keeps its own component; here the row and the column place it, so it needs no dock. */
+.ui-middle-lane .ui-lane-collapse-slot {
+	--ui-lane-collapse-size: var(--shell-lane-action);
+}
+
+.ui-middle-lane .ui-lane-collapse-dock {
+	position: static;
+}
+
+.ui-middle-lane .ui-lane-collapse {
+	border-radius: var(--radius-full);
+}
+
+[data-lane-mode="fixed-rail"] .ui-middle-lane__collapse {
+	display: none;
+}
+
+/* A drawer has no splitter to shut. */
+.ui-middle-lane:not([data-lane-state] *) .ui-middle-lane__collapse {
+	display: none;
+}
+/* #endregion */
+
+/* #region Row */
+.ui-lane-row {
+	position: relative;
+	flex: none;
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	border-radius: var(--radius-base);
+	transition: background-color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-lane-row > .ui-tooltip__anchor {
+	flex: 1 1 auto;
+}
+
+.ui-lane-row__target {
+	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-inline-size: 0;
+	min-block-size: var(--shell-lane-action);
+	padding: var(--space-2);
+	font: inherit;
+	color: var(--on-surface);
+	text-align: start;
+	text-decoration: none;
+	background: none;
+	border: none;
+	border-radius: inherit;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	touch-action: manipulation;
+}
+
+/* Keyboard focus wears the hover state: the owner's no-ring directive leaves it the only focus cue. */
+.ui-lane-row:is(:hover, :has(> .ui-tooltip__anchor > :focus-visible)),
+.ui-lane-row:has(> .ui-tooltip__anchor > :is([aria-current="page"], [aria-pressed="true"])) {
+	background: var(--surface-2);
+}
+
+.ui-lane-row__target:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+.ui-lane-row__lead {
+	flex: none;
+	display: inline-flex;
+	font-size: var(--icon-md);
+	color: var(--text-secondary);
+}
+
+.ui-lane-row__text {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.ui-lane-row__head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.ui-lane-row__label,
+.ui-lane-row__subtitle {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ui-lane-row__label {
+	flex: 1 1 auto;
+	font-size: var(--text-md);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+.ui-lane-row__subtitle,
+.ui-lane-row__preview,
+.ui-lane-row__meta {
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+}
+
+.ui-lane-row__preview,
+.ui-lane-row__meta {
+	display: none;
+}
+
+.ui-lane-row__count {
+	flex: none;
+	min-inline-size: 1.125rem;
+	padding-inline: var(--space-1);
+	font-size: var(--text-2xs);
+	font-weight: var(--fw-semibold);
+	line-height: 1.125rem;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	color: var(--on-primary);
+	background: var(--primary);
+	border-radius: var(--radius-full);
+}
+
+.ui-lane-row__dot {
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	background: var(--primary);
+	border-radius: var(--radius-full);
+}
+
+.ui-lane-row__actions {
+	flex: none;
+	display: flex;
+	align-items: center;
+	padding-inline-end: var(--space-1);
+}
+/* #endregion */
+
+/* #region Expanded — the extra width goes to the rows */
+[data-lane-state="expanded"] .ui-lane-row__meta {
+	display: inline;
+	flex: none;
+}
+
+[data-lane-state="expanded"] .ui-lane-row__preview {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+[data-lane-state="expanded"] .ui-lane-row[data-preview="true"] .ui-lane-row__subtitle {
+	display: none;
+}
+
+[data-lane-state="expanded"] .ui-lane-row__target {
+	gap: var(--space-3);
+}
+/* #endregion */
+
+/* #region More than three tabs — glyphs in the open lane, and the word of the one that is on */
+/* That many words need more than the open lane's 300px in any language, and the strip's own answer to a
+   row that does not fit is a dropdown, which hides the choices. */
+[data-lane-state="open"] .ui-middle-lane[data-many-tabs] .ui-tabstrip,
+[data-lane-state="expanded"] .ui-middle-lane[data-many-tabs] .ui-tabstrip {
+	--ui-tabstrip-gap: var(--space-3);
+}
+
+[data-lane-state="open"] .ui-middle-lane[data-many-tabs] .ui-tabstrip__icon {
+	display: inline-flex;
+	font-size: var(--icon-md);
+}
+/* #endregion */
+
+/* #region Compact — short words, one line, the search behind its icon */
+[data-lane-state="compact"] .ui-middle-lane {
+	--ui-middle-lane-pad: var(--space-3);
+}
+
+[data-lane-state="compact"] .ui-middle-lane .ui-tabstrip {
+	--ui-tabstrip-gap: var(--space-3);
+}
+
+/* A tab with a short word shows the word, one without shows its glyph. */
+[data-lane-state="compact"] .ui-middle-lane .ui-tabstrip__short {
+	display: inline;
+}
+
+[data-lane-state="compact"] .ui-middle-lane .ui-tabstrip__tab:not(:has(.ui-tabstrip__short)) .ui-tabstrip__icon {
+	display: inline-flex;
+	font-size: var(--icon-md);
+}
+
+[data-lane-state="compact"] .ui-middle-lane__search:not(:focus-within):not(:has(.ui-lane-search__input:not(:placeholder-shown))) {
+	flex: none;
+	inline-size: var(--fld-h-sm);
+}
+
+[data-lane-state="compact"] .ui-middle-lane__search:not(:focus-within):not(:has(.ui-lane-search__input:not(:placeholder-shown))) .ui-lane-search__icon {
+	inset-inline: 0;
+	justify-content: center;
+}
+
+[data-lane-state="compact"] .ui-middle-lane__search:not(:focus-within):not(:has(.ui-lane-search__input:not(:placeholder-shown))) .ui-lane-search__input {
+	padding-inline: 0;
+	border-radius: var(--radius-full);
+	cursor: pointer;
+}
+
+[data-lane-state="compact"] .ui-middle-lane__search:not(:focus-within):not(:has(.ui-lane-search__input:not(:placeholder-shown))) .ui-lane-search__input::placeholder {
+	color: transparent;
+}
+
+/* While the reader types, the field has the row. The tools keep their place in the tab order. */
+[data-lane-state="compact"] .ui-middle-lane__bar:has(.ui-middle-lane__search:focus-within) .ui-middle-lane__tools {
+	inline-size: 0;
+	margin: 0;
+	overflow: hidden;
+	opacity: 0;
+}
+
+[data-lane-state="compact"] .ui-middle-lane__bar:has(.ui-middle-lane__search:focus-within) {
+	gap: 0;
+}
+
+:is([data-lane-state="compact"], [data-lane-state="rail"]) .ui-middle-lane__filters {
+	display: none;
+}
+
+[data-lane-state="compact"] .ui-middle-lane__primary .ui-button {
+	padding-inline: var(--space-2);
+}
+
+[data-lane-state="compact"] .ui-middle-lane__words--short {
+	display: block;
+}
+
+/* Three actions fill the narrowest compact footer; the handle still shuts the lane. */
+[data-lane-state="compact"] .ui-middle-lane__actions:has(.ui-middle-lane__secondary):has(.ui-middle-lane__settings) .ui-middle-lane__collapse {
+	display: none;
+}
+
+[data-lane-state="compact"] :is(.ui-lane-row:not([data-compact-leading="true"]) .ui-lane-row__lead, .ui-lane-row__actions) {
+	display: none;
+}
+/* #endregion */
+
+/* #region Rail — one centred column of icons */
+/*
+ * Every zone is laid out at the rail's own width at once, while the splitter is still easing shut
+ * around it, so an icon lands in its column on the first frame and does not slide there.
+ */
+[data-lane-state="rail"] :is(.ui-middle-lane__header, .ui-middle-lane__body, .ui-middle-lane__footer) {
+	box-sizing: border-box;
+	inline-size: var(--shell-lane-rail-w, 56px);
+	padding-inline: 0;
+}
+
+[data-lane-state="rail"] .ui-middle-lane__header {
+	align-items: center;
+	padding-block: var(--space-3);
+}
+
+[data-lane-state="rail"] .ui-middle-lane .ui-tabstrip {
+	--ui-tabstrip-gap: var(--space-1);
+	flex-direction: column;
+	align-items: center;
+	inline-size: 100%;
+}
+
+[data-lane-state="rail"] .ui-middle-lane .ui-tabstrip__tab {
+	justify-content: center;
+	inline-size: var(--shell-lane-action);
+	block-size: var(--shell-lane-action);
+	padding: 0;
+	border-radius: var(--radius-base);
+}
+
+[data-lane-state="rail"] .ui-middle-lane .ui-tabstrip__tab::after {
+	content: none;
+}
+
+[data-lane-state="rail"] .ui-middle-lane .ui-tabstrip__tab:is(:hover, :focus-visible, [data-active="true"]):not([aria-disabled="true"]) {
+	background: var(--surface-2);
+}
+
+[data-lane-state="rail"] .ui-middle-lane .ui-tabstrip__tab .ui-tabstrip__icon {
+	display: inline-flex;
+	font-size: var(--icon-md);
+}
+
+[data-lane-state="rail"] .ui-middle-lane .ui-tabstrip__dot {
+	position: absolute;
+	inset-block-start: var(--space-1);
+	inset-inline-end: var(--space-1);
+}
+
+[data-lane-state="rail"] .ui-middle-lane__context {
+	display: flex;
+	justify-content: center;
+	max-inline-size: 100%;
+}
+
+[data-lane-state="rail"] .ui-middle-lane__search {
+	display: none;
+}
+
+[data-lane-state="rail"] .ui-middle-lane__reopen {
+	display: flex;
+}
+
+[data-lane-state="rail"] :is(.ui-middle-lane__bar, .ui-middle-lane__tools) {
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+}
+
+/* The same hit target as the tabs above and the footer below. */
+[data-lane-state="rail"] .ui-middle-lane__bar .ui-lane-iconbtn {
+	inline-size: var(--shell-lane-action);
+	block-size: var(--shell-lane-action);
+}
+
+[data-lane-state="rail"] .ui-middle-lane__bar:not(:has(.ui-middle-lane__tools, .ui-middle-lane__reopen)),
+[data-lane-state="rail"] .ui-middle-lane__header:not(:has(.ui-tabstrip, .ui-middle-lane__context, .ui-middle-lane__tools, .ui-middle-lane__reopen)),
+[data-lane-state="rail"] .ui-middle-lane__footnote,
+[data-lane-state="rail"] .ui-middle-lane__footer:not(:has(.ui-middle-lane__actions)) {
+	display: none;
+}
+
+/* A classic scrollbar would take its width off one side of the column. The body still scrolls. */
+[data-lane-state="rail"] .ui-middle-lane__body {
+	scrollbar-width: none;
+}
+
+[data-lane-state="rail"] .ui-middle-lane__body::-webkit-scrollbar {
+	display: none;
+}
+
+[data-lane-state="rail"] :is(.ui-middle-lane__content, .ui-middle-lane__rail) {
+	align-items: center;
+}
+
+[data-lane-state="rail"] .ui-middle-lane__body[data-has-rail="true"] > .ui-middle-lane__content {
+	display: none;
+}
+
+[data-lane-state="rail"] .ui-middle-lane__rail {
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+/* The row stood on its end: the primary on top, and the toggle in the corner it holds when open. */
+[data-lane-state="rail"] .ui-middle-lane__actions {
+	flex-direction: column-reverse;
+	reading-flow: flex-visual;
+	gap: var(--space-2);
+	padding-inline: 0;
+}
+
+[data-lane-state="rail"] .ui-middle-lane__actions > :is(.ui-middle-lane__primary, .ui-middle-lane__secondary) {
+	margin: 0;
+}
+
+/* The toggle's divider sits closed from the first byte, before the script names the state on it. */
+[data-lane-state="rail"] .ui-middle-lane .ui-lane-collapse.ui-lane-collapse .shell-toggle__bar {
+	transform: translateX(0);
+}
+
+[data-lane-state="rail"] .ui-lane-row__target {
+	justify-content: center;
+	inline-size: var(--shell-lane-action);
+	padding: 0;
+}
+
+[data-lane-state="rail"] .ui-lane-row__actions {
+	display: none;
+}
+/* #endregion */
+
+/* #region Folded words */
+[data-lane-state="rail"] :is(.ui-middle-lane .ui-tabstrip__label, .ui-lane-row__text),
+[data-lane-state="open"] .ui-middle-lane[data-many-tabs] .ui-tabstrip__tab:not([data-active="true"]) .ui-tabstrip__label,
+[data-lane-state="compact"] :is(.ui-middle-lane .ui-tabstrip__label, .ui-lane-row__subtitle),
+[data-lane-state="compact"] .ui-middle-lane__words:has(+ .ui-middle-lane__words--short) {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* The collapsed strip's own dropdown spells its tab out: it is one control, not a row of glyphs. */
+[data-lane-state="rail"] .ui-middle-lane .ui-tabstrip__short {
+	display: none;
+}
+
+/* Unseen work is a dot where there is no room for its number (§D.1). */
+:is([data-lane-state="rail"], [data-lane-state="compact"]) .ui-lane-row__count {
+	min-inline-size: 0;
+	inline-size: 6px;
+	block-size: 6px;
+	padding: 0;
+	font-size: 0;
+}
+
+[data-lane-state="rail"] :is(.ui-lane-row__count, .ui-lane-row__dot) {
+	position: absolute;
+	inset-block-start: var(--space-1);
+	inset-inline-end: var(--space-1);
+}
+/* #endregion */
+
+/* #region Footer pill → circle, under 200px of lane */
+@container ui-middle-lane (max-width: 195px) {
+	.ui-middle-lane__primary .ui-button.ui-middle-lane__action {
+		gap: 0;
+		inline-size: var(--shell-lane-action);
+		padding-inline: 0;
+	}
+
+	.ui-middle-lane__primary .ui-middle-lane__words {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.ui-middle-lane__primary .ui-middle-lane__words.ui-middle-lane__words--short {
+		display: none;
+	}
+}
+
+/* A full footer at the narrow end of the open band has room for the short word, not the long one. */
+@container ui-middle-lane (min-width: 196px) and (max-width: 271px) {
+	.ui-middle-lane__actions:has(.ui-middle-lane__secondary):has(.ui-middle-lane__settings) .ui-middle-lane__words:has(+ .ui-middle-lane__words--short) {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		clip-path: inset(50%);
+	}
+
+	.ui-middle-lane__actions:has(.ui-middle-lane__secondary):has(.ui-middle-lane__settings) .ui-middle-lane__words--short {
+		display: block;
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+	.ui-middle-lane__body[aria-busy="true"],
+	.ui-lane-row {
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] :is(.ui-middle-lane__body[aria-busy="true"], .ui-lane-row) {
+	transition: none;
+}
+/* #endregion */

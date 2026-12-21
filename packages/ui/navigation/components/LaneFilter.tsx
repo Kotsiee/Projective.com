@@ -15,7 +15,8 @@ import { LaneIconButton } from "./LaneChrome.tsx";
  * {@link LaneFilterSortSpec} row), filled with {@link LaneFilterIcons} (icon-only multi-select),
  * {@link LaneFilterChoices} (worded multi- or single-select) and `LaneFilterCombo` (the tag selector
  * for teams and workspaces). Every change applies live; no facet draws a count (§D.1 — the trigger's
- * dot says the list is narrowed, its accessible name says by how many).
+ * dot says the list is narrowed, its accessible name says by how many). In a compact or closed lane the
+ * trigger draws that number in place of the dot, since the lane has folded its chips away there.
  */
 
 const SHELL_AVOID: readonly BoundarySource[] = [".ui-app-shell__sidebar"];
@@ -40,7 +41,10 @@ export interface LaneFilterSortSpec<T extends string = string> {
 export interface LaneFilterPopoverProps<S extends string = string> {
 	/** Open state, shared with the consumer so it can close the panel after a navigation. */
 	open: Signal<boolean>;
-	/** How many filters narrow the list: the trigger's dot and accessible name, never a drawn number. */
+	/**
+	 * How many filters narrow the list, the lane's quick chips included: the trigger's dot and accessible
+	 * name, and its drawn number in a compact or closed lane.
+	 */
 	active: number;
 	/** The trigger's glyph, supplied by the consumer so the package carries no icon set. */
 	icon: VNode;
@@ -81,6 +85,7 @@ export function LaneFilterPopover<S extends string = string>(
 					tooltip={title}
 					active={narrowed}
 					dot={narrowed}
+					count={props.active}
 					ariaHasPopup="dialog"
 					ariaExpanded={api.expanded}
 					ariaControls={api.panelId}

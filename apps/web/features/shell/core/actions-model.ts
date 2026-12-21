@@ -1,8 +1,16 @@
 import type { UserContext } from "@projective/types/auth";
 import { consoleHref } from "@projective/types/catalogue";
 import type { IconName } from "./nav-icon-names.ts";
+import { isSeller } from "@web/features/catalogue/core/catalogue-model.ts";
 import { canUseTeams, isRestrictedHref } from "./restricted-surfaces.ts";
 import { canCreateBusiness } from "./account-facts.ts";
+import {
+	BUSINESS_CREATE_HREF,
+	type CreateRequest,
+	createRequestOf,
+	PROJECT_CREATE_HREF,
+	TEAM_CREATE_HREF,
+} from "./create-request.ts";
 
 /**
  * actions-model — the header utility tray's data model: the context-aware **Create** menu and the
@@ -14,12 +22,12 @@ import { canCreateBusiness } from "./account-facts.ts";
 // #region Create menu
 /**
  * Where "create a project" leads from the chrome: `/projects?create=1`, the project Quick-Init modal
- * on the feed, rather than a create ROUTE. The lane island opens the modal from this parameter and
- * strips it. There is no `/projects/new` — the segment would fall into `[projectSlug]`, resolve
- * nothing, and render "not found". The Create menu's first entry and the BottomNav's Create
- * (`BOTTOM_NAV_CREATE_HREF`) are both this one value.
+ * on the feed, rather than a create ROUTE. A plain press never goes there: the global create host
+ * opens the modal over the current page (Decision #788). There is no `/projects/new` — the segment
+ * would fall into `[projectSlug]`, resolve nothing, and render "not found". The Create menu's first
+ * entry and the BottomNav's Create (`BOTTOM_NAV_CREATE_HREF`) are both this one value.
  */
-export const PROJECT_CREATE_HREF = "/projects?create=1";
+export { PROJECT_CREATE_HREF };
 
 /** A quick-create option in the header Create dropdown. */
 export interface CreateOption {
@@ -58,10 +66,10 @@ export function createMenuOptions(context: UserContext): CreateOption[] {
 	const options: Array<CreateOption | null> = [
 		{ key: "project", label: "Create Project", href: PROJECT_CREATE_HREF, icon: "projects" },
 		canUseTeams(context) && contextType !== "enterprise"
-			? { key: "team", label: "Create Team", href: "/teams/create", icon: "teams" }
+			? { key: "team", label: "Create Team", href: TEAM_CREATE_HREF, icon: "teams" }
 			: null,
 		canCreateBusiness(context)
-			? { key: "business", label: "Create Business", href: "/businesses/create", icon: "business" }
+			? { key: "business", label: "Create Business", href: BUSINESS_CREATE_HREF, icon: "business" }
 			: null,
 		// The seller console with its Quick-Init modal open on the kind — the same deep link the
 		// catalogue lane's New listing menu builds. There is no `/services/new` or `/products/new`.
@@ -85,6 +93,20 @@ export function createMenuOptions(context: UserContext): CreateOption[] {
 	return options.filter((o): o is CreateOption =>
 		o !== null && !(context.restricted && isRestrictedHref(o.href))
 	);
+}
+
+/**
+ * Whether the acting context is offered this create at all. The global create host leaves any other
+ * link alone and opens nothing for any other arrival, so the page itself answers. A project, a team and
+ * a business follow the Create menu; a listing follows the catalogue's own rule for who sells
+ * ({@link isSeller}), which also covers someone acting as a team. A named team's catalogue is offered
+ * by its own console, which has already checked that the member may list there.
+ */
+export function createOffered(context: UserContext, request: CreateRequest): boolean {
+	if (request.entity === "listing") {
+		return !context.restricted && (request.team !== undefined || isSeller(context));
+	}
+	return createMenuOptions(context).some((o) => createRequestOf(o.href)?.entity === request.entity);
 }
 // #endregion
 

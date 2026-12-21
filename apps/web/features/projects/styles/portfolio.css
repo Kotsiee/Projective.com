@@ -149,7 +149,7 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas:
-		"link   link"
+		"link   more"
 		"status burn";
 	align-items: center;
 	gap: var(--space-2) var(--space-4);
@@ -256,6 +256,11 @@
 	white-space: nowrap;
 }
 
+.prj-port__more {
+	grid-area: more;
+	justify-self: end;
+}
+
 .prj-port__none {
 	margin: 0;
 	font-size: var(--text-md);
@@ -269,8 +274,8 @@
 
 @container prj-port (min-width: 640px) {
 	.prj-port__row {
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 14rem);
-		grid-template-areas: "link status burn";
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 14rem) auto;
+		grid-template-areas: "link status burn more";
 	}
 
 	.prj-port__burn {

@@ -108,6 +108,13 @@ test("withRead: a marked conversation loses its dot; others keep theirs", () => 
 	assertEquals(withRead(ROW, { "dm-theo": true }).unread, true);
 	assertEquals(withRead(ROW, {}), ROW, "an unmarked row is the same object");
 });
+
+test("withRead: a row marked from a list is unread again once something newer arrives", () => {
+	const row = { ...ROW, updatedAt: "2026-11-16T10:00:00Z" };
+	const marks = { "dm-mara": row.updatedAt };
+	assertEquals(withRead(row, marks).unread, false);
+	assertEquals(withRead({ ...row, updatedAt: "2026-11-16T10:05:00Z" }, marks).unread, true);
+});
 // #endregion
 
 // #region markConversationSeen

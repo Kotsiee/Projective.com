@@ -8,6 +8,7 @@ import { buildStubCard, resetWriteStore, setupPatchFrom, writeOwnerOf } from "./
 import type { ReadActor } from "../read-actor.ts";
 import {
 	type CommitTicket,
+	CreateProjectSchema,
 	messageDeltaText,
 	MessagePageSchema,
 	normalizeMessageDelta,
@@ -249,6 +250,43 @@ test("a saved configuration survives the next setup read and re-derives the ladd
 	// `publish` is a ladder row, so returning to draft must LOWER the percentage. An echoed payload
 	// would have reported the old figure and the bar would disagree with the project.
 	assert(reread.data!.setup.completeness < 100);
+});
+
+test("a Task's Budget moves its stage's price, the figure escrow charges (#783)", async () => {
+	resetWriteStore();
+	const created = await ProjectBackendService.create(
+		CreateProjectSchema.parse({
+			title: "One poster",
+			format: "one_off",
+			hasStages: false,
+			currency: "GBP",
+			baselineAmountCents: 1_000_00,
+		}),
+		ALICE,
+	);
+	assert(created.ok && created.data, created.message);
+	const slug = created.data.slug;
+	const read = async () => (await ProjectBackendService.setup(slug, ALICE)).data!.setup;
+	const before = await read();
+	assertEquals(before.structure, "single_task");
+	assertEquals(before.stages.map((s) => s.unitPriceCents), [1_000_00]);
+
+	// As the form sends it: the new Budget beside its own copy of the stage, still at the old price.
+	const save = async (amountCents: number | null) => {
+		const saved = await ProjectBackendService.updateProject(slug, {
+			budget: { amountCents },
+			stages: [{ id: before.stages[0].id, unitPriceCents: 1_000_00 }],
+			expectedUpdatedAt: (await read()).updatedAt,
+		}, ALICE);
+		assert(saved.ok, saved.message);
+		return await read();
+	};
+	const repriced = await save(2_500_00);
+	assertEquals(repriced.budget.amountCents, 2_500_00);
+	assertEquals(repriced.stages.map((s) => s.unitPriceCents), [2_500_00]);
+
+	// Emptied, it is unpriced in both places, so nothing is left to charge.
+	assertEquals((await save(null)).stages.map((s) => s.unitPriceCents), [null]);
 });
 
 test("a save made from a stale copy is refused with the current version, never merged (ST1)", async () => {

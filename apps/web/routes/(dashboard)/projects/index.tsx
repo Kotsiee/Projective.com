@@ -11,8 +11,9 @@ import ProposalList from "@features/proposals/islands/ProposalList.island.tsx";
  * `/projects` — the portfolio index, and the place every bounced engagement URL lands.
  *
  * Thin route: the handler resolves the active workspace's projects through `resolvePortfolio` (the
- * same `ProjectBackendService.list` read the lane beside it paints from) and the status filter from
- * `?status=`; {@link ProjectPortfolio} renders the filter and the list, each row with its own stage burn. An
+ * same `ProjectBackendService.list` read the lane beside it paints from), the status filter from
+ * `?status=` and the order from `?order=`; {@link ProjectPortfolio} renders the filter and the list, each
+ * row with its own stage burn. An
  * empty workspace gets one action — Create a project — which opens the Quick-Init modal the lane hosts.
  *
  * Below the list, {@link ProposalList} — the proposals the viewer has sent, each pending one with
@@ -39,6 +40,8 @@ export default define.page<typeof handler>(function ProjectsPage({ data }) {
 			<ProjectPortfolio
 				items={data.items}
 				filter={data.filter}
+				order={data.order}
+				canOfferServices={data.canOfferServices}
 				contextLabel={data.contextLabel}
 				loadError={data.loadError}
 				retryHref={data.retryHref}

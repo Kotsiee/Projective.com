@@ -325,7 +325,9 @@ export const CreateProjectSchema = z.object({
 	 */
 	currency: z.string().trim().length(3, "Choose a currency.").toUpperCase(),
 	/** The one baseline figure, in MINOR units of `currency`. `null` = not priced yet. */
-	baselineAmountCents: z.number().int().min(0).nullable().default(null),
+	baselineAmountCents: z.number().int().min(0, "Enter a price of 0 or more.").nullable().default(
+		null,
+	),
 	/**
 	 * The seller's `@handle` when the modal was opened from their profile. Once the draft exists the
 	 * service invites them through the same `hire` path the profile's Add-to-project flow uses.

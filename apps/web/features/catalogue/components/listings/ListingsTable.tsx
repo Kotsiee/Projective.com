@@ -5,8 +5,7 @@ import type { Severity } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { LocalKeys } from "@web/utils/storage-keys.ts";
 import { listingHref, statusMeta } from "../../core/catalogue-model.ts";
-import type { ListingAction } from "../../core/console-actions.ts";
-import { listingMenu } from "../../core/listing-menu.ts";
+import { listingMenu, type ListingMenuActions } from "../../core/listing-menu.ts";
 import { displayZoom, listRowHeight } from "../../core/view-state.ts";
 import type {
 	CatalogueSort,
@@ -28,8 +27,8 @@ export interface ListingsTableProps {
 	selection: Signal<ReadonlySet<string>>;
 	selectionAnchor: Signal<string | null>;
 	onSort: (key: CatalogueSort) => void;
-	/** The canvas's `requestAction`, which confirms Archive and Delete before running them. */
-	onAction: (action: ListingAction, listing: ListingSummary) => void;
+	/** What each row's menu runs; Archive and Delete confirm first. */
+	menu: ListingMenuActions;
 	onReachEnd?: () => void;
 	/** A next page is in flight: placeholder rows after the last row. */
 	loading?: boolean;
@@ -167,7 +166,7 @@ export function ListingsTable(props: ListingsTableProps): JSX.Element {
 			selection={props.selection}
 			selectionAnchor={props.selectionAnchor}
 			rowHref={(l) => listingHref(l.id, props.team)}
-			rowActions={(l) => listingMenu(l, props.onAction, listingHref(l.id, props.team))}
+			rowActions={(l) => listingMenu(l, props.menu, listingHref(l.id, props.team))}
 			rowHeight={ROW_HEIGHT}
 			thumbnailMinRowHeight={0}
 			onReachEnd={props.onReachEnd}

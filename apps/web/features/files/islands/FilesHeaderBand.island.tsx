@@ -15,6 +15,7 @@ import { FilesFilterPanel } from "../components/FilesFilterPanel.tsx";
 import { NodeMark } from "../components/file-hub-glyphs.tsx";
 import { detailsShown, toggleDetailsPanel } from "../core/details-panel.ts";
 import { nodePath, rootChildren } from "../core/asset-model.ts";
+import { FILE_SORTS } from "../core/file-menu.ts";
 import {
 	commitFiles,
 	facetCount,
@@ -92,14 +93,6 @@ export interface FilesHeaderBandProps {
 // #endregion
 
 // #region Vocabulary
-const SORT_OPTIONS: readonly { value: FileSortKey; label: string }[] = [
-	{ value: "name", label: "Name" },
-	{ value: "date", label: "Date added" },
-	{ value: "size", label: "Size" },
-	{ value: "type", label: "Type" },
-	{ value: "sender", label: "Added by" },
-];
-
 const SEARCH_DEBOUNCE_MS = 200;
 
 const SEARCH_LABEL = "Search files in this folder";
@@ -366,7 +359,7 @@ export default function FilesHeaderBand(props: FilesHeaderBandProps): JSX.Elemen
 
 					<span class="fh-headerband__sort">
 						<SortControl
-							options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+							options={FILE_SORTS.map((o) => ({ value: o.value, label: o.label }))}
 							value={sortKey.value}
 							direction={sortDir.value}
 							size="sm"

@@ -4,7 +4,7 @@ import { AllRolesIcon, OwnerRoleIcon, WorkerRoleIcon } from "./glyphs.tsx";
 import type { ProjectInvolvement } from "../types/projects-types.ts";
 
 /**
- * RoleToggle — the ownership (involvement) switch at the head of the lane. It splits the acting user's
+ * RoleToggle — the ownership (involvement) switch among the lane's quick filters. It splits the acting user's
  * engagements along the authority axis, orthogonal to the Projects/Services tab:
  *
  *  - **All**      — no narrowing (the resting default).
@@ -19,22 +19,27 @@ import type { ProjectInvolvement } from "../types/projects-types.ts";
  * floating `@projective/ui` {@link Tooltip} + `aria-label` (never a native `title`). Token-only + BEM.
  */
 
-const SEGMENTS: readonly { value: ProjectInvolvement; label: string; tip: string; icon: VNode }[] =
-	[
-		{ value: "all", label: "All", tip: "Every engagement", icon: AllRolesIcon },
-		{
-			value: "owner",
-			label: "Owner",
-			tip: "Projects you own, commission, or administer",
-			icon: OwnerRoleIcon,
-		},
-		{
-			value: "worker",
-			label: "Working",
-			tip: "Projects you contribute work to",
-			icon: WorkerRoleIcon,
-		},
-	];
+/** The switch's options; the Filter popover repeats them where the lane folds the switch away. */
+export const INVOLVEMENT_OPTIONS: readonly {
+	value: ProjectInvolvement;
+	label: string;
+	tip: string;
+	icon: VNode;
+}[] = [
+	{ value: "all", label: "All", tip: "Every engagement", icon: AllRolesIcon },
+	{
+		value: "owner",
+		label: "Owner",
+		tip: "Projects you own, commission, or administer",
+		icon: OwnerRoleIcon,
+	},
+	{
+		value: "worker",
+		label: "Working",
+		tip: "Projects you contribute work to",
+		icon: WorkerRoleIcon,
+	},
+];
 
 export interface RoleToggleProps {
 	value: ProjectInvolvement;
@@ -44,7 +49,7 @@ export interface RoleToggleProps {
 export function RoleToggle({ value, onSelect }: RoleToggleProps): JSX.Element {
 	return (
 		<div class="proj-roletoggle" role="radiogroup" aria-label="Your involvement">
-			{SEGMENTS.map((seg) => {
+			{INVOLVEMENT_OPTIONS.map((seg) => {
 				const selected = value === seg.value;
 				return (
 					<Tooltip key={seg.value} content={seg.tip} placement="bottom">

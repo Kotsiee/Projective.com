@@ -49,8 +49,11 @@ project, wherever the client starts from (Decision #117). Its fields:
 
 - **Title** — required; trimmed, 3–160 characters (§4 Basics).
 - **Type** — Task · One-off · Pipeline (`ProjectTypeChoice`, labels `PROJECT_TYPE_LABEL`, hints
-  `PROJECT_TYPE_HINT` behind the field's "?"; §2). A `SelectButton` on the single screen; the
-  profile's stepped flow keeps its glyph cards (Decision #404).
+  `PROJECT_TYPE_HINT`; §2), labelled **Delivery model**. One control everywhere, `DeliveryModelField`
+  (`apps/web/components/`, Decision #788): a radio group of cards, each a glyph, the name and one line
+  saying what it commits the client to, with an overview and a help link behind the "?". Basics on
+  `/details` and the New listing modal and editor use the same control. The profile's stepped flow
+  draws the same cards as buttons, because a press moves on to the next screen (Decision #404).
 - **Personal project** — a checkbox (hint behind "?") for any adult creator not opened from a
   profile; a restricted account's project is always personal (Decision #208).
 - **Currency** — required, a `CurrencySelect` over `DISPLAY_CURRENCIES` (the set the workspace's
@@ -73,8 +76,11 @@ The modal collects no description (Decision #404, PRODUCT_SPEC §Quick-Init's fo
 payload sends `description: ""` and the brief is written in the workspace. Create project is the
 tier-2 `structural` fill.
 
-**Pacing** is a prop, never a second modal (Decision #118): `flow: "single"` on the `/projects` lane,
-whose create menu has already settled the type (the selector can still change it), and
+The modal is mounted once, by the shell's `CreateHost` (`DESIGN_SYSTEM.md` §D.15, Decision #788), and
+opens over whichever page the client is on.
+
+**Pacing** is a prop, never a second modal (Decision #118): `flow: "single"` everywhere but a profile
+(the `/projects` lane's create menu settles the type first, and the selector can still change it), and
 `flow: "stepped"` on a profile, where the type gets its own neutral first screen and the details
 follow.
 
@@ -98,7 +104,7 @@ anchors `psu-<key>`), so the form and its side nav cannot disagree. In render or
 
 | Section (`SetupSectionKey`) | Rendered when | Collects |
 | :-- | :-- | :-- |
-| `basics` — Basics | always | Project name · Project type (Task · One-off · Pipeline) · Session kind, only on an existing session engagement |
+| `basics` — Basics | always | Project name · Delivery model (Task · One-off · Pipeline) · Session kind, only on an existing session engagement |
 | `description` — Description | always | The rich-text brief |
 | `details` — Details | a **flat** engagement — stage-less but not role-staffed (the legacy `single_stage` shape) | The root stage's terms, asked flat (`pricedStages` collects the root stage only) |
 | `budget` — Budget | `pricedAtProjectLevel(structure)` — only `single_task`, the one shape with no stage to carry a price | Budget type and amount |
@@ -373,6 +379,13 @@ the owner's profile.
 | Budget type | `ProjectBudgetSchema.budgetType` | `budget_type` | `fixed_price \| hourly_cap` |
 | Amount | `ProjectBudgetSchema.amountCents` | `budget_amount_cents` | Minor units, `CHECK (>= 0)`; `NULL` is "not priced yet", a different fact from zero. Frozen once anybody is onboarded (`projectPriceLocked`) |
 
+The Budget is also what escrow charges. The money doors read the stage's price
+(`projects.fn_ticket_stage_price`), so every save that carries a price or a type, and every publish,
+writes the Budget to the Task's one stage as `unit_price_cents`, in the same transaction
+(`taskStagePriceCents`, Decision #783). An emptied Budget empties the stage's price. Two Tasks keep
+their stage's price: one with somebody onboarded, whose price is frozen, and one bought from a service
+with no Budget of its own.
+
 On every other shape the Budget section does not render and the project amount is not typed: a
 one-off's is **derived** as the sum of its milestone fees on every fold (`rolledUpBudget`), and a
 pipeline's is left alone because its stage prices are per-ticket rates.
@@ -519,7 +532,14 @@ Preview toggle.
 - **Publish** — the draft is created at `status = 'draft'`; publication is
   `projects.set_project_status(…, 'active')`, which needs a non-blank title and **≥ 1 stage** — which
   §2.4's root stage provides for every project the shipped path creates. What publishing commits the
-  owner to is stated beforehand from `PUBLISH_LOCK_NOTICES`.
+  owner to is stated beforehand from `PUBLISH_LOCK_NOTICES`. The button always opens `PublishDialog`
+  (Decision #781): while a required row is open it is the checklist (`core/publish-checklist.ts`, the
+  ladder minus Publish plus the custom contract's own steps), each open row going to its field, and
+  otherwise the confirmation. `pendingSections` gives the section nav its marks from the same list.
+- **The live preview** — `SetupLivePanel` draws `core/project-preview-model.ts`, which reads its
+  figures from `core/escrow-preview-model.ts`. The total, the commission aid and the processing note are
+  `SetupFees`, at the foot of the section that prices the project; the itemised sum is in
+  `ContractPreviewDialog` (Decision #781).
 
 ---
 
@@ -729,8 +749,9 @@ deadline (soonest future ticket due date or stage file due date).
 
 ## 8. Where creation happens
 
-Creation happens in the Quick-Init modal (§1.1), opened from the `/projects` lane's create menu or a
-seller's `/[handle]` profile. The only other way a project is born is from a Pipeline listing's "Add
+Creation happens in the Quick-Init modal (§1.1), which opens over any page: from the header's Create
+menu, the `/projects` lane, a board ticket, a business's Projects or a seller's `/[handle]` profile
+(Decision #788). The only other way a project is born is from a Pipeline listing's "Add
 to Projects" (§2.5). `/projects/create` under `routes/(dashboard)/` is a retired `308 →
 /projects` shim with no page; it must stay a **static** sibling of `[projectSlug]` so `create` is
 never captured as a project slug. See [`../architecture/ROUTING.md`](../architecture/ROUTING.md).

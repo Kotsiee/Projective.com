@@ -161,7 +161,11 @@ export {
 } from "./islands/RadioButton.tsx";
 export { InputSwitch, ToggleSwitch, type ToggleSwitchProps } from "./islands/ToggleSwitch.tsx";
 export { ToggleButton, type ToggleButtonProps } from "./islands/ToggleButton.tsx";
-export { SelectButton, type SelectButtonProps } from "./islands/SelectButton.tsx";
+export {
+	SelectButton,
+	type SelectButtonOption,
+	type SelectButtonProps,
+} from "./islands/SelectButton.tsx";
 /**
  * Seven circular weekday letters, ordered from a locale's first day, for "repeats on…" choices; the
  * value is weekday numbers (0 = Sunday), never positions.
@@ -359,5 +363,11 @@ export {
 // #region Status marks (the §A.5 icon channel — a state never rides on hue alone)
 export { AlertMark, BusyMark, CheckMark, FieldMark, GateMark } from "./components/field-marks.tsx";
 export { SelectionCheck, type SelectionCheckProps } from "./components/SelectionCheck.tsx";
+export {
+	ChoiceCardBody,
+	type ChoiceCardBodyProps,
+	ChoiceCardGrid,
+	type ChoiceCardGridProps,
+} from "./components/ChoiceCard.tsx";
 export { statusMark } from "./core/field.ts";
 // #endregion

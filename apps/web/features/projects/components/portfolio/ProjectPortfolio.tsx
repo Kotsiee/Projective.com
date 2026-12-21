@@ -2,20 +2,17 @@ import type { ComponentChildren, JSX } from "preact";
 import { EmptyState } from "@projective/ui/utils";
 import { Icon } from "@projective/ui/icons";
 import type { ProjectSummary } from "@projective/types/projects";
+import PortfolioList from "../../islands/PortfolioList.island.tsx";
 import PortfolioStyleAnchor from "../../islands/PortfolioStyleAnchor.island.tsx";
 import {
 	countByFilter,
 	filterPortfolio,
-	FORMAT_LABEL,
-	meterSegments,
+	orderPortfolio,
 	PORTFOLIO_FILTER_LABEL,
 	PORTFOLIO_FILTERS,
 	type PortfolioFilter,
 	portfolioHref,
-	ROLE_LABEL,
-	type StageBurn,
-	stageBurnOf,
-	statusLabelFor,
+	type PortfolioOrder,
 } from "../../core/portfolio-model.ts";
 
 /**
@@ -24,10 +21,10 @@ import {
  * sum of stages across unrelated engagements answers no question a reader acts on, and it pushed the
  * list below the fold.
  *
- * A SERVER component, and every control on it is a link. The status filter re-addresses the page
- * (`?status=`), so the server-rendered list it drives is re-rendered by the server — a control that
- * filtered this DOM from an island would be filtering markup it did not render (§3 gate 11), and a
- * filtered view a reader cannot link to is a view they cannot come back to.
+ * A SERVER component. The status filter and the order re-address the page (`?status=`, `?order=`), so
+ * the list they drive is re-rendered by the server, and a filtered view a reader cannot link to is a
+ * view they cannot come back to. The rows are an island, {@link PortfolioList}, only because each has a
+ * menu; it draws them exactly as they are handed over.
  *
  * Layout follows the anti-card rules: the summary is unboxed type on the page's ground, the list is
  * hairline-separated rows (no card per project, no container around the list), metadata is one
@@ -40,6 +37,9 @@ import {
 export interface ProjectPortfolioProps {
 	items: readonly ProjectSummary[];
 	filter: PortfolioFilter;
+	order: PortfolioOrder;
+	/** Whether the reader sells services (the empty-area menu's New service). */
+	canOfferServices: boolean;
 	contextLabel: string;
 	/**
 	 * Sections that follow the list on the same ground — the viewer's sent proposals
@@ -58,7 +58,8 @@ export interface ProjectPortfolioProps {
 }
 
 export function ProjectPortfolio(
-	{ items, filter, contextLabel, children, loadError, retryHref }: ProjectPortfolioProps,
+	{ items, filter, order, canOfferServices, contextLabel, children, loadError, retryHref }:
+		ProjectPortfolioProps,
 ): JSX.Element {
 	if (items.length === 0 && loadError) {
 		return (
@@ -107,13 +108,19 @@ export function ProjectPortfolio(
 						</a>
 					}
 				/>
+				<PortfolioList
+					items={[]}
+					filter={filter}
+					order={order}
+					canOfferServices={canOfferServices}
+				/>
 				{children}
 			</div>
 		);
 	}
 
 	const counts = countByFilter(items);
-	const visible = filterPortfolio(items, filter);
+	const visible = orderPortfolio(filterPortfolio(items, filter), order);
 
 	return (
 		<div class="prj-port">
@@ -136,7 +143,7 @@ export function ProjectPortfolio(
 					<a
 						key={f}
 						class="prj-port__filter"
-						href={portfolioHref(f)}
+						href={portfolioHref(f, order)}
 						aria-current={f === filter ? "page" : undefined}
 					>
 						<span>{PORTFOLIO_FILTER_LABEL[f]}</span>
@@ -145,90 +152,20 @@ export function ProjectPortfolio(
 				))}
 			</nav>
 
-			{visible.length === 0
-				? (
-					<p class="prj-port__none">
-						No {PORTFOLIO_FILTER_LABEL[filter].toLowerCase()} projects.{" "}
-						<a class="prj-port__inline" href={portfolioHref("all")}>Show all</a>
-					</p>
-				)
-				: (
-					<ul class="prj-port__list" aria-label={`${PORTFOLIO_FILTER_LABEL[filter]} projects`}>
-						{visible.map((item) => <PortfolioRow key={item.id} item={item} />)}
-					</ul>
-				)}
+			{visible.length === 0 && (
+				<p class="prj-port__none">
+					No {PORTFOLIO_FILTER_LABEL[filter].toLowerCase()} projects.{" "}
+					<a class="prj-port__inline" href={portfolioHref("all", order)}>Show all</a>
+				</p>
+			)}
+			<PortfolioList
+				items={visible}
+				filter={filter}
+				order={order}
+				canOfferServices={canOfferServices}
+			/>
 
 			{children}
 		</div>
 	);
 }
-
-// #region Row
-/** One project: the title as the row's link, a meta line, its lifecycle status and its stage burn. */
-function PortfolioRow({ item }: { item: ProjectSummary }): JSX.Element {
-	const burn = stageBurnOf(item);
-	const meta = [FORMAT_LABEL[item.format], ROLE_LABEL[item.viewerRole], item.scopeLabel];
-	if (item.counterparty) meta.push(item.counterparty.name);
-	if (item.budgetLabel) meta.push(item.budgetLabel);
-
-	return (
-		<li class="prj-port__row" data-status={item.status}>
-			<a class="prj-port__link" href={`/projects/${item.slug}`}>
-				<span class="prj-port__name">{item.title}</span>
-				<span class="prj-port__rowmeta">{meta.join(" · ")}</span>
-			</a>
-
-			<span class="prj-port__status" data-status={item.status}>
-				<span class="prj-port__dot" aria-hidden="true" />
-				{statusLabelFor(item.status, item.personal)}
-			</span>
-
-			<span class="prj-port__burn">
-				{burn
-					? (
-						<>
-							<SegmentMeter burn={burn} />
-							<span class="prj-port__burnnote">
-								<span class="prj-port__num">{burn.completed}</span>/<span class="prj-port__num">
-									{burn.total}
-								</span>{" "}
-								stages
-							</span>
-						</>
-					)
-					: (
-						<span class="prj-port__burnnote prj-port__burnnote--none">
-							<Icon name="projects" size="xs" aria-hidden />
-							No stages
-						</span>
-					)}
-			</span>
-		</li>
-	);
-}
-// #endregion
-
-// #region Meter
-/**
- * A segmented track meter (§D.8.4): one segment per stage, filled for delivered ones. Discrete
- * segments rather than a width-driven fill, so the geometry is pure markup and needs no inline style
- * and no animated property — and decorative (`aria-hidden`), because the figure beside it is the fact.
- */
-function SegmentMeter({ burn }: { burn: StageBurn }): JSX.Element {
-	const { filled, total } = meterSegments(burn, 12);
-	return (
-		<span class="prj-port__meter" aria-hidden="true">
-			{Array.from(
-				{ length: total },
-				(_, i) => (
-					<span
-						key={i}
-						class="prj-port__seg"
-						data-done={i < filled ? "true" : undefined}
-					/>
-				),
-			)}
-		</span>
-	);
-}
-// #endregion

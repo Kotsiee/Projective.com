@@ -104,7 +104,7 @@ export function RosterSkeleton(props: RosterSkeletonProps): JSX.Element {
 				hrefFor={() => ""}
 				label={label}
 				loading
-				onAction={() => {}}
+				menu={{ run: () => {} }}
 			/>
 		);
 	}

@@ -7,7 +7,6 @@ import {
 	escrowPreviewOf,
 	fundingLine,
 	stageMoney,
-	visibilityLabel,
 } from "./escrow-preview-model.ts";
 import { test } from "@projective/testing";
 
@@ -211,6 +210,7 @@ test("a Task previews its one root stage", () => {
 	const preview = escrowPreviewOf(setupOf({
 		format: "one_off",
 		structure: "single_task",
+		budget: { budgetType: "fixed_price", amountCents: 50_000, currency: "GBP" },
 		stages: [stage("root", { unitPriceCents: 50_000 }), stage("leftover", { unitPriceCents: 9 })],
 	}));
 	assertEquals(preview.typeLabel, "Task");
@@ -221,13 +221,37 @@ test("a Task previews its one root stage", () => {
 });
 
 test("visibility reads the intent on a draft and the live row once published", () => {
-	const draft = escrowPreviewOf(setupOf());
-	assertEquals(
-		visibilityLabel(draft.visibility),
-		"Unlisted draft · Public on Explore once published",
-	);
+	assertEquals(escrowPreviewOf(setupOf()).visibility, { draft: true, target: "public" });
 	const live = escrowPreviewOf(
-		setupOf({ status: "open" as ProjectSetup["status"], liveVisibility: "public" }),
+		setupOf({ status: "active", rules: { visibility: "public" } as ProjectSetup["rules"] }),
 	);
-	assertEquals(visibilityLabel(live.visibility), "Public on Explore");
+	assertEquals(live.visibility, { draft: false, target: "unlisted" });
+});
+
+test("a Task is priced by its Budget, not by the price its root stage was created with (#781)", () => {
+	const task = (amountCents: number | null) =>
+		escrowPreviewOf(setupOf({
+			format: "one_off",
+			structure: "single_task",
+			budget: { budgetType: "fixed_price", amountCents, currency: "GBP" },
+			stages: [stage("1", { unitPriceCents: 50_000 })],
+		}));
+	assertEquals([task(80_000).totalCents, task(80_000).stages.length], [82_800, 1]);
+	assertEquals([task(null).totalCents, task(null).unpricedCount], [null, 1]);
+	// A bought service can carry its price on the stage alone.
+	const bought = escrowPreviewOf(setupOf({
+		kind: "service",
+		format: "one_off",
+		structure: "single_task",
+		stages: [stage("1", { unitPriceCents: 50_000 })],
+	}));
+	assertEquals(bought.totalCents, 51_750);
+	// A Task whose stage row is missing still has its one deliverable to show.
+	const bare = escrowPreviewOf(setupOf({
+		format: "one_off",
+		structure: "single_task",
+		budget: { budgetType: "fixed_price", amountCents: 80_000, currency: "GBP" },
+		stages: [],
+	}));
+	assertEquals(bare.stages.map((s) => [s.position, s.buyerCents]), [[1, 82_800]]);
 });

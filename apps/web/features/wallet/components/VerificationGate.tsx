@@ -7,14 +7,14 @@ import { isElsewhere } from "../core/wallet-model.ts";
  * a solid `--warning` dot when the next step is the reader's, a hollow `--text-secondary` ring while
  * the check is in review (hue AND fill, so the two survive the colour-blind overlays) — and, where the
  * server names somewhere to take it, a text link to that step (Settings → Verification & payouts,
- * where both the identity check and the Stripe payout account live). Not an Alert: the lane and the
- * sheet are dense, the gate is a standing condition rather than an event, and §B.6 asks for status as
+ * where both the identity check and the Stripe payout account live). Not an Alert: the sheet is
+ * dense, the gate is a standing condition rather than an event, and §B.6 asks for status as
  * a glyph plus a few words. The pip is decorative; its meaning is spoken through visually hidden
  * text. A check in review has no step, so it gets no link. A payout account is never set up from here:
  * the wallet's Add payment method saves a card to pay IN with.
  *
- * Rendered by the lane on a wide screen and at the top of the sheet on a phone, where the shell removes
- * the lane — the duty moves, it is never drawn twice. Both read `.wlt-gate` (wallet-lane.css).
+ * Rendered at the top of the sheet on every page but the overview, whose Upcoming & pending list opens
+ * with the same sentence and the same link, so it is never drawn twice.
  */
 export function VerificationGate(
 	{ overview, class: className }: { overview: WalletOverview; class?: string },

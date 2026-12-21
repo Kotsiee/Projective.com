@@ -139,7 +139,9 @@ export function applyLedger(
 	if (!stage) return { lines: [], total: null, note: null };
 	const role = stage.roles.find((r) => r.id === roleId) ?? null;
 	const price = role?.price ?? stage.price;
-	const open = role?.openSeats ?? stage.openSeats;
+	const open = !role && stage.unlimitedSeats
+		? "Any number"
+		: `${role?.openSeats ?? stage.openSeats} open`;
 	const lines: LedgerLine[] = [{ key: "stage", label: "Stage", text: stage.name }];
 	if (stage.roles.some((r) => r.id)) {
 		lines.push({ key: "role", label: "Role", text: role?.name ?? "Any open role" });
@@ -150,7 +152,7 @@ export function applyLedger(
 		amount: { minor: toMinorUnits(price.min, currency) ?? 0, currency },
 		isFloor: price.max > price.min,
 	});
-	lines.push({ key: "open", label: "Open seats", text: open === 1 ? "1 open" : `${open} open` });
+	lines.push({ key: "open", label: "Open seats", text: open });
 	if (stage.turnaround) lines.push({ key: "turnaround", label: "Turnaround", text: stage.turnaround });
 	return {
 		lines,

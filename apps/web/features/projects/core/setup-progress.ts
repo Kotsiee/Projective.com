@@ -126,15 +126,20 @@ export function resolveStepTarget(
 			const el = document.querySelector<HTMLElement>(selector);
 			if (el && focusable(el)) return { focus: el, highlight: highlightFor(el) };
 		}
-		const host = section ? document.getElementById(anchorId(section)) : null;
-		if (!host) return null;
-		// A section is not focusable by default; `-1` makes it programmatically focusable without adding
-		// it to the tab order, so a screen reader still lands on the region it was sent to.
-		if (!host.hasAttribute("tabindex")) host.setAttribute("tabindex", "-1");
-		return { focus: host, highlight: host };
+		return section ? sectionTarget(section) : null;
 	} catch {
 		return null;
 	}
+}
+
+/** A whole section as a target, or `null` when this page does not render it. */
+function sectionTarget(section: SetupSectionKey): SetupJumpTarget | null {
+	const host = document.getElementById(anchorId(section));
+	if (!host) return null;
+	// A section is not focusable by default; `-1` makes it programmatically focusable without adding
+	// it to the tab order, so a screen reader still lands on the region it was sent to.
+	if (!host.hasAttribute("tabindex")) host.setAttribute("tabindex", "-1");
+	return { focus: host, highlight: host };
 }
 // #endregion
 
@@ -199,7 +204,15 @@ function centre(el: HTMLElement): void {
  * with an instant jump of its own.
  */
 export function jumpToStep(step: ProjectSetupStep, setup: ProjectSetup): boolean {
-	const target = resolveStepTarget(step, setup);
+	return arriveAt(resolveStepTarget(step, setup));
+}
+
+/** Take the owner to a whole section, for something it asks that is no row of the ladder. */
+export function jumpToSetupSection(section: SetupSectionKey): boolean {
+	return arriveAt(sectionTarget(section));
+}
+
+function arriveAt(target: SetupJumpTarget | null): boolean {
 	if (!target) return false;
 	try {
 		centre(target.highlight);

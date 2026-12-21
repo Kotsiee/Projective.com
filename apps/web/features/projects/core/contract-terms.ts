@@ -14,7 +14,7 @@ import { commissionWords, type EscrowPreview, escrowPreviewOf } from "./escrow-p
 
 /**
  * contract-terms — which agreement an engagement is offered under (Decision #671), as the Contract
- * section, the live panel's footer and the agreement preview all word it.
+ * section, the Publish dialog and the agreement preview all word it.
  *
  * **The preview is a summary, not the agreement.** It is drawn from the configuration in hand (title,
  * stages, prices, funding, the fee, ownership, the NDA, Fair Exit) and names the documents that bind
@@ -28,7 +28,7 @@ import { commissionWords, type EscrowPreview, escrowPreviewOf } from "./escrow-p
  */
 
 // #region Labels
-/** What the panel footer and the preview header call each agreement. */
+/** What the Contract section, the Publish dialog and the preview header call each agreement. */
 export const CONTRACT_LABEL = {
 	platform: "Standard Projective Agreement",
 	custom: "Custom PDF + Escrow Protection",
@@ -54,6 +54,33 @@ export function contractLabelOf(
 /** The one line under the section title: what choosing an agreement is for. */
 export const CONTRACT_LEDE =
 	"Protect both sides with clear deliverables, IP transfer, and Fair Exit escrow rules.";
+// #endregion
+
+// #region Protections
+/** The protections an engagement runs under. */
+export interface Protections {
+	/** The agreement in force: "Standard Projective Agreement", with any additional terms named. */
+	agreement: string;
+	/** One plain sentence each. */
+	lines: string[];
+}
+
+/**
+ * What protects the owner whichever agreement they choose, as the Contract section states it and the
+ * Publish dialog confirms it (Decision #781).
+ */
+export function protectionsOf(setup: ProjectSetup): Protections {
+	const { label, addendum } = contractLabelOf(setup.rules);
+	return {
+		agreement: addendum ? `${label}, with your additional terms` : label,
+		lines: [
+			"Nobody starts a stage until its money is held in escrow.",
+			setup.format === "session"
+				? "Each sitting is held when its slot is confirmed and released after a 24-hour review window."
+				: "If a stage ends early, the money is split by how far the work got. Either side can contest within 48 hours.",
+		],
+	};
+}
 // #endregion
 
 // #region Options
@@ -139,7 +166,7 @@ export function fileSizeLabel(bytes: number | null | undefined): string | null {
  *
  * The setup's `contractDocument` is the server's answer and is only as fresh as the last read; a file
  * picked or uploaded a moment ago is named from the pick until the next save brings the store's answer
- * back. Module-level so the form and the live panel (two hydration roots) name the same file.
+ * back. Module-level so the form and the Publish dialog (two hydration roots) name the same file.
  */
 export const contractFileNames = signal<Record<string, ProjectAttachment>>({});
 

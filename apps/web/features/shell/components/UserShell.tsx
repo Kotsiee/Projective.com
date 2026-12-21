@@ -7,9 +7,9 @@ import {
 	AppShell,
 	BottomNav,
 	MiddleNav,
+	type MiddleNavSplitterProps,
 	PageCanvas,
 	type ShellChrome,
-	type UseSplitterOptions,
 } from "@projective/ui/navigation";
 import ShellSidebar from "@web/features/shell/islands/ShellSidebar.island.tsx";
 import MiddleNavSplitter from "@web/features/shell/islands/MiddleNavSplitter.island.tsx";
@@ -19,6 +19,7 @@ import NavSearchBar from "@web/features/shell/islands/NavSearchBar.island.tsx";
 import UserActions from "@web/features/shell/islands/UserActions.island.tsx";
 import ShareHost from "@web/features/share/islands/ShareHost.island.tsx";
 import SettingsModalHost from "@web/features/settings/islands/SettingsModalHost.island.tsx";
+import CreateHost from "@web/features/shell/islands/CreateHost.island.tsx";
 import MilestoneCelebration from "@web/features/shell/islands/MilestoneCelebration.island.tsx";
 import { bottomNavItems } from "@web/features/shell/core/bottom-nav-model.tsx";
 import type { ContextPanelDockOptions } from "@web/features/shell/core/context-panel-state.ts";
@@ -64,8 +65,10 @@ export interface UserShellProps {
 	 *
 	 * Pass a distinct `storageKey` alongside `initial`, or a viewer who has ever dragged any other
 	 * lane restores that width here and the wider default is silently discarded.
+	 *
+	 * `mode: "fixed-rail"` holds the lane at its 56px icon rail for the whole route (§D.2).
 	 */
-	laneOptions?: Pick<UseSplitterOptions, "initial" | "min" | "max" | "storageKey">;
+	laneOptions?: Pick<MiddleNavSplitterProps, "initial" | "storageKey" | "mode">;
 	/**
 	 * The shared lane's width from the `pj.lane_w` cookie (`ctx.state.laneWidth`), so the lane, its
 	 * density band and the frame seam paint at the reader's own width in the first byte; `null` lets
@@ -291,6 +294,8 @@ export function UserShell(
 			<ShareHost authed />
 			{/* The contextual Settings modal: owns `?settings=` and every gear's `openSettings()` (Decision #150). */}
 			<SettingsModalHost context={context} />
+			{/* Every create modal, opened over the current page by any create link or `openCreateModal()` (Decision #788). */}
+			<CreateHost context={context} />
 			{focus ? null : <MilestoneCelebration />}
 		</>
 	);

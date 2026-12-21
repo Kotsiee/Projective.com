@@ -330,13 +330,17 @@ roving-focus grid such as `PermissionMatrix`.
 
 - `heading` `1 | 2 | 3` renders the title as that heading instead of a `<p>`, looking the same, only
   when the empty state IS the page's subject — the root error page's `<h1>`;
-- drawn on its parent's ground with no fill, border or radius — the `/messages` `.msg-empty`
-  anatomy: `flex: 1` + `min-block-size: 100%` so it fills a flex or definite-height parent and
-  centres in it, the glyph on a `--surface-2` disc at `--icon-xl` (`--icon-lg` at `sm`), the
-  description at `--text-md` capped at `40ch`;
+- drawn on its parent's ground with no fill, border or radius, the glyph on a `--surface-2` disc at `--icon-xl` (`--icon-lg` at `sm`, `--icon-md` at `xs`,
+  the lane size `LaneEmpty` sets);
+- centred on both axes in the space its container gives it, Decision #782: the rest of a flex column
+  or row, a grid area, or a block of definite height. A toolbar above it in the same column does not
+  push it low. An auto-height block has no spare height, so there it is its content plus padding;
+- the description is at most three lines, at `--text-md` capped at `38ch`: one or two short sentences,
+  about 115 characters. More is cut off, so write it shorter, and put anything that must be read whole
+  (a plan's limit) in the body;
 - its title is the title register, `--text-xl` / `--fw-medium` — never heavier, the step from its
   sentence carried by size and ink, §A.4 — Teams R1 visual; an optional body slot, `children`,
-  renders in `.ui-empty__body` between the description and the actions at the description's `40ch`
+  renders in `.ui-empty__body` between the description and the actions at the description's `38ch`
   measure — body text such as a business first run's three points, never a control, BU1;
 - the markup is the stylesheet-free `core/empty-state.tsx`, so the slot order is unit-tested.
 

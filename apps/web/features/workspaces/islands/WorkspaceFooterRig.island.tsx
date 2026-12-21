@@ -57,7 +57,7 @@ import { cloneGlyph, InviteGlyph, PlusGlyph, SettingsGlyph } from "../core/works
  *     rig's one filled control) — both ONLY while the editor holds unsaved changes. The status line
  *     says why before the buttons do.
  *   - The roster's New in one layout (Decision #245 (k), #775): beside the lane or its rail there is
- *     none, because the lane's head `LaneCreateButton` is the create and the band is the zoom alone.
+ *     none, because the lane's footer holds the create and the band is the zoom alone.
  *     Below `--bp-md`, where the frame hides the lane, it is the tier-3 teal `Button`, or, where the
  *     plan admits none, the lane's reason as meta text (never in first run, whose empty state carries
  *     the one create). Beside the collapsed rail, which keeps the create but has no room
@@ -338,7 +338,7 @@ function RigControl(
 	const { action } = props;
 	switch (action.key) {
 		case "create":
-			// Only with the lane off-canvas: the lane's head create, moved, in Button terms (tier 3).
+			// Only with the lane off-canvas: the lane's create, moved, in Button terms (tier 3).
 			return (
 				<Button
 					class="wsp-footerrig__create"

@@ -2,7 +2,12 @@ import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Toast, useToast } from "@projective/ui/feedback";
-import { noticeMessage, readNoticeParam, withNoticeParam } from "../core/project-notice.ts";
+import {
+	noticeMessage,
+	noticeSeverity,
+	readNoticeParam,
+	withNoticeParam,
+} from "../core/project-notice.ts";
 
 /**
  * ProjectNoticeHost — the client half of the `?notice=` flash: it reads the parameter the redirect
@@ -59,7 +64,7 @@ export default function ProjectNoticeHost(): JSX.Element | null {
 		// A stack already on the page renders from the same module-level signal, so pushing into it is
 		// enough; mounting a second one at the same anchor would draw every toast twice.
 		if (!document.querySelector(".ui-toast")) toastMounted.value = true;
-		toast.show({ severity: "warning", summary: message, life: 5000 });
+		toast.show({ severity: noticeSeverity(raw), summary: message, life: 5000 });
 	}, []);
 
 	return toastMounted.value ? <Toast position="bottom-center" /> : null;

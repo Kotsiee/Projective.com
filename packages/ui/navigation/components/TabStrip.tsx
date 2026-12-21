@@ -13,6 +13,7 @@ import { Icon } from "../../icons/mod.ts";
 import { Button } from "../../fields/components/Button.tsx";
 import { Popover } from "../../feedback/islands/Popover.tsx";
 import { Tooltip } from "../../feedback/islands/Tooltip.tsx";
+import type { Placement } from "../../types/mod.ts";
 import {
 	overflowsTrack,
 	shouldCollapseTabs,
@@ -26,6 +27,11 @@ import {
 export interface TabStripItem<K extends string = string> {
 	key: K;
 	label: string;
+	/**
+	 * A shorter word a `MiddleLane` shows in its compact state. The full {@link label} stays the
+	 * accessible name, so it must contain this one (WCAG 2.5.3).
+	 */
+	shortLabel?: string;
 	/** Leading glyph, cloned at every render site (the Preact VNode-reuse hazard). */
 	icon?: VNode;
 	/** A quiet unseen-activity dot after the label (§D.1 — a dot, never a count). */
@@ -58,6 +64,11 @@ interface TabStripBaseProps<K extends string> {
 	label: string;
 	activeKey: K;
 	tone?: TabStripTone;
+	/**
+	 * Name each tab in a portal `Tooltip` on this side while its words are folded away or cut short —
+	 * for a host whose stylesheet condenses the tabs (`MiddleLane`).
+	 */
+	tips?: Placement;
 	class?: string;
 }
 
@@ -133,6 +144,9 @@ function TabFace({ item }: { item: TabStripItem }): JSX.Element {
 				<span class="ui-tabstrip__icon" aria-hidden="true">{cloneElement(item.icon)}</span>
 			)}
 			<span class="ui-tabstrip__label">{item.label}</span>
+			{item.shortLabel && (
+				<span class="ui-tabstrip__short" aria-hidden="true">{item.shortLabel}</span>
+			)}
 			{item.dot && <span class="ui-tabstrip__dot" aria-hidden="true" />}
 			{item.hint && <span class="ui-visually-hidden">{`, ${item.hint}`}</span>}
 		</>
@@ -171,6 +185,8 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 	const swallowClick = useRef(false);
 
 	const compact = useSignal(false);
+	// A lane shut to its rail stacks the tabs (the stylesheet's call), which turns the arrow keys.
+	const vertical = useSignal(false);
 	const pickerOpen = useSignal(false);
 
 	// #region Collapse detection
@@ -178,7 +194,9 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 		const root = rootRef.current;
 		const strip = measureRef.current;
 		if (!root || !strip) return;
-		const next = collapses(root, strip.getBoundingClientRect().width, tone, items.length);
+		if (tone === "lane") vertical.value = getComputedStyle(root).flexDirection === "column";
+		const next = !vertical.value &&
+			collapses(root, strip.getBoundingClientRect().width, tone, items.length);
 		if (next === compact.value) return;
 		compact.value = next;
 		if (!next) pickerOpen.value = false;
@@ -246,15 +264,17 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 
 	// #region Expanded
 	function onKeyDown(event: KeyboardEvent): void {
-		if (!select || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+		const [back, ahead] = vertical.value ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+		if (!select || ![back, ahead, "Home", "End"].includes(event.key)) return;
 		const tabs = Array.from(
 			(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("[role='tab']"),
 		);
 		const at = tabs.indexOf(event.target as HTMLButtonElement);
 		if (at < 0) return;
 		event.preventDefault();
-		const rtl = getComputedStyle(event.currentTarget as HTMLElement).direction === "rtl";
-		const forward = (event.key === "ArrowRight") !== rtl;
+		const rtl = !vertical.value &&
+			getComputedStyle(event.currentTarget as HTMLElement).direction === "rtl";
+		const forward = (event.key === ahead) !== rtl;
 		const to = event.key === "Home"
 			? 0
 			: event.key === "End"
@@ -264,11 +284,31 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 		if (open[to]) select(items[to].key);
 	}
 
+	function withTip(item: TabStripItem<K>, tab: VNode): VNode {
+		if (!props.tips) return tab;
+		const words = item.hint ? `${item.label} · ${item.hint}` : item.label;
+		return (
+			<Tooltip
+				key={item.key}
+				content={words}
+				placement={props.tips}
+				whenTruncated
+				describes={false}
+			>
+				{tab}
+			</Tooltip>
+		);
+	}
+
 	const expanded = items.map((item) => {
 		const active = item.key === props.activeKey;
 		if (item.lockedReason) {
 			return (
-				<Tooltip key={item.key} content={item.lockedReason} placement="bottom">
+				<Tooltip
+					key={item.key}
+					content={props.tips ? `${item.label} · ${item.lockedReason}` : item.lockedReason}
+					placement={props.tips ?? "bottom"}
+				>
 					<button
 						type="button"
 						role={select ? "tab" : undefined}
@@ -285,7 +325,8 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 			);
 		}
 		if (!select) {
-			return (
+			return withTip(
+				item,
 				<a
 					key={item.key}
 					class="ui-tabstrip__tab"
@@ -294,10 +335,11 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 					aria-current={active ? "page" : undefined}
 				>
 					<TabFace item={item} />
-				</a>
+				</a>,
 			);
 		}
-		return (
+		return withTip(
+			item,
 			<button
 				key={item.key}
 				type="button"
@@ -311,7 +353,7 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 				onClick={() => select(item.key)}
 			>
 				<TabFace item={item} />
-			</button>
+			</button>,
 		);
 	});
 	// #endregion
@@ -509,6 +551,7 @@ export function TabStrip<K extends string = string>(props: TabStripProps<K>): JS
 			ref={rootRef as RefObject<HTMLDivElement | null>}
 			class={className}
 			role={compact.value ? "group" : "tablist"}
+			aria-orientation={vertical.value && !compact.value ? "vertical" : undefined}
 			aria-label={props.label}
 			aria-hidden={single ? "true" : undefined}
 			onKeyDown={onKeyDown}

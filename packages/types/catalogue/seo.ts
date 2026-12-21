@@ -21,13 +21,17 @@ export const SERP_DESCRIPTION_MAX = 155;
 
 // #region Schemas
 /** A listing's search tags (`catalogue.listing_tags`). */
-export const ListingTagsSchema = z.array(z.string().trim().min(1).max(LISTING_TAG_LENGTH_MAX))
-	.max(LISTING_TAGS_MAX, `Use at most ${LISTING_TAGS_MAX} tags.`);
+export const ListingTagsSchema = z.array(
+	z.string().trim().min(1, "A tag needs some text.").max(
+		LISTING_TAG_LENGTH_MAX,
+		`Keep each tag to ${LISTING_TAG_LENGTH_MAX} characters or fewer.`,
+	),
+).max(LISTING_TAGS_MAX, `Use at most ${LISTING_TAGS_MAX} tags.`);
 
 /** A listing's meta overrides (`catalogue.listings.seo_title` / `seo_description`). Empty = fallback. */
 export const ListingSeoSchema = z.object({
-	seoTitle: z.string().max(70),
-	seoDescription: z.string().max(160),
+	seoTitle: z.string().max(70, "Keep the search title to 70 characters or fewer."),
+	seoDescription: z.string().max(160, "Keep the search description to 160 characters or fewer."),
 });
 export type ListingSeo = z.infer<typeof ListingSeoSchema>;
 // #endregion

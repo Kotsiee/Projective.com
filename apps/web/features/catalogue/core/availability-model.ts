@@ -16,6 +16,7 @@ import {
 	SCHEDULE_TEMPLATES,
 	weekdayOf,
 } from "@projective/types/scheduling";
+import { humanIssue } from "@web/utils/human-issue.ts";
 
 /**
  * availability-model — the pure rules under the Availability section (plan §5.5): which preset a
@@ -118,7 +119,7 @@ export function saveInputOf(preset: SchedulerPreset, patch: SaveInputPatch = {})
 		scope: patch.scope ?? preset.scope,
 		blueprintId: patch.blueprintId !== undefined ? patch.blueprintId : preset.blueprintId,
 		rules: preset.rules,
-	});
+	}, { error: humanIssue });
 	if (parsed.success) return { ok: true, input: parsed.data };
 	return { ok: false, message: parsed.error.issues[0]?.message ?? "This schedule can't be saved." };
 }

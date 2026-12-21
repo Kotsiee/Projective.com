@@ -3,7 +3,7 @@ import { type CalendarEvent, entryClassOf } from "@projective/types/scheduling";
 /**
  * entity-agenda — the pure rules behind a team's or business's calendar chrome (Decisions #403, #725):
  * which of the two kinds of thing an entry is, which project (or the entity itself) it belongs to,
- * the one status a dated item carries, and what its row's menu offers.
+ * the one status a dated item carries, and which entries the viewer may change.
  *
  * An entity's calendar is the union of its projects' calendars plus, since #725, its own private
  * entries. The panel's Events tab lists it in two folding sections — **Milestones & deadlines**, the
@@ -193,27 +193,16 @@ export function entryLinkOf(path: string, eventId: string): string {
 	return `${path}?${new URLSearchParams({ event: eventId }).toString()}`;
 }
 
-/** The rows an entity entry's menu offers, in order. */
-export type EntityRowAction = "view" | "edit" | "project" | "copy" | "delete";
-
 /**
- * What an entry's menu offers on an entity calendar: View details always; Edit and Delete for one of
- * the entity's own entries the viewer may author; Open project for an entry that has one; Copy link
- * always. A row the entry cannot honour is left out, never drawn disabled (UI gate 11).
+ * Whether an entry's menu carries Edit · Duplicate · Delete on an entity calendar: one of the entity's
+ * own entries, hosted by the viewer, where they may author. A project's entry moves by its negotiation.
  */
-export function entityRowActions(
+export function entityEntryEditable(
 	event: Pick<CalendarEvent, "projectId" | "viewerIsHost" | "viewerIsMember">,
 	canAuthor: boolean,
-): EntityRowAction[] {
-	const own = !event.projectId && event.viewerIsMember === true;
-	const editable = own && canAuthor && event.viewerIsHost === true;
-	return [
-		"view",
-		...(editable ? ["edit" as const] : []),
-		...(event.projectId ? ["project" as const] : []),
-		"copy",
-		...(editable ? ["delete" as const] : []),
-	];
+): boolean {
+	return canAuthor && !event.projectId && event.viewerIsMember === true &&
+		event.viewerIsHost === true;
 }
 // #endregion
 

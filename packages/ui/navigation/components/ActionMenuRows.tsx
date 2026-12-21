@@ -46,7 +46,9 @@ export function actionMenuRowId(levelId: string, index: number): string {
  * separators, and parent rows advertising `aria-haspopup`/`aria-expanded`/`aria-controls` with a
  * caret. Disabled rows stay focusable (`aria-disabled`) and explain themselves through a Tooltip
  * plus `aria-describedby`; a locked row does the same with a lock glyph and no `aria-disabled`,
- * since it still runs. Presentational only — every behaviour arrives through `handlers`.
+ * since it still runs. A `choice` row is a `menuitemradio` or `menuitemcheckbox` that keeps its tick's
+ * place while unticked, so no label moves as it is set. Presentational only — every behaviour arrives
+ * through `handlers`.
  */
 export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 	const { items, levelId, openIndex, flyoutId, handlers, onClose } = props;
@@ -97,13 +99,19 @@ export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 					<Icon name="chevron-right" size="sm" class="ui-action-menu__caret" />
 				)}
 				{locked && <Icon name="lock" size="sm" class="ui-action-menu__lock" />}
+				{item.choice && (
+					<span class="ui-action-menu__tick" aria-hidden="true">
+						{item.checked && <Icon name="check" size="sm" />}
+					</span>
+				)}
 				{reason && <span id={reasonId} hidden>{reason}</span>}
 			</>
 		);
 
 		const shared = {
 			id,
-			role: "menuitem" as const,
+			role: item.choice ? (`menuitem${item.choice}` as const) : ("menuitem" as const),
+			"aria-checked": item.choice ? !!item.checked : undefined,
 			tabIndex: -1,
 			"data-index": index,
 			class: cx(

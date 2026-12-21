@@ -3,6 +3,7 @@ import { getAnonClient, getServiceClient, getUserClient } from "../../core/supab
 import { publicObjectUrl } from "../../core/storage-url.ts";
 import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
 import { resolveSkill } from "./skills.ts";
+import { currentStageOf, stageFiltersOf, type TakenSeats } from "./stage-position.ts";
 import {
 	byScore,
 	discoveryTurn,
@@ -49,6 +50,7 @@ import type { ImagePlaceholder, MediaRef } from "@projective/types/files";
 import { toMajorUnits } from "@projective/types/finance";
 import { CLIENT_TRUST_WARN_BELOW, isClientTrustWarned } from "@projective/types/reviews";
 import { type VerificationStamp, VerificationStampSchema } from "@projective/types/org";
+import { LIVE_SEAT_STATUSES, type StageAssignmentStatus } from "@projective/types/projects";
 import { fetchPublicMedia } from "../files/public-media.ts";
 import {
 	shownRefs,
@@ -350,8 +352,9 @@ export interface StageRow {
 	status: string;
 	skills: string[] | null;
 	unit_price_cents: number | null;
+	/** `unlimited`, or `limited` to `seat_count` people. */
+	capacity?: string | null;
 	seat_count: number | null;
-	seat_limit: number | null;
 	/**
 	 * How the stage starts, the column the setup form writes and publish reads: `on_project_start`
 	 * runs alongside the stage above it, every other member waits (Decision #593). The `parallel`
@@ -360,6 +363,10 @@ export interface StageRow {
 	start_trigger_type?: string | null;
 	/** The stage a waiting stage waits for, by id (Decision #593). */
 	start_dependency_stage_id?: string | null;
+	/** The day a `fixed_date` stage is set to start. */
+	fixed_start_date?: string | null;
+	/** When the first ticket on the stage entered work (PM-WP4a); null until one does. */
+	started_at?: string | null;
 	/** Whether the stage is hiring at all — `projects.apply_to_project` refuses a stage with it off. */
 	hire_trigger_active: boolean | null;
 	/** The stage's NDA override: `null` inherits the project's. Optional so an older fixture parses. */
@@ -392,6 +399,12 @@ export interface OpenSeatRow {
 	budget_min_cents: number | null;
 	budget_max_cents: number | null;
 	status: string | null;
+}
+
+/** Who holds a seat on a stage, as a count reads it: the stage and the seat's status, never the person. */
+export interface TakenSeatRow {
+	project_stage_id: string;
+	status: StageAssignmentStatus;
 }
 
 /** One search tag of a listing (`catalogue.listing_tags`). */
@@ -504,10 +517,16 @@ export interface Catalog {
 	productBySlug: Map<string, ProductRow>;
 	/** Article item id → its article row. */
 	articleBySlug: Map<string, ArticleRow>;
-	/** Project item id → its project row, stages, staffing roles and open seats. */
+	/** Project item id → its project row, stages, staffing roles, posted seats and the seats taken. */
 	projectBySlug: Map<
 		string,
-		{ row: ProjectRow; stages: StageRow[]; roles: StaffingRoleRow[]; seats: OpenSeatRow[] }
+		{
+			row: ProjectRow;
+			stages: StageRow[];
+			roles: StaffingRoleRow[];
+			seats: OpenSeatRow[];
+			taken: TakenSeats;
+		}
 	>;
 	/** Item id → its ordered gallery (listings and articles). */
 	galleryById: Map<string, CatalogMedia[]>;
@@ -1018,7 +1037,7 @@ export function setCatalogBudgetForTesting(
 const PROJECT_COLUMNS =
 	"id, slug, owner_user_id, owner_team_id, client_business_id, title, description_text, format, structure_variation, currency, budget_type, budget_amount_cents, nda_required, screening_questions, created_at";
 const STAGE_COLUMNS =
-	"id, project_id, name, slug, description_text, sort_order, status, skills, unit_price_cents, seat_count, seat_limit, start_trigger_type, start_dependency_stage_id, hire_trigger_active, nda_required, chain_reaction, default_tasks, is_personal";
+	"id, project_id, name, slug, description_text, sort_order, status, skills, unit_price_cents, capacity, seat_count, start_trigger_type, start_dependency_stage_id, fixed_start_date, started_at, hire_trigger_active, nda_required, chain_reaction, default_tasks, is_personal";
 const STAFFING_ROLE_COLUMNS =
 	"id, project_stage_id, role_title, quantity, budget_amount_cents, skills, allow_proposals";
 const OPEN_SEAT_COLUMNS =
@@ -1132,6 +1151,18 @@ async function byIds<T>(
 	const chunks: string[][] = [];
 	for (let i = 0; i < unique.length; i += 100) chunks.push(unique.slice(i, i + 100));
 	return (await Promise.all(chunks.map(read))).flat();
+}
+
+/** The seats people hold or held on the limited stages among `stages`; an unlimited one needs no count. */
+function readTakenSeats(db: SupabaseClient, stages: readonly StageRow[]): Promise<TakenSeatRow[]> {
+	return byIds<TakenSeatRow>(
+		db,
+		"projects",
+		"stage_assignments",
+		"project_stage_id, status",
+		"project_stage_id",
+		stages.filter((s) => s.capacity === "limited").map((s) => s.id),
+	);
 }
 
 async function readCatalog(): Promise<Catalog> {
@@ -1307,7 +1338,7 @@ async function readCatalog(): Promise<Catalog> {
 	const stageIds = stages.map((s) => s.id);
 	const fileIds = articles.map((a) => a.cover_file_id).filter((x): x is string => !!x);
 	// The covers ride the media batch for their suggestive mark only; a cover still maps from its row.
-	const [roles, seats, files, mediaRefs] = await Promise.all([
+	const [roles, seats, takenSeats, files, mediaRefs] = await Promise.all([
 		byIds<StaffingRoleRow>(
 			db,
 			"projects",
@@ -1324,6 +1355,9 @@ async function readCatalog(): Promise<Catalog> {
 			"project_stage_id",
 			stageIds,
 		),
+		// How full a limited stage is (Decision #777). A visitor holds no grant on the roster, so it is read
+		// with the service role: only the number of seats left goes out, never who holds one.
+		readTakenSeats(getServiceClient(), stages),
 		byIds<FileRow>(db, "files", "items", FILE_COLUMNS, "id", fileIds),
 		fetchPublicMedia(db, [...listingMediaFileIds(media), ...fileIds]),
 	]);
@@ -1338,6 +1372,7 @@ async function readCatalog(): Promise<Catalog> {
 		stages,
 		roles,
 		seats,
+		takenSeats,
 		media,
 		mediaRefs,
 		files,
@@ -1396,7 +1431,7 @@ export async function readProjectPreview(
 	]);
 	if (skillsRes.error) fail("org.skills", skillsRes.error.message);
 	const stageIds = stages.map((s) => s.id);
-	const [roles, seats] = await Promise.all([
+	const [roles, seats, takenSeats] = await Promise.all([
 		byIds<StaffingRoleRow>(
 			db,
 			"projects",
@@ -1413,6 +1448,7 @@ export async function readProjectPreview(
 			"project_stage_id",
 			stageIds,
 		),
+		readTakenSeats(db, stages),
 	]);
 
 	const single = assemble({
@@ -1425,6 +1461,7 @@ export async function readProjectPreview(
 		stages,
 		roles,
 		seats,
+		takenSeats,
 		media: [],
 		files: [],
 		listingSkills: [],
@@ -1697,6 +1734,8 @@ interface Inputs {
 	stages: StageRow[];
 	roles: StaffingRoleRow[];
 	seats: OpenSeatRow[];
+	/** The seats people hold on limited stages; absent = nobody holds one. */
+	takenSeats?: TakenSeatRow[];
 	media: ListingMediaRow[];
 	/**
 	 * `files.get_public_media` for the media rows' files and the article covers (the covers for their
@@ -2054,6 +2093,16 @@ function assembleCatalog(input: Inputs): Catalog {
 		list.push(label);
 		skillsByProject.set(rs.project_id, list);
 	}
+	const takenByStage = new Map<string, number>();
+	for (const seat of input.takenSeats ?? []) {
+		if (!LIVE_SEAT_STATUSES.includes(seat.status)) continue;
+		takenByStage.set(seat.project_stage_id, (takenByStage.get(seat.project_stage_id) ?? 0) + 1);
+	}
+	const takenOn = (stages: readonly StageRow[]): TakenSeats =>
+		Object.fromEntries(stages.flatMap((s) => {
+			const count = takenByStage.get(s.id);
+			return count ? [[s.id, count]] : [];
+		}));
 	for (const p of input.projects) {
 		const owner = ownerOf(p.owner_user_id, p.owner_team_id);
 		if (!owner) continue;
@@ -2061,8 +2110,8 @@ function assembleCatalog(input: Inputs): Catalog {
 		const stages = (stagesByProject.get(p.id) ?? []).sort((a, b) => a.sort_order - b.sort_order);
 		const stageRoles = stages.flatMap((s) => rolesByStage.get(s.id) ?? []);
 		const stageSeats = stages.flatMap((s) => seatsByStage.get(s.id) ?? []);
-		const current = stages.find((s) => s.status !== "completed" && s.status !== "cancelled") ??
-			stages[stages.length - 1];
+		const current = currentStageOf(stages);
+		const taken = takenOn(stages);
 		const skillLabels = new Set<string>(skillsByProject.get(p.id) ?? []);
 		for (const s of stages) {
 			for (const slug of s.skills ?? []) skillLabels.add(skillLabelBySlug.get(slug) ?? slug);
@@ -2077,6 +2126,7 @@ function assembleCatalog(input: Inputs): Catalog {
 			createdAt: p.created_at,
 			org: client?.name ?? owner.name,
 			stage: current?.name ?? "",
+			stageFilters: stageFiltersOf(stages, taken),
 			budget: p.budget_amount_cents !== null && p.budget_amount_cents !== undefined
 				? displayPrice(p.budget_amount_cents, p.currency)
 				: "",
@@ -2093,7 +2143,7 @@ function assembleCatalog(input: Inputs): Catalog {
 			})(),
 		};
 		projectItems.push(item);
-		projectBySlug.set(item.id, { row: p, stages, roles: stageRoles, seats: stageSeats });
+		projectBySlug.set(item.id, { row: p, stages, roles: stageRoles, seats: stageSeats, taken });
 	}
 	// #endregion
 

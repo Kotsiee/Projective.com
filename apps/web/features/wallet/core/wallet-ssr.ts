@@ -16,7 +16,6 @@ import { FeeTaxBackendService } from "@server/services/finance/FeeTaxBackendServ
 import type { State } from "@web/utils/state.ts";
 import { walletDevSimOf } from "@web/utils/wallet-dev-sim.ts";
 import { type FeeStatementLink, feeStatementLinks } from "./fee-statements.ts";
-import type { WalletSchedules } from "./wallet-state.ts";
 import {
 	defaultPeriodFor,
 	type FlowPeriod,
@@ -86,8 +85,8 @@ export interface WalletHomeData {
 
 /**
  * What the lane beside a wallet page paints first, as the page's own read left it (kept on
- * `ctx.state.walletLane`), so the lane draws the same wallet without resolving it again. A part the
- * read could not produce is `null`, and the lane draws it as a failed read.
+ * `ctx.state.walletLane`), so the lane's links name the same wallet without resolving it again. Both
+ * parts are `null` when the overview could not be read.
  */
 export interface WalletLaneSeed {
 	/** The request address the read answered; the lane takes the seed only for that address. */
@@ -95,8 +94,6 @@ export interface WalletLaneSeed {
 	overview: WalletOverview | null;
 	/** The wallet the read resolved; `null` when the overview could not be read. */
 	active: WalletRef | null;
-	/** Its standing schedules; `null` when neither could be read (and always on the rollup). */
-	schedules: WalletSchedules | null;
 }
 
 /** How {@link resolveWalletHome} keeps the lane's seed, and the reads it runs (live unless a test's). */
@@ -126,15 +123,10 @@ function pageAt(url: URL, search: string): string {
 /** The lane's seed from a page's read: what it shows when a part failed, exactly as its own read would. */
 function laneSeedOf(url: URL, home: WalletHome | null): WalletLaneSeed {
 	const main = home?.overview;
-	const funding = home?.funding;
-	const payouts = home?.payouts;
-	const rules = funding?.ok && funding.data ? funding.data.funding.rules : null;
-	const schedule = payouts?.ok && payouts.data ? payouts.data.payouts.schedule : null;
 	return {
 		href: url.href,
 		overview: main?.ok && main.data ? main.data.overview : null,
 		active: main?.ok && main.data ? main.data.switcher.active : null,
-		schedules: funding?.ok || payouts?.ok ? { rules, schedule } : null,
 	};
 }
 

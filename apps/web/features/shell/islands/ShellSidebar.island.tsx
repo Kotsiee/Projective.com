@@ -1,6 +1,6 @@
 import { Fragment, type JSX, type VNode } from "preact";
 import { useComputed, useSignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { UserContext } from "@projective/types/auth";
 import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
 import {
@@ -14,30 +14,51 @@ import {
 } from "@projective/ui/navigation";
 import type { NavPreviewKind } from "@projective/types/user";
 import { Tooltip } from "@projective/ui/feedback";
+import { cx } from "@ui/core/cx.ts";
+import { styleVars } from "@ui/core/style.ts";
 // The shell's header styling lives in a server component (UserShell), whose CSS import is NOT in any
 // island's client-bundle graph and so never ships. Riding it on this always-present island injects it
 // (same pattern as the footer's NewsletterForm island — see storage/footer decisions).
 import "@web/features/shell/styles/user-shell.css";
+import "@web/features/shell/styles/nav-sections.css";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { installLinkIntentPrefetch } from "@web/utils/link-prefetch.ts";
 import { NavIcon, SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
 import {
 	globalNav,
+	isActive,
 	type NavModelItem,
 	type NavSublink,
 } from "@web/features/shell/core/nav-model.ts";
 import { useEffectiveContext } from "@web/features/shell/core/effective-context.ts";
 import { isEditableTarget, isToggleSidebarShortcut } from "@web/features/shell/core/shortcuts.ts";
-import { UserAvatar } from "@web/components/UserAvatar.tsx";
+import { navEntityActions } from "@web/features/shell/core/nav-entity-actions-lazy.ts";
+import {
+	DEFAULT_LINES,
+	linesProperty,
+	type NavEntity,
+	type NavReadSection,
+	type NavSectionKey,
+	openAttribute,
+	type OpenSections,
+	parseOpenSections,
+} from "@web/features/shell/core/nav-sections.ts";
+import type { NavEntityMenu } from "@web/features/shell/components/NavEntityActions.tsx";
+import {
+	type NavSectionHandle,
+	NavSectionRows,
+} from "@web/features/shell/components/NavSectionRows.tsx";
+import { useLivePath } from "@web/features/shell/hooks/useLivePath.ts";
 import { loadNavPreview, navPreviews } from "@web/features/shell/core/nav-preview-state.ts";
 import { PREVIEW_KIND, previewRows } from "@web/features/shell/core/nav-preview-menu.ts";
 import { noteCopied } from "@web/features/shell/core/copy-note.ts";
 
-/** The link a right-click on the rail landed on, and the preview its destination lists. */
+/** The link a right-click on the rail landed on: the preview its destination lists, or its record. */
 interface RailLink {
 	href: string;
 	label: string;
 	kind?: NavPreviewKind;
+	entity?: NavEntity;
 }
 
 /** The rail landmark — the right-click surface. */
@@ -58,11 +79,15 @@ export interface ShellSidebarIslandProps {
  * ShellSidebar island — the interactive global rail for the desktop user shell (DESIGN_SYSTEM.md
  * Part D.1). Owns the cached collapse/expand preference (persisted via storage-keys.ts, mirrored to
  * `:root[data-sidebar]` so width paints pre-hydration with no flash), renders collapsed icons as
- * square blocks with real `Tooltip` labels (never native `title`), and exposes YouTube-style nested
- * disclosures under items that carry `children` (Projects → project workspaces shown by their owner's
- * circular avatar, Products & Services / Teams / Businesses → kind-strict lists). The collapse/expand
- * control is a labelless custom morphing SVG pinned bottom-left. Composes the package's presentational
+ * square blocks with real `Tooltip` labels (never native `title`), and gives Projects, Catalogue,
+ * Teams, Businesses and Wallet a collapsible sub-menu in the expanded rail. The collapse/expand control
+ * is a labelless custom morphing SVG pinned bottom-left. Composes the package's presentational
  * `ShellSidebar` frame.
+ *
+ * A row with a sub-menu has two targets: the link opens the destination, the chevron folds the list.
+ * Each section starts closed and is remembered per device (`nav-sections.ts`); its rows are read when it
+ * is first opened (`NavSectionRows`). `:root[data-nav-open]` is what draws a section open, as
+ * `data-sidebar` draws the width, so both are right before this island hydrates.
  *
  * Ctrl+B / Cmd+B toggles the rail from anywhere except while typing (fields, editable regions, the
  * rich-text editor keep the chord).
@@ -70,36 +95,34 @@ export interface ShellSidebarIslandProps {
  * Right-click (or the ContextMenu key / Shift+F10) opens one menu (Decision #370): on Messages ·
  * Projects · Catalogue · Teams · Businesses, first the viewer's top three there, saved and starred
  * first, read only when that menu opens; then, on any rail link, its Open row (press to open; hover
- * for a new tab or a new window) and Copy link; on the empty rail, Expand / Collapse navigation.
+ * for a new tab or a new window) and Copy link; on the empty rail, Expand / Collapse navigation. A
+ * project, listing, team or business in a sub-menu opens the menu its card has (`NavEntityActions`).
  *
  * The roster is computed **in the island** via {@link globalNav} off a live {@link useEffectiveContext}
  * so it matches SSR on hydration (same inputs) yet re-gates instantly when the DEV Context Switcher
  * changes the simulated persona — the same seam every other role-aware surface consumes.
  */
 export default function ShellSidebarIsland(
-	{ path, context = PERSONAL_MEMBER_CONTEXT }: ShellSidebarIslandProps,
+	{ path: initialPath, context = PERSONAL_MEMBER_CONTEXT }: ShellSidebarIslandProps,
 ): JSX.Element {
 	// Live effective context (SSR base → dev-seam-overridden). `globalNav` is pure, so recomputing on
 	// change is cheap and paints the correct roster with no reload.
 	const effective = useEffectiveContext(context);
-	const items = useComputed<NavModelItem[]>(() => globalNav(path, effective.value.context));
+	const items = useComputed<NavModelItem[]>(() => globalNav(initialPath, effective.value.context));
+	const path = useLivePath(initialPath);
 
 	// SSR default = collapsed (matches the _app.tsx pre-paint script's default); reconciled to the
 	// cached preference on mount to avoid a hydration mismatch.
 	const collapsed = useSignal(true);
-	// Groups whose disclosure is open — seeded from the active route (baseline roster) so a deep link
-	// lands expanded. A persona flip may add/remove groups; the user's open set carries over harmlessly.
-	const openGroups = useSignal<string[]>(
-		globalNav(path, context).filter((i) =>
-			i.children?.length && (i.active || i.children.some((c) => c.active))
-		).map((i) => i.key),
-	);
+	const sections = useSignal<OpenSections>({});
+	const handles = useRef(new Map<NavReadSection, NavSectionHandle>());
 
 	useEffect(() => {
 		const stored = readStored("local", LocalKeys.SIDEBAR_COLLAPSED);
 		const isCollapsed = stored !== "0"; // unset or "1" → collapsed (default slim rail)
 		collapsed.value = isCollapsed;
 		document.documentElement.dataset.sidebar = isCollapsed ? "collapsed" : "expanded";
+		sections.value = parseOpenSections(readStored("local", LocalKeys.SIDEBAR_SECTIONS));
 	}, []);
 
 	const toggleCollapsed = () => {
@@ -108,6 +131,26 @@ export default function ShellSidebarIsland(
 		writeStored("local", LocalKeys.SIDEBAR_COLLAPSED, next ? "1" : "0");
 		document.documentElement.dataset.sidebar = next ? "collapsed" : "expanded";
 	};
+
+	// #region Sections
+	const writeSections = (next: OpenSections) => {
+		sections.value = next;
+		writeStored("local", LocalKeys.SIDEBAR_SECTIONS, JSON.stringify(next));
+		document.documentElement.dataset.navOpen = openAttribute(next);
+	};
+
+	const toggleSection = (section: NavSectionKey) => {
+		const { [section]: lines, ...rest } = sections.peek();
+		writeSections(lines === undefined ? { ...rest, [section]: DEFAULT_LINES } : rest);
+	};
+
+	/** Keep how much room an open section needs, for the next page's first frame. */
+	const holdLines = (section: NavReadSection, lines: number) => {
+		const open = sections.peek();
+		if (open[section] === undefined || open[section] === lines) return;
+		writeSections({ ...open, [section]: lines });
+	};
+	// #endregion
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -129,6 +172,7 @@ export default function ShellSidebarIsland(
 
 	// #region Right-click menu
 	const railLink = useSignal<RailLink | null>(null);
+	const entityMenu = useSignal<NavEntityMenu | null>(null);
 	// Capture runs before the menu's own listener, so the rows are already for this link when it opens.
 	useEffect(() => {
 		const rail = railEl();
@@ -140,18 +184,35 @@ export default function ShellSidebarIsland(
 				railLink.value = null;
 				return;
 			}
+			const row = [...handles.current.values()].flatMap((h) => h.rows).find((r) => r.href === href);
+			if (row) {
+				railLink.value = { href, label: row.title, entity: row.entity };
+				void navEntityActions.load();
+				return;
+			}
 			const item = items.peek().find((i) => i.href === href);
-			const sub = items.peek().flatMap((i) => i.children ?? []).find((c) => c.href === href);
+			const page = items.peek().flatMap((i) => i.children ?? []).find((c) => c.href === href);
 			const kind = item ? PREVIEW_KIND[item.key] : undefined;
 			railLink.value = {
 				href,
-				label: item?.label ?? sub?.label ?? a.textContent?.trim() ?? "",
+				label: item?.label ?? page?.label ?? a.textContent?.trim() ?? "",
 				kind,
 			};
 			if (kind) void loadNavPreview(kind);
 		};
+		// Reaching a row by pointer or keyboard comes before asking for its menu.
+		const onReach = (e: Event) => {
+			const el = e.target instanceof Element ? e.target : null;
+			if (el?.closest(".ui-sidebar-sublink")) void navEntityActions.load();
+		};
 		rail.addEventListener("contextmenu", onContextMenu, true);
-		return () => rail.removeEventListener("contextmenu", onContextMenu, true);
+		rail.addEventListener("pointerover", onReach, { passive: true });
+		rail.addEventListener("focusin", onReach);
+		return () => {
+			rail.removeEventListener("contextmenu", onContextMenu, true);
+			rail.removeEventListener("pointerover", onReach);
+			rail.removeEventListener("focusin", onReach);
+		};
 	}, []);
 
 	const railMenu = (): MenuItem[] => {
@@ -165,6 +226,15 @@ export default function ShellSidebarIsland(
 				shortcut: apple ? "⌘ B" : "Ctrl B",
 				command: toggleCollapsed,
 			}];
+		}
+		if (link.entity) {
+			return entityMenu.value?.(link.entity, link.href) ??
+				[{
+					key: "entity-loading",
+					label: "Loading…",
+					disabled: true,
+					class: "shell-preview--loading",
+				}];
 		}
 		// The destination's own rows first — what a right-click on it is for, as a jump list — then the
 		// link itself: Open (hover for a new tab or window) with Copy link beside it.
@@ -196,90 +266,86 @@ export default function ShellSidebarIsland(
 	};
 	// #endregion
 
-	const toggleGroup = (key: string) => {
-		const set = new Set(openGroups.value);
-		set.has(key) ? set.delete(key) : set.add(key);
-		openGroups.value = [...set];
-	};
-
 	// #region Renderers
-	const renderLeaf = (item: NavModelItem): VNode => (
+	const renderLeaf = (
+		item: NavModelItem,
+		active: boolean | "true" | undefined = item.active,
+	): VNode => (
 		<Tooltip content={item.label} placement="right" delay="none">
 			<NavItem
 				href={item.href}
 				label={item.label}
 				icon={<NavIcon name={item.icon} />}
-				active={item.active}
+				active={active}
 				dot={item.dot}
 			/>
 		</Tooltip>
 	);
 
-	const renderSublinkLead = (sub: NavSublink): VNode | null => {
-		if (sub.avatar) {
-			// Individual workspaces show the OWNER's circular avatar — never a generic icon.
+	const renderPages = (pages: readonly NavSublink[]): VNode[] =>
+		pages.map((page) => {
+			const here = isActive(path.value, page.href);
 			return (
-				<span class="ui-sidebar-sublink__avatar">
-					<UserAvatar
-						image={sub.avatar}
-						alt={sub.owner ?? ""}
-						label={sub.owner ?? ""}
-						shape="circle"
-						size={22}
-					/>
-				</span>
+				<li key={page.href}>
+					<a
+						href={page.href}
+						class={cx("ui-sidebar-sublink", here && "ui-sidebar-sublink--active")}
+						aria-current={here ? "page" : undefined}
+					>
+						<span class="ui-sidebar-sublink__text">{page.label}</span>
+					</a>
+				</li>
 			);
-		}
-		if (sub.icon) {
-			return (
-				<span class="ui-sidebar-sublink__icon">
-					<NavIcon name={sub.icon} />
-				</span>
-			);
-		}
-		return null;
-	};
+		});
 
-	const renderGroup = (item: NavModelItem): VNode => {
-		const open = openGroups.value.includes(item.key);
-		const subId = `nav-sub-${item.key}`;
+	const renderGroup = (item: NavModelItem, section: NavSectionKey): VNode => {
+		const open = sections.value[section] !== undefined;
+		const panelId = `nav-section-${section}`;
+		// On a page beneath the destination the entry is the section the reader is in, not the page.
+		const within = item.active && path.value !== item.href;
 		return (
-			<div class="ui-sidebar-group" data-open={open ? "true" : "false"}>
+			<div
+				class="ui-sidebar-group"
+				data-section={section}
+				style={styleVars({ "--ui-sidebar-group-lines": `var(${linesProperty(section)}, 0)` })}
+			>
 				<div class="ui-sidebar-group__row">
-					{renderLeaf(item)}
+					{renderLeaf(item, within ? "true" : item.active)}
 					<button
 						type="button"
 						class="ui-sidebar-group__caret"
 						aria-expanded={open}
-						aria-controls={subId}
-						aria-label={`${open ? "Collapse" : "Expand"} ${item.label} shortcuts`}
-						onClick={() => toggleGroup(item.key)}
+						aria-controls={panelId}
+						aria-label={`${item.label} sub-menu`}
+						onClick={() => toggleSection(section)}
 					>
 						<NavIcon name="chevron" />
 					</button>
 				</div>
-				<ul id={subId} class="ui-sidebar-sublinks">
-					{item.children!.map((sub) => (
-						<li key={sub.href}>
-							<a
-								href={sub.href}
-								class={`ui-sidebar-sublink${sub.active ? " ui-sidebar-sublink--active" : ""}`}
-								aria-current={sub.active ? "page" : undefined}
-							>
-								{renderSublinkLead(sub)}
-								<span class="ui-sidebar-sublink__text">{sub.label}</span>
-								{sub.dot ? <span class="ui-visually-hidden">has updates</span> : null}
-							</a>
-						</li>
-					))}
-				</ul>
+				<div id={panelId} class="ui-sidebar-group__panel">
+					<ul class="ui-sidebar-sublinks">
+						{section === "wallet" ? renderPages(item.children ?? []) : (
+							<NavSectionRows
+								section={section}
+								href={item.href}
+								path={path.value}
+								shown={open && !collapsed.value}
+								lines={sections.value[section] ?? DEFAULT_LINES}
+								onLines={(lines) => holdLines(section, lines)}
+								handles={handles.current}
+							/>
+						)}
+					</ul>
+				</div>
 			</div>
 		);
 	};
 
 	const renderItem = (item: NavModelItem): VNode =>
-		item.children?.length ? renderGroup(item) : renderLeaf(item);
+		item.section ? renderGroup(item, item.section) : renderLeaf(item);
 	// #endregion
+
+	const EntityActions = navEntityActions.component.value;
 
 	return (
 		<>
@@ -302,8 +368,14 @@ export default function ShellSidebarIsland(
 			<ActionMenu
 				aria-label={railLink.value ? `${railLink.value.label} menu` : "Navigation menu"}
 				surface={railEl}
-				model={typeof document === "undefined" ? [] : railMenu()}
+				model={railMenu}
 			/>
+			{EntityActions && (
+				<EntityActions
+					menu={entityMenu}
+					onChanged={(section) => handles.current.get(section)?.refetch()}
+				/>
+			)}
 		</>
 	);
 }

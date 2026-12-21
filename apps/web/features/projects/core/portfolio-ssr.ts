@@ -2,7 +2,14 @@ import type { UserContext } from "@projective/types/auth";
 import { feedViewOf, type ProjectSummary } from "@projective/types/projects";
 import type { ReadActor } from "@server/services/read-actor.ts";
 import { resolveProjectsFeed } from "./feed-ssr.ts";
-import { parsePortfolioFilter, PORTFOLIO_PARAM, type PortfolioFilter } from "./portfolio-model.ts";
+import {
+	parsePortfolioFilter,
+	parsePortfolioOrder,
+	PORTFOLIO_ORDER_PARAM,
+	PORTFOLIO_PARAM,
+	type PortfolioFilter,
+	type PortfolioOrder,
+} from "./portfolio-model.ts";
 
 /**
  * portfolio-ssr — the SERVER-ONLY bootstrap for the `/projects` portfolio index.
@@ -28,6 +35,10 @@ export interface PortfolioBootstrap {
 	items: ProjectSummary[];
 	/** The status filter the URL asked for. */
 	filter: PortfolioFilter;
+	/** The order the URL asked for. */
+	order: PortfolioOrder;
+	/** Whether the reader can sell services, so the empty-area menu may offer New service. */
+	canOfferServices: boolean;
 	/** Which workspaces the list spans — the one workspace's name, or "N workspaces". */
 	contextLabel: string;
 	/**
@@ -56,6 +67,8 @@ export async function resolvePortfolio(
 	return {
 		items,
 		filter: parsePortfolioFilter(url.searchParams.get(PORTFOLIO_PARAM)),
+		order: parsePortfolioOrder(url.searchParams.get(PORTFOLIO_ORDER_PARAM)),
+		canOfferServices: feed.canOfferServices,
 		contextLabel: workspaces.size === 1 ? items[0].scopeLabel : `${workspaces.size} workspaces`,
 		loadError: feed.loadError,
 		retryHref: `${url.pathname}${url.search}`,

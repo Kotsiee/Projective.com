@@ -40,7 +40,7 @@ import {
  * PromotionPanel — the listing workspace's Promote control (Decisions #454, #770): a promotion from the
  * seller's plan or Standing, clicks they buy, or one that costs a share of what it sells, started or
  * stopped, with what it has delivered while it runs and the reason it cannot start when it cannot. Unboxed
- * rows under the publish checklist; a choice is offered only when there is more than one thing to choose.
+ * rows under the live card; a choice is offered only when there is more than one thing to choose.
  *
  * **A seller with no way to promote sees no section at all** (Decision #777, `canEverPromote`): no plan
  * that includes promotion, no Standing that earns one, nothing for sale and no flight open. The rail is

@@ -45,8 +45,6 @@ import {
 	walletDisplayLive,
 	walletFlowLive,
 	walletOverviewLive,
-	type WalletSchedules,
-	walletSchedulesLive,
 	walletSwitcherLive,
 } from "../core/wallet-state.ts";
 import {
@@ -83,7 +81,7 @@ import { InvoicesPanel } from "../components/InvoicesPanel.tsx";
 import { DownloadButton, RangeSwitch } from "../components/WalletTools.tsx";
 import { VerificationGate } from "../components/VerificationGate.tsx";
 import { WalletPageNav } from "../components/WalletPageNav.tsx";
-import { WalletRails } from "../components/WalletRails.tsx";
+import { hasPots, PotsList } from "../components/PotsList.tsx";
 import { DocumentNotice } from "../components/DocumentNotice.tsx";
 import { PayoutBankNotice } from "../components/PayoutBankNotice.tsx";
 
@@ -116,16 +114,6 @@ const UNFILTERED: Filters = {
 	kinds: [],
 	period: defaultPeriodFor("transactions"),
 };
-
-/** The schedules the lane's rail lists, from the page's own funding and payout reads. */
-function schedulesOf(
-	funding: Part<FundingView> | null,
-	payouts: Part<PayoutsView> | null,
-): WalletSchedules | null {
-	const rules = funding?.data?.rules ?? null;
-	const schedule = payouts?.data?.schedule ?? null;
-	return rules || schedule ? { rules, schedule } : null;
-}
 
 /**
  * The page when the wallet itself could not be read: a hero of its own saying why, with a retry. The
@@ -448,7 +436,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	}, []);
 
 	// The lane and the hero sit outside this body (Decision #704): they follow what it shows, on every
-	// mount and after every money movement, so their figures, rails and gate agree with the page.
+	// mount and after every money movement, so the hero's figures and the lane's links agree with the page.
 	useSignalEffect(() => {
 		walletOverviewLive.value = overview.value;
 	});
@@ -459,10 +447,6 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 
 	useSignalEffect(() => {
 		walletDisplayLive.value = display.value;
-	});
-
-	useSignalEffect(() => {
-		walletSchedulesLive.value = schedulesOf(funding.value, payouts.value);
 	});
 
 	/*
@@ -601,30 +585,25 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		<>
 			<div class="wlt-sheet" data-view={view}>
 				{
-					/* On a phone the shell removes the lane, so its page links and verification gate move to
-					   the top of the sheet — shown there only below the lane's breakpoint, never twice. */
+					/* What leads the sheet: the page links on a phone, where the shell removes the lane, and
+					   the verification gate at every width. The overview states the gate as the first line of
+					   Upcoming & pending instead, so no page says it twice. */
 				}
-				<div class="wlt-sheet__lanemoved">
+				<div class="wlt-sheet__lead">
 					<WalletPageNav
-						variant="strip"
 						view={view}
 						wallet={data.wallet}
 						display={display.value}
 						flow={period.value}
 						currency={data.currency}
 					/>
-					<VerificationGate overview={o} />
-					<WalletRails
-						overview={o}
-						schedules={schedulesOf(funding.value, payouts.value)}
-						idPrefix="wlt-sheet"
-					/>
+					{view !== "overview" && <VerificationGate overview={o} />}
 				</div>
 
 				{
 					/* The overview board (Decision #681): a failed bank payout's notice while one waits (FBP SV8),
 					   the allocation meter, then the cash flow beside what is upcoming and pending, then recent
-					   transactions beside the payment methods. */
+					   transactions beside the pots and the payment methods. */
 				}
 				{view === "overview" && (
 					<div class="wlt-board">
@@ -683,16 +662,25 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 									documents={documents}
 								/>
 							</div>
-							{methods.value && (
-								<div class="wlt-tile">
-									<MethodsList
-										methods={methods.value.data?.methods ?? []}
-										error={methods.value.error}
-										retrying={sideBusy.value}
-										add={addMethod}
-										onAdd={(item) => openAction(item.action)}
-										onRetry={() => void loadSide()}
-									/>
+							{(methods.value || hasPots(o)) && (
+								<div class="wlt-board__stack">
+									{hasPots(o) && (
+										<div class="wlt-tile">
+											<PotsList overview={o} />
+										</div>
+									)}
+									{methods.value && (
+										<div class="wlt-tile">
+											<MethodsList
+												methods={methods.value.data?.methods ?? []}
+												error={methods.value.error}
+												retrying={sideBusy.value}
+												add={addMethod}
+												onAdd={(item) => openAction(item.action)}
+												onRetry={() => void loadSide()}
+											/>
+										</div>
+									)}
 								</div>
 							)}
 						</div>

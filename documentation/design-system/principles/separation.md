@@ -113,9 +113,8 @@ activate at the same `--surface-2`; the active ink and weight carry the differen
 - **Rails and middle-nav rows:** the asset picker's sources and drives
   (`.apk-nav__source` / `__drive[aria-current]`), the settings rail (`.stg-rail__item`, formerly an
   opaque teal mix with `--surface`), inbox rows (`.inbox-row[data-active]`), the files hub rail
-  (`.fh-rail__item`), the catalogue rail and lane rows (`.cat-rail__item` / `.cat-lrow`), the
-  project rail (`.proj-railbtn`), the file explorer tree (`.fx-tree__node`), the wallet rail
-  (`.wlt-rail__item[aria-current]`), the `/view` lane items and rail buttons (`.pf-laneitem` /
+  (`.fh-rail__item`), the shared lane rows Catalogue and Files draw (`.ui-lane-row`, Decision #785), the
+  project rail (`.proj-railbtn`), the file explorer tree (`.fx-tree__node`), the `/view` lane items and rail buttons (`.pf-laneitem` /
   `.pf-railbtn`) and the basket lane's rows and rail (`.bsk-lane__row` / `__railbtn`). The project
   lane's channel rows (`.proj-chan`) left this set for the `NavItem` row family below (#330).
 - **The calendar rail** (`.cal-rail__item[data-active]`) keeps its solid `--surface-3` active and

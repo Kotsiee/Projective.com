@@ -190,10 +190,27 @@ export const STAGE_DELAY_MAX_DAYS = 365;
 
 export const DEFAULT_STAGE_SEATS = 3;
 
+/** What a project with no name is told: by the ladder, the Project name field and the write route. */
+export const PROJECT_TITLE_REQUIRED = "Give the project a name.";
+
+/** What an unnamed stage is told, under its Name field and by the write that refuses it. */
+export const STAGE_NAME_REQUIRED = "Give this stage a name.";
+/** What an unnamed role is told, on a stage's role list and on a Task's team alike. */
+export const ROLE_NAME_REQUIRED = "Give this role a name.";
+const ROLE_NAME_TOO_LONG = "Keep each role name to 120 characters or fewer.";
+const ROLE_INSTRUCTIONS_TOO_LONG =
+	`Keep a role's instructions to ${ROLE_INSTRUCTIONS_MAX} characters or fewer.`;
+const SEATS_OUT_OF_RANGE = "Enter between 1 and 99 seats.";
+const PRICE_BELOW_ZERO = "Enter a price of 0 or more.";
+const DELAY_OUT_OF_RANGE = `Keep the delay within ${STAGE_DELAY_MAX_DAYS} days either way.`;
+
 /** One checklist item on a stage's default task list (`project_stages.default_tasks`). */
 export const StageTaskSchema = z.object({
 	id: z.string().min(1).max(80),
-	text: z.string().min(1).max(240),
+	text: z.string().min(1, "Give every step some text.").max(
+		240,
+		"Keep each step to 240 characters or fewer.",
+	),
 });
 export type StageTask = z.infer<typeof StageTaskSchema>;
 
@@ -210,9 +227,9 @@ export type StageTask = z.infer<typeof StageTaskSchema>;
  */
 export const StageStaffingRoleSchema = z.object({
 	id: z.string().min(1).max(80),
-	name: z.string().min(1).max(120),
+	name: z.string().regex(/\S/, ROLE_NAME_REQUIRED).max(120, ROLE_NAME_TOO_LONG),
 	/** How many providers this role takes. */
-	quantity: z.number().int().min(1).max(99),
+	quantity: z.number().int().min(1, SEATS_OUT_OF_RANGE).max(99, SEATS_OUT_OF_RANGE),
 	/**
 	 * What this seat is expected to do, beyond its name — `stage_staffing_roles.additional_instructions`.
 	 *
@@ -220,7 +237,7 @@ export const StageStaffingRoleSchema = z.object({
 	 * not a document: a role brief that needs headings and images is a stage scope, and the stage
 	 * already has one. `""` is the ordinary state and means the name carries the whole answer.
 	 */
-	description: z.string().max(ROLE_INSTRUCTIONS_MAX),
+	description: z.string().max(ROLE_INSTRUCTIONS_MAX, ROLE_INSTRUCTIONS_TOO_LONG),
 	/**
 	 * A BONUS this seat earns **on top of** the stage's ticket price — never a total, never an
 	 * override. `null` = no bonus.
@@ -235,20 +252,26 @@ export const StageStaffingRoleSchema = z.object({
 	 * role for want of one. The required figure is the stage's, and it is required precisely because
 	 * escrow reads it.
 	 */
-	budgetCents: z.number().int().min(0).nullable(),
+	budgetCents: z.number().int().min(0, PRICE_BELOW_ZERO).nullable(),
 });
 export type StageStaffingRole = z.infer<typeof StageStaffingRoleSchema>;
 
 export const StageSetupSchema = z.object({
 	id: z.string().min(1).max(80),
-	name: z.string().min(1).max(120),
+	name: z.string().regex(/\S/, STAGE_NAME_REQUIRED).max(
+		120,
+		"Keep each stage name to 120 characters or fewer.",
+	),
 	order: z.number().int().min(0),
 	/** Rich scope (semantic HTML). `""` = unscoped. */
-	description: z.string().max(8000),
+	description: z.string().max(8000, "This stage's scope is too long. Shorten it to save."),
 	/** The stage price in minor units — per ticket on a pipeline, the whole fee on a one-off; `null` = unpriced. */
-	unitPriceCents: z.number().int().min(0).nullable(),
+	unitPriceCents: z.number().int().min(0, PRICE_BELOW_ZERO).nullable(),
 	/** Free-text delivery note ("2 weeks"). */
-	milestone: z.string().max(240),
+	milestone: z.string().max(
+		MILESTONE_MAX,
+		`Keep the delivery note to ${MILESTONE_MAX} characters or fewer.`,
+	),
 	/**
 	 * Required skills, capped at TEN.
 	 *
@@ -263,9 +286,14 @@ export const StageSetupSchema = z.object({
 	 * `z.string().min(1)` accepts a single space. A whitespace skill matches nothing, renders as a
 	 * blank pill, and still occupies one of the ten slots.
 	 */
-	skills: z.array(z.string().trim().min(1).max(SKILL_LABEL_MAX)).max(MAX_STAGE_SKILLS),
+	skills: z.array(
+		z.string().trim().min(1, "A skill needs some text.").max(
+			SKILL_LABEL_MAX,
+			`Keep each skill to ${SKILL_LABEL_MAX} characters or fewer.`,
+		),
+	).max(MAX_STAGE_SKILLS, `Ask for up to ${MAX_STAGE_SKILLS} skills on a stage.`),
 	/** The default checklist a ticket on this stage is seeded from. */
-	tasks: z.array(StageTaskSchema).max(50),
+	tasks: z.array(StageTaskSchema).max(50, "List up to 50 steps on a stage."),
 	/** Whether this stage waits for its predecessor or runs alongside the project. */
 	dependency: StageDependency,
 	/**
@@ -291,7 +319,10 @@ export const StageSetupSchema = z.object({
 	 * up before the previous one is signed off. Zero — the default — is "starts as soon as the one
 	 * before it finishes", which is what a stage nobody has thought about should mean.
 	 */
-	delayDays: z.number().int().min(-STAGE_DELAY_MAX_DAYS).max(STAGE_DELAY_MAX_DAYS),
+	delayDays: z.number().int().min(-STAGE_DELAY_MAX_DAYS, DELAY_OUT_OF_RANGE).max(
+		STAGE_DELAY_MAX_DAYS,
+		DELAY_OUT_OF_RANGE,
+	),
 	/**
 	 * When this milestone is due — `project_stages.file_due_date`; `null` = no fixed date.
 	 *
@@ -303,9 +334,9 @@ export const StageSetupSchema = z.object({
 	/** Open to as many providers as apply, or a fixed count. */
 	capacity: StageCapacity,
 	/** How many seats when `capacity === "limited"`; `null` when unlimited. */
-	seatCount: z.number().int().min(1).max(99).nullable(),
+	seatCount: z.number().int().min(1, SEATS_OUT_OF_RANGE).max(99, SEATS_OUT_OF_RANGE).nullable(),
 	/** Named roles this stage staffs. Empty = an unnamed pool governed by the seat settings alone. */
-	roles: z.array(StageStaffingRoleSchema).max(20),
+	roles: z.array(StageStaffingRoleSchema).max(20, "Name up to 20 roles on a stage."),
 	/**
 	 * File kinds a submission to this stage may carry. EMPTY MEANS ANY — the permissive answer, not
 	 * an unanswered one, so a stage nobody has configured never silently refuses a deliverable.
@@ -413,15 +444,20 @@ export type DeleteStageResult = z.infer<typeof DeleteStageResultSchema>;
 /** A staffing role on a stage-less (Direct Deliverable) engagement. */
 export const ProjectRoleSetupSchema = z.object({
 	id: z.string().min(1).max(80),
-	name: z.string().min(1).max(120),
-	skills: z.array(z.string().min(1).max(60)).max(20),
+	name: z.string().regex(/\S/, ROLE_NAME_REQUIRED).max(120, ROLE_NAME_TOO_LONG),
+	skills: z.array(
+		z.string().min(1, "A skill needs some text.").max(
+			SKILL_LABEL_MAX,
+			`Keep each skill to ${SKILL_LABEL_MAX} characters or fewer.`,
+		),
+	).max(20, "Ask for up to 20 skills on a role."),
 	/** What this seat is expected to do, beyond its name. See {@link StageStaffingRoleSchema.description}. */
-	description: z.string().max(ROLE_INSTRUCTIONS_MAX),
+	description: z.string().max(ROLE_INSTRUCTIONS_MAX, ROLE_INSTRUCTIONS_TOO_LONG),
 	/**
 	 * A BONUS this seat earns on top of the engagement's own price; `null` = no bonus. Optional, for
 	 * the same reason and with the same semantics as {@link StageStaffingRoleSchema.budgetCents}.
 	 */
-	budgetCents: z.number().int().min(0).nullable(),
+	budgetCents: z.number().int().min(0, PRICE_BELOW_ZERO).nullable(),
 });
 export type ProjectRoleSetup = z.infer<typeof ProjectRoleSetupSchema>;
 
@@ -797,7 +833,7 @@ export const DEFAULT_PROJECT_RULES: ProjectRules = {
  */
 export const ProjectBudgetSchema = z.object({
 	budgetType: BudgetType,
-	amountCents: z.number().int().min(0).nullable(),
+	amountCents: z.number().int().min(0, PRICE_BELOW_ZERO).nullable(),
 	currency: CurrencyCode,
 });
 export type ProjectBudget = z.infer<typeof ProjectBudgetSchema>;
@@ -962,7 +998,7 @@ export const ProjectSetupSchema = z.object({
 	roles: z.array(ProjectRoleSetupSchema).max(20),
 	/**
 	 * How many providers have been onboarded anywhere on this engagement — SERVER-derived, never
-	 * editable, and the reason the Project type may be locked.
+	 * editable, and the reason the delivery model may be locked.
 	 *
 	 * Its OWN field rather than the sum of {@link StageSetup.onboardedCount}, because the two count
 	 * different populations. A Direct Deliverable is staffed by roles and its form renders no stage
@@ -1226,11 +1262,11 @@ export const PROJECT_TYPE_LABEL: Record<ProjectTypeChoice, string> = {
 	pipeline: "Pipeline",
 };
 
-/** One sentence per type, shown beneath the selector that chose it. */
+/** What each type commits the client to, in the one short line its card carries. */
 export const PROJECT_TYPE_HINT: Record<ProjectTypeChoice, string> = {
-	task: "One deliverable for one price. No milestones to set up.",
-	one_off: "A fixed scope delivered against milestones, each funded as it starts.",
-	pipeline: "Ongoing work, ticket by ticket, across as many stages as you need.",
+	task: "One deliverable, one price",
+	one_off: "A fixed scope, paid by milestone",
+	pipeline: "Ongoing work, paid per ticket",
 };
 
 /**
@@ -1508,9 +1544,9 @@ export function projectOnboarded(input: Pick<OnboardingLockInput, "onboardedCoun
 }
 
 /**
- * Whether the engagement's SHAPE — its Project type, and the has-stages toggle beside it — is frozen.
+ * Whether the engagement's SHAPE — its delivery model, and the has-stages toggle beside it — is frozen.
  *
- * Both controls, not only the one labelled \"Project type\", because they write the two halves of one
+ * Both controls, not only the one labelled "Delivery model", because they write the two halves of one
  * answer: {@link createFormatToColumns} resolves a type into `format` + `structure`, and turning
  * stages off on a staffed pipeline would strand every provider hired onto stages 2..n. Freezing one
  * and leaving the other open would be a lock somebody could walk around.
@@ -1564,6 +1600,33 @@ export function projectPriceLocked(input: OnboardingLockInput): boolean {
 	return pricedAtProjectLevel(input.structure) && projectOnboarded(input);
 }
 
+/** What {@link taskStagePriceCents} reads: the shape and Budget a save LEAVES, and who is hired. */
+export interface TaskStagePriceInput extends OnboardingLockInput {
+	/** The project's Budget after the save. */
+	amountCents: number | null;
+	/** Whether the engagement was bought from a service, which may keep its price on the stage alone. */
+	bought: boolean;
+}
+
+/**
+ * The price a save gives a Task's one stage, or `undefined` when it leaves the stage's price alone.
+ *
+ * A Task is priced by its Budget ({@link pricedAtProjectLevel}), and every money door charges the
+ * STAGE's price (`projects.fn_ticket_stage_price`, Decision #769). They are one figure kept in two
+ * columns, so whatever saves the Budget saves the stage with it: a Budget saved alone would be shown
+ * everywhere while escrow went on charging the price the draft was created with (Decision #783). An
+ * emptied Budget empties the stage's price too, so a Task that reads "Not priced yet" cannot be charged.
+ *
+ * Two cases are left alone. Once somebody is hired the price is theirs ({@link projectPriceLocked}) and
+ * the database refuses to move it. A bought Task with no Budget keeps its price on the stage, so an
+ * empty Budget there says nothing about what it costs.
+ */
+export function taskStagePriceCents(input: TaskStagePriceInput): number | null | undefined {
+	if (!pricedAtProjectLevel(input.structure) || projectOnboarded(input)) return undefined;
+	if (input.amountCents === null && input.bought) return undefined;
+	return input.amountCents;
+}
+
 /**
  * Why the shape control refuses — one sentence, shown as the disabled control's tooltip AND returned
  * as the write path's refusal.
@@ -1573,7 +1636,7 @@ export function projectPriceLocked(input: OnboardingLockInput): boolean {
  * and the drift is only ever discovered by somebody who hit the refusal after reading the tooltip.
  */
 export const SHAPE_LOCK_REASON =
-	"Project type cannot be modified after freelancers have been onboarded.";
+	"The delivery model can't change after a freelancer has been onboarded.";
 
 /** Why a staffed stage's price refuses. See {@link SHAPE_LOCK_REASON} on why this is shared. */
 export const STAGE_PRICE_LOCK_REASON =
@@ -1623,7 +1686,7 @@ export const FIELD_LOCKED_POST_ONBOARDING = "field_locked_post_onboarding";
  * {@link lockedStagePriceIds}, and that function's flat branch.
  */
 export const PUBLISH_LOCK_NOTICES: readonly string[] = [
-	"Once the first freelancer is onboarded, the Project type will be permanently locked.",
+	"Once the first freelancer is onboarded, the delivery model is permanently locked.",
 	"Ticket prices become locked on a per-stage basis as freelancers join each stage.",
 	"For flat pipeline projects, the project ticket price locks immediately when the first freelancer joins.",
 ];
@@ -1665,11 +1728,11 @@ export function setupSteps(input: ProjectSetupStepsInput): ProjectSetupStep[] {
 			label: "Title",
 			done: input.title.trim().length > 0,
 			required: true,
-			hint: "Give the project a name.",
+			hint: PROJECT_TITLE_REQUIRED,
 		},
 		{
 			key: "format",
-			label: "Project type",
+			label: "Delivery model",
 			done: true,
 			required: true,
 			hint: "",
@@ -1967,21 +2030,27 @@ export const UpdateProjectSchema = z.object({
 	 * service refuses every save without it, and a stale one `409 stale_write` (ST1).
 	 */
 	expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
-	title: z.string().min(1).max(160).optional(),
+	title: z.string().regex(/\S/, PROJECT_TITLE_REQUIRED).max(
+		160,
+		"Keep the name to 160 characters or fewer.",
+	).optional(),
 	format: ProjectFormat.optional(),
 	structure: ProjectStructure.optional(),
 	sessionKind: ProjectSessionKind.optional(),
-	description: z.string().max(8000).optional(),
-	attachments: z.array(ProjectAttachmentSchema).max(MAX_PROJECT_ATTACHMENTS).optional(),
+	description: z.string().max(8000, "This description is too long. Shorten it to save.").optional(),
+	attachments: z.array(ProjectAttachmentSchema).max(
+		MAX_PROJECT_ATTACHMENTS,
+		`Attach up to ${MAX_PROJECT_ATTACHMENTS} files.`,
+	).optional(),
 	budget: ProjectBudgetSchema.partial().optional(),
 	rules: ProjectRulesSchema.partial().optional(),
 	status: z.enum(["draft", "active", "on_hold"]).optional(),
 	stages: z.array(
 		StageSetupSchema.partial().extend({ id: z.string().max(80).optional() }),
-	).max(50).optional(),
+	).max(50, "A project can have up to 50 stages.").optional(),
 	roles: z.array(
 		ProjectRoleSetupSchema.partial().extend({ id: z.string().max(80).optional() }),
-	).max(20).optional(),
+	).max(20, "A project can have up to 20 team roles.").optional(),
 	/** The whole screening list, replacing the stored one (Decision #779); written by the brief door. */
 	screeningQuestions: IntakeFieldsSchema.optional(),
 });

@@ -38,12 +38,21 @@ import {
  * `applyError` and asks the body to re-read, which keeps the body the single fetch owner.
  */
 
-/** Open an asset in a new tab: a stored file in the inspector, a link or drive file at its own address. */
-export function openInNewTab(asset: AssetItem): void {
+/**
+ * Where a new tab opens an asset: a stored file in the inspector, a link or drive file at its own
+ * address. `null` when it has none yet.
+ */
+export function tabHrefOf(asset: AssetItem): string | null {
 	const target = inspectable(asset) && asset.slug
 		? fileInspectHref(asset.slug)
 		: linkHref(asset) ?? asset.url;
-	if (!target || target === "#") return;
+	return !target || target === "#" ? null : target;
+}
+
+/** Open an asset in a new tab, at {@link tabHrefOf}. */
+export function openInNewTab(asset: AssetItem): void {
+	const target = tabHrefOf(asset);
+	if (!target) return;
 	globalThis.open(target, "_blank", "noopener,noreferrer");
 }
 
@@ -107,6 +116,16 @@ async function write(
 	return true;
 }
 
+/**
+ * Re-read after these folders moved, went, or were renamed. Standing in one of them, or under it, the
+ * address steps out to what is left rather than reading a location that no longer exists.
+ */
+function settleFolders(folderIds: readonly string[]): void {
+	const at = crumbs.value.findIndex((crumb) => crumb.id !== null && folderIds.includes(crumb.id));
+	if (at > 0) goToHref(crumbs.value[at - 1].href);
+	else commitFiles();
+}
+
 /** Move rows into a folder; `null` is their library's root. Says whether they moved. */
 export async function moveRows(payload: DragPayload, targetFolderId: string | null): Promise<boolean> {
 	if (payload.assetIds.length + payload.folderIds.length === 0) return false;
@@ -114,8 +133,24 @@ export async function moveRows(payload: DragPayload, targetFolderId: string | nu
 		() => FilesService.move({ ...payload, targetFolderId }),
 		"Those could not be moved.",
 	);
-	if (moved) commitFiles();
+	if (moved) settleFolders(payload.folderIds);
 	return moved;
+}
+
+/**
+ * Copy rows beside themselves: into the folder they are in (`null` is the library's root), where the
+ * server names each "name (copy)". Says whether they were copied.
+ */
+export async function duplicateRows(
+	payload: DragPayload,
+	folderId: string | null,
+): Promise<boolean> {
+	const copied = await write(
+		() => FilesService.copy({ ...payload, targetFolderId: folderId }),
+		"That could not be duplicated.",
+	);
+	if (copied) commitFiles();
+	return copied;
 }
 
 /**
@@ -160,7 +195,7 @@ export async function renameFolder(folderId: string, name: string): Promise<void
 		() => FilesService.renameFolder({ folderId, name }),
 		"That folder could not be renamed.",
 	);
-	if (!renamed) commitFiles();
+	if (!renamed || crumbs.value.some((crumb) => crumb.id === folderId)) settleFolders([folderId]);
 }
 
 /**
@@ -206,8 +241,7 @@ export async function setVisibility(
 }
 
 /**
- * Soft-delete rows. A folder the person is standing in, or under, has gone with them, so the address
- * steps out to what is left rather than reading a location that no longer exists.
+ * Soft-delete rows.
  */
 export async function removeRows({ assetIds, folderIds }: PendingRemoval): Promise<void> {
 	const removed = await write(
@@ -216,9 +250,7 @@ export async function removeRows({ assetIds, folderIds }: PendingRemoval): Promi
 	);
 	if (!removed) return;
 	if (inspectId.value && assetIds.includes(inspectId.value)) inspectId.value = null;
-	const at = crumbs.value.findIndex((crumb) => crumb.id !== null && folderIds.includes(crumb.id));
-	if (at > 0) goToHref(crumbs.value[at - 1].href);
-	else commitFiles();
+	settleFolders(folderIds);
 }
 
 /**

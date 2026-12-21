@@ -10,6 +10,7 @@ import {
 	setupSections,
 } from "../core/setup-sections.ts";
 import { currentSetup, setupDraft } from "../core/setup-state.ts";
+import { pendingSections } from "../core/publish-checklist.ts";
 import type { SetupSectionKey } from "../core/setup-sections.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
 
@@ -33,6 +34,10 @@ import type { ProjectSetup } from "../types/projects-types.ts";
  * section list is a function of the engagement's shape, the shape is editable by a toggle in Basics,
  * and a rail resolved from the server's copy keeps offering the section that toggle just removed. The
  * row stays focusable, stays keyboard reachable, and lands nowhere (root CLAUDE.md §3 gate 11).
+ *
+ * On a draft that can be published, a section still holding something publishing waits on carries a small
+ * mark (Decision #781): the Publish dialog's checklist seen from beside the form. It clears as the draft
+ * is filled in, and a live, personal or bought project has no marks, because nothing waits on them.
  */
 export interface SetupSectionNavProps {
 	/** The engagement being configured — read only for its shape, never mutated here. */
@@ -139,6 +144,9 @@ export default function SetupSectionNav({ setup }: SetupSectionNavProps): JSX.El
 	// prop is the pre-hydration fallback, which is what keeps the rail correct in the first byte.
 	const live = setupDraft.value ?? currentSetup(setup);
 	const sections = setupSections(live);
+	const pending = live.status === "draft" && !live.personal && live.kind !== "service"
+		? pendingSections(live)
+		: null;
 	const active = activeSection.value;
 	// A stable dependency: `setupSections` returns a fresh array every render, so the array itself
 	// would re-subscribe the probe on every keystroke in the form beside it.
@@ -181,6 +189,7 @@ export default function SetupSectionNav({ setup }: SetupSectionNavProps): JSX.El
 				label: section.label,
 				href: `#${anchorId(section.key)}`,
 				icon: <Icon name={section.icon} size="sm" />,
+				pending: pending?.has(section.key) ? "not finished" : undefined,
 			}))}
 			onNavigate={(event, key) => {
 				// A modified click is a request to open the anchor elsewhere; that is the browser's job

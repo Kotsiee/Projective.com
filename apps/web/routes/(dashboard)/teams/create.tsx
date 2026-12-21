@@ -6,8 +6,8 @@ import { rosterBody } from "@features/workspaces/core/workspace-route.tsx";
  * `/teams/create` — the roster with the creation modal already open.
  *
  * Creation is a modal from anywhere, not a page, but the address still has to exist: a sitemap entry, a
- * bookmark and a shared link all need somewhere to land. So this renders the index and the roster island
- * opens the modal when it sees this path. `create` is a reserved handle, so no entity can ever shadow it.
+ * bookmark and a shared link all need somewhere to land. So this renders the index, and the shell's create
+ * host opens the modal over it. `create` is a reserved handle, so no entity can ever shadow it.
  */
 export default define.page(async function CreateTeamPage(ctx) {
 	ctx.state.title = "Create a team";

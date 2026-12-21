@@ -9,9 +9,9 @@ import { Skeleton, SkeletonRegion } from "@projective/ui/feedback";
  * classes {@link InboxRow} and {@link ConversationRow} render — with a `shimmer` {@link Skeleton}
  * seated inside each part instead of its content. Every measurement (gutter, padding, grid tracks,
  * avatar, line boxes, the step between rows, density and each container-query reflow) is therefore
- * the row's by construction, not a copy of it, and the swap to real conversations moves nothing.
- * Text bars are `1em` of the line's own type, centred inside the real line box (`inbox.css`,
- * `messages.css`), so a typography overlay that widens leading moves the placeholder with the row.
+ * the row's by construction, not a copy of it, and the swap to real conversations moves nothing. The
+ * lane's rows are the shared `LaneRow`'s own parts, so they follow the lane through its width states.
+ * Text bars are `1em` of the line's own type, centred inside the real line box (`inbox.css`), so a typography overlay that widens leading moves the placeholder with the row.
  *
  * Each set sits in a {@link SkeletonRegion} (`aria-busy`, laid out by the real list's class) with its
  * own announcement OFF: {@link InboxLoadingStatus} is the announcement, and both islands render it
@@ -174,45 +174,42 @@ export interface ConversationListSkeletonProps {
 }
 
 /**
- * The lane placeholder — a {@link ConversationRow} per row: the link with the 40px avatar beside the
- * stacked name and preview, and the 48px trailing slot with the compact time. The avatar disc sits on
- * the line's baseline exactly as the inline avatar does, so the avatar's line box — the tallest part
- * of a lane row — is the real one too.
+ * The lane placeholder — a {@link ConversationRow} per row: its face beside the name and the last
+ * message, with the time where the expanded lane shows it. A narrower lane folds these parts away
+ * exactly as it folds the real row's.
  */
 export function ConversationListSkeleton(
 	{ rows = DEFAULT_ROWS }: ConversationListSkeletonProps,
 ): JSX.Element {
 	return (
 		<SkeletonRegion class="msg-conv-list" announce={false}>
-			{Array.from({ length: rows }, (_, i) => (
-				<div class="msg-conv msg-conv--placeholder" key={i}>
-					<span class="msg-conv__link">
-						<span class="msg-conv__avatar">
-							<Skeleton
-								shape="circle"
-								width="40px"
-								animation="shimmer"
-								class="msg-conv__disc"
-							/>
-						</span>
-						<span class="msg-conv__body">
-							<span class="msg-conv__name">
-								<LaneBar width={cycle(LANE_NAME_WIDTHS, i)} />
+			{Array.from(
+				{ length: rows },
+				(_, i) => (
+					<div class="ui-lane-row msg-conv--placeholder" data-compact-leading="true" key={i}>
+						<span class="ui-lane-row__target">
+							<span class="ui-lane-row__lead">
+								<span class="msg-conv__avatar">
+									<Skeleton shape="circle" width="100%" height="100%" animation="shimmer" />
+								</span>
 							</span>
-							<span class="msg-conv__preview">
-								<LaneBar width={cycle(LANE_PREVIEW_WIDTHS, i)} />
-							</span>
-						</span>
-					</span>
-					<div class="msg-conv__slot">
-						<span class="msg-conv__meta">
-							<span class="msg-conv__time">
-								<LaneBar width="1.75rem" />
+							<span class="ui-lane-row__text">
+								<span class="ui-lane-row__head">
+									<span class="ui-lane-row__label">
+										<LaneBar width={cycle(LANE_NAME_WIDTHS, i)} />
+									</span>
+									<span class="ui-lane-row__meta">
+										<LaneBar width="1.75rem" />
+									</span>
+								</span>
+								<span class="ui-lane-row__subtitle">
+									<LaneBar width={cycle(LANE_PREVIEW_WIDTHS, i)} />
+								</span>
 							</span>
 						</span>
 					</div>
-				</div>
-			))}
+				),
+			)}
 		</SkeletonRegion>
 	);
 }

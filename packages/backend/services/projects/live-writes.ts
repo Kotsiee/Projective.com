@@ -19,6 +19,7 @@ import {
 	STALE_MOVE_MESSAGE,
 	STALE_SETUP_MESSAGE,
 	STALE_SETUP_WRITE,
+	taskStagePriceCents,
 	isSingleRoomEngagement,
 	isStageGuardCode,
 	isStaleSetupWrite,
@@ -1716,6 +1717,22 @@ export function stageOrderPlan(
 }
 
 /**
+ * The stage a Task is left with once a save lands: the one `projects.sanitize_single_room_topology`
+ * keeps, lowest in the order the save leaves. A stage this save creates is placed first, and a `PUT`
+ * leaves only what it names. A `PATCH` naming a stored stage moves nothing ({@link stageOrderPlan}), so
+ * the first STORED stage stays, whichever one was named.
+ */
+export function taskRootStage(
+	stored: readonly string[],
+	planned: readonly BatchId[] | null,
+	replace: boolean,
+): BatchId | null {
+	const first = planned?.[0] ?? null;
+	if (first !== null && (replace || typeof first !== "string")) return first;
+	return stored[0] ?? first;
+}
+
+/**
  * Reconcile the form's stage list against the stored one.
  *
  * Create, update, remove and reorder, in that order, and the order matters: a stage created in this
@@ -2214,7 +2231,10 @@ export interface LockState {
 	structure: ProjectStructure;
 	onboardedCount: number;
 	budgetAmountCents: number | null;
-	/** Every stored stage's current price, so an unchanged figure is never mistaken for an edit. */
+	/**
+	 * Every stored stage's current price, so an unchanged figure is never mistaken for an edit. Keyed in
+	 * `sort_order`, so the first key is the root stage.
+	 */
 	priceById: Map<string, number | null>;
 	/** The stages whose price is frozen — {@link lockedStagePriceIds} over the STORED shape. */
 	lockedStageIds: ReadonlySet<string>;
@@ -2588,8 +2608,14 @@ export async function applyProjectUpdate(
 	//
 	// Skipped entirely when the payload could not touch a frozen field, so an ordinary title save
 	// still costs the one read it always did.
-	if (touchesLockableFields(input)) {
-		const locked = onboardingLockRefusal(input, await fetchLockState(actor, row));
+	//
+	// Publishing reads it too: a Task goes live with its stage at its Budget, whatever the payload held.
+	const publishing = input.status === "active" && row.status === "draft";
+	const locks = touchesLockableFields(input) || publishing
+		? await fetchLockState(actor, row)
+		: null;
+	if (locks) {
+		const locked = onboardingLockRefusal(input, locks);
 		if (locked) return { refusal: locked };
 	}
 
@@ -2692,15 +2718,39 @@ export async function applyProjectUpdate(
 		structure: (input.structure ?? row.structure_variation) as ProjectStructure,
 	};
 	const singleRoom = isSingleRoomEngagement(shape);
+	// What a Task's one stage costs is its Budget, so the Budget this save leaves is what sets it, and the
+	// price the payload's own stage carries is dropped below: the form's copy of it is whatever the stage
+	// last held (Decision #783).
+	const taskPrice = locks
+		? taskStagePriceCents({
+			structure: shape.structure,
+			onboardedCount: locks.onboardedCount,
+			amountCents: input.budget?.amountCents !== undefined
+				? input.budget.amountCents
+				: row.budget_amount_cents,
+			bought: Boolean(row.source_blueprint_id),
+		})
+		: undefined;
 	let plannedStages: BatchId[] | null = null;
 	if (input.stages) {
 		// A Task holds one stage. A draft still carrying the stages a previous shape left behind sends
 		// them all; only the root is reconciled, so a retired stage is never re-created against the
 		// one-stage cap — the sanitizer below retires the rest.
-		const stages = singleRoom && isTaskProject(shape.format, shape.structure)
+		const kept = singleRoom && isTaskProject(shape.format, shape.structure)
 			? [...input.stages].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).slice(0, 1)
 			: input.stages;
+		const stages = taskPrice === undefined
+			? kept
+			: kept.map((stage) => ({ ...stage, unitPriceCents: undefined }));
 		plannedStages = await reconcileStages(actor, batch, row.id, stages, replace);
+	}
+	// In the batch, unlike the milestone roll-up after it: this is the figure escrow charges, so it lands
+	// with the Budget or neither does.
+	if (locks && taskPrice !== undefined) {
+		const root = taskRootStage([...locks.priceById.keys()], plannedStages, replace);
+		if (root !== null && (typeof root !== "string" || locks.priceById.get(root) !== taskPrice)) {
+			batch.update("project_stages", root, { unit_price_cents: taskPrice }, "budget");
+		}
 	}
 	if (input.roles) {
 		await reconcileRoles(actor, batch, row.id, input.roles, replace, plannedStages);

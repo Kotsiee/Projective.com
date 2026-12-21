@@ -1,6 +1,8 @@
 import { assertEquals } from "@std/assert";
 import {
 	DEFAULT_PROJECT_PARAMS,
+	isFeedNarrowed,
+	laneFilterCount,
 	parseProjectParams,
 	popoverActiveCount,
 	toSearchParams,
@@ -46,4 +48,28 @@ test("projects-state: a reversed sort counts as one active popover filter", () =
 		popoverActiveCount({ ...DEFAULT_PROJECT_PARAMS, sort: "alphabetical", dir: "desc" }),
 		2,
 	);
+});
+
+test("projects-state: the lane's filter count takes in the chips a narrow lane folds away", () => {
+	assertEquals(laneFilterCount(DEFAULT_PROJECT_PARAMS), 0);
+	assertEquals(
+		laneFilterCount({
+			...DEFAULT_PROJECT_PARAMS,
+			statuses: ["active"],
+			quick: ["starred", "unread"],
+			involvement: "worker",
+		}),
+		4,
+	);
+});
+
+test("projects-state: only what leaves projects out counts as narrowing", () => {
+	assertEquals(isFeedNarrowed(DEFAULT_PROJECT_PARAMS), false);
+	assertEquals(
+		isFeedNarrowed({ ...DEFAULT_PROJECT_PARAMS, view: "engagements", sort: "alphabetical" }),
+		false,
+	);
+	assertEquals(isFeedNarrowed({ ...DEFAULT_PROJECT_PARAMS, q: "atlas" }), true);
+	assertEquals(isFeedNarrowed({ ...DEFAULT_PROJECT_PARAMS, involvement: "owner" }), true);
+	assertEquals(isFeedNarrowed({ ...DEFAULT_PROJECT_PARAMS, quick: ["starred"] }), true);
 });

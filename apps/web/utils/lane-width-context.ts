@@ -1,6 +1,6 @@
-// The hook module, not the `@projective/ui/navigation` barrel: the barrel's islands import CSS, which
+// The width module, not the `@projective/ui/navigation` barrel: the barrel's islands import CSS, which
 // would make this codec (and the middleware that parses it) unloadable in a unit test.
-import { SPLITTER_RANGE } from "@ui/navigation/hooks/useSplitter.ts";
+import { LANE_BANDS, snapLaneWidth } from "@ui/navigation/core/lane-width.ts";
 import { CookieKeys, LocalKeys } from "@web/utils/storage-keys.ts";
 
 /**
@@ -22,18 +22,24 @@ export const LANE_WIDTH_COOKIE = CookieKeys.LANE_WIDTH;
 /** One year, in seconds (the lifetime of the sibling first-paint mirrors). */
 export const LANE_WIDTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
-/** The widths the shared lane can take — the splitter's own range, collapsed rail included. */
-export const LANE_WIDTH_RANGE = { min: SPLITTER_RANGE.min, max: SPLITTER_RANGE.max } as const;
+/**
+ * The widths a device may have stored: the splitter's own, and the freely dragged ones up to 560px
+ * from before the lane had width states. Wider than the lane can be drawn on purpose — a width read
+ * from storage is snapped into a state (`snapLaneWidth`), so an old one is kept as near as it can be.
+ */
+export const STORED_LANE_WIDTH_RANGE = { min: LANE_BANDS.rail.min, max: 560 } as const;
 
 /**
- * A stored width, or `null` when the value is missing, not a whole number of pixels, or outside
- * {@link LANE_WIDTH_RANGE}. Out-of-range is refused rather than clamped: a value the splitter could
- * never have written is a corrupted cookie, and the token default is a better first paint than a guess.
+ * A stored width as the lane can draw it, or `null` when the value is missing, not a whole number of
+ * pixels, or outside {@link STORED_LANE_WIDTH_RANGE}. Out-of-range is refused rather than clamped: a
+ * value the splitter could never have written is a corrupted cookie, and the token default is a better
+ * first paint than a guess.
  */
 export function parseLaneWidth(raw: string | null | undefined): number | null {
 	if (!raw || !/^\d{1,4}$/.test(raw)) return null;
 	const n = Number(raw);
-	return n >= LANE_WIDTH_RANGE.min && n <= LANE_WIDTH_RANGE.max ? n : null;
+	const { min, max } = STORED_LANE_WIDTH_RANGE;
+	return n >= min && n <= max ? snapLaneWidth(n) : null;
 }
 
 /**
@@ -83,20 +89,26 @@ export function laneWidthRootStyle(width: number | null | undefined): string | u
 	return width == null ? undefined : `--shell-lane-w:${width}px`;
 }
 
+/** The width bands as the restorer carries them, narrowest first. */
+const BANDS = Object.values(LANE_BANDS).map(({ min, max }) => [min, max]);
+
 /**
  * The pre-paint restorer `_app.tsx` inlines in `<head>`. With a valid stored width it paints
  * `--shell-lane-w` on `:root` (a no-op over a server paint of the same value) and, when the cookie is
  * missing or stale, re-writes it so the next response is server-painted again. With nothing stored it
  * does nothing: the server's value, or the token default, stands.
  *
- * It accepts exactly what the hook restores — a finite number, rounded, inside the splitter's range —
- * so the pre-painted width and the revived one cannot disagree. Its literals MUST match
- * `LocalKeys.MIDDLE_LANE_WIDTH`, {@link LANE_WIDTH_COOKIE} and {@link LANE_WIDTH_RANGE}; the unit test
- * runs it against a fake document to pin all three.
+ * It paints exactly what the hook restores — a finite number inside {@link STORED_LANE_WIDTH_RANGE},
+ * snapped into a width state — so the pre-painted width and the revived one cannot disagree. Its loop
+ * is `snapLaneWidth` over the same bands, inlined because nothing can be imported before first paint;
+ * the unit test runs it against a fake document over every width to pin the two together, with
+ * `LocalKeys.MIDDLE_LANE_WIDTH` and {@link LANE_WIDTH_COOKIE}.
  */
 export const LANE_WIDTH_PREPAINT_SCRIPT = `(()=>{try{const v=localStorage.getItem(${
 	JSON.stringify(LocalKeys.MIDDLE_LANE_WIDTH)
-});if(v===null||v==="")return;const n=Math.round(Number(v));if(!(n>=${LANE_WIDTH_RANGE.min}&&n<=${LANE_WIDTH_RANGE.max}))return;document.documentElement.style.setProperty("--shell-lane-w",n+"px");const k=${
+});if(v===null||v==="")return;const r=Math.round(Number(v));if(!(r>=${STORED_LANE_WIDTH_RANGE.min}&&r<=${STORED_LANE_WIDTH_RANGE.max}))return;let n=r,d=1/0;for(const[a,b]of ${
+	JSON.stringify(BANDS)
+}){const w=Math.min(Math.max(r,a),b),e=Math.abs(r-w);if(e<=d){d=e;n=w}}document.documentElement.style.setProperty("--shell-lane-w",n+"px");const k=${
 	JSON.stringify(`${LANE_WIDTH_COOKIE}=`)
 };const c=document.cookie.split(";").map((p)=>p.trim()).find((p)=>p.indexOf(k)===0);if(c!==k+n)document.cookie=k+n+"; path=/; max-age=${LANE_WIDTH_COOKIE_MAX_AGE}; samesite=lax"+(location.protocol==="https:"?"; secure":"");}catch(_){/* noop */}})();`;
 // #endregion

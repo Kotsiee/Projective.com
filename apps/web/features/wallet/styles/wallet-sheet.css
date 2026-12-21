@@ -35,30 +35,29 @@
 /* #endregion */
 
 /*
- * #region What the lane carries, moved onto the sheet on a phone
+ * #region What leads the sheet
  *
- * Below the lane's breakpoint the shell removes the lane, so the page links and the verification gate
- * move to the top of the sheet. Above it this block is not rendered at all — the lane has them — so a
- * duty moves and is never drawn twice.
+ * The page links as a strip, only below the lane's breakpoint, where the shell removes the lane that
+ * holds them; and the verification gate at every width, because the lane's icon rail has no room for a
+ * sentence. With neither to show the block takes no space.
  */
-.wlt-sheet__lanemoved {
-	display: none;
+.wlt-sheet__lead {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	inline-size: min(100%, 56rem);
+	margin-inline: auto;
+	margin-block-end: var(--space-6);
 }
 
-@media (max-width: 767px) {
-	.wlt-sheet__lanemoved {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-		inline-size: min(100%, 76rem);
-		margin-inline: auto;
-		margin-block-end: var(--space-6);
+@media (min-width: 768px) {
+	.wlt-sheet__lead > .wlt-pagestrip {
+		display: none;
 	}
-}
 
-.wlt-sheet__lanemoved .wlt-rails {
-	margin-block-start: var(--space-2);
-	margin-inline: 0;
+	.wlt-sheet__lead:not(:has(.wlt-gate)) {
+		display: none;
+	}
 }
 
 .wlt-pagestrip__list {
@@ -113,6 +112,66 @@
 .wlt-pagestrip__link:active {
 	transform: scale(var(--btn-press-scale));
 	transition-duration: var(--dur-press);
+}
+/* #endregion */
+
+/*
+ * #region Verification gate
+ *
+ * One line, no box: a presence pip, the server's sentence, and the step's link where there is one.
+ * The pip is solid in the attention tone when the step is the reader's and a hollow neutral ring
+ * while a check is in review — fill AND hue differ, so the two survive the colour-blind overlays.
+ */
+.wlt-gate {
+	margin: 0;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	column-gap: var(--space-2);
+	row-gap: var(--space-1);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.wlt-gate__pip {
+	inline-size: var(--space-2);
+	block-size: var(--space-2);
+	margin-block-start: calc((1lh - var(--space-2)) / 2);
+	border-radius: var(--radius-full);
+	background: var(--wlt-attention-ink);
+}
+
+.wlt-gate[data-tone="review"] .wlt-gate__pip {
+	background: transparent;
+	box-shadow: inset 0 0 0 var(--space-px) var(--text-secondary);
+}
+
+.wlt-gate[data-tone="review"] .wlt-gate__text {
+	color: var(--text-secondary);
+}
+
+.wlt-gate__text {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.wlt-gate__link {
+	grid-column: 2;
+	justify-self: start;
+}
+
+/* Beside the sentence it finishes, once the sheet has the width for both on one line. */
+@container wlt-sheet (min-width: 40rem) {
+	.wlt-gate:has(.wlt-gate__link) {
+		grid-template-columns: auto auto auto;
+		justify-content: start;
+	}
+
+	.wlt-gate__link {
+		grid-column: 3;
+		margin-inline-start: var(--space-2);
+	}
 }
 /* #endregion */
 
@@ -213,7 +272,7 @@
 
 /* A selected segment reads in full ink in dark mode, where the wallet draws no teal text — on the page
    and in the chart inspector, which portals out of it. */
-:root[data-theme="dark"] :is(.wlt, .wlt-lane, .wlt-inspect-dlg) .ui-select-button {
+:root[data-theme="dark"] :is(.wlt, .wlt-inspect-dlg) .ui-select-button {
 	--sb-ink-selected: var(--on-surface);
 }
 
@@ -337,6 +396,19 @@
 .wlt-row__title--link:hover {
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
+}
+
+/* A pot's name opens the Pots dialog: the row's own title, drawn from a button. */
+.wlt-row__title--button {
+	justify-self: start;
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
+	line-height: inherit;
+	text-align: start;
+	cursor: pointer;
 }
 
 .wlt-row__meta {

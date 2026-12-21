@@ -81,19 +81,25 @@ and this entry only points at them:
 
 - **The lane, in four zones** (Decision #255, Teams L1; the console zones are Decision #306's, their
   order Decision #307's). Top to bottom: the header strip, the context controls, the views and the
-  docked footer, the `/projects` lane's order. `laneZones` (`lane-model.ts`) composes them, and the
-  expanded lane and the collapsed `WorkspaceRail` both read it. The context zone is always drawn and
-  opens on the find-in-lane `LaneSearch`, icon-first in a `LaneBar` as `/projects` draws it; the head
-  gives up its block-end hairline so head and context read as one band, closed by one hairline above
-  the views. On the roster index the head carries the title and a count line — withheld while the
-  count is 0, where "0 teams" would only repeat the canvas's empty state, which then draws no title
-  band (a visually hidden `h1` keeps the outline) and no search · filter · sort toolbar either
-  (`rosterToolsShown`, Decision #775); the context
-  zone holds the search with the Invitations toggle beside it (a `LaneIconButton` with a dot while
-  invitations wait, set apart from the partition) and the lane's one create, the head's accent "+"
-  (`LaneCreateButton presentation="icon"`, none in first run — the collapsed rail leads with it), then
-  the All · Owned · Member `LaneTabs` (the shared lane tab strip, Decision #324); the footer is
-  `[collapse]`, then the plan's reason where the plan admits no new entity (§C.1 `LaneFooterSlots`).
+  docked footer, the `/projects` lane's order. `laneZones` (`lane-model.ts`) composes them, and one
+  `MiddleLane` (§C.1, Decision #789) draws them in all four width states: `RosterLane` on the index,
+  `ConsoleLane` in a console (`components/lane/`). The header closes on one hairline above the views.
+  On the roster index the header is the tabs, then the search:
+  - **Tabs.** Teams: My teams · Invites. Businesses: All · Owned · Member · Invites. The partition is
+    one value shared with the canvas (`rosterTab`); one the lane has no tab for (Archived, and on Teams
+    Owned and Member) reads as the whole list (`lanePartition`). A dot marks waiting invitations.
+  - **Rows.** The crest, the name and the count line, with the viewer's role as plain text, never a
+    tag (§B.4.2). Compact keeps the crest and the name; the rail stacks the crests, each named in a
+    `Tooltip`.
+  - **Footer.** The teal New team / New business, the black Invitations circle with its count, and
+    Settings. The create stands in every state, first run included. Where the plan admits no new
+    entity it goes, and the plan's reason takes the footnote (`rosterCreateNote`).
+  - **The canvas** draws no title band while the roster is empty (a visually hidden `h1` keeps the
+    outline) and no search · filter · sort toolbar either (`rosterToolsShown`, Decision #775); its
+    empty state is centred in what is left.
+
+  A roster row has the card's own menu on its hover kebab (`LaneRowMenu`) and on right-click
+  (`core/workspace-menu.ts`, Decision #787); the canvas runs what it picks.
   Inside a console:
   - **Head.** Back, the `EntityMark`, the name with its `VerificationStampBadge`, `@handle` and the
     lifecycle `Tag`, and the entity's one kebab (`EntityMenu`: View public profile · Open in new tab ·
@@ -115,7 +121,8 @@ and this entry only points at them:
     rows are the same `.proj-chan` rows (cover, else the kind glyph · title · "Draft" / "Paused" as
     `.proj-chan__sub` · a dot while it needs attention), each linking to the listing in the team's
     item workspace, the first 20 of the console's resting statuses, then "View all N listings". The
-    "+" opens the create modal in place on the console and links to `?create=1` from every other page.
+    "+" opens the create modal over whichever page it is pressed on (Decision #788); away from the
+    console it is a link to `?create=1`, so it still opens in a new tab.
     It opens with its listings in the first byte on a catalogue route. Elsewhere it starts folded and
     reads `/api/catalogue/list?team=` on first open, drawing `Skeleton` rows while that read is in
     flight. An empty catalogue offers New listing, and a failed read says so with Try again. The
@@ -180,7 +187,7 @@ and this entry only points at them:
   phone layout. Beside the lane or its rail, the lane footer carries them (Decision #306). It folds by its own width (container queries), except below `--bp-md`,
   where the viewport applies every fold (the phone rig folds its utilities and links to glyphs;
   Discard and Save keep their words). On the roster index the rig is the zoom
-  alone beside the lane or its collapsed rail, whose head carries the create (Decision #775), so the
+  alone beside the lane, open or closed, whose footer carries the create (Decision #789), so the
   band draws the slider on the same pixels as Catalogue's and Files'. With the lane off-canvas it adds
   New as the page's tier-3 create, or the lane's plan reason where the plan admits none, and beside
   the rail the rig says that reason too (Decision #245 (k), §B.8.2). That swap follows the frame's own `px` lane
@@ -243,7 +250,8 @@ and this entry only points at them:
   console, its item workspace and its buyer simulation, read and written as the team at
   `/teams/:teamHandle/catalogue*`: the catalogue's header band (`CatalogueHeader`, titled with the
   team's name; `ListingHeader` on a listing), canvas, footer rig and panels, beside the team's own
-  rail in place of the catalogue lane. The toolbar keeps the search and the shared Filter popover
+  rail in place of the catalogue lane, so the band keeps the view tabs `/catalogue` has in its lane
+  (Decision #785). The toolbar keeps the search and the shared Filter popover
   (`CatalogueFilterPopover`, the lane's own control: sort, Status · Highlights · Delivery model
   (services only) · CREATE category as `LaneFilterIcons`, applied live, no counts) at every width
   (Decision #323, replacing #312 (D)'s Filter dialog). The rules are `lane-model.ts`, unit-tested.
@@ -412,7 +420,7 @@ _`features/workspaces` · `features/profile`. Decision #721, refining #715 and #
 - the mark is its twin (`.wsp-lane__mark` · `.home-band__avatar`), `tabIndex={-1}` and
   `aria-hidden`, so the destination is one tab stop; the `VerificationStampBadge` stays outside the
   link.
-- **WorkspaceRail**'s mark takes the same destination (the Overview when there is none).
+- The lane's rail state draws the mark alone, to the same destination (the Overview when there is none).
   **OwnerBar** gains `publicHref`: on a console Profile (**ConsoleProfileHost** `publicHref`) a
   third circle, **View public profile** (`globe`, `neutral` `outlined` icon-only `Button` with
   `href`, `aria-label`, portal `Tooltip`), between Preview and Settings;

@@ -189,6 +189,10 @@ export type ListingSummary = z.infer<typeof ListingSummarySchema>;
 // #endregion
 
 // #region Editable body
+const PRICE_BELOW_ZERO = "Enter a price of 0 or more.";
+const SEATS_OUT_OF_RANGE = "Enter between 1 and 500 seats.";
+const REVISIONS_OUT_OF_RANGE = "Enter between 0 and 99 revisions.";
+
 /**
  * The editable per-unit pricing config. Reuses the discovery `ServiceItem`'s numeric fields verbatim —
  * `amount` is the fixed engagement fee (One-Off / Direct Deliverable / product), `ticketPrice` the
@@ -198,11 +202,12 @@ export type ListingSummary = z.infer<typeof ListingSummarySchema>;
  * with the card + `/view/[id]` it links to.
  */
 export const ListingPricingSchema = z.object({
-	amount: z.number().min(0),
-	ticketPrice: z.number().min(0).nullable(),
-	sessionPrice: z.number().min(0).nullable(),
+	amount: z.number().min(0, PRICE_BELOW_ZERO),
+	ticketPrice: z.number().min(0, PRICE_BELOW_ZERO).nullable(),
+	sessionPrice: z.number().min(0, PRICE_BELOW_ZERO).nullable(),
 	/** Group Session only — attendee cap per session (drives the `$X / seat` presentation). */
-	seatsPerSession: z.number().int().min(1).max(500).nullable(),
+	seatsPerSession: z.number().int().min(1, SEATS_OUT_OF_RANGE).max(500, SEATS_OUT_OF_RANGE)
+		.nullable(),
 	/**
 	 * Revision rounds included at no extra cost, **per stage** — the seller's own commitment, mirrored
 	 * from the discovery `ServiceItem` field of the same name so the manage page edits the value the
@@ -211,14 +216,15 @@ export const ListingPricingSchema = z.object({
 	 * `null` means the seller has not declared one and the corpus default applies; `0` is the distinct
 	 * claim that no rounds are included.
 	 */
-	freeRevisions: z.number().int().min(0).max(99).nullable(),
+	freeRevisions: z.number().int().min(0, REVISIONS_OUT_OF_RANGE).max(99, REVISIONS_OUT_OF_RANGE)
+		.nullable(),
 	/**
 	 * The per-round cost once the free allowance is spent, in the listing's currency. `0` means further
 	 * rounds are free — a real offer, and not the same as `null`, which means nothing was priced. `0` is
 	 * how the editor's **Unlimited revisions** is stored ({@link revisionsUnlimited}); a positive price
 	 * is at most half the price it revises ({@link revisionPriceRefusal}, Decision #525).
 	 */
-	extraRevisionPrice: z.number().min(0).nullable(),
+	extraRevisionPrice: z.number().min(0, PRICE_BELOW_ZERO).nullable(),
 });
 export type ListingPricing = z.infer<typeof ListingPricingSchema>;
 
@@ -483,13 +489,24 @@ export type CataloguePage = z.infer<typeof CataloguePageSchema>;
 // #endregion
 
 // #region Mutation payloads
+/** What a listing with no title is told: by the create modal, the Edit page and both write routes. */
+export const LISTING_TITLE_REQUIRED = "Please enter a title for your listing.";
+/** The most characters a listing's title takes. */
+export const LISTING_TITLE_MAX = 200;
+
+/** A title a person can read: at least one character that is not a space. */
+const ListingTitle = z.string().regex(/\S/, LISTING_TITLE_REQUIRED).max(
+	LISTING_TITLE_MAX,
+	`Keep the title to ${LISTING_TITLE_MAX} characters or fewer.`,
+);
+
 /**
  * The Create-Listing payload — the lightweight modal's minimal fields. `serviceType` is required when
  * `kind === "service"` (the delivery model must be chosen up front); products carry no delivery model.
  * A create yields a Draft and routes to `/catalogue/[id]` for the deep edit.
  */
 export const CreateListingInputSchema = z.object({
-	title: z.string().min(1, "Name your listing.").max(200),
+	title: ListingTitle,
 	kind: CatalogueKind,
 	/** Required for services; omitted for products. */
 	serviceType: ServiceType.optional(),
@@ -512,23 +529,28 @@ export type CreateListingInput = z.infer<typeof CreateListingInputSchema>;
 export const UpdateListingInputSchema = z.object({
 	id: z.string().min(1).max(120),
 	expectedUpdatedAt: z.string().min(1).max(40),
-	title: z.string().min(1).max(200).optional(),
+	title: ListingTitle.optional(),
 	category: z.string().max(80).optional(),
 	createCategory: CreateCategory.nullable().optional(),
 	serviceType: ServiceType.optional(),
-	description: z.string().max(20000).optional(),
+	description: z.string().max(20000, "This description is too long. Shorten it to save.")
+		.optional(),
 	descriptionText: z.string().max(4000).optional(),
-	skills: z.array(SkillRefSchema).max(24).optional(),
+	skills: z.array(SkillRefSchema).max(24, "Add up to 24 skills.").optional(),
 	tags: ListingTagsSchema.optional(),
 	pricing: ListingPricingSchema.optional(),
-	delivery: z.string().max(120).optional(),
+	delivery: z.string().max(120, "Keep the delivery time to 120 characters or fewer.").optional(),
 	offer: ListingOfferSchema.optional(),
 	seo: ListingSeoSchema.optional(),
-	collections: z.array(z.string().max(80)).max(24).optional(),
+	collections: z.array(z.string().max(80)).max(24, "A listing can sit in up to 24 collections.")
+		.optional(),
 	/** The ISO-4217 currency to price in (a settlement currency); refused once the listing has been published. */
 	currency: listingCurrency.optional(),
 	/** The intake field list, replaced wholesale (order is meaning). */
-	intake: z.array(IntakeFieldSchema).max(INTAKE_FIELDS_MAX).optional(),
+	intake: z.array(IntakeFieldSchema).max(
+		INTAKE_FIELDS_MAX,
+		`Ask up to ${INTAKE_FIELDS_MAX} questions.`,
+	).optional(),
 }).refine((p) => p.currency === undefined || p.pricing !== undefined, {
 	message: "A currency change carries the prices it re-states.",
 	path: ["pricing"],

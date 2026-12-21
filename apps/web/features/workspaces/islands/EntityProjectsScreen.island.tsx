@@ -22,7 +22,7 @@ import {
 import { useCtrlWheelZoom } from "@web/features/shell/hooks/useCtrlWheelZoom.ts";
 import { AllowanceService } from "@features/proposals/core/AllowanceService.ts";
 import { simulated, withdrawProposal } from "@features/proposals/core/allowance-state.ts";
-import { ProjectCreateModal } from "@features/projects/components/ProjectCreateModal.tsx";
+import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
 import { openInvite, publishDetail, viewOr } from "../core/workspace-state.ts";
 import { SUB_VIEW_PANEL_ID, subViewsFor } from "../core/sub-views.ts";
 import { projectsZoom } from "../core/view-state.ts";
@@ -117,7 +117,6 @@ export default function EntityProjectsScreen(props: EntityProjectsScreenProps): 
 	const status = useSignal<EntityProjectStatus | "">(initial.status);
 	const sort = useSignal<ProjectsSort>(initial.sort);
 	const dir = useSignal<SortDir>(initial.dir);
-	const createOpen = useSignal(false);
 	/** Mounted only once there is something to say, and never beside a stack another island put up. */
 	const toastMounted = useSignal(false);
 	const toast = useToast();
@@ -175,12 +174,22 @@ export default function EntityProjectsScreen(props: EntityProjectsScreenProps): 
 		if (!sortOptions(seesMoney).some((o) => o.value === sort.value)) sort.value = "activity";
 	});
 
-	// The footer rig's Create project asks; this body mounts the modal and opens it.
+	/** Open New project over the console, billed to this business and in its currency. */
+	function createProject(): void {
+		const { id, name, finance } = detail.peek();
+		openCreateModal({
+			entity: "project",
+			billedTo: { id, name },
+			currency: finance.available.currency,
+		});
+	}
+
+	// The footer rig's Create project asks; this body knows whom the project is billed to.
 	useSignalEffect(() => {
 		const seq = projectCreateRequested.value;
 		if (seq === handledCreate.current) return;
 		handledCreate.current = seq;
-		createOpen.value = true;
+		createProject();
 	});
 
 	// The proposals are read the first time their view opens.
@@ -416,7 +425,7 @@ export default function EntityProjectsScreen(props: EntityProjectsScreenProps): 
 											structural
 											rounded
 											label={empty.action.label}
-											onClick={() => (createOpen.value = true)}
+											onClick={createProject}
 										/>
 									)
 									: undefined}
@@ -472,20 +481,6 @@ export default function EntityProjectsScreen(props: EntityProjectsScreenProps): 
 				/>
 			)}
 			{canInvite && <InviteModal workspace={ws} onUpdated={adopt} />}
-			{canCreate && (
-				<ProjectCreateModal
-					open={createOpen.value}
-					initialType="pipeline"
-					defaultCurrency={ws.finance.available.currency}
-					scopeId={ws.id}
-					billedTo={{ id: ws.id, name: ws.name }}
-					onClose={() => (createOpen.value = false)}
-					onCreated={(slug) => {
-						createOpen.value = false;
-						globalThis.location.assign(`/projects/${encodeURIComponent(slug)}`);
-					}}
-				/>
-			)}
 			{toastMounted.value ? <Toast position="bottom-center" /> : null}
 			{/* #endregion */}
 		</div>

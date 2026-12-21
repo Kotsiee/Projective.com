@@ -6,6 +6,7 @@ import {
 } from "@projective/types/scheduling";
 import type { CalendarContextTarget, CalendarRange } from "@ui/calendar/core/types.ts";
 import type { MenuItem } from "@ui/types/mod.ts";
+import { type CalendarAreaInput, calendarAreaMenu, eventMenu } from "./event-menu.ts";
 
 /**
  * calendar-authoring — what a calendar body may author, decided in one place (Decision #343 ruling
@@ -107,6 +108,11 @@ export interface AgendaMenuActions {
 	createBlank: () => void;
 	open: (event: CalendarEvent) => void;
 	edit: (event: CalendarEvent) => void;
+	duplicate: (event: CalendarEvent) => void;
+	/** The address that opens an entry on this calendar. */
+	href: (event: CalendarEvent) => string;
+	copied?: (ok: boolean) => void;
+	copyDetails: (event: CalendarEvent) => void;
 	remove: (event: CalendarEvent) => void;
 }
 
@@ -159,45 +165,14 @@ function routineRow(ev: CalendarEvent, extras: EntryMenuExtras): MenuItem | null
 	return { key: "routine", label: "Routine", items };
 }
 
-/**
- * The agenda's right-click rows for what the grid or the lane reported (Decisions #380, #441). An entry
- * the viewer may change offers Edit · its colour · Delete, each only where `can` has it; anyone else's
- * opens read-only, as its summary does. An entry the viewer may organise offers its Routine too. Empty
- * time offers New event on that slot, and anywhere the grid cannot place (a header, the timeline) a
- * blank one at the focus — both only where `can` has `create`.
- */
-export function agendaRows(
-	target: CalendarContextTarget | null,
+/** New event for what was right-clicked: on that slot, or a blank one where the grid placed none. */
+function newEventRows(
+	range: CalendarRange | null | undefined,
 	tz: string,
 	act: AgendaMenuActions,
-	can: ReadonlySet<AuthoringAction>,
-	extras: EntryMenuExtras = {},
 ): MenuItem[] {
-	const ev = target?.event as CalendarEvent | null | undefined;
-	if (ev) {
-		const rows: MenuItem[] = [];
-		const editable = entryEditable(ev) && can.has("edit");
-		if (editable) {
-			rows.push({ key: "edit", label: "Edit event", command: () => act.edit(ev) });
-		} else {
-			rows.push({ key: "open", label: "Open details", command: () => act.open(ev) });
-		}
-		if (editable && extras.colour) rows.push(extras.colour(ev));
-		const routine = routineRow(ev, extras);
-		if (routine) rows.push(routine);
-		if (entryEditable(ev) && can.has("delete")) {
-			rows.push({ separator: true }, {
-				key: "delete",
-				label: "Delete event",
-				danger: true,
-				command: () => act.remove(ev),
-			});
-		}
-		return rows;
-	}
-	if (!can.has("create")) return [];
-	const range = target?.range;
-	if (!range) return [{ key: "new", label: "New event", command: act.createBlank }];
+	const row = { key: "new", label: "New event", icon: "calendar-plus" };
+	if (!range) return [{ ...row, command: act.createBlank }];
 	const when = new Intl.DateTimeFormat("en-GB", {
 		timeZone: tz,
 		weekday: "short",
@@ -205,7 +180,46 @@ export function agendaRows(
 		month: "short",
 		...(range.allDay ? {} : { hour: "2-digit", minute: "2-digit" }),
 	}).format(range.start);
-	return [{ key: "new", label: "New event", hint: when, command: () => act.create(range) }];
+	return [{ ...row, hint: when, command: () => act.create(range) }];
+}
+
+/**
+ * The agenda's right-click rows for what the grid or the lane reported (Decisions #380, #441). An entry
+ * gets the one event menu ({@link eventMenu}): View details and its links for everyone on it, Edit ·
+ * Duplicate · its colour · Delete only for an entry the viewer may change, each where `can` has it, and
+ * its Routine where the viewer may organise it. Empty time offers New event on that slot, and anywhere
+ * the grid cannot place (a header, the timeline) a blank one at the focus, both only where `can` has
+ * `create`; then the calendar's own rows (`area`) where the surface gives them.
+ */
+export function agendaRows(
+	target: CalendarContextTarget | null,
+	tz: string,
+	act: AgendaMenuActions,
+	can: ReadonlySet<AuthoringAction>,
+	extras: EntryMenuExtras = {},
+	area?: Omit<CalendarAreaInput, "create">,
+): MenuItem[] {
+	const ev = target?.event as CalendarEvent | null | undefined;
+	if (ev) {
+		const mine = entryEditable(ev);
+		const editable = mine && can.has("edit");
+		const routine = routineRow(ev, extras);
+		return eventMenu(ev, {
+			open: act.open,
+			edit: editable ? act.edit : undefined,
+			duplicate: mine && can.has("create") ? act.duplicate : undefined,
+			organise: [
+				...(editable && extras.colour ? [extras.colour(ev)] : []),
+				...(routine ? [routine] : []),
+			],
+			href: act.href(ev),
+			copied: act.copied,
+			copyDetails: act.copyDetails,
+			remove: mine && can.has("delete") ? act.remove : undefined,
+		});
+	}
+	const create = can.has("create") ? newEventRows(target?.range, tz, act) : [];
+	return area ? calendarAreaMenu({ ...area, create }) : create;
 }
 // #endregion
 
@@ -232,8 +246,18 @@ export function laneRows(
 	const rows: MenuItem[] = [];
 	if (can.has("create")) {
 		rows.push(
-			{ key: "new-event", label: "New event", command: () => act.create("event") },
-			{ key: "new-reminder", label: "New reminder", command: () => act.create("reminder") },
+			{
+				key: "new-event",
+				label: "New event",
+				icon: "calendar-plus",
+				command: () => act.create("event"),
+			},
+			{
+				key: "new-reminder",
+				label: "New reminder",
+				icon: "bell",
+				command: () => act.create("reminder"),
+			},
 			{ separator: true },
 		);
 	}

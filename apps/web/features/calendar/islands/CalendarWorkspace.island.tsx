@@ -42,7 +42,9 @@ import { frameProbe } from "../core/frame-cost.ts";
 import type { CalendarAddress } from "../core/calendar-address.ts";
 import { kindOfHidden } from "../core/calendar-address.ts";
 import { authoringFor, timesMovable } from "../core/calendar-authoring.ts";
+import { duplicateSeed } from "../core/event-details.ts";
 import { useCalendarComposer } from "../hooks/useCalendarComposer.ts";
+import { entryToastHost } from "../hooks/useEntryClipboard.ts";
 import { useCalendarDrop } from "../hooks/useCalendarDrop.ts";
 import { useCalendarImport } from "../hooks/useCalendarImport.ts";
 import { useCalendarViewMemory } from "../hooks/useCalendarViewMemory.ts";
@@ -67,6 +69,7 @@ import {
 	createSeed,
 	deleteAsk,
 	deselectEvent,
+	duplicateAsk,
 	eventReread,
 	focusedAt,
 	gridSpotlight,
@@ -171,9 +174,9 @@ function focusedAnchor(surface: HTMLElement | null) {
  * a lane that fetched separately would draw an upcoming list from a different response than the
  * grid beside it, and the two would disagree the moment a write landed.
  *
- * A right-click on the grid opens the entry's rows (Edit event · Delete event for one the viewer
- * hosts, else Open details) or, on empty time, New event on the slot under the pointer (Decision
- * #380). The menu is an `ActionMenu` surface: portalled, stacked, clamped, keyboard-reachable.
+ * A right-click on the grid opens the entry's rows (`eventMenu`: Edit, Duplicate and Delete for one the
+ * viewer hosts, its details and links for anyone) or, on empty time, New event on the slot under the
+ * pointer and the calendar's own rows: calendars, view, Availability, the lane (Decision #380). The menu is an `ActionMenu` surface: portalled, stacked, clamped, keyboard-reachable.
  *
  * A pick opens as its reader set (Decision #388): in the panel, which the grid reaches through
  * `directOpen`, or in a popover, which is the engine's own in the views that paint one and the layer
@@ -341,6 +344,14 @@ export default function CalendarWorkspace(props: CalendarWorkspaceProps): JSX.El
 		if (asked.length === 0) return;
 		recolourRequest.value = [];
 		for (const { event, accent } of asked) composer.recolour(event, accent);
+	});
+
+	/** A menu's Duplicate, from the grid or the lane: the composer on a copy, saved only on Save. */
+	useSignalEffect(() => {
+		const from = duplicateAsk.value;
+		if (!from) return;
+		duplicateAsk.value = null;
+		untracked(() => composer.expandCreate(from, from.title, from.kind, duplicateSeed(from)));
 	});
 
 	/** A menu's Delete, from the grid or the lane, waits on the one confirmation. */
@@ -638,7 +649,7 @@ export default function CalendarWorkspace(props: CalendarWorkspaceProps): JSX.El
 			<RoutineDialog tz={p.timezone} now={p.now} />
 			<CalendarDropOverlay state={dropState.value} />
 			<CalendarImportReview flow={importer} tz={p.timezone} />
-			{toastHost.value ? <Toast position="bottom-center" /> : null}
+			{toastHost.value || entryToastHost.value ? <Toast position="bottom-center" /> : null}
 
 			{open && framed
 				? (

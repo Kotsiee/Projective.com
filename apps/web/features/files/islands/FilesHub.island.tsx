@@ -23,7 +23,8 @@ import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import { useOfflineStall } from "@web/utils/use-offline-stall.ts";
 import { Icon, type IconName } from "@projective/ui/icons";
 import { DndContext, type DragEndEvent, DragOverlay, useDnd } from "@projective/ui/dnd";
-import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
+import { CanvasContextMenu, type MenuItem } from "@projective/ui/navigation";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 
 import { FileTable } from "@web/features/projects/components/FileTable.tsx";
 import { SubmissionNodeList } from "@web/features/projects/components/SubmissionNodeList.tsx";
@@ -81,19 +82,29 @@ import {
 	type ExplorerCell,
 	managesFolder,
 	rowsOf,
+	stemLength,
 } from "../core/files-keyboard.ts";
 import {
 	addToLibrary,
 	download,
+	duplicateRows,
 	moveRows,
 	openInNewTab,
 	renameAsset,
 	renameFolder,
 	shareHrefOf,
+	tabHrefOf,
 } from "../core/files-actions.ts";
+import { fileMenu, filesAreaMenu } from "../core/file-menu.ts";
 import { shareRow } from "@features/share/core/share-menu.ts";
 import { canShareAsLink, inspectable, sourceLabel } from "@projective/types/files";
-import { addTargetsOf, libraryRootLabel, type MoveTarget } from "../core/folder-inspector.ts";
+import {
+	addTargetsOf,
+	libraryRootLabel,
+	type MoveTarget,
+	moveTargetsOf,
+} from "../core/folder-inspector.ts";
+import { FolderChooserDialog } from "../components/FolderChooserDialog.tsx";
 import { AddToLibraryDialog } from "../components/AddToLibraryDialog.tsx";
 import {
 	canGoBack,
@@ -108,6 +119,7 @@ import {
 	applyError,
 	applyPage,
 	askAttachLink,
+	askMove,
 	askNewFolder,
 	beginLoad,
 	busy,
@@ -121,6 +133,7 @@ import {
 	DEFAULT_SORT,
 	enqueueUploads,
 	error,
+	filesAreaRows,
 	filesCanvasFocus,
 	filesCommit,
 	filesNavigate,
@@ -132,8 +145,10 @@ import {
 	isCut,
 	items,
 	loading,
+	moveOpen,
 	narrowed,
 	nextCursor,
+	pendingMove,
 	pendingRemoval,
 	previewId,
 	query,
@@ -612,6 +627,8 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	const reqId = useRef(0);
 	const workspaceRef = useRef<HTMLDivElement>(null);
 	const fileInput = useRef<HTMLInputElement>(null);
+	/** This render's empty-area rows, for the lane, which opens the same menu. */
+	const canvasRowsRef = useRef<() => MenuItem[]>(() => []);
 	const hubRef = useRef<HTMLDivElement>(null);
 	// #endregion
 
@@ -857,117 +874,100 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 		askRemoval(count === 1 && only ? cellName(only) : `${count} items`, assetIds, folderIds);
 	}
 
+	/** Say how a menu's write landed; a refusal is reported beside the files instead. */
+	function done(summary: string, detail?: string): void {
+		toast.show({ severity: "success", summary, detail, life: 3000 });
+	}
+
+	function linkCopied(ok: boolean): void {
+		toast.show({
+			severity: ok ? "success" : "warning",
+			summary: ok ? "Link copied" : "Couldn't copy the link",
+			life: 3000,
+		});
+	}
+
+	/** Move what the chooser was opened on. */
+	async function moveInto(target: MoveTarget): Promise<void> {
+		const move = pendingMove.peek();
+		moveOpen.value = false;
+		if (!move) return;
+		const { assetIds, folderIds, name } = move;
+		if (await moveRows({ assetIds, folderIds }, target.folderId)) {
+			done(`Moved to ${target.label}`, name);
+		}
+	}
+
+	async function duplicate(
+		row: { assetIds: string[]; folderIds: string[] },
+		name: string,
+		parent: string | null,
+	): Promise<void> {
+		if (await duplicateRows(row, parent)) done("Duplicated", name);
+	}
+
 	/**
-	 * An item's rows, for its kebab and its right-click. Kept to one function per hub, so a table row
-	 * does not re-render for a menu that cannot have changed: all they read, they read when pressed.
+	 * An item's rows (`core/file-menu.ts`), for its kebab and its right-click. Kept to one function per
+	 * hub, so a table row does not re-render for a menu that cannot have changed: all they read, they
+	 * read when pressed.
 	 */
-	const assetRows = useRef((asset: AssetItem): MenuItem[] => [
-		{
-			key: "open",
-			label: "Open in Current Page",
-			icon: "eye",
-			command: () => (previewId.value = asset.id),
-		},
-		{
-			key: "tab",
-			label: "Open in New Tab",
-			icon: "external-link",
-			command: () => openInNewTab(asset),
-		},
-		{ key: "download", label: "Download", icon: "download", command: () => void download(asset) },
-		...(asset.external
-			? [{
-				key: "add",
-				label: "Add to Library",
-				icon: "plus" as const,
-				command: () => void addDriveFile(asset),
-			}]
-			: []),
-		shareRow({
-			title: asset.name,
-			href: shareHrefOf(asset),
-			file: inspectable(asset) ? { id: asset.id, canLink: canShareAsLink(asset) } : undefined,
-		}, viewerId.peek() !== ""),
-		...(canReportFile(asset, viewerId.peek())
-			? [{
-				key: "report",
-				label: "Report file",
-				icon: "flag" as const,
-				command: () => {
+	const assetRows = useRef((asset: AssetItem): MenuItem[] => {
+		const only = { assetIds: [asset.id], folderIds: [] };
+		const mine = asset.canManage;
+		const parent = asset.folderId;
+		return fileMenu({
+			open: () => (previewId.value = asset.id),
+			openIcon: "eye",
+			tabHref: tabHrefOf(asset),
+			place: asset.external
+				? [{
+					key: "add",
+					label: "Add to Library",
+					icon: "plus",
+					command: () => void addDriveFile(asset),
+				}]
+				: undefined,
+			rename: mine ? () => (renaming.value = { kind: "asset", asset }) : undefined,
+			move: mine ? () => askMove({ ...only, name: asset.name, from: parent }) : undefined,
+			duplicate: mine ? () => void duplicate(only, asset.name, parent) : undefined,
+			download: () => void download(asset),
+			copyHref: shareHrefOf(asset) || null,
+			copied: linkCopied,
+			share: shareRow({
+				title: asset.name,
+				href: shareHrefOf(asset),
+				file: inspectable(asset) ? { id: asset.id, canLink: canShareAsLink(asset) } : undefined,
+			}, viewerId.peek() !== ""),
+			report: canReportFile(asset, viewerId.peek())
+				? () => {
 					reportSubject.value = { subjectType: "file", subjectId: asset.id };
 					reportOpen.value = true;
-				},
-			}]
-			: []),
-		...(asset.canManage
-			? [
-				{
-					key: "rename",
-					label: "Rename",
-					icon: "edit",
-					shortcut: "F2",
-					command: () => (renaming.value = { kind: "asset", asset }),
-				},
-				{
-					key: "delete",
-					label: "Archive / Delete",
-					icon: "trash",
-					danger: true,
-					command: () => askRemoval(asset.name, [asset.id], []),
-				},
-			]
-			: []),
-		...(asset.canUnmount
-			? [{
-				key: "unmount",
-				label: "Remove from Library",
-				icon: "trash" as const,
-				danger: true,
-				command: () => askUnmount(asset),
-			}]
-			: []),
-	]).current;
+				}
+				: undefined,
+			remove: mine ? () => askRemoval(asset.name, [asset.id], []) : undefined,
+			unmount: asset.canUnmount ? () => askUnmount(asset) : undefined,
+		});
+	}).current;
 
-	const folderRows = useRef((folder: AssetFolder): MenuItem[] => [
-		{
-			key: "open",
-			label: "Open in Current Page",
-			icon: "folder",
-			command: () => openFolder(folder),
-		},
-		{
-			key: "tab",
-			label: "Open in New Tab",
-			icon: "external-link",
-			command: () =>
-				void globalThis.open(
-					locationHref(base, [...currentPath.value, segmentOf(folder)], routing),
-					"_blank",
-					"noopener,noreferrer",
-				),
-		},
-		...(managesFolder(folder)
-			? [
-				{ separator: true },
-				folderColorRow({ folderId: folder.id, name: folder.name, color: folder.color }),
-				{ separator: true },
-				{
-					key: "rename",
-					label: "Rename",
-					icon: "edit",
-					shortcut: "F2",
-					command: () => (renaming.value = { kind: "folder", folder }),
-				},
-				{
-					key: "delete",
-					label: "Archive / Delete",
-					icon: "trash",
-					danger: true,
-					command: () => askRemoval(folder.name, [], [folder.id]),
-				},
-			]
-			: []),
-	]).current;
+	const folderRows = useRef((folder: AssetFolder): MenuItem[] => {
+		const only = { assetIds: [], folderIds: [folder.id] };
+		const mine = managesFolder(folder);
+		const href = locationHref(base, [...currentPath.peek(), segmentOf(folder)], routing);
+		return fileMenu({
+			open: () => openFolder(folder),
+			openIcon: "folder",
+			tabHref: href,
+			rename: mine ? () => (renaming.value = { kind: "folder", folder }) : undefined,
+			move: mine ? () => askMove({ ...only, name: folder.name, from: folderId.peek() }) : undefined,
+			duplicate: mine ? () => void duplicate(only, folder.name, folderId.peek()) : undefined,
+			colour: mine
+				? folderColorRow({ folderId: folder.id, name: folder.name, color: folder.color })
+				: undefined,
+			copyHref: href,
+			copied: linkCopied,
+			remove: mine ? () => askRemoval(folder.name, [], [folder.id]) : undefined,
+		});
+	}).current;
 
 	function openFolder(folder: AssetFolder): void {
 		navigate([...currentPath.value, segmentOf(folder)]);
@@ -1074,6 +1074,7 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 		// through here, so there is one history.
 		filesCommit.value = () => void reload();
 		filesCanvasFocus.value = keyboard.focusCanvas;
+		filesAreaRows.value = () => canvasRowsRef.current();
 		filesNavigate.value = {
 			toPath: navigate,
 			toHref: (href) => navigate(segmentsOfHref(href, base, routing)),
@@ -1101,6 +1102,7 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 			globalThis.removeEventListener("popstate", onPop);
 			filesCommit.value = null;
 			filesCanvasFocus.value = null;
+			filesAreaRows.value = null;
 			filesNavigate.value = null;
 			// Module-level signals outlive this island, so a later navigation into another scope would
 			// otherwise paint the previous library for a frame.
@@ -1138,52 +1140,81 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	const dragCount = dragRows.assetIds.length + dragRows.folderIds.length;
 
 	/** The canvas's own menu. What writes is withheld by absence, as the footer withholds it. */
-	const canvasRows: MenuItem[] = [
-		...(takesFiles()
-			? [
+	const canvasRows = (): MenuItem[] =>
+		filesAreaMenu({
+			create: takesFiles()
+				? [
+					{
+						key: "upload",
+						label: "Upload file",
+						icon: "upload",
+						command: () => fileInput.current?.click(),
+					},
+					{
+						key: "folder",
+						label: "New folder",
+						icon: "folder",
+						command: () => askNewFolder(undefined, recentPress()),
+					},
+					{
+						key: "link",
+						label: "Attach link",
+						icon: "link",
+						command: () => askAttachLink(recentPress()),
+					},
+				]
+				: [],
+			history: [
 				{
-					key: "folder",
-					label: "New Folder",
-					icon: "folder",
-					command: () => askNewFolder(undefined, recentPress()),
+					key: "back",
+					label: "Back",
+					icon: "arrow-left",
+					disabled: !canGoBack.value,
+					command: () => history.back(),
 				},
 				{
-					key: "upload",
-					label: "Upload File",
-					icon: "upload",
-					command: () => fileInput.current?.click(),
+					key: "forward",
+					label: "Forward",
+					icon: "arrow-right",
+					disabled: !canGoForward.value,
+					command: () => history.forward(),
 				},
 				{
-					key: "link",
-					label: "Attach Link",
-					icon: "link",
-					command: () => askAttachLink(recentPress()),
+					key: "up",
+					label: "Up one level",
+					icon: "arrow-up",
+					disabled: currentPath.value.length === 0,
+					command: goUp,
 				},
-				{ separator: true },
-			]
-			: []),
-		{
-			key: "back",
-			label: "Back",
-			icon: "arrow-left",
-			disabled: !canGoBack.value,
-			command: () => history.back(),
-		},
-		{
-			key: "forward",
-			label: "Forward",
-			icon: "arrow-right",
-			disabled: !canGoForward.value,
-			command: () => history.forward(),
-		},
-		{
-			key: "up",
-			label: "Up Directory",
-			icon: "arrow-up",
-			disabled: currentPath.value.length === 0,
-			command: goUp,
-		},
-	];
+			],
+			sort: sortKey.value,
+			direction: sortDir.value,
+			onSort: (key) => {
+				sortKey.value = key;
+				void reload();
+			},
+			onDirection: (dir) => {
+				sortDir.value = dir;
+				void reload();
+			},
+			layout: viewMode.value,
+			onLayout: (layout) => {
+				if (layout !== viewMode.peek()) filesZoom.toggleViewMode();
+			},
+			lane: laneToggleRows(),
+		});
+
+	canvasRowsRef.current = canvasRows;
+
+	/** Where the rows waiting on the chooser may go. */
+	const moving = pendingMove.value;
+	const moveTargets = moving && moveOpen.value
+		? moveTargetsOf(tree.value, {
+			rootLabel: crumbs.value[0]?.label ?? libraryRootLabel(tree.value),
+			currentFolderId: moving.from,
+			movingFolderIds: moving.folderIds,
+		})
+		: [];
 	// #endregion
 
 	// #region Body
@@ -1392,17 +1423,13 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 				<DragGhost selected={dragCount} />
 			</DndContext>
 
-			<ActionMenu
-				model={canvasRows}
-				aria-label="File actions"
-				surface={hubRef}
-				surfaceExclude="[data-fh-drag], a, button, input"
-			/>
+			<CanvasContextMenu model={canvasRows} aria-label="File actions" surface={hubRef} />
 
 			{renamingCell && renamingAnchor && hubRef.current && (
 				<RenameField
 					key={cellId(renamingCell)}
-					cell={renamingCell}
+					name={cellName(renamingCell)}
+					stem={stemLength(renamingCell)}
 					anchor={renamingAnchor}
 					hub={hubRef.current}
 					onRename={(name) =>
@@ -1431,6 +1458,15 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 				context={{ kind: "files" }}
 			/>
 			<ReportDialog open={reportOpen} subject={reportSubject.value} />
+			<FolderChooserDialog
+				open={moveOpen}
+				header="Move to"
+				lede={`Choose a folder for ${moving?.name ?? "this"}.`}
+				targets={moveTargets}
+				emptyNote="There is no other folder here to move it to. Make one with New folder first."
+				busy={busy.value}
+				onChoose={(target) => void moveInto(target)}
+			/>
 			<AddToLibraryDialog
 				open={addOpen}
 				asset={adding.value}

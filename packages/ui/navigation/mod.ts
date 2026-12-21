@@ -98,6 +98,21 @@ export {
 	type LaneCreateMenuItem,
 	type LaneCreateMenuProps,
 } from "./components/LaneCreateMenu.tsx";
+export { LaneRow, MiddleLane } from "./components/MiddleLane.tsx";
+export type {
+	LaneRowProps,
+	MiddleLaneActionMenu,
+	MiddleLaneActionPopup,
+	MiddleLaneActionTarget,
+	MiddleLaneCollapse,
+	MiddleLaneLinkTab,
+	MiddleLanePrimaryAction,
+	MiddleLaneProps,
+	MiddleLaneSecondaryAction,
+	MiddleLaneSettingsAction,
+	MiddleLaneTab,
+	MiddleLaneTabs,
+} from "./types/middle-lane.ts";
 export {
 	type LaneFilterChoice,
 	LaneFilterChoices,
@@ -133,8 +148,34 @@ export { TieredMenu, type TieredMenuProps } from "./islands/TieredMenu.tsx";
 export { PanelMenu, type PanelMenuProps } from "./islands/PanelMenu.tsx";
 export { SlideMenu, type SlideMenuProps } from "./islands/SlideMenu.tsx";
 export { ContextMenu, type ContextMenuProps } from "./islands/ContextMenu.tsx";
-export { ActionMenu, type ActionMenuProps } from "./islands/ActionMenu.tsx";
-export type { ContextSurfaceSource } from "./core/context-surface.ts";
+export {
+	ActionMenu,
+	type ActionMenuBinding,
+	type ActionMenuProps,
+	useActionMenu,
+	type UseActionMenuOptions,
+} from "./islands/ActionMenu.tsx";
+export {
+	CanvasContextMenu,
+	type CanvasContextMenuProps,
+	type CanvasRegion,
+} from "./islands/CanvasContextMenu.tsx";
+export type { ContextSurfaceExclude, ContextSurfaceSource } from "./core/context-surface.ts";
+export {
+	type MenuActionOptions,
+	menuActions,
+	type MenuCommandInput,
+	type MenuEditInput,
+} from "./core/menu-actions.ts";
+export {
+	canvasActions,
+	canvasMenu,
+	type CanvasMenuGroups,
+	type MenuChoice,
+	type MenuChoiceInput,
+	type MenuFilterInput,
+	type MenuSortInput,
+} from "./core/canvas-actions.ts";
 export {
 	absoluteHref,
 	composeMenu,
@@ -165,10 +206,12 @@ export {
 // #region Hooks
 export { useMediaQuery } from "./hooks/useMediaQuery.ts";
 export { useFlushBottom } from "./hooks/useFlushBottom.ts";
+export { useLaneState } from "./hooks/useLaneState.ts";
 // `Splitter` (the useSplitter return type) is aliased to avoid colliding with layout's Splitter
 // component in the umbrella `export *`.
 export {
 	type Splitter as SplitterController,
+	type SplitterTrack,
 	useSplitter,
 	type UseSplitterOptions,
 } from "./hooks/useSplitter.ts";
@@ -178,6 +221,16 @@ export {
 export { FOOTER_BAND_HEIGHT_VAR, publishFooterBandHeight } from "./core/footer-band.ts";
 // #endregion
 
+// #region Lane widths
+export {
+	LANE_BANDS,
+	LANE_DEFAULT_WIDTH,
+	LANE_WIDTH_RANGE,
+	laneStateOf,
+	snapLaneWidth,
+} from "./core/lane-width.ts";
+// #endregion
+
 // #region Types
-export type { FrameSurface, LaneMode, Persona } from "./types/mod.ts";
+export type { FrameSurface, LaneMode, LaneState, Persona } from "./types/mod.ts";
 // #endregion

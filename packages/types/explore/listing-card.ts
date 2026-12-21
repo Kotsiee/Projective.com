@@ -72,8 +72,14 @@ export interface ListingCardSource {
 /** Minor units as the card's display string: the one formatter, `finance/format.ts`. */
 export { displayPrice };
 
-/** The string a card shows when the listing has no fixed price yet. */
-export const UNPRICED_LABEL = "Set a price";
+/** The string a card shows when the listing has no fixed price yet: a state, not an instruction. */
+export const UNPRICED_LABEL = "Not priced yet";
+
+/** The title a card shows while the listing has none, by the card's item type. */
+export const UNTITLED_LABEL = {
+	services: "Untitled service",
+	products: "Untitled product",
+} as const;
 // #endregion
 
 // #region Adapter
@@ -194,7 +200,7 @@ export function listingCardItem(source: ListingCardSource): ServiceItem | Produc
 		return {
 			...common,
 			type: "services",
-			title: source.title || "Untitled service",
+			title: source.title || UNTITLED_LABEL.services,
 			delivery: source.delivery,
 			category: source.category,
 			serviceType: source.serviceType ?? "One-Off",
@@ -212,7 +218,7 @@ export function listingCardItem(source: ListingCardSource): ServiceItem | Produc
 	return {
 		...common,
 		type: "products",
-		title: source.title || "Untitled product",
+		title: source.title || UNTITLED_LABEL.products,
 		category: source.category,
 		span: source.span ?? 1,
 		mediaMeta: width && height

@@ -12,19 +12,14 @@ import { test } from "@projective/testing";
 import { readFileSync } from "node:fs";
 
 /**
- * The workspace lane's four zones (Teams work order L1; the console zones of Decision #306), pinned at
- * the pure model the expanded lane and the collapsed rail both render. The model reaches the registry,
- * whose glyphs import CSS, so it loads through {@link importWithoutGlyphs}; its surface is restated
- * below because the real types cannot be named here.
+ * What fills the workspace lane (Decisions #306, #789), pinned at the pure model that every width of the
+ * lane renders. The model reaches the registry, whose glyphs import CSS, so it loads through
+ * {@link importWithoutGlyphs}; its surface is restated below because the real types cannot be named here.
  */
 
 // #region Surface under test
-type Meta = string | { text: string; tabular?: boolean };
 type Module = { key: string };
-type Create =
-	| { action: "create"; label: string }
-	| { action: "invite"; label: string };
-type Invite = Extract<Create, { action: "invite" }>;
+type Create = { label: string; shortLabel?: string };
 
 interface HubRow {
 	key: string;
@@ -73,48 +68,40 @@ interface IdentityLink {
 	hint: string;
 }
 
-interface Zones {
-	header:
-		| { mode: "roster"; title: string; meta: Meta[]; shown: boolean }
-		| {
-			mode: "console";
-			back: { href: string; label: string };
-			status: { label: string; severity: string };
-			menuLabel: string;
-			publish: { label: string } | null;
-			identity: IdentityLink | null;
-		};
-	views:
-		| { mode: "roster" }
-		| {
-			mode: "console";
-			sections: { id: string; label: string; rows: HubRow[] }[];
-			catalogue: CatalogueZone | null;
-			channels: {
-				label: string;
-				base: string;
-				active: string | null;
-				createLabel: string;
-				canCreate: boolean;
-			} | null;
-			activeHub: string | null;
-		};
-	context: {
+interface RosterZones {
+	header: {
+		tabs: { label: string; options: { value: string; label: string }[] };
 		search: { label: string; placeholder: string };
-		partition: {
-			control: string;
-			label: string;
-			options: { value: string; label: string }[];
-		} | null;
-		invitations: { label: string; waiting: number } | null;
-		create: Create | null;
 	};
 	footer: {
+		create: Create | null;
+		invitations: { label: string; waiting: number };
 		note: string | null;
-		actAs?: SwitchCopy;
-		invite?: Invite | null;
-		settings?: HubRow | null;
 	};
+}
+
+interface ConsoleZones {
+	header: {
+		back: { href: string; label: string };
+		status: { label: string; severity: string };
+		menuLabel: string;
+		publish: { label: string } | null;
+		identity: IdentityLink | null;
+		search: { label: string; placeholder: string };
+	};
+	views: {
+		sections: { id: string; label: string; rows: HubRow[] }[];
+		catalogue: CatalogueZone | null;
+		channels: {
+			label: string;
+			base: string;
+			active: string | null;
+			createLabel: string;
+			canCreate: boolean;
+		} | null;
+		activeHub: string | null;
+	};
+	footer: { invite: Create | null; actAs: SwitchCopy; settings: HubRow | null };
 }
 
 interface SearchGroup {
@@ -126,7 +113,6 @@ interface SearchGroup {
 type RosterInput = {
 	view: "roster";
 	kind: WorkspaceKind;
-	liveCount: number;
 	invitationCount: number;
 	canCreate: boolean;
 	createBlockedReason?: string | null;
@@ -147,12 +133,12 @@ type ConsoleInput = {
 };
 
 interface LaneModelApi {
-	laneZones(input: RosterInput | ConsoleInput): Zones;
+	laneZones(input: RosterInput): RosterZones;
+	laneZones(input: ConsoleInput): ConsoleZones;
 	consoleIdentityLink(
 		input: Pick<ConsoleInput, "kind" | "handle" | "status" | "capabilities" | "module">,
 	): IdentityLink | null;
-	laneZoneOrder(zones: Zones): string[];
-	lanePartition(tab: string): string;
+	lanePartition(kind: WorkspaceKind, tab: string): string;
 	laneRosterList(
 		items: readonly WorkspaceSummary[],
 		invitations: readonly IncomingInvite[],
@@ -161,10 +147,8 @@ interface LaneModelApi {
 	):
 		| { mode: "entities"; rows: WorkspaceSummary[] }
 		| { mode: "invitations"; rows: IncomingInvite[] };
-	laneRailEntities(items: readonly WorkspaceSummary[]): WorkspaceSummary[];
-	laneEntityMeta(entity: WorkspaceSummary): Meta[];
-	laneInviteMeta(invite: IncomingInvite): Meta[];
-	rosterFiltered(tab: string, search: string): boolean;
+	laneEntityFacts(entity: WorkspaceSummary, acting?: boolean): string;
+	laneInviteFacts(invite: IncomingInvite): string;
 	laneSignals(detail: {
 		invites: readonly unknown[];
 		spend: { approvals: { pending: readonly unknown[] } } | null;
@@ -173,10 +157,6 @@ interface LaneModelApi {
 		viewerCapabilities: readonly WorkspaceCapability[];
 	}): Record<string, { dot?: boolean; count?: number }>;
 	signalLabel(signal: { dot?: boolean; count?: number } | undefined): string | null;
-	groupHasSignal(
-		modules: readonly Module[],
-		signals: Record<string, { dot?: boolean; count?: number }>,
-	): boolean;
 	hubSignal(
 		modules: readonly Module[],
 		signals: Record<string, { dot?: boolean; count?: number }>,
@@ -238,23 +218,16 @@ const NO_INVITE = OWNER.filter((c) => c !== "invite_members");
 
 const keys = (modules: readonly { key: string }[]): string[] => modules.map((m) => m.key);
 
-/** A console's views, narrowed. */
-function consoleViews(zones: Zones): Extract<Zones["views"], { mode: "console" }> {
-	assert(zones.views.mode === "console");
-	return zones.views;
-}
-
 /** Every hub row a console lane draws, in lane order — Catalogue's title included — then Settings. */
-function allRows(zones: Zones): HubRow[] {
-	const views = consoleViews(zones);
+function allRows({ views, footer }: ConsoleZones): HubRow[] {
 	const rows = views.sections.flatMap((s) => s.rows);
 	if (views.catalogue) rows.push(views.catalogue.row);
-	return zones.footer.settings ? [...rows, zones.footer.settings] : rows;
+	return footer.settings ? [...rows, footer.settings] : rows;
 }
 
 /** A team console's Catalogue zone, asserted present. */
-function catalogueOf(zones: Zones): CatalogueZone {
-	const zone = consoleViews(zones).catalogue;
+function catalogueOf(zones: ConsoleZones): CatalogueZone {
+	const zone = zones.views.catalogue;
 	assert(zone, "the team console has no Catalogue section");
 	return zone;
 }
@@ -275,7 +248,6 @@ function roster(overrides: Partial<RosterInput> = {}): RosterInput {
 	return {
 		view: "roster",
 		kind: "team",
-		liveCount: 3,
 		invitationCount: 1,
 		canCreate: true,
 		...overrides,
@@ -339,127 +311,68 @@ function invite(overrides: Partial<IncomingInvite>): IncomingInvite {
 	};
 }
 
-/** Every composition the lane can take, across both kinds — for the invariants that hold for all. */
-function everyComposition(): Zones[] {
-	const out: Zones[] = [];
-	for (const kind of ["team", "business"] as const) {
-		for (const canCreate of [true, false]) {
-			for (const firstRun of [true, false]) {
-				out.push(lane.laneZones(roster({ kind, canCreate, firstRun })));
-			}
-		}
-		for (const capabilities of [OWNER, NO_INVITE, MEMBER]) {
-			for (const module of ["overview", "members", "invitations", "projects", "settings", null]) {
-				for (const acting of [true, false]) {
-					out.push(lane.laneZones(inConsole({ kind, capabilities, module, acting })));
-				}
-			}
-		}
-	}
-	return out;
-}
 // #endregion
 
-// #region Zone composition per (kind, view, caps)
-test("lane: the team roster is title + count, then search · Invitations · New team · partition, the list", () => {
-	const zones = lane.laneZones(roster());
-	assertEquals(zones.header, {
-		mode: "roster",
-		title: "Teams",
-		meta: [{ text: "3 teams", tabular: true }, { text: "1 invitation", tabular: true }],
-		shown: true,
+// #region What fills the lane, per (kind, view, caps)
+test("lane (#789): the team roster is My teams · Invites over the search, then New team · Invitations", () => {
+	assertEquals(lane.laneZones(roster()), {
+		header: {
+			tabs: {
+				label: "Show teams",
+				options: [{ value: "all", label: "My teams" }, { value: "invitations", label: "Invites" }],
+			},
+			search: { label: "Search teams", placeholder: "Find a team…" },
+		},
+		footer: {
+			create: { label: "New team", shortLabel: "New" },
+			invitations: { label: "Invitations", waiting: 1 },
+			note: null,
+		},
 	});
-	assertEquals(zones.views, { mode: "roster" });
-	// The search opens the context zone, which sits directly under the head (Decision #307).
-	assertEquals(zones.context.search, { label: "Search teams", placeholder: "Find a team…" });
-	assertEquals(zones.context.partition?.control, "roster");
-	assertEquals(zones.context.partition?.options.map((o) => o.value), ["all", "owned", "member"]);
-	// Invitations are their own toggle beside the search, set apart from the partition's segments.
-	assertEquals(zones.context.invitations, { label: "Invitations", waiting: 1 });
-	// The one create is the head's accent "+" beside them (Decision #775); the footer holds none.
-	assertEquals(zones.context.create, { action: "create", label: "New team" });
-	assertEquals(zones.footer, { note: null });
-	assertEquals(lane.laneZoneOrder(zones), ["header", "context", "views", "footer"]);
 });
 
-test("lane: the business roster speaks its own nouns", () => {
-	const zones = lane.laneZones(roster({ kind: "business", liveCount: 1, invitationCount: 0 }));
-	assertEquals(zones.header.mode === "roster" && zones.header.title, "Businesses");
-	assertEquals(zones.header.mode === "roster" && zones.header.meta, [
-		{ text: "1 business", tabular: true },
-	]);
-	assertEquals(zones.context.create, { action: "create", label: "New business" });
+test("lane (#789): the business roster keeps All · Owned · Member, and speaks its own nouns", () => {
+	const { header, footer } = lane.laneZones(roster({ kind: "business", invitationCount: 0 }));
+	assertEquals(header.tabs.options.map((o) => o.label), ["All", "Owned", "Member", "Invites"]);
+	assertEquals(header.search, { label: "Search businesses", placeholder: "Find a business…" });
+	assertEquals(footer.create, { label: "New business", shortLabel: "New" });
+	assertEquals(footer.invitations.waiting, 0);
 });
 
-test("lane: a roster the viewer may not add to has no create action at all", () => {
-	assertEquals(lane.laneZones(roster({ canCreate: false })).context.create, null);
-});
-
-test("lane (R1, #775): in the roster's first run the lane holds no title, no create and no note", () => {
-	// With no live entity the title block only says "0 teams", so it is withheld even while an
-	// invitation waits (the roster is then not in first run, and its create is back).
-	const invited = lane.laneZones(roster({ liveCount: 0, invitationCount: 1, firstRun: false }));
-	assertEquals(invited.header.mode === "roster" && invited.header.shown, false);
-	assertEquals(invited.context.create, { action: "create", label: "New team" });
-
-	// The canvas's empty state carries the one create — and the plan's reason when there is none — so
-	// the lane holds neither, for either kind and whatever the plan says; and its "0 teams" title
-	// block would only repeat that empty state, so it is withheld too.
+test("lane (#789): the create stands in the first run too, and goes only when the plan admits none", () => {
 	for (const kind of ["team", "business"] as const) {
-		for (const canCreate of [true, false]) {
-			const zones = lane.laneZones(
-				roster({
-					kind,
-					canCreate,
-					firstRun: true,
-					liveCount: 0,
-					invitationCount: 0,
-					createBlockedReason: "Your plan includes 0 teams.",
-				}),
+		for (const firstRun of [true, false]) {
+			const { create, note } = lane.laneZones(roster({ kind, firstRun })).footer;
+			assert(create, `${kind}: no create, firstRun=${firstRun}`);
+			assertEquals(note, null);
+			assertEquals(
+				lane.laneZones(roster({ kind, firstRun, canCreate: false })).footer.create,
+				null,
 			);
-			assertEquals(zones.footer, { note: null });
-			assertEquals(zones.context.create, null);
-			assertEquals(zones.header.mode === "roster" && zones.header.shown, false);
-			// The rest of the lane is the roster's as ever: search, partition.
-			assertEquals(zones.context.partition?.control, "roster");
-			assertEquals(zones.context.invitations?.waiting, 0);
-			assertEquals(lane.laneZoneOrder(zones), ["context", "views", "footer"]);
 		}
 	}
-	// Outside first run the title and the create are back, exactly as before.
-	const later = lane.laneZones(roster({ firstRun: false }));
-	assertEquals(later.context.create, { action: "create", label: "New team" });
-	assertEquals(lane.laneZoneOrder(later), ["header", "context", "views", "footer"]);
 });
 
 test("lane: a withheld create leaves the plan's reason in its place, and only then", () => {
 	const reason = "Your plan includes 1 business — archive one or upgrade to create another.";
-	assertEquals(
-		lane.laneZones(roster({ kind: "business", canCreate: false, createBlockedReason: reason }))
-			.footer,
-		{ note: reason },
-	);
+	const note = (overrides: Partial<RosterInput>) => lane.laneZones(roster(overrides)).footer.note;
+	assertEquals(note({ kind: "business", canCreate: false, createBlockedReason: reason }), reason);
 	// A projection with no reason still says why, in the kind's words.
 	for (const createBlockedReason of [null, undefined, "  "]) {
 		assertEquals(
-			lane.laneZones(roster({ canCreate: false, createBlockedReason })).footer.note,
+			note({ canCreate: false, createBlockedReason }),
 			"Your plan does not include another team.",
 		);
 	}
-	// A create that renders carries no note, whatever reason the projection holds.
-	assertEquals(
-		lane.laneZones(roster({ canCreate: true, createBlockedReason: reason })).footer.note,
-		null,
-	);
-	// Inside a console the footer never explains a missing invite: the capability gate is not a plan.
-	for (const capabilities of [OWNER, NO_INVITE, MEMBER]) {
-		assertEquals(lane.laneZones(inConsole({ capabilities })).footer.note, null);
-	}
+	// A create that renders carries no note, whatever reason the projection holds, and in the first run
+	// the canvas's empty state says it.
+	assertEquals(note({ canCreate: true, createBlockedReason: reason }), null);
+	assertEquals(note({ canCreate: false, createBlockedReason: reason, firstRun: true }), null);
 });
 
 test("lane (#306, #307, #316, #332): a team console is Core operations · Catalogue · Channels, Settings in the footer", () => {
 	const zones = lane.laneZones(inConsole());
-	const views = consoleViews(zones);
+	const views = zones.views;
 	assertEquals(views.sections.map((s) => [s.id, s.label]), [
 		["operations", "Core operations"],
 	]);
@@ -491,7 +404,7 @@ test("lane (#306, #307, #316, #332): a team console is Core operations · Catalo
 });
 
 test("lane (#306): a business console speaks its own hubs", () => {
-	const views = consoleViews(lane.laneZones(inConsole({ kind: "business", handle: "acme" })));
+	const views = lane.laneZones(inConsole({ kind: "business", handle: "acme" })).views;
 	assertEquals(views.sections[0].rows.map((r) => r.key), [
 		"overview",
 		"profile",
@@ -512,7 +425,7 @@ test("lane (#306): every module the viewer may open is reachable from exactly on
 		for (const capabilities of [OWNER, NO_INVITE, MEMBER]) {
 			const zones = lane.laneZones(inConsole({ kind, capabilities }));
 			const listed = allRows(zones).flatMap((r) => keys(r.modules));
-			const channels = consoleViews(zones).channels ? ["channels"] : [];
+			const channels = zones.views.channels ? ["channels"] : [];
 			assertEquals(
 				[...listed, ...channels].toSorted(),
 				keys(modulesForViewer(kind, capabilities)).toSorted(),
@@ -528,7 +441,7 @@ test("lane (#306): every module the viewer may open is reachable from exactly on
 	}
 	// A plain member sees the roster (Members) and the Overview's Activity tab — no money, no Roles.
 	const plain = lane.laneZones(inConsole({ capabilities: MEMBER }));
-	const people = consoleViews(plain).sections[0].rows
+	const people = plain.views.sections[0].rows
 		.filter((r) => ["overview", "roster", "vault"].includes(r.key));
 	assertEquals(people.map((r) => [r.key, keys(r.modules)]), [
 		["overview", ["overview", "activity"]],
@@ -550,40 +463,40 @@ test("lane (#306): the row of the module being rendered is the active one", () =
 		] as const
 	) {
 		const zones = lane.laneZones(inConsole({ module }));
-		assertEquals(consoleViews(zones).activeHub, hub);
+		assertEquals(zones.views.activeHub, hub);
 		assertEquals(allRows(zones).filter((r) => r.active).map((r) => r.key), [hub]);
 	}
 	const channel = lane.laneZones(inConsole({ module: "channels", channel: "general" }));
-	assertEquals(consoleViews(channel).activeHub, null);
-	assertEquals(consoleViews(channel).channels?.active, "general");
+	assertEquals(channel.views.activeHub, null);
+	assertEquals(channel.views.channels?.active, "general");
 	assertEquals(allRows(channel).filter((r) => r.active), []);
 
 	for (const slug of [null, "svc-brand-sprint"]) {
 		const zones = lane.laneZones(inConsole({ module: "catalogue", listing: slug }));
-		assertEquals(consoleViews(zones).activeHub, "catalogue");
+		assertEquals(zones.views.activeHub, "catalogue");
 		assertEquals(allRows(zones).filter((r) => r.active).map((r) => r.key), ["catalogue"]);
 	}
 });
 
 test("lane (#306): an archived entity offers no New channel", () => {
-	const views = consoleViews(lane.laneZones(inConsole({ status: "archived" })));
+	const views = lane.laneZones(inConsole({ status: "archived" })).views;
 	assertEquals(views.channels?.canCreate, false);
 });
 
 test("lane (#316): only a team member holding the catalogue gate gets the Catalogue section", () => {
 	assertEquals(
-		consoleViews(lane.laneZones(inConsole({ kind: "business", handle: "acme" }))).catalogue,
+		lane.laneZones(inConsole({ kind: "business", handle: "acme" })).views.catalogue,
 		null,
 	);
-	assertEquals(consoleViews(lane.laneZones(inConsole({ capabilities: MEMBER }))).catalogue, null);
+	assertEquals(lane.laneZones(inConsole({ capabilities: MEMBER })).views.catalogue, null);
 	assertEquals(
-		consoleViews(lane.laneZones(inConsole({ capabilities: ["publish_listings"] }))).catalogue?.team,
+		lane.laneZones(inConsole({ capabilities: ["publish_listings"] })).views.catalogue?.team,
 		"north-loop",
 	);
 	for (const capabilities of [OWNER, NO_INVITE, MEMBER, ["publish_listings"] as const]) {
 		const zones = lane.laneZones(inConsole({ capabilities }));
 		assertEquals(
-			consoleViews(zones).catalogue !== null,
+			zones.views.catalogue !== null,
 			mayViewModule("catalogue", "team", capabilities),
 			"the section and the module gate disagree",
 		);
@@ -678,20 +591,17 @@ test("lane (#316): a catalogue larger than the lane hands the rest to the consol
 	assertEquals(lane.laneListingRows({ items: [], total: 0 }, zone), { rows: [], more: null });
 });
 
-test("lane: the console header carries Back, the lifecycle Tag and the kebab; the search opens Z2", () => {
+test("lane: the console header carries Back, the lifecycle Tag, the kebab and the search", () => {
 	const draft = lane.laneZones(inConsole({ status: "draft" }));
-	assert(draft.header.mode === "console");
 	assertEquals(draft.header.back, { href: "/teams", label: "Back to all teams" });
 	assertEquals(draft.header.status, { label: "Draft", severity: "warning" });
 	assertEquals(draft.header.menuLabel, "Team actions");
-	assertEquals(draft.context.search, {
+	assertEquals(draft.header.search, {
 		label: "Search North Loop",
 		placeholder: "Find views, channels, people…",
 	});
-	assertEquals(draft.context.invitations, null);
 
 	const acting = lane.laneZones(inConsole({ acting: true, kind: "business" }));
-	assert(acting.header.mode === "console");
 	assertEquals(acting.header.back, { href: "/businesses", label: "Back to all businesses" });
 	assertEquals(acting.header.status, { label: "Active", severity: "success" });
 	assertEquals(acting.header.menuLabel, "Business actions");
@@ -699,29 +609,24 @@ test("lane: the console header carries Back, the lifecycle Tag and the kebab; th
 
 test("lane (#719): a draft's header offers Publish to a manage_settings holder alone", () => {
 	const draft = lane.laneZones(inConsole({ status: "draft" }));
-	assert(draft.header.mode === "console");
 	assertEquals(draft.header.publish, { label: "Publish team" });
 	const live = lane.laneZones(inConsole());
-	assert(live.header.mode === "console");
 	assertEquals(live.header.publish, null);
 	const member = lane.laneZones(
 		inConsole({ status: "draft", capabilities: OWNER.filter((c) => c !== "manage_settings") }),
 	);
-	assert(member.header.mode === "console");
 	assertEquals(member.header.publish, null);
 });
 
 test("lane: the console identity opens the Profile for an editor, else the live public page", () => {
 	// An `edit_profile` holder: the console's own Profile, current while it is the page rendered.
 	const editor = lane.laneZones(inConsole());
-	assert(editor.header.mode === "console");
 	assertEquals(editor.header.identity, {
 		href: "/teams/north-loop/profile",
 		current: false,
 		hint: "Open its profile",
 	});
 	const onProfile = lane.laneZones(inConsole({ kind: "business", module: "profile" }));
-	assert(onProfile.header.mode === "console");
 	assertEquals(onProfile.header.identity, {
 		href: "/businesses/north-loop/profile",
 		current: true,
@@ -744,39 +649,21 @@ test("lane: the console identity opens the Profile for an editor, else the live 
 	}
 	// The lane's head reads the same rule.
 	const member = lane.laneZones(inConsole({ capabilities: MEMBER, status: "draft" }));
-	assert(member.header.mode === "console");
 	assertEquals(member.header.identity, null);
 });
 
-test("lane (#306): the console footer is the acting pill, Invite member and Settings", () => {
-	const off = lane.laneZones(inConsole({ status: "draft" }));
-	assertEquals(off.footer.actAs?.label, "Act as team");
-	const acting = lane.laneZones(inConsole({ acting: true, kind: "business" }));
-	assertEquals(acting.footer.actAs?.action, "exit");
-	assertEquals(acting.footer.actAs?.label, "Stop acting");
-	// A console never draws the roster's create or its plan note.
-	for (const capabilities of [OWNER, NO_INVITE, MEMBER]) {
-		const zones = lane.laneZones(inConsole({ capabilities }));
-		assertEquals(zones.context.create, null);
-		assertEquals(zones.footer.note, null);
-	}
-});
-
-test("lane (#319): a console keeps the search and draws no segmented control", () => {
-	// Members' People · Org chart moved to the footer rig, beside the zoom it shares a reading with.
-	for (
-		const module of ["overview", "members", "projects", "invitations", "payouts", "settings", null]
-	) {
-		const zones = lane.laneZones(inConsole({ module }));
-		assertEquals(zones.context.partition, null, `${module} drew a segmented control`);
-		assertEquals(zones.context.search.label, "Search North Loop");
-		assertEquals(lane.laneZoneOrder(zones), ["header", "context", "views", "footer"]);
-	}
+test("lane (#306, #789): the console footer is Invite, the acting switch and Settings", () => {
+	const off = lane.laneZones(inConsole({ status: "draft" })).footer;
+	assertEquals(off.actAs.label, "Act as team");
+	assertEquals(off.settings?.label, "Team settings");
+	const acting = lane.laneZones(inConsole({ acting: true, kind: "business" })).footer;
+	assertEquals(acting.actAs.action, "exit");
+	assertEquals(acting.actAs.label, "Stop acting");
 });
 // #endregion
 
-// #region The footer's Invite member
-test("lane: no Invite member inside a console without invite_members", () => {
+// #region The footer's Invite
+test("lane: no Invite inside a console without invite_members", () => {
 	for (const kind of ["team", "business"] as const) {
 		for (const capabilities of [NO_INVITE, MEMBER]) {
 			for (const module of ["overview", "members", "invitations", "projects"]) {
@@ -787,51 +674,42 @@ test("lane: no Invite member inside a console without invite_members", () => {
 	}
 });
 
-test("lane: Invite member is the same in-place action on every module (Decision #318)", () => {
+test("lane: Invite is the same in-place action on every module (Decision #318)", () => {
 	for (const kind of ["team", "business"] as const) {
 		for (const module of ["members", "invitations", "payouts", "projects", "settings", null]) {
 			assertEquals(
 				lane.laneZones(inConsole({ kind, handle: "acme", module })).footer.invite,
-				{ action: "invite", label: "Invite member" },
+				{ label: "Invite" },
 				`${kind} ${module}`,
 			);
 		}
 	}
 });
 
-// Model-only: the zone ORDER the island renders. That the rendered lane follows it — each zone's
-// controls inside its own zone, the zones emitted in this order — is the source scan further down.
-test("lane (model): the zone order is Z1 → Z2 → Z3 → Z4 in every composition", () => {
-	const rank = { header: 1, context: 2, views: 3, footer: 4 } as Record<string, number>;
-	for (const zones of everyComposition()) {
-		const order = lane.laneZoneOrder(zones);
-		// The header leads wherever it is drawn: everywhere but the roster's first run (Decision #775).
-		const headed = zones.header.mode === "console" || zones.header.shown;
-		assertEquals(order[0], headed ? "header" : "context");
-		assertEquals(order.at(-1), "footer");
-		// The context zone always exists: it carries the search (Decision #307).
-		assertEquals(order[headed ? 1 : 0], "context");
-		assertEquals(order.map((z) => rank[z]), order.map((z) => rank[z]).toSorted((a, b) => a - b));
-	}
-});
 // #endregion
 
 // #region The shared roster partition
-test("lane: the canvas-only Archived partition reads as All in the lane", () => {
-	assertEquals(lane.lanePartition("archived"), "all");
-	for (const tab of ["all", "owned", "member", "invitations"]) {
-		assertEquals(lane.lanePartition(tab), tab);
+test("lane (#789): a partition the lane has no tab for reads as the whole list", () => {
+	const all = ["all", "owned", "member", "invitations", "archived"];
+	assertEquals(all.map((tab) => lane.lanePartition("team", tab)), [
+		"all",
+		"all",
+		"all",
+		"invitations",
+		"all",
+	]);
+	assertEquals(all.map((tab) => lane.lanePartition("business", tab)), [
+		"all",
+		"owned",
+		"member",
+		"invitations",
+		"all",
+	]);
+	// So a tab is always lit: the strip's keyboard entry is its selected tab.
+	for (const kind of ["team", "business"] as const) {
+		const tabs = lane.laneZones(roster({ kind })).header.tabs.options.map((o) => o.value);
+		for (const tab of all) assert(tabs.includes(lane.lanePartition(kind, tab)), `${kind} ${tab}`);
 	}
-	// Every partition the lane can read is one of its segments or its Invitations toggle, so a control
-	// always shows the partition.
-	const context = lane.laneZones(roster()).context;
-	const segments = context.partition?.options.map((o) => o.value) ?? [];
-	assert(context.invitations !== null);
-	for (const tab of ["all", "owned", "member", "invitations", "archived"]) {
-		const read = lane.lanePartition(tab);
-		assert(segments.includes(read) || read === "invitations", `${tab} has no lane control`);
-	}
-	assertEquals(lane.rosterFiltered(lane.lanePartition("archived"), ""), false);
 });
 // #endregion
 
@@ -855,9 +733,6 @@ test("lane: roster rows list owned entities first, keep server order, and hide a
 	const searched = lane.laneRosterList(items, [], "all", "char");
 	assert(searched.mode === "entities");
 	assertEquals(searched.rows.map((r) => r.id), ["c"]);
-
-	// The collapsed rail folds the same list: the expanded "All" order, archived left out.
-	assertEquals(lane.laneRailEntities(items).map((r) => r.id), all.rows.map((r) => r.id));
 });
 
 test("lane: the Invitations partition lists invitations, searchable by name or handle", () => {
@@ -872,32 +747,22 @@ test("lane: the Invitations partition lists invitations, searchable by name or h
 	assertEquals(found.rows.map((r) => r.id), ["2"]);
 });
 
-test("lane: a row's facts are one meta line — role · members · status — never chips", () => {
-	assertEquals(lane.laneEntityMeta(summary({ role: "owner", memberCount: 4, status: "active" })), [
-		"Owner",
-		{ text: "4 members", tabular: true },
-		"Active",
-	]);
-	assertEquals(lane.laneEntityMeta(summary({ memberCount: 1, status: "draft" })), [
-		"Member",
-		{ text: "1 member", tabular: true },
-		"Draft",
-	]);
-	assertEquals(lane.laneInviteMeta(invite({ roleLabel: "Lead", sentAt: "3h ago" })), [
-		"Invited as Lead",
-		"3h ago",
-	]);
-});
-
-test("lane: the reset shows only while a partition or a search is engaged", () => {
-	assertEquals(lane.rosterFiltered("all", ""), false);
-	assertEquals(lane.rosterFiltered("all", "   "), false);
-	assertEquals(lane.rosterFiltered("owned", ""), true);
-	assertEquals(lane.rosterFiltered("all", "nor"), true);
+test("lane: a row's facts are one plain line, never chips, and Active goes unsaid", () => {
+	const owner = summary({ role: "owner", memberCount: 4, status: "active" });
+	assertEquals(lane.laneEntityFacts(owner), "Owner · 4 members");
+	assertEquals(lane.laneEntityFacts(owner, true), "Acting · Owner · 4 members");
+	assertEquals(
+		lane.laneEntityFacts(summary({ memberCount: 1, status: "draft" })),
+		"Member · 1 member · Draft",
+	);
+	assertEquals(
+		lane.laneInviteFacts(invite({ roleLabel: "Lead", sentAt: "3h ago" })),
+		"Invited as Lead · 3h ago",
+	);
 });
 // #endregion
 
-// #region Signals, switch copy and the More memory
+// #region Signals and switch copy
 test("lane: module signals are a count for a queue and a dot for attention", () => {
 	const signals = lane.laneSignals({
 		invites: [{}, {}],
@@ -915,8 +780,6 @@ test("lane: module signals are a count for a queue and a dot for attention", () 
 	assertEquals(lane.signalLabel(signals.invitations), "2 waiting");
 	assertEquals(lane.signalLabel(signals.settings), "needs attention");
 	assertEquals(lane.signalLabel(undefined), null);
-	assertEquals(lane.groupHasSignal([{ key: "calendar" }, { key: "settings" }], signals), true);
-	assertEquals(lane.groupHasSignal([{ key: "calendar" }], signals), false);
 	assertEquals(
 		lane.laneSignals({
 			invites: [],
@@ -1036,13 +899,13 @@ test("lane (#306): the console search groups views, channels, projects and peopl
 
 // #region Rendered lane — source scans
 /*
- * The island is not rendered in a unit test (every `@projective/ui` component imports CSS), so
- * these read the lane's source. They pin what the model cannot: which controls the lane actually
- * draws, and where it draws them.
+ * The lane is not rendered in a unit test (every `@projective/ui` component imports CSS), so these read
+ * its source. They pin what the model cannot: which controls the lane draws, and where.
  */
-const LANE = "../islands/WorkspaceLane.island.tsx";
-const RAIL = "../components/WorkspaceRail.tsx";
+const ROSTER = "../components/lane/RosterLane.tsx";
+const CONSOLE = "../components/lane/ConsoleLane.tsx";
 const SWITCH = "../components/ContextSwitchControl.tsx";
+const LANES = [ROSTER, CONSOLE] as const;
 
 /**
  * A file's code: CRLF folded, so the scans read the same text on every checkout, and comments removed,
@@ -1060,149 +923,44 @@ function opens(text: string, tag: string): number {
 	return text.match(new RegExp(`<${tag}\\b`, "g"))?.length ?? 0;
 }
 
-/**
- * Each zone switch's case bodies, by zone id, in source order — and the source with them cut out. A case
- * body runs to the next case or to the end of its switch (`\t\t}\n\t};`).
- */
-function zoneCases(text: string): { cases: { id: string; body: string }[]; rest: string } {
-	const cases: { id: string; body: string }[] = [];
-	let rest = "";
-	let at = 0;
-	const re = /case "(header|views|context|footer)":/g;
-	for (let m = re.exec(text); m; m = re.exec(text)) {
-		const from = m.index + m[0].length;
-		const next = text.slice(from).search(/case "(header|views|context|footer)":|\n\t\t\}\n\t\};/);
-		const to = next < 0 ? text.length : from + next;
-		rest += text.slice(at, m.index);
-		cases.push({ id: m[1], body: text.slice(from, to) });
-		at = to;
-		re.lastIndex = to;
+test("lane (#789): both views are one MiddleLane with the lane's own footer, and one menu for its ground", () => {
+	for (const file of LANES) {
+		const text = source(file);
+		assertEquals(opens(text, "MiddleLane"), 1, file);
+		for (const slot of ["search", "rail", "primary", "secondary", "settings"]) {
+			assert(new RegExp(`\\n\t\t\t\t${slot}=`).test(text), `${file} leaves ${slot} out`);
+		}
+		assert(text.includes("collapse={laneCollapse()}"), `${file} has no close toggle`);
+		// The lane's search, rendered so Ctrl/Cmd+Shift+/ reaches it (Decision #418).
+		assertEquals(opens(text, "LaneSearchField"), 1, file);
+		assertEquals(opens(text, "LaneSearch"), 0, file);
 	}
-	return { cases, rest: rest + text.slice(at) };
-}
-
-test("lane: no raw <button> in the lane island, the rail or the acting switch", () => {
-	for (const file of [LANE, RAIL, SWITCH]) {
-		assert(!/<button\b/.test(source(file)), `${file} renders a raw <button>`);
-	}
+	// A menu for the lane's empty ground belongs to the roster, whose rows it lists tools for.
+	assertEquals(opens(source(ROSTER), "CanvasContextMenu"), 1);
 });
 
-test("lane: the one LaneCreateButton is the only filled control the lane and the rail draw", () => {
-	for (const file of [LANE, RAIL, SWITCH]) {
+test("lane (#789): the footer holds the lane's only filled control", () => {
+	for (const file of [...LANES, SWITCH]) {
 		const text = source(file);
-		// `Button` defaults to `variant="filled"`: every one here must say outlined (tier 4) or text
-		// (tier 5), and none may take the structural or amber fill.
+		assert(!/<button\b/.test(text), `${file} renders a raw <button>`);
+		// `Button` defaults to `variant="filled"`: every one here must say outlined (tier 4) or text.
 		for (const [element] of text.matchAll(/<Button\b[\s\S]*?\/>/g)) {
-			assert(!/<Button\b[\s\S]*<Button\b/.test(element), `${file}: unparsable <Button>`);
-			assert(
-				/\bvariant="(outlined|text)"/.test(element),
-				`${file} draws a filled <Button>: ${element}`,
-			);
+			assert(/\bvariant="(outlined|text)"/.test(element), `${file} draws a fill: ${element}`);
 			assert(!/\bstructural\b|severity="accent"/.test(element), `${file}: ${element}`);
 		}
+		assertEquals(opens(text, "LaneCreateButton"), 0, file);
 	}
-	// One create per presentation — the expanded footer and its folded rail glyph.
-	assertEquals(opens(source(LANE), "LaneCreateButton"), 1);
-	assertEquals(opens(source(RAIL), "LaneCreateButton"), 1);
-	assertEquals(opens(source(SWITCH), "LaneCreateButton"), 0);
 });
 
-test("lane: each zone's controls render inside their own zone, emitted in laneZoneOrder", () => {
-	const text = source(LANE);
-	const { cases, rest } = zoneCases(text);
-	assertEquals(cases.map((c) => c.id), [
-		"header",
-		"context",
-		"views",
-		"footer",
-		"header",
-		"context",
-		"views",
-		"footer",
-	]);
+test("lane (#316, #332): a console's sections are Core operations · Catalogue · Channels, in that order", () => {
+	const text = source(CONSOLE);
+	const at = ["views.sections.map(", "<CatalogueList", "<ChannelList"].map((s) => text.indexOf(s));
+	assert(at.every((i) => i >= 0), String(at));
+	assertEquals(at, at.toSorted((a, b) => a - b));
+});
 
-	// Where each zone-bearing tag may open — in its zone's case and nowhere else in the island.
-	const home: Record<string, string[]> = {
-		LaneHead: ["header"],
-		LaneBackLink: ["header"],
-		EntityMenu: ["header"],
-		LaneSearch: ["context"],
-		LaneSearchField: ["context"],
-		LaneBar: ["context"],
-		LaneList: ["views"],
-		LaneSections: ["views"],
-		// The views' New channel and the roster context's Invitations toggle.
-		LaneIconButton: ["views", "context"],
-		HubList: ["views"],
-		ChannelList: ["views"],
-		CatalogueList: ["views"],
-		CatalogueAddButton: ["views"],
-		LaneSearchResults: ["views"],
-		ChannelCreateDialog: ["views"],
-		ContextZone: ["context"],
-		LaneTabs: ["context"],
-		LaneFooterRig: ["footer"],
-		ConsoleFooterRig: ["footer"],
-	};
-	for (const [tag, zones] of Object.entries(home)) {
-		for (const c of cases) {
-			if (!zones.includes(c.id)) {
-				assertEquals(opens(c.body, tag), 0, `<${tag}> opens in the ${c.id} zone`);
-			}
-		}
-	}
-	// The search is the first thing each context zone draws: the lane's `LaneSearch`, rendered through
-	// `LaneSearchField` so Ctrl/Cmd+Shift+/ reaches it (Decision #418).
-	for (const c of cases.filter((c) => c.id === "context")) {
-		const first = c.body.match(/<(Lane\w+|Button)\b/g)?.filter((t) => t !== "<LaneBar");
-		assertEquals(
-			first?.[0],
-			"<LaneSearchField",
-			"the context zone opens on something other than the search",
-		);
-	}
-	// Inside a console Channels is the LAST section, after Core operations and Catalogue.
-	const consoleViews = cases.filter((c) => c.id === "views")[1].body;
-	assert(
-		consoleViews.indexOf("<ChannelList") > consoleViews.indexOf("views.sections.map("),
-		"Channels is not the console lane's last section",
-	);
-	const catalogueAt = consoleViews.indexOf("<CatalogueList");
-	assert(
-		catalogueAt > consoleViews.indexOf("views.sections.map(") &&
-			catalogueAt < consoleViews.indexOf("<ChannelList"),
-		"Catalogue is not between the hub sections and Channels",
-	);
-	// Outside the cases only the zone components' own definitions may draw (the sections' builder, the
-	// footer rigs' collapse toggle, acting pill and utilities): no zone control rides in the wrapper.
-	for (
-		const tag of [
-			"LaneHead",
-			"LaneList",
-			"LaneTabs",
-			"LaneSearch",
-			"LaneSearchField",
-			"EntityMenu",
-			"HubList",
-		]
-	) {
-		assertEquals(opens(rest, tag), 0, `<${tag}> opens outside its zone`);
-	}
-	// The acting switch is the console footer's — a pill, folded to its icon in a compact lane — and
-	// nowhere else in the lane.
-	assertEquals(opens(text, "ContextSwitchControl"), 1);
-	assert(/\(\["pill", "icon"\] as const\)\.map\(\(variant\)/.test(text));
-	for (const zone of ["header", "views", "footer"]) {
-		assert(cases.filter((c) => c.id === zone).every((c) => c.body.trim().length > 0));
-	}
-
-	// Both lanes render exactly the model's order as their children, and nothing reorders it: no
-	// positive tabindex, no CSS `order` or reversed flow.
-	assertEquals(
-		text.match(/<div class="wsp-lane">\{laneZoneOrder\(zones\)\.map\(zone\)\}<\/div>/g)?.length,
-		2,
-	);
-	for (const file of [LANE, RAIL, SWITCH]) {
+test("lane: nothing reorders the lane: no positive tabindex, no CSS order or reversed flow", () => {
+	for (const file of [...LANES, SWITCH]) {
 		assert(!/tab[iI]ndex=\{?"?[1-9]/.test(source(file)), `${file} sets a positive tabindex`);
 	}
 	const css = source("../styles/workspace-chrome.css");
@@ -1210,13 +968,10 @@ test("lane: each zone's controls render inside their own zone, emitted in laneZo
 });
 
 test("lane: no raw storage access, and no control assigns location", () => {
-	const text = source(LANE);
-	assert(!/globalThis\.(localStorage|sessionStorage)/.test(text), "raw storage access");
-	for (const file of [LANE, RAIL]) {
-		assert(
-			!/location\.(assign|replace|href\s*=)/.test(source(file)),
-			`${file} navigates by script`,
-		);
+	for (const file of LANES) {
+		const text = source(file);
+		assert(!/globalThis\.(localStorage|sessionStorage)/.test(text), `${file}: raw storage access`);
+		assert(!/location\.(assign|replace|href\s*=)/.test(text), `${file} navigates by script`);
 	}
 });
 // #endregion

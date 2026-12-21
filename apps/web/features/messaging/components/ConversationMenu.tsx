@@ -1,26 +1,17 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, VNode } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
-import type { IconName } from "@projective/ui/icons";
-import {
-	ActionMenu,
-	type ActionMenuProps,
-	composeMenu,
-	linkActionItems,
-	linkOpenItem,
-	type MenuItem,
-} from "@projective/ui/navigation";
+import { ActionMenu, type ActionMenuProps } from "@projective/ui/navigation";
 import { MessagingIcon } from "./messaging-glyphs.tsx";
 import { BlockDialog, type BlockTarget } from "@features/blocks/components/BlockDialog.tsx";
 import { blockedNow, ensureBlockList } from "@features/blocks/core/blocks-store.ts";
+import { conversationMenu } from "../core/conversation-menu.ts";
 import type { ConversationSummary, InboxFolder } from "../types/messaging-types.ts";
 
 /**
- * ConversationMenu — the overflow (`…`) trigger and the conversation-state menu it opens, shared by the
- * lane row ({@link ConversationRow}) and the phone inbox row ({@link InboxRow}) so both offer the same
- * actions in the same order: the split Open row (it unfolds Open · Open in new tab · Open in new
- * window) · Copy link (both when the row has an href) · Favourite · Mute · the folder moves the row's
- * folder allows · Block or Unblock the other person of a 1-1 conversation (Decision #749) · Delete.
- * Right-clicking the row's `surface` opens the same rows at the pointer.
+ * ConversationMenu — the overflow (`…`) trigger of a conversation row and its right-click, shared by the
+ * lane row ({@link ConversationRow}) and the inbox row ({@link InboxRow}). The rows are
+ * `core/conversation-menu.ts`; what lives here is the trigger, and Block or Unblock for the other person
+ * of a 1-1 conversation (Decision #749), whose dialog opens from the menu.
  */
 
 // #region Props
@@ -30,6 +21,8 @@ export interface ConversationMenuProps {
 	open: Signal<boolean>;
 	/** The trigger's class — each row positions its trigger in its own layout. */
 	triggerClass: string;
+	/** The trigger's glyph (default: the horizontal dots). */
+	triggerIcon?: VNode;
 	/** The conversation's canonical href; omitted, the menu offers no link rows. */
 	href?: string;
 	/** The row element; right-click, the ContextMenu key and Shift+F10 on it open this menu. */
@@ -37,29 +30,15 @@ export interface ConversationMenuProps {
 	onToggleStar: (id: string) => void;
 	onMove: (id: string, folder: InboxFolder) => void;
 	onDelete: (id: string) => void;
-	/** Omitted where the row does not offer muting. */
-	onToggleMute?: (id: string) => void;
+	onToggleMute: (id: string) => void;
+	/** Mark an unread conversation read without opening it. */
+	onMarkRead: (conversation: ConversationSummary) => void;
 	/** Told whether Copy link reached the clipboard. */
 	onCopied?: (ok: boolean) => void;
 }
 // #endregion
 
-interface FolderMove {
-	to: InboxFolder;
-	label: string;
-	icon: IconName;
-}
-
 const SHELL_AVOID = [".ui-app-shell__sidebar"] as const;
-
-/** The folder moves a conversation in `folder` offers, in menu order. */
-export function folderMoves(folder: InboxFolder): FolderMove[] {
-	if (folder === "archived") return [{ to: "primary", label: "Unarchive", icon: "inbox" }];
-	const archive: FolderMove = { to: "archived", label: "Archive", icon: "archive-box" };
-	return folder === "requests"
-		? [{ to: "primary", label: "Move to Primary", icon: "inbox" }, archive]
-		: [archive];
-}
 
 /**
  * The other person of a 1-1 conversation (a DM or a service inquiry), when the row names their handle:
@@ -72,55 +51,6 @@ export function blockCounterpart(c: ConversationSummary): BlockTarget | null {
 	return other.handle ? { handle: other.handle, name: other.name } : null;
 }
 
-function stateRows(
-	props: ConversationMenuProps,
-	onBlock: (who: BlockTarget, blocked: boolean) => void,
-): MenuItem[] {
-	const { conversation: c, onToggleMute } = props;
-	const rows: MenuItem[] = [{
-		key: "star",
-		label: c.starred ? "Remove favourite" : "Favourite",
-		icon: "star",
-		command: () => props.onToggleStar(c.id),
-	}];
-	if (onToggleMute) {
-		rows.push({
-			key: "mute",
-			label: c.muted ? "Unmute" : "Mute notifications",
-			icon: c.muted ? "bell" : "bell-off",
-			command: () => onToggleMute(c.id),
-		});
-	}
-	for (const move of folderMoves(c.folder)) {
-		rows.push({
-			key: `move-${move.to}`,
-			label: move.label,
-			icon: move.icon,
-			command: () => props.onMove(c.id, move.to),
-		});
-	}
-	// Block or Unblock, once the viewer's own blocks are known (the trigger loads them on approach).
-	const who = blockCounterpart(c);
-	const blocked = who ? blockedNow(who.handle) : undefined;
-	if (who && blocked !== undefined) {
-		rows.push({
-			key: "block",
-			label: blocked ? `Unblock ${who.name}` : `Block ${who.name}`,
-			icon: "user-minus",
-			danger: !blocked,
-			command: () => onBlock(who, blocked),
-		});
-	}
-	rows.push({
-		key: "delete",
-		label: "Delete conversation",
-		icon: "trash",
-		danger: true,
-		command: () => props.onDelete(c.id),
-	});
-	return rows;
-}
-
 export function ConversationMenu(props: ConversationMenuProps): JSX.Element {
 	const { conversation: c, href } = props;
 	const blockOpen = useSignal(false);
@@ -131,23 +61,28 @@ export function ConversationMenu(props: ConversationMenuProps): JSX.Element {
 	const warm = () => {
 		if (counterpart) void ensureBlockList();
 	};
-	const model = composeMenu(
-		href
-			? [
-				linkOpenItem({ href, label: "Open", copy: false }),
-				...linkActionItems({
-					href,
-					title: c.title,
-					include: ["copy-link"],
-					onCopied: props.onCopied,
-				}),
-			]
-			: [],
-		stateRows(props, (who, blocked) => {
-			blockAsk.value = { who, action: blocked ? "unblock" : "block" };
-			blockOpen.value = true;
-		}),
-	);
+	const model = () => {
+		const blocked = counterpart ? blockedNow(counterpart.handle) : undefined;
+		return conversationMenu(c, {
+			href,
+			copied: props.onCopied,
+			markRead: () => props.onMarkRead(c),
+			toggleStar: () => props.onToggleStar(c.id),
+			toggleMute: () => props.onToggleMute(c.id),
+			move: (to) => props.onMove(c.id, to),
+			block: counterpart && blocked !== undefined
+				? {
+					who: counterpart,
+					blocked,
+					onSelect: () => {
+						blockAsk.value = { who: counterpart, action: blocked ? "unblock" : "block" };
+						blockOpen.value = true;
+					},
+				}
+				: undefined,
+			remove: () => props.onDelete(c.id),
+		});
+	};
 
 	return (
 		<>
@@ -175,7 +110,7 @@ export function ConversationMenu(props: ConversationMenuProps): JSX.Element {
 						onPointerEnter={warm}
 						onFocus={warm}
 					>
-						<MessagingIcon name="meatball" />
+						{props.triggerIcon ?? <MessagingIcon name="meatball" />}
 					</button>
 				)}
 			/>

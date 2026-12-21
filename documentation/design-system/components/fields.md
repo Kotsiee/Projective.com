@@ -227,7 +227,23 @@ reset exempts — Decision #776.
 - a status paints the track's reserved `--fld-bw` border and its fill from the `--fld-*` status
   tokens, never a box-shadow, and stands down while focus is inside the group (U-26);
 - an option's `ariaLabel` names a glyph segment, e.g. the channel dialog's `#` reads "No emoji" —
-  WP4.
+  WP4;
+- **`layout="cards"`** (single mode) draws the same radiogroup as a grid of `ChoiceCard`s: the keys,
+  the one tab stop, the hidden form value and the disabled rules are the group's own, only the drawing
+  changes. An option (`SelectButtonOption`) may then carry its `icon` as a node, and its
+  `description` is the card's one line — Decision #788.
+
+### `ChoiceCard` (`ChoiceCardGrid`, `ChoiceCardBody`)
+
+- Decision #788: a choice prominent enough to be a card. A large centred glyph, the name at
+  `--fw-semibold`, one short line, and a `SelectionCheck` in the corner. Selected is a `--primary`
+  edge, a `--primary` tint mixed into the solid `--surface` and the filled check, so the state never
+  rests on colour alone;
+- `ChoiceCardGrid` takes the `count` and splits it into even columns by container width, down to one
+  column on a phone. Geometry comes from `--card-pad*` and `--card-radius`;
+- the control around the body owns the role and the state. Use `SelectButton layout="cards"` for a
+  choice; wrap the body in plain buttons only where a press moves on to the next screen, as the
+  profile's stepped New project does.
 
 ### `SwatchPicker`
 
@@ -553,7 +569,9 @@ as seen — Decision #276.
   and `note` is live text such as a counter that always shows in the reserved row;
 - the wiring is the pure, unit-tested `formControlRows`, Decision #305; optional `labelAside` puts
   meta text — an "Optional" `MetaLine` — at the far end of the label row, outside the `<label>`,
-  Decision #664.
+  Decision #664;
+- optional `help` is rich content for the "?" panel in place of the plain `hint` — paragraphs and a
+  help-centre link. The `hint` stays the control's accessible description, Decision #788.
 
 ### `FieldLegend`
 

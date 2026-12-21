@@ -146,9 +146,12 @@ export const handler = define.handlers({
 		ctx.state.title = here ? `${here} · Files · Projective` : "Files · Projective";
 
 		// Whose library it is, for the crumb bar's action cluster and the upload drawer it mounts
-		// (Decision #775): the person's, or the acting team's or business's.
+		// (Decision #775): the person's, or the acting team's or business's. The lane beside it carries
+		// Upload and New folder (Decision #785), so the bar shows those two on a phone alone.
 		const loc = filesLocationOf(ctx.url, asAuthenticatedContext(ctx.state.userContext));
-		const actions = loc ? { ownerType: loc.ownerType, ownerId: loc.ownerId } : null;
+		const actions = loc
+			? { ownerType: loc.ownerType, ownerId: loc.ownerId, laneWrites: true }
+			: null;
 
 		return page({ kind: "library" as const, listing, tree, path, error, actions }, {
 			status: error ? status : 200,

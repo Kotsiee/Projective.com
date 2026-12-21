@@ -50,9 +50,19 @@ export function parsePortfolioFilter(raw: string | null | undefined): PortfolioF
 		: "all";
 }
 
-/** The index URL for a filter — the bare `/projects` for `all`, so the default has one address. */
-export function portfolioHref(filter: PortfolioFilter): string {
-	return filter === "all" ? "/projects" : `/projects?${PORTFOLIO_PARAM}=${filter}`;
+/**
+ * The index URL for a filter and an order — the bare `/projects` for the defaults, so each has one
+ * address.
+ */
+export function portfolioHref(
+	filter: PortfolioFilter,
+	order: PortfolioOrder = DEFAULT_PORTFOLIO_ORDER,
+): string {
+	const params = new URLSearchParams();
+	if (filter !== "all") params.set(PORTFOLIO_PARAM, filter);
+	if (order !== DEFAULT_PORTFOLIO_ORDER) params.set(PORTFOLIO_ORDER_PARAM, order);
+	const search = params.toString();
+	return search ? `/projects?${search}` : "/projects";
 }
 
 /** The rows a filter keeps. `all` keeps every row, including a cancelled one. */
@@ -76,6 +86,54 @@ export function countByFilter(items: readonly ProjectSummary[]): Record<Portfoli
 		if (it.status !== "cancelled" && it.status !== "archived") counts[it.status]++;
 	}
 	return counts;
+}
+// #endregion
+
+// #region Order
+/** The orders the index can be read in: latest activity first, by name, or along the lifecycle. */
+export const PORTFOLIO_ORDERS = ["recent", "name", "status"] as const;
+export type PortfolioOrder = typeof PORTFOLIO_ORDERS[number];
+
+/** The order's visible label. */
+export const PORTFOLIO_ORDER_LABEL: Record<PortfolioOrder, string> = {
+	recent: "Recent",
+	name: "Name",
+	status: "Status",
+};
+
+/** The order the feed already answers in. */
+export const DEFAULT_PORTFOLIO_ORDER: PortfolioOrder = "recent";
+
+/** The URL parameter the order rides on. NOT `sort`, for {@link PORTFOLIO_PARAM}'s reason. */
+export const PORTFOLIO_ORDER_PARAM = "order";
+
+/** Parse the order from the query string; anything unrecognised is the default. */
+export function parsePortfolioOrder(raw: string | null | undefined): PortfolioOrder {
+	return (PORTFOLIO_ORDERS as readonly string[]).includes(raw ?? "")
+		? raw as PortfolioOrder
+		: DEFAULT_PORTFOLIO_ORDER;
+}
+
+/** Where each status stands when the list is read along the lifecycle: live work first. */
+const LIFECYCLE: Record<ProjectStatus, number> = {
+	active: 0,
+	on_hold: 1,
+	draft: 2,
+	completed: 3,
+	cancelled: 4,
+	archived: 5,
+};
+
+/** The rows in an order. Ties keep the feed's own, latest activity first. */
+export function orderPortfolio(
+	items: readonly ProjectSummary[],
+	order: PortfolioOrder,
+): ProjectSummary[] {
+	if (order === "name") return items.toSorted((a, b) => a.title.localeCompare(b.title));
+	if (order === "status") {
+		return items.toSorted((a, b) => LIFECYCLE[a.status] - LIFECYCLE[b.status]);
+	}
+	return [...items];
 }
 // #endregion
 

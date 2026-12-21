@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX, Ref, VNode } from "preact";
 import { calendarTime } from "@projective/ui/calendar";
 import { MetaLine } from "@projective/ui/display";
+import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { styleVars } from "@ui/core/style.ts";
 import {
@@ -51,6 +52,8 @@ export interface AgendaRowProps {
 	all: readonly CalendarEvent[];
 	/** Declined, and fading off the list. */
 	leaving: boolean;
+	/** The `/calendar` lane's row, which its compact state folds to a title: a tooltip says the rest. */
+	folds?: boolean;
 	/** Present when the row drags into a routine: by its whole row, and from the keyboard by its grip. */
 	drag?: AgendaRowDrag;
 	/** The row element, for a menu bound to a right-click on it. A row that drags binds `drag` instead. */
@@ -111,6 +114,43 @@ export function AgendaRow(props: AgendaRowProps): JSX.Element {
 			: null,
 	];
 
+	const pick = (
+		<button
+			type="button"
+			class="cal-up__link"
+			aria-current={selected ? "true" : undefined}
+			onClick={(e) => {
+				const box = e.currentTarget.getBoundingClientRect();
+				selectEvent(event, "list", { x: box.left, y: box.top, w: box.width, h: box.height });
+			}}
+			onDblClick={() => {
+				inspectPopover.value = null;
+				openEventModal(event.id);
+			}}
+		>
+			<span class="cal-up__body">
+				<span
+					class="cal-up__dot"
+					data-hollow={mark.hollow ? "true" : undefined}
+					style={styleVars({ "--cal-up-color": mark.paint })}
+					aria-hidden="true"
+				/>
+				<span class="cal-up__title">{title}</span>
+				<MetaLine as="span" size="xs" class="cal-up__when" items={when} />
+				<MetaLine as="span" size="xs" class="cal-up__meta" items={facts} />
+				{event.clashCount
+					? (
+						<EventClashNote
+							clashes={detectTimeClash({ ...event, excludeId: event.id }, all).clashes}
+							span={event}
+							tz={tz}
+						/>
+					)
+					: null}
+			</span>
+		</button>
+	);
+
 	return (
 		<div
 			class="cal-up"
@@ -123,40 +163,18 @@ export function AgendaRow(props: AgendaRowProps): JSX.Element {
 			ref={drag ? drag.setNodeRef : props.rowRef}
 			onPointerDown={drag?.onPointerDown}
 		>
-			<button
-				type="button"
-				class="cal-up__link"
-				aria-current={selected ? "true" : undefined}
-				onClick={(e) => {
-					const box = e.currentTarget.getBoundingClientRect();
-					selectEvent(event, "list", { x: box.left, y: box.top, w: box.width, h: box.height });
-				}}
-				onDblClick={() => {
-					inspectPopover.value = null;
-					openEventModal(event.id);
-				}}
-			>
-				<span class="cal-up__body">
-					<span
-						class="cal-up__dot"
-						data-hollow={mark.hollow ? "true" : undefined}
-						style={styleVars({ "--cal-up-color": mark.paint })}
-						aria-hidden="true"
-					/>
-					<span class="cal-up__title">{title}</span>
-					<MetaLine as="span" size="xs" class="cal-up__when" items={when} />
-					<MetaLine as="span" size="xs" class="cal-up__meta" items={facts} />
-					{event.clashCount
-						? (
-							<EventClashNote
-								clashes={detectTimeClash({ ...event, excludeId: event.id }, all).clashes}
-								span={event}
-								tz={tz}
-							/>
-						)
-						: null}
-				</span>
-			</button>
+			{props.folds
+				? (
+					<Tooltip
+						content={[title, ...when.map((w) => w.text)].join(" · ")}
+						placement="right"
+						whenTruncated
+						describes={false}
+					>
+						{pick}
+					</Tooltip>
+				)
+				: pick}
 			{marks.length > 0
 				? (
 					<span class="cal-up__sources" aria-hidden="true">

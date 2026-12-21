@@ -10,6 +10,7 @@ import DownloadRiskBridge from "@web/features/shell/islands/DownloadRiskBridge.i
 import WebVitalsBridge from "@web/features/shell/islands/WebVitalsBridge.island.tsx";
 import NavigationProgressBridge from "@web/features/shell/islands/NavigationProgressBridge.island.tsx";
 import { NAV_PROGRESS_PREPAINT_SCRIPT } from "@web/features/shell/core/navigation-progress.ts";
+import { NAV_SECTIONS_PREPAINT_SCRIPT } from "@web/features/shell/core/nav-sections.ts";
 import ExploreHistoryTracker from "@web/features/explore/islands/ExploreHistoryTracker.island.tsx";
 import { DevMount } from "@web/features/devtools/components/DevMount.tsx";
 import { a11yRootAttributes, DEFAULT_A11Y } from "@web/utils/a11y-context.ts";
@@ -179,6 +180,11 @@ export default define.page(function App({ Component, state }) {
 							`(()=>{try{const c=localStorage.getItem("pj.local.shell.sidebarCollapsed");document.documentElement.dataset.sidebar=c==="0"?"expanded":"collapsed";}catch(_){/* noop */}})();`,
 					}}
 				/>
+				{
+					/* Draw the rail's sub-menus as this device left them, holding the lines each last drew
+					   (LocalKeys.SIDEBAR_SECTIONS), so nothing below one moves when its rows arrive. */
+				}
+				<script dangerouslySetInnerHTML={{ __html: NAV_SECTIONS_PREPAINT_SCRIPT }} />
 				{
 					/* Paint the shared middle-nav lane width before first paint: `--shell-lane-w` on
 					   `:root` from `localStorage` (LocalKeys.MIDDLE_LANE_WIDTH), and re-write the

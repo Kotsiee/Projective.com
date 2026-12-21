@@ -39,7 +39,6 @@ export default define.page<typeof handler>(async function ProjectBoardPage(ctx) 
 			projectId={projectId}
 			initial={initial}
 			query={query}
-			restricted={ctx.state.userContext?.restricted ?? false}
 		/>
 	);
 });

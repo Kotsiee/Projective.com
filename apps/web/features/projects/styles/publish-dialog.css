@@ -1,0 +1,130 @@
+/*
+ * publish-dialog.css — what publishing a project needs and does (`PublishDialog.tsx`, Decision #781).
+ * Token-only, strict BEM. The dialog panel draws the only contour (§B.4, §B.9.7): rows, protections and
+ * notices are plain text, grouped by spacing under section-header headings (§A.4).
+ */
+
+.psu-publish__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+}
+
+.psu-publish__lead {
+	margin: 0;
+	color: var(--on-surface);
+	line-height: var(--leading-normal);
+	overflow-wrap: anywhere;
+}
+
+.psu-publish__part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.psu-publish__heading {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+/* Markers stay on: the owner is being told how many terms freeze. */
+.psu-publish__notices {
+	margin: 0;
+	padding-inline-start: var(--space-5);
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+}
+
+.psu-publish__notices > li + li {
+	margin-block-start: var(--space-2);
+}
+
+.psu-publish__actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+/* #region Checklist */
+.psu-publish__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.psu-publish__row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	inline-size: 100%;
+	padding-block: var(--space-1);
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.psu-publish__row--jump {
+	padding-inline: 0;
+	border: none;
+	background: transparent;
+	font-family: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.psu-publish__item-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-px);
+	min-inline-size: 0;
+}
+
+.psu-publish__row--jump .psu-publish__item-label {
+	color: var(--on-surface);
+	font-weight: var(--fw-medium);
+}
+
+.psu-publish__row--jump:hover .psu-publish__item-label {
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
+.psu-publish__item-meta {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-normal);
+}
+
+.psu-publish__item-label > .psu-publish__item-meta {
+	margin-inline-start: var(--space-1);
+}
+
+.psu-publish__row--jump:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.psu-publish__row--jump,
+	.psu-publish__row--jump:active {
+		transform: none;
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] .psu-publish__row--jump,
+:root[data-motion="reduced"] .psu-publish__row--jump:active {
+	transform: none;
+	transition: none;
+}
+/* #endregion */

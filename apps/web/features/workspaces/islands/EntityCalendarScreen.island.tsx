@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useSignal, useSignalEffect } from "@preact/signals";
+import { untracked, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "@features/calendar/styles/calendar-page.css";
 import "@features/calendar/styles/calendar-chrome.css";
@@ -17,10 +17,7 @@ import {
 	withClashCounts,
 } from "@projective/types/scheduling";
 import type { WorkspaceKind } from "@projective/types/workspace";
-import {
-	EntityEntryMenu,
-	entityToastHost,
-} from "@features/calendar/components/EntityEntryMenu.tsx";
+import { EntityEntryMenu } from "@features/calendar/components/EntityEntryMenu.tsx";
 import { renderInspectActions } from "@features/calendar/components/EventPopoverActions.tsx";
 import { EventModal } from "@features/calendar/components/EventModal.tsx";
 import { renderCalendarSource } from "@features/calendar/components/provider-marks.tsx";
@@ -39,7 +36,9 @@ import {
 	effectiveAuthoring,
 	type EntityCalendarScope,
 } from "@features/calendar/core/entity-agenda.ts";
+import { duplicateSeed } from "@features/calendar/core/event-details.ts";
 import { useCalendarComposer } from "@features/calendar/hooks/useCalendarComposer.ts";
+import { entryToastHost } from "@features/calendar/hooks/useEntryClipboard.ts";
 import { useCalendarViewMemory } from "@features/calendar/hooks/useCalendarViewMemory.ts";
 import {
 	calendarFocus,
@@ -53,6 +52,7 @@ import {
 	createRequest,
 	deleteAsk,
 	deselectEvent,
+	duplicateAsk,
 	eventReread,
 	focusedAt,
 	gridSpotlight,
@@ -263,6 +263,15 @@ export default function EntityCalendarScreen(props: EntityCalendarScreenProps): 
 		confirmDelete.value = true;
 	});
 
+	/** A menu's Duplicate opens the composer on a copy; nothing is saved until the viewer saves it. */
+	useSignalEffect(() => {
+		const from = duplicateAsk.value;
+		if (!from) return;
+		duplicateAsk.value = null;
+		if (!canAuthor) return;
+		untracked(() => composer.expandCreate(from, from.title, from.kind, duplicateSeed(from)));
+	});
+
 	/** An open popover follows the entry it was opened on, and goes when the entry does. */
 	useSignalEffect(() => {
 		const list = events.value;
@@ -437,7 +446,7 @@ export default function EntityCalendarScreen(props: EntityCalendarScreenProps): 
 				}}
 				onReject={() => (deleteAsk.value = null)}
 			/>
-			{entityToastHost.value ? <Toast position="bottom-center" /> : null}
+			{entryToastHost.value ? <Toast position="bottom-center" /> : null}
 
 			{open && framed && target
 				? (

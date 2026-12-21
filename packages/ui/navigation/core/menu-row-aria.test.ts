@@ -31,3 +31,15 @@ test("ActionMenuRows — the row carries its reason, and its Tooltip leaves the 
 	);
 });
 // #endregion
+
+// #region A choice row
+test("ActionMenuRows — a choice row says its role and whether it is ticked", async () => {
+	const src = await readFile(ROWS, "utf8");
+	assertMatch(
+		src,
+		/role: item\.choice \? \(`menuitem\$\{item\.choice\}` as const\) : \("menuitem" as const\),/,
+	);
+	assertMatch(src, /"aria-checked": item\.choice \? !!item\.checked : undefined,/);
+	assertMatch(src, /\{item\.choice && \(\s*<span class="ui-action-menu__tick" aria-hidden="true">/);
+});
+// #endregion

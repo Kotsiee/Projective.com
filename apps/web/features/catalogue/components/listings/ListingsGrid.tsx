@@ -6,7 +6,7 @@ import { ListingCard } from "../ListingCard.tsx";
 import { ConsoleSkeleton } from "../ConsoleStates.tsx";
 import { aspectFraction, cssLengthPx, listingHref } from "../../core/catalogue-model.ts";
 import { gridColWidth, displayZoom } from "../../core/view-state.ts";
-import type { ListingAction } from "../../core/console-actions.ts";
+import type { ListingMenuActions } from "../../core/listing-menu.ts";
 import type { ListingSummary } from "../../types/catalogue-types.ts";
 
 /**
@@ -22,7 +22,8 @@ export interface ListingsGridProps {
 	selected: ReadonlySet<string>;
 	loading: boolean;
 	onSelect: (listing: ListingSummary, range: boolean) => void;
-	onAction: (action: ListingAction, listing: ListingSummary) => void;
+	/** What each card's menu runs. */
+	menu: ListingMenuActions;
 	onReachEnd: () => void;
 	/** The team whose catalogue this is, so each card opens in it (Decision #312). */
 	team?: string;
@@ -90,7 +91,7 @@ export function ListingsGrid(props: ListingsGridProps): JSX.Element {
 								selected={props.selected.has(l.id)}
 								selecting={selecting}
 								onSelect={props.onSelect}
-								onAction={props.onAction}
+								menu={props.menu}
 							/>
 						)}
 					/>

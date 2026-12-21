@@ -14,7 +14,7 @@ export interface EmptyStateProps {
 	 * same at every level (`.ui-empty__title`).
 	 */
 	heading?: 1 | 2 | 3;
-	/** Secondary explanatory copy. */
+	/** Secondary explanatory copy: one or two short sentences, cut off after three lines. */
 	description?: string;
 	/**
 	 * Optional body content between the description and the actions — a short list of what the empty
@@ -24,8 +24,8 @@ export interface EmptyStateProps {
 	children?: ComponentChildren;
 	/** Action slot (typically one or two buttons) rendered below the copy. */
 	actions?: ComponentChildren;
-	/** Vertical density ramp (default `md`). */
-	size?: "sm" | "md" | "lg";
+	/** Density ramp (default `md`); `xs` is a middle-nav lane's, which `LaneEmpty` sets. */
+	size?: "xs" | "sm" | "md" | "lg";
 	class?: string;
 }
 // #endregion

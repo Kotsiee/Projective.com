@@ -10,6 +10,7 @@ import "../styles/lane.css";
 import { cx } from "../../core/cx.ts";
 import { Icon } from "../../icons/mod.ts";
 import { Tooltip } from "../../feedback/islands/Tooltip.tsx";
+import { EmptyState } from "../../utils/components/EmptyState.tsx";
 import { TabStrip } from "./TabStrip.tsx";
 
 /**
@@ -354,6 +355,12 @@ export interface LaneIconButtonProps {
 	active?: boolean;
 	/** Render the small corner dot (an active-filter/unseen signal, never a count — §D.1). */
 	dot?: boolean;
+	/**
+	 * How many things the {@link dot} stands for. Drawn in its place only where the lane is compact or
+	 * shut, because there it is the one sign of filters the lane has folded away (Decision #782). Say it
+	 * in the {@link label} too: the figure itself is hidden from assistive technology.
+	 */
+	count?: number;
 	/** Persistent accent styling (a primary action such as Compose), independent of {@link active}. */
 	accent?: boolean;
 	/**
@@ -406,6 +413,9 @@ export function LaneIconButton(props: LaneIconButtonProps): JSX.Element {
 			>
 				{props.icon}
 				{props.dot && <span class="ui-lane-iconbtn__dot" aria-hidden="true" />}
+				{props.count
+					? <span class="ui-lane-iconbtn__count" aria-hidden="true">{props.count}</span>
+					: null}
 			</a>
 		)
 		: (
@@ -429,6 +439,9 @@ export function LaneIconButton(props: LaneIconButtonProps): JSX.Element {
 			>
 				{props.icon}
 				{props.dot && <span class="ui-lane-iconbtn__dot" aria-hidden="true" />}
+				{props.count
+					? <span class="ui-lane-iconbtn__count" aria-hidden="true">{props.count}</span>
+					: null}
 			</button>
 		);
 
@@ -688,18 +701,26 @@ export function LaneCollapseButton(props: LaneCollapseButtonProps): JSX.Element 
 export interface LaneEmptyProps {
 	title: string;
 	note?: string;
-	/** Optional leading glyph above the copy. */
+	/** Glyph above the copy, and all a closed lane shows of the state. */
 	icon?: VNode;
+	/** One or two buttons under the copy ("Clear filters"). */
+	actions?: ComponentChildren;
 }
 
-/** LaneEmpty — the lane's calm zero-result state (no filters matched, nothing here yet). */
+/**
+ * LaneEmpty — the lane's calm zero-result state (no filters matched, nothing here yet): the shared
+ * `EmptyState` at its lane size, centred in the lane's scrolling body.
+ */
 export function LaneEmpty(props: LaneEmptyProps): JSX.Element {
 	return (
-		<div class="ui-lane-empty" role="status">
-			{props.icon && <span class="ui-lane-empty__glyph" aria-hidden="true">{props.icon}</span>}
-			<p class="ui-lane-empty__title">{props.title}</p>
-			{props.note && <p class="ui-lane-empty__note">{props.note}</p>}
-		</div>
+		<EmptyState
+			class="ui-lane-empty"
+			size="xs"
+			icon={props.icon}
+			title={props.title}
+			description={props.note}
+			actions={props.actions}
+		/>
 	);
 }
 // #endregion

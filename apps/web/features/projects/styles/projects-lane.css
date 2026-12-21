@@ -1,32 +1,20 @@
 /*
- * projects-lane — the spacious, tactile `/projects` middle-nav feed. Pure CSS + strict BEM,
- * token-only (root CLAUDE.md §3). The redesign trades the old dense, pill-heavy sidebar for maximum
- * breathing room: friendly plain tabs, a calm search + two icon actions header, a glassmorphic Smart
- * Filter popover (so facets never consume list space), and generous cards whose lifecycle state reads
- * as a tiny geometric status dot + low-contrast opacity shifts — never a text pill. Cards render as
- * one continuous, ungrouped stream separated by space alone (no hairline, no four-sided box, §B.4);
- * each carries a top action strip (star + kebab menu) and an involvement footer (context badges +
- * the owning team's mark). The progress meter appears only for one-off deliverables.
+ * projects-lane — what the `/projects` feed adds to the shared `MiddleLane`. Pure CSS + strict BEM,
+ * token-only (root CLAUDE.md §3). The lane's bands, tabs, search, footer and width states are the
+ * package's (`packages/ui/navigation/styles/middle-lane.css`); here are the service queue, the
+ * ownership switch and the cards, whose lifecycle state reads as a small status dot and a low-contrast
+ * opacity shift, never a text pill. Cards are one ungrouped stream separated by space alone (no
+ * hairline, no four-sided box, §B.4); each carries a top action strip (star + kebab menu) and an
+ * involvement footer (context badges + the owning team's mark). The progress meter appears only for
+ * one-off deliverables.
  */
 
 /* #region Shell */
 .proj-lane {
-	display: flex;
-	flex-direction: column;
-	/* Fill the lane column exactly so the header pins to the top and the footer to the bottom, with
-	   only the card list scrolling between them (the footer is ALWAYS at the bottom, not just sticky). */
 	block-size: 100%;
 	font-size: 0.8125rem;
 	color: var(--on-surface);
 }
-
-/*
- * The header band, the search row, the tab strip, the quick-filter toggles, the scrolling list, the
- * footer band, and the collapse toggle are all the SHARED lane chrome (`.ui-lane-*`, owned by
- * `@projective/ui/navigation/styles/lane.css`) — so this feed and the `/messages` inbox render one
- * control set. Only the feed-specific pieces below (cards, role toggle, service modifier, incoming
- * requests, create button) are styled locally.
- */
 /* #endregion */
 
 /* #region Service-queue modifier (Services tab only) */
@@ -44,20 +32,18 @@
 
 /* The package Select, bare: the chosen queue reads as the line's value, not as a boxed field. */
 .proj-modifier__select {
+	min-inline-size: 0;
 	font-weight: var(--fw-semibold);
+}
+
+/* A closed lane has no room for the line. The queue is a facet of the Filter popover too, whose number
+   counts it. */
+[data-lane-state="rail"] .ui-middle-lane__context:has(> .proj-modifier) {
+	display: none;
 }
 /* #endregion */
 
-/* #region Involvement row — the ownership toggle + the quick-filter shortcuts */
-.proj-lane__involvement {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	/* Wrap (never scroll) if the lane is dragged narrow; the row-gap spaces the wrapped shortcuts. */
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-
+/* #region Ownership switch */
 /* Ownership (involvement) segmented control — All · Owner · Working. One calm sliding-highlight
    segment group, not three separate boxed buttons (§B.4: no boxes on non-interactive chrome). */
 .proj-roletoggle {
@@ -109,25 +95,15 @@
 	box-shadow: none;
 }
 
-/* #region List — one continuous, ungrouped stream of cards (the only scrolling region) */
-.proj-lane__list {
-	flex: 1 1 auto;
-	min-block-size: 0;
-	overflow-y: auto;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	padding: var(--space-3) var(--space-2) var(--space-5);
-}
+/* #endregion */
 
-/* The feed could not be read (a lapsed session, an unreachable database): the reason and a retry, in
-   place of the empty state, which would claim the reader has no projects (PRD-B1). */
+/* #region Stand-ins for the cards */
+/* Fills the body like any empty state; the box is only there to carry `role="alert"`. */
 .proj-lane__failure {
+	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-2);
+	min-inline-size: 0;
 }
 
 /* The loading cards (`ProjectCardPlaceholders`), drawn only while the lane reads a param set it has no
@@ -188,6 +164,14 @@
 }
 
 .proj-card__link {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+/* The link fills the card through its own box, which is also what its tooltip points at. */
+.proj-card__hit,
+.proj-card__hit > .ui-tooltip__anchor {
 	position: absolute;
 	inset: 0;
 	border-radius: inherit;
@@ -539,112 +523,50 @@
 }
 /* #endregion */
 
-/* Incoming requests — one icon toggle carrying a numeric count tag. */
-.proj-incoming {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
-	font-size: 1.05rem;
-	color: var(--text-secondary);
-	background: transparent;
-	border: none;
-	border-radius: var(--radius-full);
-	cursor: pointer;
-	transition:
-		color var(--dur-fast) var(--ease-standard),
-		background-color var(--dur-fast) var(--ease-standard);
-}
-
-.proj-incoming:hover {
-	color: var(--on-surface);
-	background: var(--surface-2);
-}
-
-.proj-incoming[data-on="true"] {
-	color: var(--primary-ink);
-	background: color-mix(in srgb, var(--primary) var(--tint), transparent);
-}
-
-.proj-incoming:focus-visible {
-	outline: none;
-	box-shadow: none;
-}
-
-.proj-incoming__icon {
-	display: inline-flex;
-}
-
-/* Count tag — a small numeric badge riding the button's top-right corner. */
-.proj-incoming__tag {
-	position: absolute;
-	inset-block-start: -2px;
-	inset-inline-end: -2px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-inline-size: 15px;
-	block-size: 15px;
-	padding: 0 4px;
-	font-size: 0.62rem;
-	font-weight: 700;
-	line-height: 1;
-	color: var(--on-primary);
-	background: var(--primary);
-	border-radius: var(--radius-full);
-	box-shadow: 0 0 0 2px var(--surface-1);
-	font-variant-numeric: tabular-nums;
-}
-
-/* #endregion */
-
-/* #region Density — collapse chrome when the lane is dragged/toggled to the narrow rail */
-.ui-splitter[data-mode="collapsed"] .proj-card__ident,
-.ui-splitter[data-mode="collapsed"] .proj-card__actions,
-.ui-splitter[data-mode="collapsed"] .proj-card__track,
-.ui-splitter[data-mode="collapsed"] .proj-card__session,
-.ui-splitter[data-mode="collapsed"] .proj-card__footer,
-.ui-splitter[data-mode="collapsed"] .proj-lane__involvement,
-.ui-splitter[data-mode="collapsed"] .proj-modifier,
-.ui-splitter[data-mode="collapsed"] .proj-lane .ui-lane-search,
-.ui-splitter[data-mode="collapsed"] .proj-lane .ui-tabstrip {
+/* #region Density */
+/*
+ * The compact lane: one line a card, its title and its dot. The rest is in the link's name and its
+ * tooltip. The closed lane draws faces of its own (`ProjectRailRow`), so all it needs from here is the
+ * loading cards' circles.
+ */
+[data-lane-state="compact"] :is(.proj-card__lead, .proj-card__owner, .proj-card__track, .proj-card__session, .proj-card__footer),
+[data-lane-state="rail"] .proj-card--placeholder :is(.proj-card__ident, .proj-card__footer) {
 	display: none;
 }
 
-/* Collapsed rail: the card head centres on just the avatar; the footer stacks to icon buttons. */
-.ui-splitter[data-mode="collapsed"] .proj-card__head {
+[data-lane-state="compact"] .proj-card {
 	justify-content: center;
+	min-block-size: var(--shell-lane-action);
+	padding: 0 var(--card-pad-inset);
 }
 
-.ui-splitter[data-mode="collapsed"] .proj-lane .ui-lane-footer {
-	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-2);
+[data-lane-state="compact"] .proj-card__head {
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--space-1);
 }
 
-.ui-splitter[data-mode="collapsed"] .proj-lane .ui-lane-footer__actions {
-	flex-direction: column;
+[data-lane-state="compact"] .proj-card__title {
+	font-size: var(--text-md);
 }
 
-.ui-splitter[data-mode="collapsed"] .proj-lane .ui-lane-collapse-slot {
-	order: 1;
+/* The actions lie over the title's end, so a one-line title is as long with them as without. */
+[data-lane-state="compact"] .proj-card__actions {
+	position: absolute;
+	inset-inline-end: var(--space-1);
+	background: var(--surface-2);
+	border-radius: var(--radius-full);
 }
 
-/* With the search folded away the head's bar keeps Filter and the create (Decision #775), stacked on
-   the rail's one column like the footer's icons. */
-.ui-splitter[data-mode="collapsed"] .proj-lane .ui-lane-bar {
-	flex-direction: column;
+[data-lane-state="compact"] .proj-card:not(:hover, :focus-within, :has([data-open="true"])) .proj-card__actions {
+	background: none;
+}
+
+[data-lane-state="rail"] .proj-lane__placeholders {
+	align-items: center;
 }
 /* #endregion */
 
-/* #region Loading */
-.proj-lane[data-loading="true"] .ui-lane-list {
-	opacity: 0.6;
-	transition: opacity var(--dur-fast) var(--ease-standard);
-}
-
+/* #region Reduced motion */
 @media (prefers-reduced-motion: reduce) {
 	.proj-card,
 	.proj-textmatrix__opt,
@@ -653,9 +575,7 @@
 	.proj-card__role,
 	.proj-card__track-fill,
 	.proj-card__star,
-	.proj-card__actions,
-	.proj-incoming,
-	.proj-lane[data-loading="true"] .ui-lane-list {
+	.proj-card__actions {
 		transition: none;
 	}
 

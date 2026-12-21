@@ -76,7 +76,6 @@ export function MiddleNavPanel(props: MiddleNavPanelProps): JSX.Element {
 		edge: "start",
 		// The panel has no icon rail — it is open at a readable width or closed outright.
 		collapseBelow: 0,
-		compactMax: 0,
 		releaseCollapseAt: min - collapseDistance,
 		onReleaseCollapse: onCollapse,
 	});

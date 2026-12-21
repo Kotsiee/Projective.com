@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { ExploreSort } from "@projective/types/explore";
+import { ExploreSort, ProjectStageFilter } from "@projective/types/explore";
 import {
 	activeFilterConfigs,
 	facetValueLabel,
@@ -17,6 +17,12 @@ test("the sort menu labels every order, and offers Best match only with a query"
 		sortOptionsFor("  ").map((o) => o.value),
 		["recommended", "rating", "price_asc", "newest"],
 	);
+});
+
+test("the Stage filter offers exactly the values a project carries (#777)", () => {
+	const stage = FILTER_CONFIG.projects.find((f) => f.id === "stage");
+	assert(stage && stage.control === "checkbox");
+	assertEquals(stage.options.map((o) => o.value), [...ProjectStageFilter.options]);
 });
 
 test("facetValueLabel prints the filter chip's own word for a stored value", () => {

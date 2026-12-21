@@ -27,15 +27,14 @@ import { FIND_PROJECTS_HREF } from "./projects-model.ts";
  * policies (Payouts, Spend, Billing), a team's Settings name and visibility (Teams C6) and the Roles
  * matrix's custom-role columns (Teams C3).
  *
- * On the roster index the rig draws no New while the lane is on the canvas: the lane's head carries
- * the create, and its collapsed rail leads with it (Decision #775), so the band is the zoom alone, as
- * on Catalogue and Files. Below `--bp-md` the frame takes the lane off-canvas, and the lane's duty
+ * On the roster index the rig draws no New while the lane is on the canvas: the lane's footer carries
+ * the create, open or closed (Decision #789), so the band is the zoom alone, as on Catalogue and Files. Below `--bp-md` the frame takes the lane off-canvas, and the lane's duty
  * moves into the rig (Decision #245 (k)): New becomes the page's create, teal as every create is
  * (tier 3), or, where the plan admits none, the rig says the lane's reason. The collapsed rail keeps
  * the lane's create but has no room for its reason, so beside the rail the rig says that too. The
  * viewport and the splitter decide which, and no server read knows either, so {@link rigLayouts}
- * answers for every layout and the stylesheet paints the one that holds. The page never shows two
- * creates.
+ * answers for every layout and the stylesheet paints the one that holds. The band never
+ * repeats the lane's create.
  *
  * A navigation is a link (the rig renders a ui `Link`), never a button that assigns `location`; an
  * action that opens something on this page is a button.
@@ -66,8 +65,8 @@ export const ROLES_EDITOR_MODULE = "roles";
 
 /**
  * Where the middle-nav lane is, beside the rig (Decision #245 (k)): `expanded`, the lane with its
- * head's `LaneCreateButton` or its footer's reason line; `rail`, the splitter collapsed to `WorkspaceRail`,
- * which keeps the create but says no reason; `off-canvas`, below `--bp-md`, where the frame hides the
+ * footer's create or its reason line; `rail`, the lane closed, which keeps the create but says no
+ * reason; `off-canvas`, below `--bp-md`, where the frame hides the
  * lane (`middle-nav.css`) and the lane's create and reason go with it.
  */
 export type RigLane = "expanded" | "rail" | "off-canvas";
@@ -192,7 +191,7 @@ export interface RigModel {
  * The rig in each layout the frame can take: `withLane` beside the expanded lane, `withRail` beside
  * the collapsed rail, `withoutLane` below `--bp-md` with the lane off-canvas. `withRail` holds
  * `withLane`'s controls (the rail keeps the lane's create) and adds only the reason the rail cannot
- * say; it is `null` in a console, whose rail keeps the lane's Invite member and Settings.
+ * say; it is `null` in a console, whose rail keeps the lane's Invite and Settings.
  */
 export interface RigLayouts {
 	withLane: RigModel;
@@ -240,8 +239,8 @@ export function rigModel(input: RigInput): RigModel {
 			chart: null,
 			statusLine: false,
 			status: null,
-			// Beside the lane or its rail, their head's LaneCreateButton is the region's create, so the
-			// band draws none (Decision #775). Without the lane, New is the create.
+			// Beside the lane, open or closed, its footer holds the create, so the band draws none
+			// (Decisions #775, #789). Without the lane, New is the create.
 			actions: offered && input.canCreate && lane === "off-canvas"
 				? [{ key: "create", control: "button", tier: 3, label: `New ${copy.noun}` }]
 				: [],
@@ -258,7 +257,7 @@ export function rigModel(input: RigInput): RigModel {
 	const editing = editorOpen(input);
 	const pending = editing && input.dirty;
 	const actions: RigAction[] = [];
-	// Beside the lane or its rail, the lane's footer carries Invite member and Settings (Decision #306);
+	// Beside the lane or its rail, the lane's footer carries Invite and Settings (Decision #306);
 	// the rig carries them only where the frame has hidden the lane.
 	const laneCarries = (input.lane ?? "expanded") !== "off-canvas";
 

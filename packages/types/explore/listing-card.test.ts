@@ -127,7 +127,7 @@ test("listingCardItem — minor units follow the currency's exponent", () => {
 
 test("listingCardItem — an unpriced listing carries no figure rather than a zero", () => {
 	const item = listingCardItem(listing({ pricing: NO_PRICE }));
-	assertEquals([item.priceMinor, item.price], [undefined, "Set a price"]);
+	assertEquals([item.priceMinor, item.price], [undefined, "Not priced yet"]);
 });
 // #endregion
 

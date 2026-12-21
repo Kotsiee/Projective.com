@@ -487,7 +487,7 @@ test("projects screen: every fill is a structural create or invite, or the empty
 	// The gate's Invite member, the empty state's Create a project, and its Browse open projects.
 	assertEquals(filled.length, 3, `filled Buttons: ${filled.join("\n")}`);
 	const invite = filled.filter((b) => /onClick=\{\(\) => openInvite\(\)\}/.test(b));
-	const create = filled.filter((b) => /createOpen\.value = true/.test(b));
+	const create = filled.filter((b) => /onClick=\{createProject\}/.test(b));
 	const browse = filled.filter((b) => /href=\{empty\.action\.href\}/.test(b));
 	assertEquals([invite.length, create.length, browse.length], [1, 1, 1], filled.join("\n"));
 	assert(/\bstructural\b/.test(invite[0]) && /\bstructural\b/.test(create[0]));

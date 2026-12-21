@@ -3,9 +3,31 @@ import { useEffect, useRef } from "preact/hooks";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import "../styles/splitter.css";
 import { styleVars } from "../../core/style.ts";
-import { SPLITTER_RANGE, useSplitter, type UseSplitterOptions } from "../hooks/useSplitter.ts";
+import { useSplitter, type UseSplitterOptions } from "../hooks/useSplitter.ts";
+import {
+	LANE_BANDS,
+	LANE_WIDTH_RANGE,
+	laneDensityOf,
+	type LaneMode,
+	type LaneState,
+	laneStateOf,
+	snapLaneWidth,
+	stepLaneWidth,
+} from "../core/lane-width.ts";
 
-export interface MiddleNavSplitterProps extends UseSplitterOptions {
+/** The splitter options a lane takes: its bounds, stops and edge belong to the four width states. */
+type LaneSplitterOptions = Pick<
+	UseSplitterOptions,
+	"initial" | "storageKey" | "collapseEventName" | "step" | "onCommit"
+>;
+
+export interface MiddleNavSplitterProps extends LaneSplitterOptions {
+	/**
+	 * `resizable` (default) drags, steps and toggles through the four width states. `fixed-rail` is a
+	 * page whose lane is only ever the 56px icon rail: no handle, no toggle, and the reader's stored
+	 * width is neither read nor written.
+	 */
+	mode?: LaneMode;
 	/** The lane content (comms lists, filters, channels). */
 	children?: ComponentChildren;
 	/**
@@ -29,10 +51,34 @@ export interface MiddleNavSplitterProps extends UseSplitterOptions {
 	inheritWidthOnServer?: boolean;
 }
 
+/** The width states as the handle speaks them. */
+const STATE_WORDS = {
+	rail: "Closed",
+	compact: "Compact",
+	open: "Open",
+	expanded: "Expanded",
+} as const satisfies Record<LaneState, string>;
+
+/** The lane's stops: the four width states of `core/lane-width.ts`. */
+const LANE_TRACK = { snap: snapLaneWidth, step: stepLaneWidth };
+
+/** A lane that never leaves the rail: one width, nothing persisted, no toggle heard. */
+const FIXED_RAIL = {
+	min: LANE_WIDTH_RANGE.min,
+	max: LANE_WIDTH_RANGE.min,
+	initial: LANE_WIDTH_RANGE.min,
+} satisfies UseSplitterOptions;
+
 /**
- * MiddleNavSplitter — drag-resizable wrapper for the Blue lane (DESIGN_SYSTEM.md Part D.2). Sets the
- * lane width via `--shell-lane-w` and exposes a density `data-mode` (collapsed → compact → full) so
- * the lane can reflow between icon-only, icon-matrix, and master-detail layouts.
+ * MiddleNavSplitter — the Blue lane's frame (DESIGN_SYSTEM.md §D.2). It sets the lane's width as
+ * `--shell-lane-w` and names the width state on `data-lane-state` (`rail` · `compact` · `open` ·
+ * `expanded`), which every lane part keys its layout on, so the server's first byte is already the
+ * right presentation. The lane is never drawn at a width outside those four bands: a drag holds at the
+ * nearest one, so releasing it moves nothing.
+ *
+ * The handle is a WAI-ARIA window splitter: arrows step, Home / End go to the ends, and Enter or a
+ * double-click shuts and reopens the lane. `data-mode` (`collapsed` · `compact` · `full`) is the same
+ * state under the density names the lanes not yet on `MiddleLane` key their stylesheets on.
  *
  * Interactive — hydrate it in the app via a `features/<group>/islands/` wrapper.
  */
@@ -42,12 +88,22 @@ export function MiddleNavSplitter(props: MiddleNavSplitterProps): JSX.Element {
 		publishWidthVar,
 		publishWidthSelector = ".ui-app-shell",
 		inheritWidthOnServer = false,
+		mode = "resizable",
 		...opts
 	} = props;
+	const fixed = mode === "fixed-rail";
 	// Persistence is opt-in: the consuming app passes a `storageKey` (its registered storage-keys
 	// dictionary value) so the package stays portable and never hardcodes an app key literal.
-	const splitter = useSplitter(opts);
-	const { width, mode, dragging, onPointerDown, onPointerMove, onPointerUp } = splitter;
+	const splitter = useSplitter(
+		fixed ? FIXED_RAIL : {
+			...opts,
+			track: LANE_TRACK,
+			collapseBelow: LANE_BANDS.compact.min,
+			reopenFrom: LANE_BANDS.open.min,
+		},
+	);
+	const { width, dragging, toggle } = splitter;
+	const state = laneStateOf(width.value);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const onServer = typeof document === "undefined";
 	// `data-hydrated` gates the width transition (splitter.css): until it is set, a revive that
@@ -74,28 +130,42 @@ export function MiddleNavSplitter(props: MiddleNavSplitterProps): JSX.Element {
 		<div
 			ref={rootRef}
 			class="ui-splitter"
-			data-mode={mode.value}
+			data-lane-state={state}
+			data-lane-mode={mode}
+			data-mode={laneDensityOf(state)}
 			data-dragging={dragging.value ? "true" : undefined}
 			data-hydrated={hydrated.value ? "true" : undefined}
 			style={styleVars({
-				"--shell-lane-w": onServer && inheritWidthOnServer ? undefined : `${width.value}px`,
+				"--lane-band-min": `${LANE_BANDS[state].min}px`,
+				"--shell-lane-w": onServer && inheritWidthOnServer && !fixed
+					? undefined
+					: `${width.value}px`,
 			})}
 		>
 			<div class="ui-splitter__body">{children}</div>
-			<div
-				class="ui-splitter__handle"
-				role="separator"
-				aria-orientation="vertical"
-				aria-label="Resize navigation lane"
-				aria-valuenow={width.value}
-				aria-valuemin={opts.min ?? SPLITTER_RANGE.min}
-				aria-valuemax={opts.max ?? SPLITTER_RANGE.max}
-				tabIndex={0}
-				onPointerDown={onPointerDown}
-				onPointerMove={onPointerMove}
-				onPointerUp={onPointerUp}
-				onKeyDown={splitter.onKeyDown}
-			/>
+			{!fixed && (
+				<div
+					class="ui-splitter__handle"
+					role="separator"
+					aria-orientation="vertical"
+					aria-label="Resize navigation lane"
+					aria-valuenow={width.value}
+					aria-valuemin={LANE_WIDTH_RANGE.min}
+					aria-valuemax={LANE_WIDTH_RANGE.max}
+					aria-valuetext={`${STATE_WORDS[state]}, ${width.value} pixels`}
+					tabIndex={0}
+					onPointerDown={splitter.onPointerDown}
+					onPointerMove={splitter.onPointerMove}
+					onPointerUp={splitter.onPointerUp}
+					onPointerCancel={splitter.onPointerCancel}
+					onDblClick={toggle}
+					onKeyDown={(e) => {
+						if (e.key !== "Enter") return splitter.onKeyDown(e);
+						e.preventDefault();
+						toggle();
+					}}
+				/>
+			)}
 		</div>
 	);
 }

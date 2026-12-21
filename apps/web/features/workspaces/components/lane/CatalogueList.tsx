@@ -4,7 +4,7 @@ import { Icon } from "@projective/ui/icons";
 import { Skeleton } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { PlusIcon } from "@web/features/projects/components/glyphs.tsx";
-import { openCreate, startConsoleSync } from "@features/catalogue/core/console-store.ts";
+import { openCreate } from "@features/catalogue/core/console-store.ts";
 import { type LaneCatalogueZone, laneListingRows } from "../../core/lane-model.ts";
 import type { LaneListingsState } from "../../hooks/useLaneListings.ts";
 
@@ -136,10 +136,7 @@ function CreateControl(
 			class={props.class}
 			aria-label={props.label}
 			aria-haspopup="dialog"
-			onClick={() => {
-				startConsoleSync();
-				openCreate();
-			}}
+			onClick={() => openCreate()}
 		>
 			{props.children}
 		</button>

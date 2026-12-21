@@ -1,37 +1,20 @@
 import type { JSX } from "preact";
 import type { Ref } from "preact";
-import { Icon, type IconName } from "@projective/ui/icons";
-import { FormControl, type Option, SelectButton } from "@projective/ui/fields";
-import {
-	PROJECT_TYPE_HINT,
-	PROJECT_TYPE_LABEL,
-	ProjectTypeChoice,
-} from "../types/projects-types.ts";
+import { Icon } from "@projective/ui/icons";
+import { ChoiceCardBody, ChoiceCardGrid } from "@projective/ui/fields";
+import type { ProjectTypeChoice } from "../types/projects-types.ts";
+import { DELIVERY_MODEL_LABEL, DeliveryModelField } from "@web/components/DeliveryModelField.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
+import { PROJECT_DELIVERY_MODELS, PROJECT_MODEL_HELP } from "@web/utils/delivery-models.ts";
 
 /**
- * ProjectCreateTypeCards — the type control in both of {@link ProjectCreateModal}'s pacings (a
- * segmented control on the single screen, glyph cards on the profile's type step), and the
- * read-only invited-freelancer row. Pure renderers: every choice is handed back to the modal, which
+ * ProjectCreateTypeCards — the delivery model in both of {@link ProjectCreateModal}'s pacings (the
+ * shared {@link DeliveryModelField} on the single screen, the same cards as buttons on the profile's
+ * first step), and the read-only invited-freelancer row. Pure renderers: every choice is handed back to the modal, which
  * owns the form state and the step it is on.
  */
 
 // #region Vocabulary
-/** The glyph each type leads with — the registry's own, never a hand-authored `<svg>` (§B.7). */
-const TYPE_ICON: Record<ProjectTypeChoice, IconName> = {
-	task: "ticket",
-	one_off: "submission",
-	pipeline: "stages",
-};
-
-/** The three cards, derived from the SSOT enum's own members rather than restated. */
-export const TYPE_CARDS: readonly ProjectTypeChoice[] = ProjectTypeChoice.options;
-
-const TYPE_OPTIONS: Option[] = TYPE_CARDS.map((value) => ({
-	value,
-	label: PROJECT_TYPE_LABEL[value],
-}));
-
 const INVITE_ID = "pjc-invite";
 // #endregion
 
@@ -60,28 +43,29 @@ export function TypeStepCards(
 		<>
 			<div
 				ref={cardsRef}
-				class="pjc__types"
+				class="ui-choice-cards"
 				role="group"
-				aria-label="Project type"
+				aria-label={DELIVERY_MODEL_LABEL}
 			>
-				{TYPE_CARDS.map((value) => (
-					<button
-						key={value}
-						type="button"
-						data-type={value}
-						class="pjc__type"
-						aria-current={value === picked ? "true" : undefined}
-						onClick={() => onPick(value)}
-					>
-						<span class="pjc__type-glyph" aria-hidden="true">
-							<Icon name={TYPE_ICON[value]} size="xl" />
-						</span>
-						<span class="pjc__type-text">
-							<span class="pjc__type-label">{PROJECT_TYPE_LABEL[value]}</span>
-							<span class="pjc__type-hint">{PROJECT_TYPE_HINT[value]}</span>
-						</span>
-					</button>
-				))}
+				<ChoiceCardGrid count={PROJECT_DELIVERY_MODELS.length}>
+					{PROJECT_DELIVERY_MODELS.map((model) => (
+						<button
+							key={model.value}
+							type="button"
+							data-type={model.value}
+							class="ui-choice-card"
+							aria-current={model.value === picked ? "true" : undefined}
+							onClick={() => onPick(model.value)}
+						>
+							<ChoiceCardBody
+								icon={<Icon name={model.icon} />}
+								label={model.label}
+								description={model.commitment}
+								selected={model.value === picked}
+							/>
+						</button>
+					))}
+				</ChoiceCardGrid>
 			</div>
 			{error && <p class="ui-field-hint ui-field-hint--error" role="alert">{error}</p>}
 		</>
@@ -89,7 +73,7 @@ export function TypeStepCards(
 }
 // #endregion
 
-// #region The single flow's segmented control
+// #region The single flow's field
 /** Props for {@link TypeSelect}. */
 export interface TypeSelectProps {
 	picked: ProjectTypeChoice;
@@ -97,30 +81,16 @@ export interface TypeSelectProps {
 	error?: string;
 }
 
-/** The type as one field among the others on the single-screen flow; its sentence sits behind "?". */
+/** The delivery model as one field among the others on the single-screen flow. */
 export function TypeSelect({ picked, onPick, error }: TypeSelectProps): JSX.Element {
 	return (
-		<FormControl
-			label="Project type"
-			hint={PROJECT_TYPE_HINT[picked]}
-			status={error ? "invalid" : "default"}
+		<DeliveryModelField
+			models={PROJECT_DELIVERY_MODELS}
+			value={picked}
+			onChange={onPick}
+			help={PROJECT_MODEL_HELP}
 			error={error}
-		>
-			{({ describedBy }) => (
-				<SelectButton
-					aria-label="Project type"
-					aria-describedby={describedBy}
-					options={TYPE_OPTIONS}
-					value={picked}
-					onValueChange={(next) => {
-						const parsed = ProjectTypeChoice.safeParse(next);
-						if (parsed.success) onPick(parsed.data);
-					}}
-					status={error ? "invalid" : "default"}
-					fluid
-				/>
-			)}
-		</FormControl>
+		/>
 	);
 }
 // #endregion

@@ -30,15 +30,15 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
 > carousel (`‹` · the scope pill · `›` over position dots; drag the balance sideways, ←/→, or the
 > pill's dropdown — each a navigation to `?w=`) replaces the overview's ACCOUNTS cards, the action
 > pills appear on the compact hero too, and the middle-nav lane carries none — only the wallet's four
-> pages, its pots and its schedules at a glance, and the verification gate. Since Decision #681 the
+> pages and Settings (Decision #789). Since Decision #681 the
 > pill is the ONE selector for both axes — `[avatar] Personal · 🇬🇧 GBP ▾` — and its menu switches
 > the wallet and the display currency; the hero's corner keeps only the Settings button.
 
 ## D.13 Wallet pages — the hero and the lane stay, the sheet swaps (Decision #708)
 
 Moving between the four `/wallet` pages (Overview · Transactions · Analytics · Invoices &
-statements) swaps only the sheet. The lane stays mounted: its page links, Pots & reserves, Scheduled,
-the gate and its collapsed state. So does the hero: its aurora, scope pill, currency tabs and money
+statements) swaps only the sheet. The lane stays mounted: a fixed 56px rail of the four page links,
+with Settings at its foot (`mode="fixed-rail"`, §D.2, Decision #789). So does the hero: its aurora, scope pill, currency tabs and money
 pills. A swap starts from the lane's page links, the phone's page strip, the overview's "View all",
 the cash-flow card's "Analytics", or Back and Forward. The parts are listed in §C.1.
 
@@ -53,6 +53,19 @@ the cash-flow card's "Analytics", or Back and Forward. The parts are listed in �
   dialog opens while a swap runs.
 - **Full loads.** Another wallet or currency wallet (the scope carousel, the currency tabs), a
   retired deep page, and every link off the wallet.
+
+## What the fixed rail leaves to the sheet (Decision #789)
+
+The wallet's lane is a `MiddleLane` held at its rail, so nothing in it has words but its tooltips. The
+blocks the wide lane used to carry live on the sheet at every width:
+
+- **Pots & reserves** is a tile on the overview board (`PotsList`), drawn when a personal wallet holds a
+  pot or may open one (`hasPots`).
+- **The verification gate** (`VerificationGate`) leads the sheet of every page but the overview, whose
+  Upcoming & pending list opens with the same line.
+- **Scheduled** has no block of its own: the overview's Upcoming & pending already lists the same money.
+- **Settings** at the rail's foot opens Verification & payouts in the settings modal. The hero keeps its
+  own Settings button, because below 768px there is no lane.
 
 ## The Wallet's in-place navigation
 
@@ -79,11 +92,9 @@ These live in `apps/web/features/wallet/` and are not roster entries; §D.13 des
 - **`WalletNavSync`** (island, inside the partial) is a hidden marker. On mount it announces the
   page that arrived, its label and its cash-flow window on `pj:wallet-nav`.
 - **`WalletSheetSkeleton`** is a `SkeletonRegion` shaped like the sheet, drawn the #697 way: `1em`
-  lines inside the real type elements. It repeats what the lane moves into the sheet below 767px,
-  then draws the page: the overview's allocation, cash-flow tile, Upcoming & pending and Recent
+  lines inside the real type elements. It draws the verification line's place, then the page: the overview's allocation, cash-flow tile, Upcoming & pending and Recent
   transactions; the ledger's head, tools and rows; the analytics board (`AnalyticsBoardSkeleton`,
   whose cash-flow tile is `CashFlowSkeleton`); or the invoices (`InvoicesSkeleton`, billed or not
   from the overview). `InvoicesSkeleton` also stands in for the invoices panel's own first read.
-- **`WalletPageNav`** (the lane's rows and the phone's strip), the collapsed lane's rail group and
-  the overview's "View all" and "Analytics" links carry `f-client-nav`, because each points at
+- **`WalletPageNav`** (the phone's strip), the lane's rail and the overview's "View all" and "Analytics" links carry `f-client-nav`, because each points at
   another page of the same wallet.

@@ -127,7 +127,7 @@ export default function AvailabilityStudio(props: AvailabilityStudioProps): JSX.
 					activeKey={value.id}
 					onSelect={(id) => openPreset(id, zone)}
 				/>
-				<NewTemplateMenu tone="inline" zone={zone} />
+				<NewTemplateMenu zone={zone} />
 			</div>
 
 			<div class="cal-avpage__studio" ref={studioRef}>
@@ -176,6 +176,7 @@ export default function AvailabilityStudio(props: AvailabilityStudioProps): JSX.
 					store={store}
 					surface={studioRef}
 					target={target}
+					page
 				/>
 			</div>
 

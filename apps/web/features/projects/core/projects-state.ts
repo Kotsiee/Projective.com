@@ -162,16 +162,20 @@ export function popoverActiveCount(p: ProjectFeedParams): number {
 }
 
 /**
- * Whether any filter is modifying the resting view — drives the "Clear all" affordance. The `view`
- * tab and the implicit active-context `scopeId` are resting state, not filters, so both are excluded;
- * an explicit workspace selection, a non-default sort, a search, a quick toggle, the global escape
- * hatch, or any popover facet all count.
+ * The number on the lane's Filter trigger: the popover's own filters plus the ones the lane draws as a
+ * row of chips, since a compact or closed lane folds that row away and the popover then holds them.
  */
-export function isFilterDirty(p: ProjectFeedParams): boolean {
-	return (p.q ? 1 : 0) +
-			(p.scope === "global" ? 1 : 0) +
-			p.quick.length +
-			p.requests.length +
-			popoverActiveCount(p) > 0;
+export function laneFilterCount(p: ProjectFeedParams): number {
+	return popoverActiveCount(p) + p.quick.length + (p.involvement === "all" ? 0 : 1);
+}
+
+/**
+ * Whether the reader has narrowed the feed, so an empty answer means "nothing matches" rather than
+ * "nothing here yet". The `view` tab and the active context are where they are, not a filter; the sort
+ * reorders and leaves nothing out.
+ */
+export function isFeedNarrowed(p: ProjectFeedParams): boolean {
+	return p.q !== "" || p.involvement !== "all" || p.serviceId !== "" ||
+		[p.workspaces, p.roles, p.formats, p.statuses, p.quick, p.requests].some((f) => f.length > 0);
 }
 // #endregion

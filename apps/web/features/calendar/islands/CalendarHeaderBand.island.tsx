@@ -11,7 +11,8 @@ import { useSearchTarget } from "@features/shortcuts/hooks/useSearchTarget.ts";
 import { CalendarFilterFacets } from "../components/CalendarFilterFacets.tsx";
 import type { EntityCalendarScope } from "../core/entity-agenda.ts";
 import { fallbackZone, pageValueOf } from "../components/AvailabilityPageParts.tsx";
-import { type CalendarMode, calendarModeHref } from "../core/availability-view.ts";
+import { calendarTabs } from "../components/CalendarLaneParts.tsx";
+import type { CalendarMode } from "../core/availability-view.ts";
 import {
 	AVAILABILITY_PANEL_ID,
 	availabilityFocus,
@@ -47,16 +48,15 @@ import { useCalendarAddress } from "../hooks/useCalendarAddress.ts";
 
 /**
  * CalendarHeaderBand — the middle-nav HEADER band on `/calendar`, ONE structure on both of its pages
- * (Decision #377): the period trail at the start, the page tabs centred, and the actions at the end,
- * the last two always Go to now and the panel toggle.
+ * (Decision #377): the period trail at the start and the actions at the end, the last two always Go to
+ * now and the panel toggle.
  *
  * Exactly `--shell-midnav-header-h` tall and transparent, per the band contract: the tonal surface is
  * the shell's own glass underlay and the seam beneath is the canvas frame's hairline, so painting a
  * plate or a second rule here doubles both.
  *
- * **Events ⇄ Availability are link tabs** (`TabStrip`, the header tone), centred between two equal
- * clusters like every middle-nav band: each is an address (`/calendar`, `/calendar?view=availability`),
- * so the server renders the chosen page's lane, body, panel and footer in the first byte.
+ * **Events ⇄ Availability head the lane** (Decision #785, {@link calendarTabs}). Below 768px the shell
+ * has no lane, so the same link tabs are drawn here, centred between the two clusters.
  *
  * **The page's `<h1>` is visually hidden.** The band draws no title — the tabs name the page — but a
  * screen reader still lands on a heading, as on every bottom-nav primary.
@@ -99,21 +99,6 @@ export interface CalendarHeaderBandProps {
 	scope?: EntityCalendarScope;
 }
 
-const MODE_TABS = [
-	{
-		key: "agenda",
-		label: "Events",
-		href: calendarModeHref("agenda"),
-		icon: <Icon name="calendar" />,
-	},
-	{
-		key: "availability",
-		label: "Availability",
-		href: calendarModeHref("availability"),
-		icon: <Icon name="clock" />,
-	},
-] as const;
-
 export default function CalendarHeaderBand(props: CalendarHeaderBandProps): JSX.Element {
 	return props.mode === "availability"
 		? (
@@ -144,7 +129,7 @@ interface BandFrameProps {
 	onNow: () => void;
 	panelId: string;
 	panelName: string;
-	/** Whether the Events ⇄ Availability page tabs are drawn (default `true`). */
+	/** Whether the calendar has the Events ⇄ Availability pages to tab between (default `true`). */
 	tabs?: boolean;
 	/** The page's visually hidden heading. */
 	title?: string;
@@ -157,6 +142,7 @@ function BandFrame(props: BandFrameProps): JSX.Element {
 	const docked = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
 	const panelOpen = docked ? contextPanelDocked.value : contextDrawerOpen.value;
 	const period = periodLabelFor(props.view, props.focus, props.tz);
+	const pages = calendarTabs(props.mode);
 
 	return (
 		<div class="cal-band">
@@ -189,9 +175,9 @@ function BandFrame(props: BandFrameProps): JSX.Element {
 			{props.tabs === false ? null : (
 				<TabStrip
 					tone="header"
-					label="Calendar pages"
-					items={MODE_TABS}
-					activeKey={props.mode}
+					label={pages.label}
+					items={pages.items}
+					activeKey={pages.activeKey}
 					class="cal-band__modes"
 				/>
 			)}

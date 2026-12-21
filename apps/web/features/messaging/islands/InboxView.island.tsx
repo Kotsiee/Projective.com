@@ -4,6 +4,8 @@ import { useEffect, useRef } from "preact/hooks";
 import "../styles/inbox.css";
 import { Button } from "@projective/ui/fields";
 import { SKELETON_DELAY_MS } from "@projective/ui/feedback";
+import { CanvasContextMenu } from "@projective/ui/navigation";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { DeleteConversationDialog } from "../components/DeleteConversationDialog.tsx";
 import { MessagingIcon } from "../components/messaging-glyphs.tsx";
@@ -21,10 +23,12 @@ import {
 	rememberConversationList,
 } from "../core/messages-cache.ts";
 import { conversationHref } from "../core/conversation-model.ts";
+import { inboxAreaMenu } from "../core/conversation-menu.ts";
 import { groupByDay } from "../core/inbox-model.ts";
 import { openNewConversation } from "../core/messaging-state.ts";
 import { moveConversation } from "../core/folder-moves.ts";
 import { deleteConversationForMe, setConversationMuted } from "../core/conversation-overlays.ts";
+import { markConversationSeen } from "../core/read-marks.ts";
 import { liveMessagingRole, readDevSeam, subscribeDevSeam } from "../core/messaging-view.ts";
 import {
 	clearInboxFilters,
@@ -376,6 +380,11 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 		if (out.ok) said.value = out.message;
 		else inboxError.value = out.message;
 	};
+	/** Mark read without opening it; a message that arrives afterwards makes it unread again. */
+	const markRead = async (c: ConversationSummary) => {
+		if (await markConversationSeen(c.id, c.updatedAt)) said.value = "Marked as read.";
+		else inboxError.value = "That couldn't be marked as read. Try again.";
+	};
 	/** Ask, then delete for the viewer only (COMMS MS5); leave the conversation if it was open. */
 	const del = (id: string) => {
 		const c = inboxMerged.value.find((x) => x.id === id);
@@ -393,6 +402,18 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 		if (activeId === c.id) globalThis.location.assign("/messages");
 	}
 	// #endregion
+
+	/** The empty-area menu's places: a folder, and whether only its unread conversations show. */
+	function showInbox(folder: InboxFolder, unreadOnly: boolean): void {
+		const reread = inboxUnreadOnly.peek() !== unreadOnly;
+		batch(() => {
+			inboxFolder.value = folder;
+			inboxView.value = "inbox";
+			inboxUnreadOnly.value = unreadOnly;
+		});
+		// The folder is a partition of the rows held; unread is part of the server's query.
+		if (reread) void apply();
+	}
 
 	const emptyCopy = emptyStateFor(inboxFolder.value, inboxView.value, inboxNarrowed.value);
 
@@ -486,6 +507,7 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 									onToggleStar={toggleStar}
 									onMove={(id, to) => void move(id, to)}
 									onToggleMute={toggleMute}
+									onMarkRead={(row) => void markRead(row)}
 									onDelete={del}
 									onCopied={(ok) => {
 										said.value = ok ? "Link copied" : "Couldn't copy the link";
@@ -513,6 +535,19 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 					)}
 				</div>
 			)}
+
+			<CanvasContextMenu
+				surface="canvas"
+				aria-label="Inbox actions"
+				model={() =>
+					inboxAreaMenu({
+						compose: () => openNewConversation(),
+						folder: inboxFolder.value,
+						unreadOnly: inboxUnreadOnly.value,
+						onFolder: showInbox,
+						lane: laneToggleRows(),
+					})}
+			/>
 
 			<DeleteConversationDialog
 				open={deleteOpen}

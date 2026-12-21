@@ -128,8 +128,8 @@ export function filesLocationOf(url: URL, context: UserContext): FilesLocation |
 
 // #region Slot
 /**
- * The `/files` middle-nav lane: the one tree of the writable library and the read-only mounts, and the
- * storage allowance pinned at its foot.
+ * The `/files` middle-nav lane: Library (the one tree of the writable library and the read-only mounts)
+ * and Shared, over the storage allowance and the footer that uploads and makes folders.
  *
  * Composed FIRST in `laneFor`, before the `/projects` fall-through — `/files` is its own top-level
  * surface and must not inherit the projects feed.
@@ -142,6 +142,7 @@ export function filesLaneFor(url: URL, context: UserContext): ComponentChildren 
 			scope={loc.scope}
 			subjectId={loc.subjectId}
 			segments={loc.segments}
+			ownerType={loc.ownerType}
 			ownerId={loc.ownerId}
 			purchases={loc.purchases}
 			shared={loc.shared}

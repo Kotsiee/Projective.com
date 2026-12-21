@@ -18,10 +18,10 @@ import {
  * They are different things and must not borrow from each other:
  *
  *   - {@link RosterFirstRun} — the viewer has no entity of this kind and nothing to answer. It says
- *     what one IS in one sentence from PRODUCT_SPEC and holds the page's ONE structural commit, the
- *     tier-2 create; the lane's footer (`lane-model.ts`) and the footer band's rig (`rig-model.ts`)
- *     withhold theirs meanwhile, so the page never offers two. When the plan admits none, the
- *     sentence carries the plan's reason and no button is drawn — never a dead control. A business's
+ *     what one IS in one sentence from PRODUCT_SPEC and holds the PAGE's one structural commit, the
+ *     create; the footer band's rig (`rig-model.ts`) withholds its own meanwhile, while the lane's
+ *     footer keeps its create, as every lane does (Decision #789). When the plan admits none, the plan's
+ *     reason stands where the button would and no button is drawn — never a dead control. A business's
  *     first run also lists what it does for the viewer (BU1) — three plain sentences in the
  *     `EmptyState`'s body slot, each led by a tick in the kind's ink: body text, never a MetaLine or
  *     a chip, and never a second control.
@@ -36,7 +36,7 @@ import {
 // #region First run
 /** Props for {@link RosterFirstRun}. */
 export interface RosterFirstRunProps {
-	/** The words (`rosterFirstRunCopy`) — the plan's reason already folded into the description. */
+	/** The words (`rosterFirstRunCopy`), with the plan's reason when the create is withheld. */
 	copy: RosterFirstRunCopy;
 	/** The page's one create (tier 3, teal), or `null` when the plan admits no entity of this kind. */
 	create: RosterControl | null;
@@ -77,6 +77,7 @@ export function RosterFirstRun(props: RosterFirstRunProps): JSX.Element {
 					))}
 				</ul>
 			)}
+			{copy.reason && <p class="wsp-roster__reason">{copy.reason}</p>}
 		</EmptyState>
 	);
 }
@@ -100,7 +101,7 @@ export function RosterFiltered(props: RosterFilteredProps): JSX.Element {
 		<EmptyState
 			class="wsp-roster__empty"
 			size="sm"
-			icon={cloneGlyph(SearchGlyph)}
+			icon={cloneGlyph(clear ? SearchGlyph : MembersGlyph)}
 			title={copy.title}
 			description={copy.description}
 			actions={clear && (

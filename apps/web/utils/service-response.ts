@@ -39,12 +39,16 @@ export function fieldErrors(
 	return errors;
 }
 
-/** The field-keyed 422 a malformed body earns. */
+/**
+ * The field-keyed 422 a malformed body earns. A form that shows only the message, with no field to
+ * highlight, passes the first issue's own sentence as `message`.
+ */
 export function invalidFields(
 	issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>,
+	message = "Check the highlighted fields.",
 ): Response {
 	return Response.json(
-		{ ok: false, message: "Check the highlighted fields.", errors: fieldErrors(issues) },
+		{ ok: false, message, errors: fieldErrors(issues) },
 		{ status: 422 },
 	);
 }

@@ -148,28 +148,28 @@ async function saved(page: Page): Promise<void> {
 /**
  * `/catalogue` → the lane's New listing menu ▸ New service → the create modal's Session delivery
  * model (or, with `viaMenu` off, the same modal seeded by URL) → Create draft → the new listing's
- * Media section.
+ * Basics section.
  */
 async function createSession(page: Page, title: string, viaMenu = true): Promise<string> {
 	const dialog = page.getByRole("dialog", { name: "Create a listing" });
+	const model = dialog.getByRole("radiogroup", { name: "Delivery model" });
 	if (viaMenu) {
 		await page.goto("/catalogue");
 		await settle(page);
-		// The lane's menu button, not the footer rig's button of the same name (which opens the modal).
-		await page.locator('button.ui-lane-create[aria-haspopup="menu"]').click();
+		// The lane's menu button, not a plain button of the same name (which opens the modal).
+		await page.locator('button[aria-haspopup="menu"]').filter({ hasText: "New listing" }).click();
 		await page.getByRole("menuitem", { name: "New service", exact: true }).click();
 		await dialog.waitFor();
-		assertEquals(new URL(page.url()).searchParams.get("create"), "service");
 		// The menu names the kind; the delivery model is the modal's own choice.
-		await dialog.locator("#cat-create-model").click();
-		await page.getByRole("option", { name: "Session", exact: true }).click();
+		await model.getByRole("radio", { name: /^Session/ }).click();
 	} else {
 		await page.goto("/catalogue?create=service:session");
 		await settle(page);
 		await dialog.waitFor();
-		assertEquals(new URL(page.url()).searchParams.get("create"), "service:session");
 	}
-	assertEquals((await dialog.locator("#cat-create-model").textContent())?.trim(), "Session");
+	// The modal opens over the page: no create address is left behind to reopen it (Decision #788).
+	assertEquals(new URL(page.url()).searchParams.get("create"), null);
+	assertMatch(await model.getByRole("radio", { checked: true }).textContent() ?? "", /^Session/);
 	await dialog.getByLabel("Title").fill(title);
 	await Promise.all([
 		page.waitForURL((url) => SLUG_PATH.test(url.pathname), {
@@ -295,13 +295,13 @@ test({
 			});
 
 		try {
-			await step("1. /catalogue → New listing ▸ Session lands on the Media section", async () => {
+			await step("1. /catalogue → New listing ▸ Session lands on the Basics section", async () => {
 				slug = await createSession(page, title);
 				const url = new URL(page.url());
 				// `edit` is the workspace's default tab, so `workspaceHref` omits it.
 				assertEquals(url.searchParams.get("tab") ?? "edit", "edit");
-				assertEquals(url.searchParams.get("section"), "media");
-				await page.locator('#cat-sec-media[data-section="media"]').waitFor();
+				assertEquals(url.searchParams.get("section"), "basics");
+				await page.locator('#cat-sec-basics[data-section="basics"]').waitFor();
 			});
 
 			await step("2. a still in slot 1 becomes the live card's cover", async () => {
@@ -436,8 +436,8 @@ test({
 					await page.goto("/catalogue/new");
 					await settle(page);
 					assertEquals(new URL(page.url()).pathname, "/catalogue");
-					assertEquals(new URL(page.url()).searchParams.get("create"), "1");
 					await page.getByRole("dialog", { name: "Create a listing" }).waitFor();
+					assertEquals(new URL(page.url()).searchParams.get("create"), null);
 					await page.keyboard.press("Escape");
 				},
 			);

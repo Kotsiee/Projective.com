@@ -109,6 +109,27 @@ test("related searches come from what is listed, most frequent first, minus the 
 	assert(related.includes("Motion design"));
 });
 
+test("the Stage filter matches what a project answers, never its stage's name (#777)", () => {
+	const corpus: ExploreItem[] = [
+		{
+			...project("both", undefined),
+			stage: "Core components",
+			stageFilters: ["hiring", "in-progress"],
+		},
+		{ ...project("planning", undefined), stage: "Hiring plan", stageFilters: ["planning"] },
+		{ ...project("between", undefined), stage: "In progress", stageFilters: [] },
+		project("unread", undefined),
+		article("a", "design", 4),
+	];
+	const ids = (...stage: string[]) =>
+		getResults(corpus, { ...params({ stage }), category: "projects" }).map((it) => it.id).sort();
+	assertEquals(ids("hiring"), ["both"]);
+	assertEquals(ids("planning"), ["planning"]);
+	assertEquals(ids("in-progress"), ["both"]);
+	assertEquals(ids("planning", "in-progress"), ["both", "planning"]);
+	assertEquals(ids("no-such-option"), []);
+});
+
 // #region Direction + money
 /*
  * `?dir=` reverses a field order's own comparator and nothing else: an item with no readable price

@@ -1,63 +1,46 @@
 import type { JSX } from "preact";
-import { Tooltip } from "@projective/ui/feedback";
+import { LaneRow, type MenuItem } from "@projective/ui/navigation";
+import { LaneRowMenu } from "@web/components/LaneRowMenu.tsx";
 import { Icon } from "@projective/ui/icons";
 import { statusMeta } from "../core/catalogue-model.ts";
 import type { ListingSummary } from "../types/catalogue-types.ts";
 
 /**
- * ListingLaneRow — one listing in the outline lane: a round cover thumbnail (or the kind glyph), the
- * title, and iconographic signals only — needs attention, promoted, live — whose words live in the
- * tooltip and the accessible name. Links to the workspace; the current listing is marked.
+ * ListingLaneRow — one listing in the `/catalogue*` lane, on the shared `LaneRow`: a round cover
+ * thumbnail (or the kind glyph), the title, and one meta line of its status and whether it is promoted.
+ * A listing that needs the seller carries a dot, whose words are in the row's tooltip and accessible
+ * name. It links to the workspace and marks the one on the page. Its kebab and its right-click open the
+ * listing's one menu (`core/listing-menu.ts`).
  */
 export interface ListingLaneRowProps {
 	listing: ListingSummary;
 	href: string;
 	active: boolean;
+	/** The rows of its menu. */
+	menu: () => MenuItem[];
 }
 
-export function ListingLaneRow({ listing, href, active }: ListingLaneRowProps): JSX.Element {
-	const meta = statusMeta(listing.status);
-	const signals = [
-		listing.needsAttention ? "needs attention" : null,
-		listing.promoted ? "promoted" : null,
-		meta.label.toLowerCase(),
-	].filter(Boolean).join(", ");
+export function ListingLaneRow(
+	{ listing, href, active, menu }: ListingLaneRowProps,
+): JSX.Element {
+	const facts = [statusMeta(listing.status).label, listing.promoted ? "Promoted" : null];
 	return (
-		<a
-			class={active ? "cat-lrow cat-lrow--active" : "cat-lrow"}
-			href={href}
-			aria-current={active ? "page" : undefined}
-		>
-			<span class="cat-lrow__icon" aria-hidden="true">
-				{listing.cover
-					? <img class="cat-lrow__thumb" src={listing.cover} alt="" loading="lazy" />
-					: <Icon name={listing.kind === "service" ? "service" : "box"} />}
-			</span>
-			<span class="cat-lrow__title">
-				{listing.title}
-				<span class="ui-visually-hidden">, {signals}</span>
-			</span>
-			<span class="cat-lrow__signals" aria-hidden="true">
-				{listing.needsAttention && (
-					<Tooltip content="Needs attention" placement="top">
-						<span class="cat-lrow__sig cat-lrow__sig--alert">
-							<Icon name="warning" />
-						</span>
-					</Tooltip>
-				)}
-				{listing.promoted && (
-					<Tooltip content="Promoted" placement="top">
-						<span class="cat-lrow__sig cat-lrow__sig--promo">
-							<Icon name="star" filled />
-						</span>
-					</Tooltip>
-				)}
-				{listing.status === "published" && (
-					<Tooltip content={meta.label} placement="top">
-						<span class="cat-lrow__dot" />
-					</Tooltip>
-				)}
-			</span>
-		</a>
+		<LaneRowMenu label={listing.title} model={menu}>
+			<LaneRow
+				label={listing.title}
+				subtitle={facts.filter(Boolean).join(" · ")}
+				leading={
+					<span class="cat-lrow__face">
+						{listing.cover
+							? <img class="cat-lrow__thumb" src={listing.cover} alt="" loading="lazy" />
+							: <Icon name={listing.kind === "service" ? "service" : "box"} />}
+					</span>
+				}
+				dot={listing.needsAttention}
+				hint={listing.needsAttention ? "Needs attention" : undefined}
+				href={href}
+				current={active}
+			/>
+		</LaneRowMenu>
 	);
 }

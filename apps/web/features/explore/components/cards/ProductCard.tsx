@@ -110,8 +110,12 @@ export function ProductCard(
 					<a class="ex-prod__owner" href={profileHref(item.owner.handle)}>
 						{item.owner.name}
 					</a>
-					<span class="ex-prod__sep" aria-hidden="true">·</span>
-					<span class="ex-prod__kind">{item.category}</span>
+					{item.category && (
+						<>
+							<span class="ex-prod__sep" aria-hidden="true">·</span>
+							<span class="ex-prod__kind">{item.category}</span>
+						</>
+					)}
 					{isNew(item.createdAt) && <NewFact />}
 				</p>
 

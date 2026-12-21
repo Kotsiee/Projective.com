@@ -5,6 +5,7 @@ import "../styles/files-chrome.css";
 import { ConfirmDialog, Popover, Tooltip } from "@projective/ui/feedback";
 import { Button, FormControl, InputText } from "@projective/ui/fields";
 import { Icon, type IconName } from "@projective/ui/icons";
+import { useMediaQuery } from "@projective/ui/navigation";
 import { fileDateLabel } from "@web/features/projects/core/file-model.ts";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
 import UploadDrawer from "../islands/UploadDrawer.island.tsx";
@@ -23,6 +24,7 @@ import {
 	folderColorOpen,
 	folderColorTarget,
 	folderId,
+	goTo,
 	items,
 	newFolderAt,
 	newFolderOpen,
@@ -44,8 +46,8 @@ import { type AssetOwnerType, sourceLabel } from "../types/file-types.ts";
 import { uploadTasksOf } from "../core/upload-tasks.ts";
 
 /**
- * FilesActions — the library's action cluster, and the only place on a file surface a file enters the
- * library from the chrome (the body's empty state and its drop target are the other two doors).
+ * FilesActions — the library's action cluster and the action layer behind every New folder, Attach
+ * link, delete and upload on a file surface, whichever control asked for it.
  *
  * ## Drawn at the end of the card's crumb bar (Decision #775)
  *
@@ -54,8 +56,12 @@ import { uploadTasksOf } from "../core/upload-tasks.ts";
  * the folder on screen, so they close the bar that names it: the trail, the folder history, then
  * the secondaries — New folder · Attach link · Connect drive · Export — as neutral outlined circles,
  * each with a portal `Tooltip` and an `aria-label`, then **Upload**, the region's one filled action,
- * last in the inline direction (§B.8.2 / §B.8.6). There is no overflow menu: every action stays on
- * the bar at every width; the narrowest bar folds Upload's label into its Tooltip.
+ * last in the inline direction (§B.8.2 / §B.8.6). There is no overflow menu; the narrowest bar folds
+ * Upload's label into its Tooltip.
+ *
+ * On `/files` the middle lane's footer carries Upload and New folder instead (`laneWrites`, Decision
+ * #785). The shell has no lane below 768px, so the bar shows the two there and nowhere wider; an
+ * entity's drive has no lane of its own and keeps all of them at every width.
  *
  * ## The action layer mounts HERE
  *
@@ -86,6 +92,8 @@ export interface FilesActionsHost {
 	 * context, so a team's or business's drive withholds it.
 	 */
 	connectDrive?: boolean;
+	/** The middle lane carries Upload and New folder, so the bar shows them only where there is no lane. */
+	laneWrites?: boolean;
 }
 
 /** Props for {@link FilesActions}. */
@@ -97,7 +105,16 @@ export interface FilesActionsProps extends FilesActionsHost {
 	 * drive). Set, it withholds every write action as a read-only location does.
 	 */
 	lockedNote?: string | null;
+	/**
+	 * Mount the popovers, dialogs and the upload pipeline with no button of their own: what the lane
+	 * needs on Shared with me and Purchases, where no library body mounts them. A folder made there
+	 * leads to the library, where it shows.
+	 */
+	layerOnly?: boolean;
 }
+
+/** The widths at which the shell draws a middle lane (`middle-nav.css`). */
+const LANE_QUERY = "(min-width: 768px)";
 
 type SecondaryAction = "new_folder" | "attach_link" | "connect_drive" | "export";
 
@@ -114,7 +131,7 @@ interface ActionSpec {
 const NEW_FOLDER: ActionSpec = {
 	key: "new_folder",
 	label: "New folder",
-	icon: "folder",
+	icon: "folder-plus",
 	writes: true,
 };
 const ATTACH_LINK: ActionSpec = {
@@ -159,7 +176,9 @@ function ActionIcon(
 				size="sm"
 				severity="neutral"
 				variant="outlined"
-				class="fh-actions__icon ui-hit"
+				class={`fh-actions__icon ui-hit${
+					spec.key === "new_folder" ? " fh-actions__icon--new-folder" : ""
+				}`}
 				aria-label={spec.label}
 				icon={<Icon name={spec.icon} size="sm" />}
 				disabled={disabled}
@@ -247,11 +266,16 @@ export function FilesActions(props: FilesActionsProps): JSX.Element {
 
 	usePressTracking();
 
+	const besideLane = useMediaQuery(LANE_QUERY) && props.laneWrites === true;
+	const layerOnly = props.layerOnly === true;
 	const connectDrive = props.connectDrive ?? true;
 	const locked = readOnly.value || (props.lockedNote ?? null) !== null;
-	const secondaries = SECONDARY.filter((a) =>
-		(locked ? !a.writes : true) && (connectDrive || a.key !== "connect_drive")
-	);
+	const secondaries = layerOnly
+		? []
+		: SECONDARY.filter((a) =>
+			(locked ? !a.writes : true) && (connectDrive || a.key !== "connect_drive") &&
+			!(besideLane && a.key === "new_folder")
+		);
 
 	// #region Actions
 	/**
@@ -284,7 +308,8 @@ export function FilesActions(props: FilesActionsProps): JSX.Element {
 			newFolderOpen.value = false;
 			notice.value = null;
 			treeRevision.value += 1;
-			commitFiles();
+			if (layerOnly) goTo([]);
+			else commitFiles();
 		} else {
 			// Closing a dialog on a failure reads as success. It stays open, carrying the reason.
 			notice.value = res.message ?? "That folder could not be created.";
@@ -468,9 +493,10 @@ export function FilesActions(props: FilesActionsProps): JSX.Element {
 	return (
 		<div
 			class="fh-actions"
-			role="group"
-			aria-label="Library actions"
+			role={layerOnly ? undefined : "group"}
+			aria-label={layerOnly ? undefined : "Library actions"}
 			data-readonly={locked ? "true" : undefined}
+			data-lane-writes={props.laneWrites ? "true" : undefined}
 		>
 			{secondaries.map((spec) =>
 				spec.key === "new_folder"
@@ -507,7 +533,7 @@ export function FilesActions(props: FilesActionsProps): JSX.Element {
 						/>
 					)}
 			/>
-			{!locked && (
+			{!locked && !layerOnly && !besideLane && (
 				<Tooltip content="Upload files" placement="bottom">
 					<Button
 						size="sm"

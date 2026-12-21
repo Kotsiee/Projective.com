@@ -5,10 +5,10 @@ import { InputText, NumberInput, type Option, Textarea } from "@projective/ui/fi
 import { DndContext, DropIndicator, useSortable } from "@projective/ui/dnd";
 import { Icon } from "@projective/ui/icons";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
-import { ROLE_INSTRUCTIONS_MAX } from "../../types/projects-types.ts";
+import { ROLE_INSTRUCTIONS_MAX, ROLE_NAME_REQUIRED } from "../../types/projects-types.ts";
 import type { StageSetup, StageStaffingRole, StageTask } from "../../types/projects-types.ts";
-import { FieldGuard, fieldStatus } from "../../core/setup-validation.ts";
-import { arrayMove, Field, newRowId } from "./setup-primitives.tsx";
+import { FieldGuard, fieldStatus, isTouched } from "../../core/setup-validation.ts";
+import { arrayMove, Field, FieldProblem, newRowId } from "./setup-primitives.tsx";
 import {
 	COUNT_FIELD,
 	minorUnit,
@@ -322,6 +322,8 @@ export function StageRoleList(props: {
 			<ul class="psu-rows" role="list">
 				{stage.roles.map((role: StageStaffingRole) => {
 					const key = `stage:${stage.id}:role:${role.id}:name`;
+					const problemId = `psu-staffing-${role.id}-problem`;
+					const unnamed = !role.name.trim() && isTouched(key);
 					return (
 						<li key={role.id} class="psu-rows__row psu-rows__row--wrap">
 							<FieldGuard fieldKey={key} class="psu-rows__grow">
@@ -332,7 +334,13 @@ export function StageRoleList(props: {
 									maxLength={120}
 									placeholder="e.g. Lead designer"
 									aria-label="Role name"
+									aria-describedby={unnamed ? problemId : undefined}
 									status={fieldStatus(key, role.name.trim() ? "default" : "required")}
+								/>
+								<FieldProblem
+									id={problemId}
+									text={unnamed ? ROLE_NAME_REQUIRED : null}
+									status="required"
 								/>
 							</FieldGuard>
 							<NumberInput

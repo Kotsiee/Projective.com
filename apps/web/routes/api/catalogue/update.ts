@@ -1,5 +1,6 @@
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
+import { humanIssue } from "@web/utils/human-issue.ts";
 import { apiSellerActor } from "@features/catalogue/core/seller-scope.ts";
 import { UpdateListingInputSchema } from "@projective/types/catalogue";
 import {
@@ -24,7 +25,9 @@ export const handler = define.handlers({
 		const actor = await apiSellerActor(ctx.url, readActor(ctx));
 		if (actor instanceof Response) return actor;
 		if (!actor.userId) return signedOut();
-		const parsed = UpdateListingInputSchema.safeParse(await readJsonBody(ctx.req));
+		const parsed = UpdateListingInputSchema.safeParse(await readJsonBody(ctx.req), {
+			error: humanIssue,
+		});
 		if (!parsed.success) return invalid(parsed.error);
 		return toCatalogueResponse(await CatalogueBackendService.update(parsed.data, actor));
 	},

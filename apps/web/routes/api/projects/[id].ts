@@ -2,6 +2,7 @@ import type { Context } from "@projective/render";
 import { define, type State } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { corsHeaders, READ_ALLOWED_HEADERS } from "@web/utils/read-endpoint.ts";
+import { humanIssue } from "@web/utils/human-issue.ts";
 import { invalidFields } from "@web/utils/service-response.ts";
 import { ArchiveProjectSchema, UpdateProjectSchema } from "@projective/types/projects";
 import { toProjectsResponse } from "@features/projects/core/respond.ts";
@@ -58,8 +59,14 @@ async function update(ctx: Context<State>): Promise<Response> {
 	const actor = readActor(ctx);
 	if (!actor.userId) return Response.json(UNAUTHENTICATED, { status: 401 });
 
-	const parsed = UpdateProjectSchema.safeParse(await ctx.req.json().catch(() => null));
-	if (!parsed.success) return invalidFields(parsed.error.issues);
+	const parsed = UpdateProjectSchema.safeParse(await ctx.req.json().catch(() => null), {
+		error: humanIssue,
+	});
+	// The setup form reports a refused save in its rig and highlights nothing, so the message is the
+	// sentence itself.
+	if (!parsed.success) {
+		return invalidFields(parsed.error.issues, parsed.error.issues[0]?.message);
+	}
 
 	return toProjectsResponse(
 		await ProjectBackendService.updateProject(

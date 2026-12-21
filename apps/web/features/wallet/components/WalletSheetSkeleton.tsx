@@ -7,14 +7,13 @@ import {
 	hasInvoices,
 	type WalletView,
 } from "../core/wallet-model.ts";
-import type { WalletSchedules } from "../core/wallet-state.ts";
 import { AnalyticsBoardSkeleton } from "./AnalyticsView.tsx";
 import { CashFlowSkeleton } from "./CashFlow.tsx";
 import { InvoicesSkeleton } from "./InvoicesPanel.tsx";
 import { LedgerGroupSkeleton, LedgerRowSkeleton, PhLine, PhMoney } from "./WalletSkeletons.tsx";
 import { VerificationGate } from "./VerificationGate.tsx";
 import { WalletPageNav } from "./WalletPageNav.tsx";
-import { WalletRails } from "./WalletRails.tsx";
+import { hasPots } from "./PotsList.tsx";
 
 /**
  * WalletSheetSkeleton — the swap's placeholder for a whole sheet (Decision #704): what shows once a
@@ -24,12 +23,13 @@ import { WalletRails } from "./WalletRails.tsx";
  * a region. A region's heading is known before its read answers, so it is drawn as text.
  *
  * - Overview: the allocation track, the cash flow beside Upcoming & pending, the recent transactions
- *   beside the methods (the rollup draws neither the track nor the methods, as the board does not).
+ *   beside the pots and the methods (the rollup draws neither the track, the pots nor the methods, as
+ *   the board does not).
  * - Transactions: the ledger's head, its filter bar's slots and a day of rows.
  * - Analytics: `AnalyticsBoardSkeleton`. Invoices: `InvoicesSkeleton`.
  *
- * On a phone the sheet leads with what the lane carries (the page strip, the gate, the rails), drawn
- * from what the page already holds, the destination marked.
+ * The sheet leads with what the real one does (the phone's page strip, the gate on every page but the
+ * overview), drawn from what the page already holds, the destination marked.
  */
 
 // #region Parts
@@ -108,7 +108,12 @@ function ControlSlot({ width }: { width: string }): JSX.Element {
 const DEFAULT_STATES: readonly AllocationState[] = ["available", "pending", "locked"];
 
 function OverviewSkeleton(
-	{ aggregate, states }: { aggregate: boolean; states: readonly AllocationState[] },
+	{ aggregate, pots, states }: {
+		aggregate: boolean;
+		/** How many pots the board will list; `null` where it draws no pots tile. */
+		pots: number | null;
+		states: readonly AllocationState[];
+	},
 ): JSX.Element {
 	return (
 		<div class="wlt-board">
@@ -151,12 +156,19 @@ function OverviewSkeleton(
 					</section>
 				</div>
 				{!aggregate && (
-					<div class="wlt-tile">
-						<RowsSkeleton
-							title="Payout & payment methods"
-							rows={METHOD_ROWS}
-							class="wlt-methods"
-						/>
+					<div class="wlt-board__stack">
+						{pots !== null && (
+							<div class="wlt-tile">
+								<RowsSkeleton title="Pots & reserves" rows={pots || 1} class="wlt-pots" />
+							</div>
+						)}
+						<div class="wlt-tile">
+							<RowsSkeleton
+								title="Payout & payment methods"
+								rows={METHOD_ROWS}
+								class="wlt-methods"
+							/>
+						</div>
 					</div>
 				)}
 			</div>
@@ -199,7 +211,6 @@ export interface WalletSheetSkeletonProps {
 	view: WalletView;
 	/** The wallet as the page on screen holds it, for what the sheet draws and the phone's lead. */
 	overview: WalletOverview | null;
-	schedules: WalletSchedules | null;
 	/** The page links' wallet, currency and window, as the lane's own links carry them. */
 	wallet: string;
 	currency: string | null;
@@ -216,7 +227,11 @@ export function WalletSheetSkeleton(props: WalletSheetSkeletonProps): JSX.Elemen
 	if (view === "overview") {
 		const held = overview?.allocation.map((slice) => slice.state) ?? [];
 		page = (
-			<OverviewSkeleton aggregate={aggregate} states={held.length > 0 ? held : DEFAULT_STATES} />
+			<OverviewSkeleton
+				aggregate={aggregate}
+				pots={hasPots(overview) ? overview?.personal?.pots.length ?? 0 : null}
+				states={held.length > 0 ? held : DEFAULT_STATES}
+			/>
 		);
 	} else if (view === "transactions") {
 		page = <TransactionsSkeleton />;
@@ -231,19 +246,15 @@ export function WalletSheetSkeleton(props: WalletSheetSkeletonProps): JSX.Elemen
 	}
 	return (
 		<SkeletonRegion class="wlt-sheet wlt-skel" label={props.label} announce={false}>
-			<div class="wlt-sheet__lanemoved" inert>
+			<div class="wlt-sheet__lead" inert>
 				<WalletPageNav
-					variant="strip"
 					view={view}
 					wallet={props.wallet}
 					display={props.display}
 					flow={props.flow}
 					currency={props.currency}
 				/>
-				{overview && <VerificationGate overview={overview} />}
-				{overview && (
-					<WalletRails overview={overview} schedules={props.schedules} idPrefix="wlt-skel" />
-				)}
+				{overview && view !== "overview" && <VerificationGate overview={overview} />}
 			</div>
 			{page}
 		</SkeletonRegion>

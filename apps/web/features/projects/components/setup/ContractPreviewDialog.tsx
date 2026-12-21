@@ -6,7 +6,7 @@ import { Button } from "@projective/ui/fields";
 import { MoneyView } from "@projective/ui/display/money";
 import { MEDIA_PROXY_ROUTE } from "@projective/types/files";
 import type { ProjectSetup } from "../../types/projects-types.ts";
-import { fundingLine } from "../../core/escrow-preview-model.ts";
+import { type EscrowPreview, fundingLine } from "../../core/escrow-preview-model.ts";
 import { IP_LABEL, PORTFOLIO_LABEL } from "./setup-format.ts";
 import {
 	contractSummaryOf,
@@ -16,17 +16,104 @@ import {
 
 /**
  * ContractPreviewDialog — the agreement an engagement is offered under, summarised from its
- * configuration (Decision #671). Opened from the Contract section's Preview and from the live panel's
- * View terms; each hydration root renders its own instance over its own `open` signal, so the two can
- * never both be open.
+ * configuration (Decision #671). Opened from the Contract section and from the Publish dialog's View
+ * terms; each hydration root renders its own instance over its own `open` signal, so the two can never
+ * both be open.
  *
  * It is a summary, and says so in its first line: the binding words are the documents it links, by
  * version, and on a custom agreement the client's own PDF. Nothing here is new legal text. The figures
- * are the live panel's (`escrow-preview-model.ts`), so the preview, the panel and the form agree.
+ * are `escrow-preview-model.ts`'s, so this, the live preview and the pricing section agree, and this is
+ * where the whole breakdown is: pay now against pay later, then the base price against the fees
+ * (Decision #781).
  *
  * Static content, never boxed (§B.4): each part is a section header over body text, separated by
  * spacing; the stage list is a plain ordered list.
  */
+
+// #region Breakdown
+const countOf = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** One figure and what it is; an unpriced one says so rather than reading as zero. */
+function Line(
+	{ label, note, minor, currency }: {
+		label: string;
+		note?: string;
+		minor: number | null;
+		currency: string;
+	},
+): JSX.Element {
+	return (
+		<>
+			<dt>
+				{label}
+				{note && <span class="psu-terms__sum-note">{note}</span>}
+			</dt>
+			<dd>
+				{minor === null
+					? "Not priced yet"
+					: <MoneyView minor={minor} currency={currency} exact size="body" />}
+			</dd>
+		</>
+	);
+}
+
+/**
+ * What the client pays: when each part of it is held, then the same total split into the prices set and
+ * the service fees inside them. Two groups because they are two readings of one figure, never a sum.
+ */
+function Breakdown({ money, feeRule }: { money: EscrowPreview; feeRule: string }): JSX.Element {
+	const { currency } = money;
+	// A personal stage (Decision #779) is never paid, so it never makes a Pay later line on its own.
+	const hasLater = money.stages.some((s) =>
+		s.funding !== "before_start" && s.funding !== "personal"
+	);
+	const capped = money.cappedFeeCount > 0
+		? ` Capped on ${countOf(money.cappedFeeCount, "stage")}.`
+		: "";
+	const { unpricedCount } = money;
+	return (
+		<section class="psu-terms__part">
+			<h3 class="psu-terms__heading">
+				{money.perTicket ? "What you pay per ticket" : "What you pay"}
+			</h3>
+			<dl class="psu-terms__sum">
+				<Line
+					label="Pay now"
+					note="Held in escrow before work starts"
+					minor={money.startCents}
+					currency={currency}
+				/>
+				{hasLater && (
+					<Line
+						label="Pay later"
+						note="Held as each later stage opens, released when you approve its work"
+						minor={money.laterCents}
+						currency={currency}
+					/>
+				)}
+			</dl>
+			<dl class="psu-terms__sum psu-terms__sum--split">
+				<Line label="Base price you set" minor={money.baseTotalCents} currency={currency} />
+				<Line
+					label="Service fees"
+					note={`${feeRule}, inside every price.${capped}`}
+					minor={money.clientFeeTotalCents}
+					currency={currency}
+				/>
+				<Line label="Total" minor={money.totalCents} currency={currency} />
+			</dl>
+			{unpricedCount > 0 && (
+				<p class="psu-terms__note">
+					{countOf(unpricedCount, money.staged ? "stage" : "price")} still{" "}
+					{unpricedCount === 1 ? "needs" : "need"} a price and {unpricedCount === 1 ? "is" : "are"}
+					{" "}
+					not in these figures.
+				</p>
+			)}
+		</section>
+	);
+}
+// #endregion
 
 /** Props for {@link ContractPreviewDialog}. */
 export interface ContractPreviewDialogProps {
@@ -127,6 +214,10 @@ export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProp
 							</ol>
 						)}
 				</section>
+
+				{setup.viewerIsClient && !setup.personal && money.stages.length > 0 && (
+					<Breakdown money={money} feeRule={summary.serviceFeeRule} />
+				)}
 
 				<section class="psu-terms__part">
 					<h3 class="psu-terms__heading">Payment</h3>

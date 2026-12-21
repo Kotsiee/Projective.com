@@ -271,13 +271,13 @@ retired to a `308` back to `/projects`.
 
 ### 1. Quick-Init
 
-A modal on `/projects` collects the **smallest payload that can mint a coherent draft**, and nothing
+A modal, opened over whichever page the client is on (Decision #788), collects the **smallest payload that can mint a coherent draft**, and nothing
 more:
 
 | Field | Notes |
 | :-- | :-- |
 | **Title** | Required, at least 3 characters. Long enough to be a name, short enough not to be a brief. |
-| **Project type** | **Task**, **One-Off** or **Pipeline** — three types, stored as two formats (see below). |
+| **Project type** (labelled "Delivery model") | **Task**, **One-Off** or **Pipeline** — three types, stored as two formats (see below). |
 | **Currency** | Not asked (Decision #778): the account's own currency (its country's), or the linked pipeline's when the modal opens from one, stated in one line under the baseline, then **fixed to the project**. |
 | **Baseline** | ONE price: a pipeline's default ticket rate, or a one-off's escrow budget. Optional. |
 
@@ -346,39 +346,52 @@ the same reason — it describes how stages run against one another, and there i
 that merely has one stage so far is not this: it is a run that has not been built yet, and the form
 keeps asking (`teamRolesRequired` / `timelinePresetApplies`, `packages/types/projects/setup.ts`).
 
-**The live preview and escrow panel** (Decisions #671, #777). Beside the configuration, a panel shows
-the engagement as the client will pay for it, redrawn from the draft on every edit before anything is
-saved. It is the client's own view: it carries no switch to the freelancer's side, which would read
-as a different editor. In order:
+**The live preview** (Decisions #671, #777, #781). Beside the configuration, a panel shows the project
+as it stands, redrawn from the draft on every edit before anything is saved. It is a picture of the
+work, not a second form: it holds nothing to decide and no checklist. In order:
 
-- **The live card**: the title with its type, currency and visibility, and the price per ticket (or
-  for the engagement) with the service fee inside it.
-- **Before you publish**, on a draft: the setup ladder's steps, each done or not, the optional ones
-  said to be optional. An open step takes the client to its section.
-- **What you pay**: **Pay now**, the sum held in escrow before any work starts; **Pay later**, held as
-  each later stage opens under the Chain Reaction or when the client funds it, and released only when
-  the client approves that stage's work; the **base price** the client set; the **service fees**
-  (3.5% of each stage, at most £50, how many stages reach the cap); and the total. Every figure
-  already includes the fee (`finance-model.md` §1.1).
-- **Each stage** on a vertical escrow timeline with its price and when its money is held. A personal
-  stage (Decision #779) keeps its place and reads "Personal · no payment" with no figure; no line of
-  What you pay counts it.
-- **Fees**. The payee is released each price less the stage commission (12%, 10%, then 8% as work with
-  the same client adds up, at least £1 a stage), truncated to the minor unit. Card processing is
-  stated as covered by Projective: it is never passed to the client or the freelancer, so it offers
-  no choice. The commission offers one aid, not a choice of who pays it: **I cover it** shows, stage
-  by stage, the price at which a freelancer new to this client still receives the base price after
-  the commission, what the client would then fund, and **Use these prices**, which writes those
-  prices into the draft (with Undo). The commission is still taken from the payee at release; the
-  aid only raises the price. A stage whose price is frozen by an onboarded seat (§Stage Management 4)
-  keeps it. A team is paid as one payee and divides its net by its own split rule, which the client's
-  form never sets, so the panel invents no split.
-- **Protections** that always apply, folded into one line until opened: the agreement in force, No
-  hold no work, and Fair Exit.
+- **Identity**: the title, the type and the currency, then the state and who can see it ("Draft ·
+  Unlisted", "Draft · Public on Explore once published").
+- **When it runs**, on one line: the due date or the range of them, "Ongoing" with how the stages run on
+  a pipeline that has none, or "No fixed date".
+- **The work**, in the shape of the type. A **Task** is one deliverable with its price and whether it
+  could go into escrow (ready, priced too low to fund, or needing a price), and its checklist when it
+  has one. A **One-off** is one total, with its milestones under it once there are two. A **Pipeline**
+  is its stages in order, each with its price and at most one line on its duration or order. A personal
+  stage (Decision #779) keeps its place, says it takes no payment, and shows no figure.
 
-From 1280px the panel is docked in the frame's right panel, whose toggle in the header collapses it
-(the frame remembers the choice); below that the same toggle opens it as a drawer. A personal
-project, having no money, has no panel.
+Every price is what the client funds, with the service fee inside it and named once beneath
+(`finance-model.md` §1.1); an unpriced row reads "Not priced yet". From 1280px the panel is docked in
+the frame's right panel, whose toggle in the header collapses it (the frame remembers the choice); below
+that the same toggle opens it as a drawer. A personal project, having no money, has no panel.
+
+**Total and fees** (Decision #781) close the section that prices the project: Budget on a Task, the
+stages or milestones otherwise. Only the client side sees them. They state what the client funds with
+the service fee inside it (3.5% of each stage, at most £50), and the two fees that are not added to it:
+
+- **The freelancer's commission.** The payee is released each price less the stage commission (12%, 10%,
+  then 8% as work with the same client adds up, at least £1 a stage), truncated to the minor unit. The
+  form offers one aid, not a choice of who pays it: **I cover it** shows, stage by stage, the price at
+  which a freelancer new to this client still receives the base price after the commission, what the
+  client would then fund, and **Use these prices**, which writes those prices into the draft (with
+  Undo). The commission is still taken from the payee at release; the aid only raises the price. A stage
+  whose price is frozen by an onboarded seat (§Stage Management 4) keeps it. The brackets are always the
+  published ones for a freelancer new to the client: how much a client and a seller have already
+  released between them is never shown here. A team is paid as one payee and divides its net by its own
+  split rule, which the client's form never sets.
+- **Card processing**, stated as covered by Projective: it is never passed to the client or the
+  freelancer, so it offers no choice.
+
+**What you pay** is itemised with the terms, where the client reads what they agree to: **Pay now**, held
+in escrow before any work starts; **Pay later**, held as each later stage opens under the Chain Reaction
+or when the client funds it; the **base price**; the **service fees**; and the total. **Protections**
+that always apply (the agreement in force, No hold no work, and Fair Exit) stand in the Contract section.
+
+**Publish** (Decision #781) always answers. While a required step is open it lists every step, done or
+not, and takes the client to the field that settles an open one; a section holding an open step also
+carries a mark in the form's navigation. Once nothing required is open it is a confirmation: who will be
+able to see the project, the protections and terms it runs under, and what freezes when the first
+freelancer joins.
 
 **Pricing the stages** (Decision #779, replacing #671's one-press structures). Each stage carries
 one fixed price per ticket, in the project's own currency, which is set when the project is created

@@ -31,6 +31,7 @@ import {
 	stageStartPatch,
 	stageTermsPatch,
 	submissionRefusalFrom,
+	taskRootStage,
 	ticketDescriptionJson,
 	touchesLockableFields,
 } from "./live-writes.ts";
@@ -426,6 +427,19 @@ test("a role-staffed engagement refuses its project amount, not a stage", () => 
 	assertEquals(onboardingLockRefusal({ budget: { amountCents: 400_00 } }, stored), null);
 	// And a currency change is not a price change.
 	assertEquals(onboardingLockRefusal({ budget: { currency: "EUR" } }, stored), null);
+});
+
+test("taskRootStage: the stage a Task's price lands on is the one the save leaves it", () => {
+	// Nothing in the payload, or a stored stage named: a PATCH moves nothing, so the first stored stays.
+	assertEquals(taskRootStage(["s1", "s2"], null, false), "s1");
+	assertEquals(taskRootStage(["s1", "s2"], ["s1", "s2"], false), "s1");
+	assertEquals(taskRootStage(["s1", "s2"], ["s2", "s1"], false), "s1");
+	// A stage this save creates is placed first, before it has an id of its own.
+	assertEquals(taskRootStage([], [{ $ref: "stage-1" }], false), { $ref: "stage-1" });
+	assertEquals(taskRootStage(["s1"], [{ $ref: "stage-1" }, "s1"], false), { $ref: "stage-1" });
+	// A PUT removes what it leaves out, so the one it names is the one that is left.
+	assertEquals(taskRootStage(["s1", "s2"], ["s2"], true), "s2");
+	assertEquals(taskRootStage([], [], false), null);
 });
 
 test("a STAGED engagement's project amount is never refused", () => {

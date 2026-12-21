@@ -149,7 +149,7 @@ _Decision #770. The rules are `PRODUCT_SPEC.md` §Reputation & Discovery 2; the 
 §16.10._
 
 - **`PromotionPanel`** (`features/catalogue/components/inspector/`, `.cat-ws-promo`): unboxed rows under the
-  publish checklist. One line of `--text-secondary` says what is true now (unpublished, not included, a wait
+  readiness line. One line of `--text-secondary` says what is true now (unpublished, not included, a wait
   and its date, in use on another listing, waiting for room, running), with figures in `tabular-nums`; a
   **Promote** button only when one can start, an outlined neutral **Stop promotion** or **Cancel
   promotion** while one is open. A `SelectButton` appears only where there is more than one way to pay or
@@ -160,6 +160,11 @@ _Decision #770. The rules are `PRODUCT_SPEC.md` §Reputation & Discovery 2; the 
   clicks, no sale share), so a seller never meets a section they cannot use (Decision #777). Dev axis
   `promotionState`. The live card above it sits in a `--surface-2` well (`.cat-ws-card__frame`), which
   gains a `--hairline-strong` outline under high contrast.
+- **`ReadinessLine`** (`features/catalogue/components/inspector/`, `.cat-ws-ready`, Decision #781): one line
+  under the live card, a `check` and "Ready to publish", or an empty `circle` and an underlined text button
+  "2 things left to publish" that goes to the first section missing something (from the drawer, once it has
+  closed). A published listing with nothing missing shows no line. The items by name stay with the header's
+  progress ring and the Publish button, so the panel never repeats them.
 - **`PromotionsBlock`** (Settings → Privacy, anchor `promotions`): a `SettingsBlock` that says what promoted
   listings are. The **Use my activity** switch renders only while activity is used; otherwise a sentence says
   it is not, since a switch that did nothing would be a control that lies (§3 gate 11).
@@ -278,6 +283,15 @@ delivery model · the turnaround), a project card's skills and the results drawe
 cross-document View Transition; any un-armed navigation from Explore skips its transition, consuming
 the skipped transition's `ready` rejection first (`PageSwapLike.ready`), so leaving Explore by a
 help read or a footer link raises no unhandled `AbortError`.
+
+## The filter lane
+
+_`ExploreFilterLane`, `features/explore`. Decision #789._
+
+A results page's filters stand in a `MiddleLane` (§C.1) from 180px up. Closed, the lane is one Filters
+icon with the number applied, and pressing it opens the lane: a facet has no icon-only form. The footer
+is Settings (Language & currency, which decide the prices shown) and the close toggle, with no create
+and no saved searches, since nothing stores one. Below 768px the filters stay in their sheet.
 
 ## Saved
 

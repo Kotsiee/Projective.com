@@ -38,7 +38,7 @@ import { adornmentItems, shownAdornments } from "../core/trust-signals.ts";
 import { useTrustSignalOverride } from "../hooks/useTrustSignalOverride.ts";
 import { useReliabilityHistoryOverride } from "../hooks/useReliabilityHistoryOverride.ts";
 import ConsultationModal from "../components/hire/ConsultationModal.tsx";
-import { ProjectCreateModal } from "@features/projects/components/ProjectCreateModal.tsx";
+import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
 import ProjectAssignModal from "../components/hire/ProjectAssignModal.tsx";
 import ServiceDetailModal from "../components/hire/ServiceDetailModal.tsx";
 import { type EstimatedSpend, type HireProject, isSellerKind } from "../core/profile-model.ts";
@@ -73,7 +73,8 @@ import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
  * The controls are the {@link ProfileRig} — the same component the sticky header band renders once
  * the hero has scrolled away — and what they do lives in `core/rig-actions.ts`. This island is
  * where the flows those controls open are MOUNTED, exactly once: the {@link ServiceDetailModal}, the
- * {@link ProjectAssignModal}, the {@link ConsultationModal} and the {@link ProjectCreateModal} all
+ * {@link ProjectAssignModal} and the {@link ConsultationModal}. The New project modal is the shell's
+ * (`CreateHost`, Decision #788), opened from here for this freelancer. All of them
  * open on the shared signals in `core/profile-state.ts`, so a Hire row picked in the band's popover
  * opens the same modal a row picked here does, with no second copy of the buyer's inputs.
  *
@@ -148,10 +149,6 @@ export interface ProfileHeroProps {
 	spend: EstimatedSpend | null;
 	/** The VIEWER's open projects — the Add-to-project popover's rows. `[]` for a guest. */
 	hireProjects: HireProject[];
-	/** The viewer's resolved money context — what a project created here is seeded in. */
-	defaultCurrency: string;
-	/** The viewer's active workspace id → a created project's `scopeId`. */
-	scopeId: string;
 	/** What the owner may edit here (`core/owner-edit.ts`); `null` for a visitor. */
 	ownerEdit?: OwnerEdit | null;
 	/** The owner's stored edit model; `null` for a visitor. */
@@ -168,7 +165,7 @@ export interface ProfileHeroProps {
 }
 
 export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
-	const { preview, authed, services, spend, hireProjects, defaultCurrency, scopeId } = props;
+	const { preview, authed, services, spend, hireProjects } = props;
 	/** The console's Profile tab: the owner's editors only (ruling R1 of Decision #713). */
 	const consoleHost = props.host === "console";
 	/** The name is the page's heading on `/[handle]`, and a section's under the console's own. */
@@ -273,16 +270,23 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 	}, []);
 
 	/**
-	 * A minted draft — leave for its Stage-2 workspace by **slug**, the only address that routes
-	 * (Decision #88). A full navigation rather than a client-side push: the destination is a different
-	 * shell with a different lane, and nothing on this page survives the move.
+	 * New project, for this freelancer — the SAME modal the header's "+" opens, paced as TWO STEPS here
+	 * and one screen there. A create menu has already named a delivery model; a reader on a seller's
+	 * page has not, and which one it is changes what every later field means, so it gets a screen of its
+	 * own.
+	 *
+	 * The seller is SENT, not just shown (Decision #195): once the draft exists the service invites them
+	 * through the same hire path as Add-to-project, staged until the client publishes. A refused invite
+	 * keeps the draft and the modal says why.
 	 */
-	function openCreatedProject(slug: string): void {
-		wizardOpen.value = false;
-		try {
-			globalThis.location.assign(`/projects/${slug}`);
-		} catch { /* no `location` — non-fatal, the modal simply closes */ }
-	}
+	useEffect(() => {
+		if (!wizardOpen.value) return;
+		const { name, handle, avatar } = props.profile;
+		openCreateModal(
+			{ entity: "project", flow: "stepped", seller: { name, handle, avatar } },
+			() => (wizardOpen.value = false),
+		);
+	}, [wizardOpen.value]);
 
 	function ensureToastStack(): void {
 		if (!toastMounted.value && !document.querySelector(".ui-toast")) toastMounted.value = true;
@@ -550,43 +554,6 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 							offer={consultation}
 							authed={authed}
 							onNotice={(text) => announce(text, NOTE_TTL_MS)}
-						/>
-					)}
-					{authed && (
-						/*
-						 * The SAME modal `/projects` mints from — one component, one payload, one set of
-						 * refusals — paced as TWO STEPS here and one screen there.
-						 *
-						 * The pacing is not a style choice. The lane opens this from a create menu that has
-						 * already named a type, so its reader arrives with that decision made; a reader on a
-						 * seller's page has made no such decision, and which of the three kinds of engagement
-						 * this is changes what the name, the brief and every later setting mean. So the type
-						 * gets a screen of its own, with room for the sentence that distinguishes it, and the
-						 * details follow.
-						 *
-						 * What it must NOT be is a second implementation. That is what shipped before, and the
-						 * two surfaces drifted into disagreeing about what a Task is: the profile wizard had
-						 * one and the lane did not, so the same product arrived in two shapes depending on
-						 * which page the client happened to start from.
-						 *
-						 * The seller is SENT, not just shown (Decision #195): once the draft exists the
-						 * service invites them through the same hire path as Add-to-project, staged until
-						 * the client publishes. A refused invite keeps the draft and the modal says why.
-						 */
-						<ProjectCreateModal
-							open={wizardOpen.value}
-							flow="stepped"
-							// Read only as the Back-focus fallback: `stepped` opens with nothing chosen.
-							initialType="pipeline"
-							defaultCurrency={defaultCurrency}
-							scopeId={scopeId}
-							seller={{
-								name: profile.name,
-								handle: profile.handle,
-								avatar: profile.avatar,
-							}}
-							onClose={() => (wizardOpen.value = false)}
-							onCreated={openCreatedProject}
 						/>
 					)}
 				</>

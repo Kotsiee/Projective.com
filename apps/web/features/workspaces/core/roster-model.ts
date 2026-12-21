@@ -3,6 +3,7 @@ import type { MoneyView } from "@projective/types/finance";
 import {
 	kindCopy,
 	roleLabel,
+	roleRank,
 	workspaceBase,
 	type WorkspaceKind,
 	type WorkspaceStat,
@@ -116,7 +117,7 @@ export function isFiltered(tab: RosterTab, search: string): boolean {
 
 // #region Sort
 /** What the canvas toolbar's `SortControl` can order the roster by. */
-export type RosterSort = "recent" | "name" | "members" | "projects";
+export type RosterSort = "recent" | "name" | "role" | "members" | "projects";
 
 /** The sort's direction — the `SortControl`'s own vocabulary. */
 export type RosterSortDir = "asc" | "desc";
@@ -131,6 +132,7 @@ export interface RosterSortOption {
 export const ROSTER_SORTS: readonly RosterSortOption[] = [
 	{ value: "recent", label: "Recently updated" },
 	{ value: "name", label: "Name" },
+	{ value: "role", label: "Your role" },
 	{ value: "members", label: "Members" },
 	{ value: "projects", label: "Live projects" },
 ];
@@ -173,6 +175,8 @@ export function sortRoster(
 				delta = (at - bt) * sign;
 			} else if (sort === "name") {
 				delta = a.row.name.localeCompare(b.row.name, undefined, { sensitivity: "base" }) * sign;
+			} else if (sort === "role") {
+				delta = (roleRank(a.row.role) - roleRank(b.row.role)) * sign;
 			} else if (sort === "members") {
 				delta = (a.row.memberCount - b.row.memberCount) * sign;
 			} else {
@@ -336,8 +340,10 @@ export function rosterToolsShown(state: RosterCanvasState, entityCount: number):
 /** The first-run state's words, per kind. */
 export interface RosterFirstRunCopy {
 	title: string;
-	/** One sentence on what the entity is — from PRODUCT_SPEC, no new claims. */
+	/** One sentence on what the entity is — from PRODUCT_SPEC, no new claims; three lines at most. */
 	description: string;
+	/** Why the plan admits no entity of this kind, in the server's words. Set when the create is withheld. */
+	reason?: string;
 	/** The one structural create's label. */
 	action: string;
 	/**
@@ -365,7 +371,7 @@ const FIRST_RUN: Record<WorkspaceKind, RosterFirstRunCopy> = {
 	team: {
 		title: "Start a team",
 		description:
-			"Form a group, invite members and start accepting enterprise-level projects without setting up a legal entity or a joint bank account.",
+			"Form a group, invite members and take on enterprise-level projects without setting up a legal entity or a joint bank account.",
 		action: "Create a team",
 	},
 	business: {
@@ -383,8 +389,9 @@ const FIRST_RUN: Record<WorkspaceKind, RosterFirstRunCopy> = {
 
 /**
  * The first-run copy. When the viewer's plan admits no entity of this kind, the server's own reason
- * (it carries the plan's number) follows the sentence — the create is withheld rather than drawn dead,
- * so the reason is the only place the page says why.
+ * (it carries the plan's number) comes with it — the create is withheld rather than drawn dead, so the
+ * reason is the only place the page says why. It is its own field because the `EmptyState` cuts the
+ * sentence off at three lines, and this must always be read whole.
  */
 export function rosterFirstRunCopy(
 	kind: WorkspaceKind,
@@ -392,7 +399,7 @@ export function rosterFirstRunCopy(
 ): RosterFirstRunCopy {
 	const copy = FIRST_RUN[kind];
 	const reason = blockedReason?.trim();
-	return reason ? { ...copy, description: `${copy.description} ${reason}` } : copy;
+	return reason ? { ...copy, reason } : copy;
 }
 
 /** A partition or a search that leaves nothing — what it says. */
@@ -505,10 +512,9 @@ export interface RosterControlsInput {
 }
 
 /**
- * The canvas's buttons, in render order. The head holds none (the lane head's create is the index's
- * one create — the canvas never duplicates it); first run moves that create here,
- * and the lane (`lane-model.ts`) and the footer band's rig (`rig-model.ts`) both withhold theirs, so
- * the page offers exactly one create.
+ * The canvas's buttons, in render order. The head holds none: the lane's footer has the create, in every
+ * state (Decision #789). The first run's empty state holds the page's own, and the footer band's rig
+ * (`rig-model.ts`) then withholds its copy.
  */
 export function rosterCanvasControls(input: RosterControlsInput): RosterControl[] {
 	const out: RosterControl[] = [];

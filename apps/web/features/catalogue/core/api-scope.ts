@@ -19,9 +19,17 @@ export function pageCatalogueTeam(): string | undefined {
 	return pathname ? teamOfCataloguePath(pathname) : undefined;
 }
 
-/** `path` scoped to the page's team when it is a catalogue (or preset) API path; any other path is unchanged. */
-export function catalogueApiPath(path: string): string {
+/**
+ * `path` scoped to a team when it is a catalogue (or preset) API path; any other path is unchanged. The
+ * team is the page's unless the caller names one: `null` speaks for the acting seller whatever page
+ * the call is made from, as a listing created from the header over a team's catalogue must (Decision
+ * #788).
+ */
+export function catalogueApiPath(
+	path: string,
+	team: string | null | undefined = pageCatalogueTeam(),
+): string {
 	return path.startsWith(CATALOGUE_API) || path.startsWith(PRESETS_API)
-		? teamScopedApiPath(path, pageCatalogueTeam())
+		? teamScopedApiPath(path, team ?? undefined)
 		: path;
 }

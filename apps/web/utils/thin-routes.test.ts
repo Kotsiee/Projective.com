@@ -61,15 +61,22 @@ test("projects/:id: a signed-out write is a 401 on every verb", async () => {
 	}
 });
 
-test("projects/:id: a malformed edit is a field-keyed 422", async () => {
-	const { status, body } = await call(projectById, "PATCH", "/api/projects/prj-x?sim=bogus", {
-		body: { title: 42 },
-		params: { id: "prj-x" },
-		state: signedIn,
-	});
-	assertEquals(status, 422);
-	assertEquals(body?.message, "Check the highlighted fields.");
-	assertEquals(Object.keys(body?.errors as object), ["title"]);
+test("projects/:id: a malformed edit is a field-keyed 422 whose message is the refusal itself", async () => {
+	for (
+		const [title, message] of [
+			["", "Give the project a name."],
+			[42, "This isn't a value we can use here."],
+		] as const
+	) {
+		const { status, body } = await call(projectById, "PATCH", "/api/projects/prj-x?sim=bogus", {
+			body: { title },
+			params: { id: "prj-x" },
+			state: signedIn,
+		});
+		assertEquals(status, 422);
+		assertEquals(body?.message, message);
+		assertEquals(body?.errors, { title: message });
+	}
 });
 
 test("projects/:id: an unknown sim value is dropped, not refused", async () => {

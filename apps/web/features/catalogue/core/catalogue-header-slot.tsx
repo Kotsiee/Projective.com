@@ -67,6 +67,7 @@ export async function catalogueHeaderFor(
 			url={parseConsoleUrl(url)}
 			initialStats={page.stats}
 			title={scope.team ? `${scope.team.name} catalogue` : undefined}
+			laned={!scope.team}
 		/>
 	);
 }

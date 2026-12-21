@@ -13,8 +13,8 @@ import type { ProjectQuickFilter } from "../types/projects-types.ts";
  * package, so this row and the `/messages` quick filters are ONE control (§B.6 icon-first).
  */
 
-/** The permanent quick-filter toggles, in display order. */
-const QUICK_TOGGLES: readonly LaneToggleOption<ProjectQuickFilter>[] = [
+/** The quick-filter toggles, in display order; the Filter popover repeats them where the row folds. */
+export const QUICK_TOGGLES: readonly LaneToggleOption<ProjectQuickFilter>[] = [
 	{ key: "starred", label: "Saved", icon: BookmarkIcon },
 	{ key: "unread", label: "Unread", icon: MailIcon },
 	{ key: "new_ticket", label: "New tickets", icon: TicketIcon },

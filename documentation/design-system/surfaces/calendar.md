@@ -8,14 +8,16 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
 
 _`RoutineSection`, `EventsSection`, `RoutineSummary`, `RoutineEntriesDialog`; Decisions #389, #441, #442._
 
-The `/calendar` lane holds two folding `LaneSection`s, **Routines** (one
-collapsible row per routine, and New routine as the header's action) and **Events** (every entry in no
-routine), in ONE scroller (`.cal-lane__scroll`) between the pinned search head and the pinned footer:
+The `/calendar` lane is a `MiddleLane` (Decision #785): the Events · Availability page tabs, which the
+header band draws only below 768px, then the search and its filter, and a footer of New event (New template
+on Availability) · Invitations · Scheduling settings. Its Events body holds two folding `LaneSection`s,
+**Routines** (one collapsible row per routine, and New routine as the header's action) and **Events** (every
+entry in no routine), in ONE scroller, the lane's body, between the pinned header and the pinned footer:
 one scrollbar, the two sections scrolling together, each header sticking to the scroller's top on the
 lane's solid `--surface-1` while its body passes under it. Nothing inside scrolls on its own (the
 shared `.ui-lane-list`'s own overflow is overridden), an open Routines body keeps a floor of two rows'
 height so a lone routine is never a clipped strip, a pick on the grid unfolds the section holding its
-row before centring it, and a row held near the scroller's top or bottom edge scrolls it
+row and centres it unless it is already in view, and a row held near the scroller's top or bottom edge scrolls it
 (`useLaneEdgeScroll`, the board's `edgeScrollVelocity` on the block axis), which is what keeps a
 routine in reach of a row dragged from far down the list. Neither fold is stored: the first frame is
 the server's, both open. A routine row is a borderless tonal list row (`--surface-2` on hover or keyboard

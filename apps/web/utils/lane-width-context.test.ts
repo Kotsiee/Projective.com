@@ -3,12 +3,13 @@ import { CookieKeys, LocalKeys } from "./storage-keys.ts";
 import {
 	LANE_WIDTH_COOKIE,
 	LANE_WIDTH_PREPAINT_SCRIPT,
-	LANE_WIDTH_RANGE,
 	laneWidthCookie,
 	laneWidthRootStyle,
 	parseLaneWidth,
 	resolveLaneWidth,
+	STORED_LANE_WIDTH_RANGE,
 } from "./lane-width-context.ts";
+import { snapLaneWidth } from "@ui/navigation/core/lane-width.ts";
 import { test } from "@projective/testing";
 
 function request(cookie: string | null): Request {
@@ -52,16 +53,20 @@ function runRestorer(
 	return run;
 }
 
-test("lane width cookie — the registered name and the splitter's range", () => {
+test("lane width cookie — the registered name and the widths a device may have stored", () => {
 	assertEquals(LANE_WIDTH_COOKIE, CookieKeys.LANE_WIDTH);
 	assertEquals(LANE_WIDTH_COOKIE, "pj.lane_w");
-	assertEquals(LANE_WIDTH_RANGE, { min: 56, max: 560 });
+	assertEquals(STORED_LANE_WIDTH_RANGE, { min: 56, max: 560 });
 });
 
-test("lane width cookie — whole pixels inside the range only", () => {
+test("lane width cookie — whole pixels inside the range only, read as a width state", () => {
 	assertEquals(parseLaneWidth("320"), 320);
 	assertEquals(parseLaneWidth("56"), 56);
-	assertEquals(parseLaneWidth("560"), 560);
+	// Widths stored before the lane had states: over the cap, and in the gaps between two states.
+	assertEquals(parseLaneWidth("560"), 420);
+	assertEquals(parseLaneWidth("120"), 180);
+	assertEquals(parseLaneWidth("100"), 56);
+	assertEquals(parseLaneWidth("245"), 239);
 	for (
 		const junk of [null, undefined, "", "55", "561", "320.5", "-1", "3e2", " 320", "abc", "99999"]
 	) {
@@ -100,9 +105,18 @@ test("lane width restorer — reads the registered key and paints :root before f
 });
 
 test("lane width restorer — rounds exactly as the hook restores, and leaves a matching cookie", () => {
-	const run = runRestorer("pj.lane_w=313", "312.6");
-	assertEquals(run.painted.get("--shell-lane-w"), "313px");
+	const run = runRestorer("pj.lane_w=343", "342.6");
+	assertEquals(run.painted.get("--shell-lane-w"), "343px");
 	assertEquals(run.written, null);
+});
+
+test("lane width restorer — paints the width the hook will revive at, for every width it accepts", () => {
+	for (let stored = STORED_LANE_WIDTH_RANGE.min; stored <= STORED_LANE_WIDTH_RANGE.max; stored++) {
+		const run = runRestorer("", String(stored));
+		const width = snapLaneWidth(stored);
+		assertEquals(run.painted.get("--shell-lane-w"), `${width}px`, String(stored));
+		assertEquals(run.written, laneWidthCookie(width, false), String(stored));
+	}
 });
 
 test("lane width restorer — a stale cookie is corrected, Secure on HTTPS", () => {

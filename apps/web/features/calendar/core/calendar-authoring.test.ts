@@ -70,11 +70,15 @@ function reached(
 		createBlank: () => calls.push("createBlank"),
 		open: () => calls.push("open"),
 		edit: () => calls.push("edit"),
+		duplicate: () => calls.push("duplicate"),
+		href: (ev) => `/calendar?event=${ev.id}`,
+		copyDetails: () => calls.push("details"),
 		remove: () => calls.push("remove"),
 	};
 	const out: Record<string, string> = {};
 	for (const row of agendaRows(target, "Europe/London", act, can)) {
-		if (row.separator) continue;
+		// Copy link answers through the clipboard, which this environment has none of.
+		if (row.separator || row.key === "link-copy") continue;
 		assert(row.key && row.command, `row "${row.label}" renders without a handler`);
 		calls.length = 0;
 		row.command({ originalEvent: new Event("click"), item: row });
@@ -160,11 +164,15 @@ test("an entry has someone to agree a time with once anyone besides its host is 
 // #region The right-click rows
 test("each right-click row reaches its own handler", () => {
 	const can = authoringFor("personal");
-	assertEquals(reached({ event: entry(), range: null }, can), { edit: "edit", delete: "remove" });
-	assertEquals(reached({ event: entry({ projectId: "prj-a" }), range: null }, can), {
-		open: "open",
+	const read = { open: "open", "copy-details": "details" };
+	assertEquals(reached({ event: entry(), range: null }, can), {
+		...read,
+		edit: "edit",
+		duplicate: "duplicate",
+		delete: "remove",
 	});
-	assertEquals(reached({ event: entry({ connected: true }), range: null }, can), { open: "open" });
+	assertEquals(reached({ event: entry({ projectId: "prj-a" }), range: null }, can), read);
+	assertEquals(reached({ event: entry({ connected: true }), range: null }, can), read);
 	assertEquals(
 		reached({ event: null, range: { start: START, end: START + 1_800_000 } }, can),
 		{ new: "create" },
@@ -173,9 +181,12 @@ test("each right-click row reaches its own handler", () => {
 	assertEquals(reached(null, can), { new: "createBlank" });
 });
 
-test("a body that authors nothing offers no New, Edit or Delete row", () => {
+test("a body that authors nothing offers no New, Edit, Duplicate or Delete row", () => {
 	const none = authoringFor("project");
-	assertEquals(reached({ event: entry(), range: null }, none), { open: "open" });
+	assertEquals(reached({ event: entry(), range: null }, none), {
+		open: "open",
+		"copy-details": "details",
+	});
 	assertEquals(reached({ event: null, range: null }, none), {});
 });
 
@@ -198,6 +209,9 @@ const NOOP: AgendaMenuActions = {
 	createBlank: () => {},
 	open: () => {},
 	edit: () => {},
+	duplicate: () => {},
+	href: (ev) => `/calendar?event=${ev.id}`,
+	copyDetails: () => {},
 	remove: () => {},
 };
 
@@ -212,7 +226,19 @@ test("an entry's menu carries its colour and its routine where the surface offer
 	};
 	const can = authoringFor("personal");
 	const rows = agendaRows({ event: entry({ routineId: "r2" }), range: null }, "UTC", NOOP, can, extras);
-	assertEquals(rows.map((r) => r.key ?? "—"), ["edit", "colour", "routine", "—", "delete"]);
+	assertEquals(rows.map((r) => r.key ?? "—"), [
+		"open",
+		"edit",
+		"duplicate",
+		"—",
+		"colour",
+		"routine",
+		"—",
+		"link-copy",
+		"copy-details",
+		"—",
+		"delete",
+	]);
 
 	const sub = rows.find((r) => r.key === "routine")?.items ?? [];
 	assertEquals(sub.map((r) => r.key ?? "—"), [
@@ -240,9 +266,11 @@ test("anyone else's entry offers no colour, and a routine only when it can be or
 	};
 	const can = authoringFor("personal");
 	const keys = (over: Partial<CalendarEvent>) =>
-		agendaRows({ event: entry(over), range: null }, "UTC", NOOP, can, extras).map((r) => r.key);
-	assertEquals(keys({ connected: true }), ["open", "routine"]);
-	assertEquals(keys({ viewerIsHost: false }), ["open"]);
+		agendaRows({ event: entry(over), range: null }, "UTC", NOOP, can, extras)
+			.flatMap((r) => r.separator ? [] : [r.key]);
+	const copies = ["link-copy", "copy-details"];
+	assertEquals(keys({ connected: true }), ["open", "routine", ...copies]);
+	assertEquals(keys({ viewerIsHost: false }), ["open", ...copies]);
 });
 
 test("the lane's own rows create, make a routine, and gather entries into one (#441)", () => {

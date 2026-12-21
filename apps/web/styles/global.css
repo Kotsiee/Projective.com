@@ -346,8 +346,8 @@ summary:focus-visible,
  * number, textarea, select, multiselect, autocomplete, date — draws its indicator on a `<div>` and
  * never matched the blanket in the first place, and a checkbox's or radio's box is a `<span>` beside
  * the input rather than the input itself. What is left is the four `<button>`/`<input>` controls
- * that ARE their own focus target, plus the create modal's type cards, which are a radio group in
- * card clothing, and the wallet's range ruler, which is the select-button's segmented radio group with
+ * that ARE their own focus target, plus the choice cards, which are a radio group in card
+ * clothing, and the wallet's range ruler, which is the select-button's segmented radio group with
  * a sliding thumb.
  *
  * The File Picker crop stage's icon-only ghost buttons (back, the zoom steppers, Reset) are
@@ -360,7 +360,7 @@ summary:focus-visible,
 .ui-switch__track:focus-visible,
 .ui-select__filter-input:focus-visible,
 .ui-select-button__option:focus-visible,
-.pjc__type:focus-visible,
+.ui-choice-card:focus-visible,
 .apk-main__back:focus-visible,
 .pf-media__iconbtn:focus-visible {
 	box-shadow: var(--fld-focus-glow) !important;
@@ -378,7 +378,7 @@ summary:focus-visible,
 [data-ui-portal] :is(a[href], button, summary, [tabindex]:not([tabindex="-1"])):focus-visible:not(
 	.ui-switch__track,
 	.ui-select-button__option,
-	.pjc__type,
+	.ui-choice-card,
 	.apk-main__back,
 	.pf-media__iconbtn,
 	.ui-select__trigger,

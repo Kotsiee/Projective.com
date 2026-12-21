@@ -62,6 +62,23 @@ FROM (VALUES
 ) AS v(id, project_id, name, slug, description, description_text, sort_order, status, skills, unit_price_cents, milestone, completed_at, seat_limit, start_trigger_type, fixed_start_date, file_duration_mode, file_due_date, assignment_mode, created_at)
 WHERE NOT EXISTS (SELECT 1 FROM projects.project_stages x WHERE x.id = v.id::uuid);
 
+UPDATE projects.project_stages ps
+SET start_trigger_type = 'dependent_on_stage',
+    start_dependency_stage_id = v.waits_for::uuid,
+    opened_at = v.opened_at::timestamptz
+FROM (VALUES
+  ('fda19f25-a2b2-45e6-afa6-bd6fa633d8c8', 'faa19a6c-a1b2-4453-a0a6-bf02a933dd81', NULL),
+  ('fca19d92-a3b2-4779-aea6-bbdca733da5b', 'fda19f25-a2b2-45e6-afa6-bd6fa633d8c8', NULL),
+  ('2756102c-7332-4015-a56f-147ee334fc4f', '2a5614e5-7032-4b5c-a46f-12ebe434fde2', now() - interval '480 hours'),
+  ('285611bf-7232-4e82-a66f-1611e234fabc', '2756102c-7332-4015-a56f-147ee334fc4f', NULL),
+  ('3006efab-a84c-4016-adfc-6715813f9348', '3106f13e-a74c-4e83-aafc-625c843f9801', NULL),
+  ('2f06ee18-a94c-41a9-acfc-6582823f94db', '3106f13e-a74c-4e83-aafc-625c843f9801', NULL),
+  ('3606f91d-aa4c-433c-a7fc-5da3873f9cba', '2f06ee18-a94c-41a9-acfc-6582823f94db', NULL),
+  ('8ba74b8f-738b-4992-a828-b1ad46954a20', '8ca74d22-728b-47ff-a528-acf449954ed9', now() - interval '360 hours'),
+  ('a96e618a-3cb0-4859-a25d-6128c68ef7a7', 'a86e5ff7-39b0-43a0-a55d-65e1c78ef93a', NULL)
+) AS v(id, waits_for, opened_at)
+WHERE ps.id = v.id::uuid AND ps.start_dependency_stage_id IS NULL;
+
 INSERT INTO projects.project_participants (id, project_id, profile_type, profile_id, role, created_at)
 VALUES
   ('27b738b1-7cb2-4caa-ab2d-ae530c1b9d4c', 'f64b99ba-0ab3-4c4f-ac7b-5a88f2577625', 'business', 'edb582e0-25d2-48a3-a0db-4a96f1d1a8d1', 'client', now() - interval '504 hours'),

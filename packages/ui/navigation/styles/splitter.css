@@ -32,10 +32,17 @@
     }
 }
 
+/* The lane never scrolls sideways, at any width. A `MiddleLane` owns its own scroller (its body), so
+   nothing else in the lane may scroll. */
 .ui-splitter__body {
     flex: 1 1 auto;
     min-inline-size: 0;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.ui-splitter__body:has(.ui-middle-lane) {
+    overflow: hidden;
 }
 
 .ui-splitter__handle {
@@ -51,6 +58,21 @@
 .ui-splitter__handle:focus-visible {
     outline: none;
     box-shadow: none;
+}
+
+/*
+ * On the rail the handle and the scrollbar give up their share of the row. In flow they took 4px and a
+ * scrollbar's width off the column's end, so everything centred in it sat left of the collapse toggle,
+ * which is centred on the whole rail.
+ */
+.ui-splitter[data-lane-state="rail"] > .ui-splitter__handle {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+}
+
+.ui-splitter[data-lane-state="rail"] > .ui-splitter__body {
+    scrollbar-width: none;
 }
 
 /* Density bands (data-mode) let the lane reflow between layouts. */

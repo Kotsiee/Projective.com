@@ -112,7 +112,12 @@ const chooseAProjectType = helpArticle({
 		"A Task is one deliverable for one price, a One-off is a finite piece of work carried through a few milestone stages, and a Pipeline is a board of tickets for continuous work.",
 	roles: ["client", "business"],
 	startHere: ["client"],
-	related: ["create-a-project", "stages-and-tickets", "what-locks-after-hiring"],
+	related: [
+		"delivery-models",
+		"create-a-project",
+		"stages-and-tickets",
+		"what-locks-after-hiring",
+	],
 	sections: [
 		{
 			id: "the-three-types",
@@ -470,6 +475,214 @@ const setYourAvailability = helpArticle({
 	],
 });
 
+/**
+ * Every delivery model side by side: the three a client starts a project with and the five a seller
+ * lists. Grounded in PRODUCT_SPEC §The Three Work Flows, §Productised Services (a Pipeline is funded
+ * ticket by ticket and a One-Off or Task paid at checkout — Decision #457; one price a ticket on each
+ * stage — Decision #769), §Escrow Lifetimes by Project Type, §Session-Based C (each sitting its own
+ * payment, a group seat one for the whole cohort — Decision #211; no attendance record, no automatic
+ * release — Decision #343), §Why Sessions are Fixed (per session or per hour — Decision #642) and
+ * §Post-Onboarding Immutability; finance-model.md §8 for the 14-day automatic approval (Decision #599). A
+ * listing's model is fixed by `catalogue.trg_published_locks` (Decision #494). The "?" on each Delivery
+ * model field links to `#starting-a-project` or `#selling-a-service` (Decision #788).
+ */
+const deliveryModels = helpArticle({
+	slug: "delivery-models",
+	category: "getting-started",
+	position: 5,
+	title: "Compare delivery models",
+	summary:
+		"A delivery model decides how work is split up and when it is paid for. Clients start a project as a Task, a One-off or a Pipeline; sellers list a service as a Pipeline, One-Off, Direct Deliverable, Session or Group Session.",
+	roles: ["client", "freelancer", "team", "business"],
+	related: ["choose-a-project-type", "what-is-escrow", "fees", "session-cancellations"],
+	updatedAt: "2026-12-21",
+	publishedOn: "2026-12-21",
+	sections: [
+		{
+			id: "starting-a-project",
+			heading: "Starting a project",
+			body: [
+				{
+					type: "p",
+					content: "When you create a project to hire someone, you choose one of three:",
+				},
+				{
+					type: "table",
+					head: ["Model", "Use it for", "How you pay"],
+					rowHeaders: true,
+					rows: [
+						[
+							"Task",
+							"One finished piece of work — a logo, a bug fix, a short article.",
+							"One price, held in escrow before work starts and released when you approve the work.",
+						],
+						[
+							"One-off",
+							"A fixed scope done in steps — a website in design, build and launch milestones.",
+							"Milestone by milestone. Each has its own price, held before its work starts and released when you approve it.",
+						],
+						[
+							"Pipeline",
+							"Work that keeps arriving — weekly articles, maintenance, a product backlog.",
+							"Ticket by ticket. Every ticket in a stage costs that stage's price, held before anyone starts the ticket and released when you approve its work there.",
+						],
+					],
+				},
+				{
+					type: "p",
+					content: [
+						"Not sure which fits? See ",
+						{
+							type: "link",
+							href: "/help/getting-started/choose-a-project-type",
+							text: "which project type to choose",
+						},
+						". Live sessions aren't on this list because you book them from a seller's listing.",
+					],
+				},
+			],
+		},
+		{
+			id: "selling-a-service",
+			heading: "Selling a service",
+			body: [
+				{
+					type: "p",
+					content: "When you list a service, you choose one of five:",
+				},
+				{
+					type: "table",
+					head: ["Model", "Use it for", "How buyers pay"],
+					rowHeaders: true,
+					rows: [
+						[
+							"Pipeline",
+							"Ongoing work a client keeps adding to — content, maintenance, software development.",
+							"Per ticket. You set a price for each stage. The client adds the service to their projects, then pays for tickets as they need them.",
+						],
+						[
+							"One-Off",
+							"A fixed scope you deliver in milestones — a brand identity, a small website.",
+							"At checkout. The buyer pays for the first milestone, or for all of them. Each later one is paid for before its work starts.",
+						],
+						[
+							"Direct Deliverable",
+							"One finished piece of work — a logo, an edited video. The buyer gets it as a Task.",
+							"The whole price, once, at checkout.",
+						],
+						[
+							"Session",
+							"Your time with one client — coaching, tutoring, advice.",
+							"Per session, when they book. A booking of several sessions holds each one's money separately.",
+						],
+						[
+							"Group Session",
+							"A class or workshop for several people, over one session or more.",
+							"Per seat, when they book. One payment covers every session in the group.",
+						],
+					],
+				},
+				{
+					type: "p",
+					content:
+						"You can also price either kind of session by the hour. You set each session's length in advance, so the buyer still sees the full price before booking.",
+				},
+				{
+					type: "p",
+					content:
+						"Session money doesn't wait for an approval. It's released 24 hours after the session ends, or after the last one for a group seat. If someone reports a no-show, or there is no record of who attended, it stays held until that is settled.",
+				},
+			],
+		},
+		{
+			id: "what-each-side-commits-to",
+			heading: "What each side commits to",
+			body: [
+				{
+					type: "table",
+					head: ["Model", "The client", "The freelancer or team"],
+					rowHeaders: true,
+					rows: [
+						[
+							"Task or Direct Deliverable",
+							"Pays the one price before work starts, then reviews the work.",
+							"Delivers the piece of work described, for that price.",
+						],
+						[
+							"One-off",
+							"Pays for each milestone before its work starts, then reviews it.",
+							"Delivers each milestone they agreed to, at its price.",
+						],
+						[
+							"Pipeline",
+							"Adds tickets as work comes up, pays for each before it starts, then reviews it.",
+							"Delivers each ticket they claim, at its stage's price.",
+						],
+						[
+							"Session",
+							"Pays when booking and turns up. If they cancel less than 24 hours before, the freelancer is still paid.",
+							"Keeps the time free and runs the session. If they cancel, the client is refunded in full.",
+						],
+						[
+							"Group Session",
+							"Pays for a seat in every session. The 24-hour rule counts from the first one.",
+							"Runs every session for everyone who booked. If they cancel before the first one, every seat is refunded in full.",
+						],
+					],
+				},
+				{
+					type: "p",
+					content:
+						"Reviewing means approving the work or asking for a revision. If the client does neither within 14 days of the work being sent, it is approved automatically and the payment is released.",
+				},
+				{
+					type: "p",
+					content: [
+						"The ",
+						{ type: "link", href: "/help/escrow-and-payments/fees", text: "fees" },
+						" are the same for every model.",
+					],
+				},
+			],
+		},
+		{
+			id: "when-the-choice-is-fixed",
+			heading: "When the choice is fixed",
+			body: [
+				{
+					type: "list",
+					items: [
+						{
+							content: [
+								{ type: "strong", text: "A project's model" },
+								" is fixed when the first freelancer joins. If you accept someone while the project is still a draft, it's fixed when you publish.",
+							],
+						},
+						{
+							content: [
+								{ type: "strong", text: "A listing's model" },
+								" is fixed when you publish it, because bookings and projects depend on it. To sell the same work another way, archive the listing and create a new one.",
+							],
+						},
+					],
+				},
+				{
+					type: "p",
+					content: [
+						"A project's prices are fixed too, as people join. See ",
+						{
+							type: "link",
+							href: "/help/projects-and-stages/what-locks-after-hiring",
+							text: "what you can still change after someone is hired",
+						},
+						".",
+					],
+				},
+			],
+		},
+	],
+});
+
 /** Every `getting-started` article. */
 export const GETTING_STARTED_ARTICLES: readonly HelpCentreArticle[] = [
 	whatIsProjective,
@@ -477,4 +690,5 @@ export const GETTING_STARTED_ARTICLES: readonly HelpCentreArticle[] = [
 	hireYourFirstFreelancer,
 	startWorkingAsAFreelancer,
 	setYourAvailability,
+	deliveryModels,
 ];

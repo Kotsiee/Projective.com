@@ -184,6 +184,15 @@ export interface MenuItem {
 	ariaLabel?: string;
 	/** Destructive row — drawn in the danger role. */
 	danger?: boolean;
+	/**
+	 * Makes the row a choice drawn with a tick while {@link MenuItem.checked}: `"radio"` for one of a
+	 * set, `"checkbox"` for on or off by itself. Read by ActionMenu.
+	 */
+	choice?: "radio" | "checkbox";
+	/** Whether a {@link MenuItem.choice} row is the current choice. */
+	checked?: boolean;
+	/** Running the row leaves an ActionMenu open, so several can be set in one visit. */
+	keepOpen?: boolean;
 	/** One line of Meta-register secondary text under the label (e.g. "Pending invite"). */
 	hint?: string;
 	/** Text shown inside the submenu when `items` is an empty array, so the parent is never dead. */

@@ -9,8 +9,8 @@
  *
  * §B.4: the fields are separated by spacing alone — no card, no box, no tonal plate around static
  * content. The only hairlines here are the two that separate the header and footer chrome from the
- * scrollable body, which is one device per boundary. The type cards carry a full contour because
- * they ARE interactive (§B.4 tier 5), and the invited-freelancer row carries a tonal fill for the
+ * scrollable body, which is one device per boundary. The delivery-model cards are the package's
+ * `.ui-choice-card`, and the invited-freelancer row carries a tonal fill for the
  * same reason a lane row does — it is the one block that states a party rather than a setting.
  * §B.11: the one containered non-control is the "Optional" disclosure on the description label,
  * which is a required disclosure rather than metadata; every hint is plain inline text.
@@ -159,109 +159,17 @@
 
 /* #endregion */
 
-/* #region Type cards */
-.pjc__types {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-3);
-}
-
-.pjc__type {
-	display: flex;
-	align-items: center;
-	gap: var(--space-4);
-	padding: var(--space-4);
-	border: var(--fld-bw) solid var(--fld-outline);
-	border-radius: var(--radius-lg);
-	background: transparent;
-	color: var(--on-surface);
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
-	transform: scale(1);
-	transition:
-		background-color var(--dur-fast) var(--ease-standard),
-		border-color var(--dur-fast) var(--ease-standard),
-		box-shadow var(--dur-fast) var(--ease-standard),
-		transform var(--dur-press) var(--ease-standard);
-}
-
-.pjc__type:hover {
-	border-color: var(--fld-hover-bd);
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
-}
-
-.pjc__type:active {
-	transform: scale(var(--btn-press-scale));
-}
-
-/*
- * The chosen card, and the contrast reasoning behind it. The fill is a TINT of the brand over the
- * dialog's own surface rather than the brand itself: `--primary` is mode-invariant and measures
- * 3.05:1 against `--surface-3` in dark, so a solid fill here would carry its label on the one pair
- * §A.1.1 holds to AA rather than AAA. A tint leaves the label on `--on-surface` — 17:1 in light,
- * 14.9:1 in dark — and lets the CONTOUR carry the state, which is the channel with room to spare.
- */
-.pjc__type[aria-current="true"] {
-	border-color: var(--primary);
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
-}
-
-.pjc__type:focus-visible {
-	outline: none;
-	border-color: var(--fld-focus-bd);
-	box-shadow: var(--fld-focus-glow);
-}
-
-.pjc__type-glyph {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	color: var(--text-secondary);
-	transition: color var(--dur-fast) var(--ease-standard);
-}
-
-.pjc__type[aria-current="true"] .pjc__type-glyph {
-	color: var(--primary-ink);
-}
-
-.pjc__type-label {
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-snug);
-}
-
-.pjc__type-text {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	min-inline-size: 0;
-}
-
-.pjc__type-hint {
-	font-size: var(--text-xs);
-	line-height: var(--leading-snug);
-	color: var(--text-secondary);
-}
-
+/* #region Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-	.pjc__type,
-	.pjc__close {
+	.pjc__close,
+	.pjc__close:active {
 		transition: none;
 		transform: none;
 	}
-	.pjc__type:active,
-	.pjc__close:active {
-		transform: none;
-	}
 }
-:root[data-motion="reduced"] .pjc__type,
-:root[data-motion="reduced"] .pjc__close {
-	transition: none;
-	transform: none;
-}
-:root[data-motion="reduced"] .pjc__type:active,
+:root[data-motion="reduced"] .pjc__close,
 :root[data-motion="reduced"] .pjc__close:active {
+	transition: none;
 	transform: none;
 }
 /* #endregion */

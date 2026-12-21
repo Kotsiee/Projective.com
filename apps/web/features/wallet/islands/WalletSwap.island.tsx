@@ -17,7 +17,6 @@ import {
 	walletDisplayLive,
 	walletFlowLive,
 	walletOverviewLive,
-	walletSchedulesLive,
 } from "../core/wallet-state.ts";
 import { WalletSheetSkeleton } from "../components/WalletSheetSkeleton.tsx";
 
@@ -99,7 +98,6 @@ export default function WalletSwap(props: WalletSwapProps): JSX.Element {
 				<WalletSheetSkeleton
 					view={view}
 					overview={walletOverviewLive.peek()}
-					schedules={walletSchedulesLive.peek()}
 					wallet={props.wallet}
 					currency={props.currency}
 					display={walletDisplayLive.peek() ?? props.display}

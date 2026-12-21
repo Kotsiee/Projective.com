@@ -21,6 +21,7 @@ import { useOverlayStack } from "../../hooks/useOverlayStack.ts";
 import { useSyncCleanupEffect } from "../../hooks/useSyncCleanupEffect.ts";
 import { useControllable } from "../../hooks/useControllable.ts";
 import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
+import { useDismissOnLeave } from "../hooks/useDismissOnLeave.ts";
 import type { PopoverTriggerApi } from "../../feedback/islands/Popover.tsx";
 import type { Bindable } from "../../fields/types/mod.ts";
 import type { MenuItem, Placement } from "../../types/mod.ts";
@@ -51,34 +52,36 @@ import {
 	ActionMenuRows,
 } from "../components/ActionMenuRows.tsx";
 import {
+	claimSurface,
 	type ContextPoint,
+	type ContextSurfaceExclude,
 	type ContextSurfaceSource,
 	isContextMenuKey,
+	isExcluded,
 	KEYBOARD_CONTEXT_WINDOW_MS,
 	resolveSurface,
 	shouldOpenContextMenu,
 } from "../core/context-surface.ts";
 
 // #region Props
-/** Props for {@link ActionMenu}. */
-export interface ActionMenuProps {
-	/** Rows; any row with `items` cascades into a flyout submenu, to any depth. */
-	model: MenuItem[];
+/** Options for {@link useActionMenu}: everything {@link ActionMenu} takes but its trigger. */
+export interface UseActionMenuOptions {
 	/**
-	 * Render-prop for the trigger — the same contract as `Popover`. Attach `api.ref` to a native element.
-	 * Omit it for a surface that has no kebab but still opens this menu on right-click.
+	 * Rows; any row with `items` cascades into a flyout submenu, to any depth. A function is read as the
+	 * menu opens and on each redraw while it is open, never while it is closed, so it may ask the
+	 * document for state no signal carries.
 	 */
-	trigger?: (api: PopoverTriggerApi) => VNode;
+	model: MenuItem[] | (() => MenuItem[]);
 	/**
 	 * The card or list item this menu belongs to. Right-click, the ContextMenu key and Shift+F10 on it
 	 * open the same rows at the pointer (or under the focused element), instead of the browser's menu.
 	 */
 	surface?: ContextSurfaceSource;
 	/**
-	 * A selector for descendants of the `surface` that keep the browser's own menu — the header bar
+	 * What in the `surface` keeps the browser's own menu, as a selector or a test — the header bar
 	 * leaves its links and buttons to the browser, so only its empty space opens this menu.
 	 */
-	surfaceExclude?: string;
+	surfaceExclude?: ContextSurfaceExclude;
 	/**
 	 * Open the `surface`'s menu over a live text selection too, rather than leaving that right-click to
 	 * the browser. For a surface whose own menu carries Copy (a document canvas). Default `false`.
@@ -96,6 +99,35 @@ export interface ActionMenuProps {
 	onOpenChange?: (open: boolean) => void;
 	/** Extra class(es) merged onto every panel (root and flyouts). */
 	class?: string;
+}
+
+/** Props for {@link ActionMenu}. */
+export interface ActionMenuProps extends UseActionMenuOptions {
+	/**
+	 * Render-prop for the trigger — the same contract as `Popover`. Attach `api.ref` to a native element.
+	 * Omit it for a surface that has no kebab but still opens this menu on right-click.
+	 */
+	trigger?: (api: PopoverTriggerApi) => VNode;
+}
+
+/** What {@link useActionMenu} hands back. */
+export interface ActionMenuBinding<T extends HTMLElement = HTMLElement> {
+	/** Attach to the item, unless `surface` was given: a right-click on it opens the menu. */
+	surfaceRef: RefObject<T | null>;
+	/** Spread on the item's native kebab `<button>`: a click on it opens the same menu. */
+	triggerProps: {
+		ref: RefObject<HTMLButtonElement | null>;
+		type: "button";
+		"aria-label": string;
+		"aria-haspopup": "menu";
+		"aria-expanded": boolean;
+		"aria-controls": string | undefined;
+		onClick: () => void;
+	};
+	/** The trigger contract itself, for a control that is not a native button. */
+	api: PopoverTriggerApi;
+	/** The menu. Render it once, anywhere inside the item. */
+	menu: JSX.Element;
 }
 // #endregion
 
@@ -195,6 +227,10 @@ function ActionMenuFlyout(props: FlyoutProps): JSX.Element {
  * RTL), flip when there is no room and clamp into the viewport. Each flyout registers as owned by its
  * parent row, so presses inside any flyout are inside the menu and an outside press closes the tree.
  *
+ * An open menu closes on an outside press, when the scroller it hangs in moves, when the window loses
+ * focus and when the page changes under it (`useDismissOnLeave`). A `choice` row draws a tick while
+ * `checked`, and a `keepOpen` row runs with the menu left open.
+ *
  * Keyboard: Up/Down/Home/End rove (disabled rows included, so their reason is readable), typeahead
  * jumps, Right/Enter/Space open a submenu onto its first row, Left closes one level, Escape closes
  * one level and at the root returns focus to the trigger, Tab closes everything. Escape is taken
@@ -210,9 +246,10 @@ function ActionMenuFlyout(props: FlyoutProps): JSX.Element {
  *
  * Given a `surface` (the card or list item), the same rows open on right-click at the pointer, and on
  * the ContextMenu key or Shift+F10 under the focused element — one menu per entity, whichever way it
- * is asked for. The browser keeps the event in editable text, over a selection, on Shift+right-click
- * and when an inner surface already took it; a right-click inside the open menu never reaches the
- * browser's menu. Focus returns to whatever held it before the right-click.
+ * is asked for. A right-click this menu takes stops there, so no surface around it opens a second one.
+ * The browser keeps the event in editable text, over a selection, on Shift+right-click and when an
+ * inner surface already took it; a right-click inside the open menu never reaches the browser's menu.
+ * Focus returns to whatever held it before the right-click.
  *
  * @example
  * ```tsx
@@ -232,10 +269,41 @@ function ActionMenuFlyout(props: FlyoutProps): JSX.Element {
  * ```
  */
 export function ActionMenu(props: ActionMenuProps): JSX.Element {
+	const { api, menu } = useActionMenu(props);
+	return (
+		<>
+			{props.trigger?.(api)}
+			{menu}
+		</>
+	);
+}
+
+/**
+ * useActionMenu — {@link ActionMenu} without the render-prop: one model behind an item's kebab and its
+ * right-click, as a ref, a set of button props and the menu itself.
+ *
+ * The caller re-renders as the menu opens and as a submenu opens or closes. Where that is dear, a long
+ * list or a whole page, use the component, which keeps those renders to itself.
+ *
+ * @example
+ * ```tsx
+ * const { surfaceRef, triggerProps, menu } = useActionMenu<HTMLLIElement>({
+ *   model: folderRows(folder),
+ *   "aria-label": `Actions for ${folder.name}`,
+ * });
+ * return (
+ *   <li ref={surfaceRef}>
+ *     {folder.name}
+ *     <button {...triggerProps} class="row__kebab"><Icon name="kebab" size="sm" /></button>
+ *     {menu}
+ *   </li>
+ * );
+ * ```
+ */
+export function useActionMenu<T extends HTMLElement = HTMLElement>(
+	options: UseActionMenuOptions,
+): ActionMenuBinding<T> {
 	const {
-		model,
-		trigger,
-		surface,
 		surfaceExclude,
 		surfaceSelection = false,
 		placement = "bottom-end",
@@ -243,11 +311,16 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 		open,
 		onOpenChange,
 		class: className,
-	} = props;
-	const ariaLabel = props["aria-label"];
+	} = options;
+	const ariaLabel = options["aria-label"];
+	const surfaceRef = useRef<T>(null);
+	const surface: ContextSurfaceSource = options.surface ?? surfaceRef;
 
 	const ctrl = useControllable<boolean>(open, false, onOpenChange);
 	const isOpen = ctrl.signal.value;
+	const readModel = (): MenuItem[] =>
+		typeof options.model === "function" ? options.model() : options.model;
+	const model = isOpen ? readModel() : [];
 	const path = useSignal<MenuPath>([]);
 	const rootId = useId(undefined, "action-menu");
 	const triggerRef = useRef<HTMLElement>(null);
@@ -258,6 +331,7 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 	const point = useSignal<ContextPoint | null>(null);
 	const pointRef = useRef<HTMLSpanElement>(null);
 	const returnFocus = useRef<HTMLElement | null>(null);
+	const pressedOn = useRef<Element | null>(null);
 	const anchorRef = useMemo<RefObject<HTMLElement | null>>(
 		() => ({
 			get current() {
@@ -305,14 +379,14 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 		return triggerRef.current;
 	};
 
-	const closeAll = (restoreFocus: boolean) => {
+	const closeAll = (restoreFocus: boolean, preventScroll = false) => {
 		clearHover();
 		hover.current.row = null;
 		if (path.peek().length > 0) path.value = [];
 		const target = restoreFocus ? focusReturnTarget() : null;
 		if (ctrl.get()) ctrl.set(false);
 		point.value = null;
-		target?.focus();
+		target?.focus({ preventScroll });
 	};
 
 	const openFromTrigger = () => {
@@ -355,6 +429,14 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 		panelRef,
 		triggerRef,
 		closeOnEscape: false,
+	});
+
+	useDismissOnLeave({
+		open: isOpen,
+		origin: () => (point.peek() ? pressedOn.current : triggerRef.current),
+		// A blur with the document still focused is an iframe taking it, which must keep it.
+		onLeave: (reason) =>
+			closeAll(reason === "scroll" || (reason === "blur" && !document.hasFocus()), true),
 	});
 
 	const live = useRef({ isTop: stack.isTop, onEscape });
@@ -407,8 +489,8 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 		setTimeout(show, 0);
 	};
 
-	const surfaceLive = useRef({ openAt, model, surfaceExclude, surfaceSelection });
-	surfaceLive.current = { openAt, model, surfaceExclude, surfaceSelection };
+	const surfaceLive = useRef({ openAt, readModel, surfaceExclude, surfaceSelection });
+	surfaceLive.current = { openAt, readModel, surfaceExclude, surfaceSelection };
 	const boundSurface = useRef<{ el: HTMLElement; unbind: () => void } | null>(null);
 
 	useEffect(() => {
@@ -417,30 +499,31 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 		boundSurface.current?.unbind();
 		boundSurface.current = null;
 		if (!el) return;
+		const release = claimSurface(el);
 
 		let keyboardAt = Number.NEGATIVE_INFINITY;
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (isContextMenuKey(e.key, e.shiftKey)) keyboardAt = e.timeStamp;
 		};
 		const onContextMenu = (e: MouseEvent) => {
-			if (surfaceLive.current.model.length === 0) return;
 			const keyboard = e.timeStamp - keyboardAt < KEYBOARD_CONTEXT_WINDOW_MS;
 			const target = e.target instanceof Element ? e.target : null;
-			const exclude = surfaceLive.current.surfaceExclude;
-			const kept = exclude ? target?.closest(exclude) : null;
+			const pointer = keyboard ? null : { x: e.clientX, y: e.clientY };
 			const open = shouldOpenContextMenu({
-				excluded: !!kept && kept !== el && el.contains(kept),
+				excluded: isExcluded(surfaceLive.current.surfaceExclude, el, target, pointer),
 				handled: e.defaultPrevented,
 				keyboard,
 				shiftKey: e.shiftKey,
 				editable: !!target?.closest(EDITABLE),
 				selecting: !keyboard && !surfaceLive.current.surfaceSelection && selectingText(),
 			});
-			if (!open) return;
+			if (!open || surfaceLive.current.readModel().length === 0) return;
 			e.preventDefault();
+			e.stopPropagation();
 			keyboardAt = Number.NEGATIVE_INFINITY;
-			if (!keyboard) {
-				surfaceLive.current.openAt({ x: e.clientX, y: e.clientY });
+			pressedOn.current = target;
+			if (pointer) {
+				surfaceLive.current.openAt(pointer);
 				return;
 			}
 			const focused = document.activeElement;
@@ -454,6 +537,7 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 		boundSurface.current = {
 			el,
 			unbind: () => {
+				release();
 				el.removeEventListener("keydown", onKeyDown);
 				el.removeEventListener("contextmenu", onContextMenu);
 			},
@@ -476,7 +560,7 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 	};
 
 	const runCommand = (item: MenuItem, event: Event) => {
-		closeAll(true);
+		if (!item.keepOpen) closeAll(true);
 		activate(item, event);
 	};
 	// #endregion
@@ -706,9 +790,8 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 		);
 	};
 
-	return (
+	const menu = (
 		<>
-			{trigger?.(api)}
 			{isOpen && (
 				<BodyPortal>
 					{point.value && (
@@ -756,4 +839,19 @@ export function ActionMenu(props: ActionMenuProps): JSX.Element {
 			})}
 		</>
 	);
+
+	return {
+		surfaceRef,
+		triggerProps: {
+			ref: triggerRef as RefObject<HTMLButtonElement | null>,
+			type: "button",
+			"aria-label": ariaLabel,
+			"aria-haspopup": "menu",
+			"aria-expanded": isOpen,
+			"aria-controls": isOpen ? levelId(0) : undefined,
+			onClick: api.toggle,
+		},
+		api,
+		menu,
+	};
 }

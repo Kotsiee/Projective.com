@@ -1,31 +1,33 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import "../styles/calendar-chrome.css";
 import "../styles/availability-page.css";
 import { Icon } from "@projective/ui/icons";
 import {
 	ActionMenu,
-	LaneCollapseButton,
-	LaneFooter,
-	LaneFooterActions,
-	LaneIconButton,
-	LaneList,
+	type LaneCreateMenuItem,
 	LaneSection,
 	LaneSections,
+	type MenuItem,
+	MiddleLane,
 } from "@projective/ui/navigation";
-import type { MenuItem } from "@projective/ui/navigation";
 import type { PresetListResult } from "@projective/types/scheduling";
-import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
-import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
+import { laneCollapse } from "@web/features/shell/core/lane-collapse.tsx";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
-import { working } from "@features/catalogue/core/availability-store.ts";
+import { SCHEDULER_TEMPLATES } from "@features/catalogue/core/scheduler-engine.ts";
+import {
+	duplicateWorking,
+	newPreset,
+	working,
+} from "@features/catalogue/core/availability-store.ts";
 import { pageViewerOf } from "../core/availability-page.ts";
+import { withInvitationsFilter } from "../core/event-deep-link.ts";
+import { calendarSettings, calendarTabs } from "../components/CalendarLaneParts.tsx";
 import {
 	fallbackZone,
 	initialPresetOf,
-	NewTemplateMenu,
-	PresetList,
+	PresetLaneRows,
 	presetListOf,
 	presetRows,
 	TimeOffManager,
@@ -34,13 +36,14 @@ import { newTemplateItems } from "../components/AvailabilityMenus.tsx";
 
 /**
  * AvailabilityLane — the middle-nav lane on `/calendar?view=availability`: which template is open, and
- * the time off every template shares. Two sections of the shared lane accordion inside the lane's own
- * padded list — Templates (each a link to its own `?preset=` address, the open one on a solid
- * `--surface-2` step) and Time off (whole days, booked and removed here) — over the lane footer's
- * actions: Scheduling settings, where the zone and publishing live (Decision #378), and the one create
- * action, New template, which also copies the open one. A right-click anywhere in the lane opens the
- * same three duties as a menu: New template (its choices as a submenu), Book time off (which opens the
- * Time off section on its form) and Scheduling settings.
+ * the time off every template shares. The shared `MiddleLane` (Decisions #782, #785) under the same two
+ * tabs as the agenda's: Templates (each a link to its own `?preset=` address, the open one on a solid
+ * `--surface-2` step, and all the closed lane shows) and Time off (whole days, booked and removed here).
+ * The footer is New template, which also copies the open one; Invitations, which are answered on the
+ * agenda, so here it is the link to them; and Scheduling settings, where the zone and publishing live
+ * (Decision #378). A right-click anywhere in the lane opens the lane's duties as a menu: New template
+ * (its choices as a submenu), Book time off (which opens the Time off section on its form) and
+ * Scheduling settings.
  *
  * It fetches nothing: the body island seeds the shared store from the server's read and this lane
  * renders that, the server's read covering the first frame. Below 767px the shell removes the lane
@@ -56,23 +59,12 @@ export interface AvailabilityLaneProps {
 type SectionKey = "templates" | "timeoff";
 
 export default function AvailabilityLane(props: AvailabilityLaneProps): JSX.Element {
-	const collapsed = useSignal(false);
+	const creating = useSignal(false);
 	const open = useSignal<Record<SectionKey, boolean>>({ templates: true, timeoff: true });
 	const laneRef = useRef<HTMLDivElement>(null);
 	/** The lane's Time off form, opened by its own button or by the right-click menu. */
 	const bookingTimeOff = useSignal(false);
 
-	useEffect(() => {
-		const el = document.querySelector(".ui-splitter") as HTMLElement | null;
-		if (el) collapsed.value = el.dataset.mode === "collapsed";
-	}, []);
-
-	const setCollapsed = (next: boolean) => {
-		collapsed.value = next;
-		globalThis.dispatchEvent(
-			new CustomEvent(MIDDLE_LANE_TOGGLE_EVENT, { detail: { collapsed: next } }),
-		);
-	};
 	const toggle =
 		(key: SectionKey) => () => (open.value = { ...open.value, [key]: !open.value[key] });
 
@@ -81,6 +73,27 @@ export default function AvailabilityLane(props: AvailabilityLaneProps): JSX.Elem
 	const zone = fallbackZone(settings);
 	const activeId = working.value?.id ?? initialPresetOf(props.initial, props.presetSlug)?.id ??
 		null;
+	const templates = () => (
+		<PresetLaneRows
+			rows={presetRows(list)}
+			activeId={activeId}
+			zone={zone}
+		/>
+	);
+	const starts: LaneCreateMenuItem[] = SCHEDULER_TEMPLATES.map((t) => ({
+		key: t.key,
+		label: t.name,
+		icon: <Icon name="clock" />,
+		onSelect: () => newPreset(t, zone),
+	}));
+	if (working.value) {
+		starts.unshift({
+			key: "copy",
+			label: `Copy of ${working.value.name}`,
+			icon: <Icon name="copy" />,
+			onSelect: duplicateWorking,
+		});
+	}
 	const rows: MenuItem[] = [
 		{ key: "new", label: "New template", items: newTemplateItems(zone) },
 		{
@@ -98,64 +111,50 @@ export default function AvailabilityLane(props: AvailabilityLaneProps): JSX.Elem
 	];
 
 	return (
-		<div class="cal-lanewrap">
-			<div class="cal-rail">
-				<div class="cal-rail__bottom">
-					<LaneCollapseButton
-						collapsed
-						icon={<SidebarToggleIcon />}
-						tooltipPlacement="right"
-						onToggle={() => setCollapsed(false)}
-					/>
-				</div>
-			</div>
-
-			<div class="cal-lane" ref={laneRef}>
-				<LaneList label="Availability">
-					<LaneSections>
-						<LaneSection
-							id="av-templates"
-							icon={<Icon name="clock" />}
-							label="Templates"
-							open={open.value.templates}
-							onToggle={toggle("templates")}
-						>
-							<PresetList rows={presetRows(list)} activeId={activeId} zone={zone} />
-						</LaneSection>
-						<LaneSection
-							id="av-timeoff"
-							icon={<Icon name="sun" />}
-							label="Time off"
-							open={open.value.timeoff}
-							onToggle={toggle("timeoff")}
-						>
-							<TimeOffManager
-								settings={settings}
-								weekStartsOn={pageViewerOf(props.locale).weekStartsOn}
-								composing={bookingTimeOff}
-							/>
-						</LaneSection>
-					</LaneSections>
-				</LaneList>
-
-				<LaneFooter>
-					<LaneCollapseButton
-						collapsed={collapsed.value}
-						icon={<SidebarToggleIcon />}
-						onToggle={() => setCollapsed(!collapsed.value)}
-					/>
-					<LaneFooterActions>
-						<LaneIconButton
-							icon={<Icon name="settings" />}
-							label="Scheduling settings"
-							tooltipPlacement="top"
-							onClick={() => openSettings("scheduling")}
+		<div class="cal-lanewrap" ref={laneRef}>
+			<MiddleLane
+				label="Availability"
+				tabs={calendarTabs("availability")}
+				rail={templates()}
+				primary={{
+					label: "New template",
+					shortLabel: "New",
+					menu: { open: creating, items: starts, heading: "New template" },
+				}}
+				secondary={{
+					label: "Invitations",
+					icon: <Icon name="mail" />,
+					href: withInvitationsFilter("/calendar", "", true),
+				}}
+				settings={calendarSettings()}
+				collapse={laneCollapse()}
+			>
+				<LaneSections>
+					<LaneSection
+						id="av-templates"
+						icon={<Icon name="clock" />}
+						label="Templates"
+						open={open.value.templates}
+						onToggle={toggle("templates")}
+					>
+						{templates()}
+					</LaneSection>
+					<LaneSection
+						id="av-timeoff"
+						icon={<Icon name="sun" />}
+						label="Time off"
+						open={open.value.timeoff}
+						onToggle={toggle("timeoff")}
+					>
+						<TimeOffManager
+							settings={settings}
+							weekStartsOn={pageViewerOf(props.locale).weekStartsOn}
+							composing={bookingTimeOff}
 						/>
-						<NewTemplateMenu tone="lane" zone={zone} />
-					</LaneFooterActions>
-				</LaneFooter>
-				<ActionMenu model={rows} surface={laneRef} aria-label="Availability lane actions" />
-			</div>
+					</LaneSection>
+				</LaneSections>
+			</MiddleLane>
+			<ActionMenu model={rows} surface={laneRef} aria-label="Availability lane actions" />
 		</div>
 	);
 }

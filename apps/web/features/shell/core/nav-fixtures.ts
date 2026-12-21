@@ -5,8 +5,8 @@
  *
  * It no longer carries a recent-projects or an offerings list: those were fixture rows every viewer
  * saw on every signed-in page — two projects that do not exist, four listings that 404, and avatars
- * hot-linked from an image CDN. The sidebar's Projects and Catalogue entries carry no disclosure
- * until the viewer's own recent projects and listings have a read (`nav-model`).
+ * hot-linked from an image CDN. The rows under those entries are the viewer's own, read when a section
+ * opens (`nav-section-reads`).
  */
 
 // #region Types

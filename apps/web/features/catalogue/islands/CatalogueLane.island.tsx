@@ -2,34 +2,37 @@ import type { JSX } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/lane.css";
-import { Skeleton } from "@projective/ui/feedback";
-import { Icon, type IconName } from "@projective/ui/icons";
+import { Skeleton, Toast, useToast } from "@projective/ui/feedback";
+import { Icon } from "@projective/ui/icons";
 import {
-	LaneBar,
-	LaneCollapseButton,
-	LaneCreateMenu,
-	type LaneCreateMenuItem,
-	LaneEmpty,
-	LaneFooterSlots,
-	LaneHead,
-	LaneList,
+	CanvasContextMenu,
 	LaneSection,
 	LaneSections,
 	type LaneToggleOption,
 	LaneToggleRow,
+	MiddleLane,
 } from "@projective/ui/navigation";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.tsx";
-import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
-import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
+import { laneCollapse } from "@web/features/shell/core/lane-collapse.tsx";
 import { CookieKeys, readStored, SessionKeys, writeStored } from "@web/utils/storage-keys.ts";
-import { CatalogueRail } from "../components/CatalogueRail.tsx";
 import {
 	CatalogueFilterPopover,
 	HIGHLIGHT_FILTERS,
 	STATUS_FILTERS,
 } from "../components/CatalogueFilterPopover.tsx";
+import {
+	catalogueTabs,
+	ListingsEmpty,
+	ListingsFailure,
+	newListing,
+	sellerSettings,
+	serviceRequests,
+} from "../components/CatalogueLaneParts.tsx";
 import { ListingLaneRow } from "../components/ListingLaneRow.tsx";
 import { listingHref } from "../core/catalogue-model.ts";
+import { listingLinkMenu, listingMenu, listingsMenu } from "../core/listing-menu.ts";
+import { useListingActions } from "../hooks/useListingActions.tsx";
 import { CatalogueService } from "../core/CatalogueService.ts";
 import { reloadListings } from "../core/console-actions.ts";
 import {
@@ -52,6 +55,7 @@ import {
 	type LaneListingsRead,
 	laneReadOf,
 	OWN_SECTION,
+	resetFilterPatch,
 	serializeLaneMemory,
 	teamSection,
 	toggleHighlight,
@@ -60,24 +64,30 @@ import {
 } from "../core/lane-model.ts";
 import {
 	catalogueBase,
-	type CatalogueKind,
 	type ConsoleHighlight,
 	consoleHref,
 	type ConsoleUrlState,
 	type ListingStatus,
+	type ListingSummary,
 } from "../types/catalogue-types.ts";
 
 /**
- * CatalogueLane — the one `/catalogue` and `/catalogue/[id]` lane, on the `/projects` lane's
- * anatomy: a head of search, the shared Filter popover and an icon quick bar (Status ⟷
- * Highlights); a body of collapsible sections, Your listings first and then one per team the viewer
- * may sell for; a footer of the collapse toggle and New listing.
+ * CatalogueLane — the one `/catalogue` and `/catalogue/[id]` lane, on the shared `MiddleLane`
+ * (Decisions #782, #785). Its head is the console's four views as tabs, then the search beside the
+ * shared Filter popover, then an icon quick bar (Status ⟷ Highlights) that a compact or closed lane
+ * leaves to the popover. Its body is collapsible sections, Your listings first and then one per team
+ * the viewer may sell for; a closed lane lists the same listings as thumbnails. Its footer is New
+ * listing, the requests and orders waiting in `/projects`, and payout settings.
  *
- * The two routes differ only in where the filter lives. On `/catalogue` it IS the console's URL
- * state, so the lane, the canvas and a shared link agree, and Your listings is the console's own
+ * The two routes differ in where the filter lives, and in the tabs: on `/catalogue` they switch the
+ * canvas, beside an open listing they are links to it. On `/catalogue` the filter IS the console's
+ * URL state, so the lane, the canvas and a shared link agree, and Your listings is the console's own
  * read. On `/catalogue/[id]` the lane keeps it locally and reads `/api/catalogue/list` itself. Both
  * write the lane memory cookie (`lane-model.ts`), so the server paints the next page's lane with the
  * same filter, team choice and open sections; the list's scroll offset rides in session storage.
+ *
+ * A row's menu is the console's own (`listing-menu.ts`). A team's rows open and copy only: every
+ * listing write names its seat from the page's address, and this page is the reader's own catalogue.
  */
 
 // #region Props
@@ -113,7 +123,6 @@ interface TeamState {
 }
 // #endregion
 
-const RAIL_RECENT = 8;
 const SEARCH_DEBOUNCE_MS = 260;
 const MEMORY_MAX_AGE = 60 * 60 * 24 * 180;
 const SKELETON_ROWS = 3;
@@ -136,7 +145,6 @@ function writeLaneMemory(memory: CatalogueLaneMemory): void {
 
 export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 	const onConsole = props.mode === "console";
-	const collapsed = useSignal(false);
 	const menuOpen = useSignal(false);
 	const local = useSignal<ConsoleUrlState>(props.filter);
 	const draft = useSignal(props.filter.search);
@@ -152,12 +160,19 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 		),
 	);
 
-	const rootRef = useRef<HTMLDivElement>(null);
+	const bodyRef = useRef<HTMLDivElement>(null);
 	const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const lastBase = useRef(listQueryKey({ ...props.filter, search: "" }));
 	const ownKey = useRef(listQueryKey(props.filter));
 	const ownSeq = useRef(0);
+
+	const toast = useToast();
+	/** Mounted only when no other island has already put a stack up (they share one signal). */
+	const toastMounted = useSignal(false);
+	const actions = useListingActions(() => {
+		if (!onConsole) refresh(local.peek(), true);
+	});
 
 	const filter = useComputed<ConsoleUrlState>(() =>
 		onConsole ? (consoleReady.value ? consoleUrl.value : props.filter) : local.value
@@ -219,13 +234,17 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 	});
 	// #endregion
 
-	// #region Mount: console sync, lane density, scroll position
+	useSignalEffect(() => {
+		const said = actions.notice.value;
+		if (!said) return;
+		if (!document.querySelector(".ui-toast")) toastMounted.value = true;
+		toast.show({ severity: "info", summary: said, life: 4000 });
+	});
+
+	// #region Mount: console sync, scroll position
 	useEffect(() => {
 		if (onConsole) startConsoleSync();
-		const splitter = globalThis.document?.querySelector<HTMLElement>(".ui-splitter");
-		collapsed.value = splitter?.dataset.mode === "collapsed";
-
-		const list = rootRef.current?.querySelector<HTMLElement>(".ui-lane-list");
+		const list = bodyRef.current;
 		if (!list) return;
 		const restore = () => {
 			const saved = Number(readStored("session", SessionKeys.CATALOGUE_LANE_SCROLL));
@@ -240,6 +259,8 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 			if (frame) return;
 			frame = requestAnimationFrame(() => {
 				frame = 0;
+				// The closed lane's column of thumbnails is another list; its place is not the reader's.
+				if (list.closest('[data-lane-state="rail"]')) return;
 				writeStored(
 					"session",
 					SessionKeys.CATALOGUE_LANE_SCROLL,
@@ -278,11 +299,16 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 			: [...open.peek(), key];
 	}
 
-	function onCollapse(next: boolean): void {
-		collapsed.value = next;
-		globalThis.dispatchEvent(
-			new CustomEvent(MIDDLE_LANE_TOGGLE_EVENT, { detail: { collapsed: next } }),
-		);
+	/** Back to every listing: the filters, the type and the search; the sort goes with them. */
+	function clearNarrowing(): void {
+		setFilter({ ...resetFilterPatch(), type: "all", search: "" });
+		if (onConsole) searchDraft.value = "";
+		else draft.value = "";
+	}
+
+	function retryOwn(): void {
+		if (onConsole) void reloadListings();
+		else refresh(filter.peek(), true);
 	}
 	// #endregion
 
@@ -292,48 +318,65 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 	const busy = onConsole ? listingsBusy.value : ownBusy.value;
 	const shownTeams = visibleTeams(props.teams, chosen.value);
 	const narrowed = activeFilterCount(state) > 0 || state.search !== "" || state.type !== "all";
-	const recent = own.ok ? own.items.slice(0, RAIL_RECENT) : [];
+	const ownItems = own.ok ? own.items : [];
+	/** Your listings are all there is to say something about, so the lane says it once, centred. */
+	const alone = shownTeams.length === 0 && ownItems.length === 0;
+	const standIn = () =>
+		!alone
+			? null
+			: own.ok
+			? <ListingsEmpty narrowed={narrowed} onClear={clearNarrowing} />
+			: <ListingsFailure message={own.message} onRetry={retryOwn} />;
+	const ownRow = (l: ListingSummary) => (
+		<ListingLaneRow
+			key={l.id}
+			listing={l}
+			href={listingHref(l.id)}
+			active={l.id === props.activeId}
+			menu={() => listingMenu(l, actions.menu, listingHref(l.id))}
+		/>
+	);
+	const teamRow = (handle: string) => (l: ListingSummary) => (
+		<ListingLaneRow
+			key={l.id}
+			listing={l}
+			href={listingHref(l.id, handle)}
+			active={false}
+			menu={() => listingLinkMenu(listingHref(l.id, handle), actions.menu.copied)}
+		/>
+	);
 
 	return (
-		<div class="cat-lane" ref={rootRef}>
-			<CatalogueRail
-				recent={recent}
-				activeId={props.activeId}
-				newHref={onConsole ? undefined : consoleHref({ createOpen: true })}
-				onNew={onConsole ? () => openCreate() : undefined}
-				onExpand={() => onCollapse(false)}
-			/>
-
-			<div class="cat-lane__full">
-				<LaneHead>
-					<LaneBar>
-						<LaneSearchField
-							value={onConsole
-								? (consoleReady.value ? searchDraft.value : state.search)
-								: draft.value}
-							placeholder="Search listings"
-							label="Search listings"
-							icon={<Icon name="search" />}
-							onInput={onSearch}
-						/>
-						<CatalogueFilterPopover
-							state={state}
-							onChange={setFilter}
-							teams={{
-								options: props.teams.map((t) => ({ id: t.handle, label: t.name })),
-								selected: chosen.value,
-								onChange: (handles) => (chosen.value = handles),
-							}}
-						/>
-						{/* The lane's one create, in its head (Decision #775): the footer keeps utilities only. */}
-						<LaneCreateMenu
-							open={menuOpen}
-							label="New listing"
-							icon={<Icon name="plus" />}
-							items={newListingItems(onConsole)}
-							presentation="icon"
-						/>
-					</LaneBar>
+		<div class="cat-lane">
+			<MiddleLane
+				label="Catalogue"
+				tabs={catalogueTabs(
+					state.view,
+					onConsole ? (view) => setConsoleUrl({ view }) : undefined,
+				)}
+				search={
+					<LaneSearchField
+						value={onConsole
+							? (consoleReady.value ? searchDraft.value : state.search)
+							: draft.value}
+						placeholder="Search listings"
+						label="Search listings"
+						icon={<Icon name="search" />}
+						onInput={onSearch}
+					/>
+				}
+				tools={
+					<CatalogueFilterPopover
+						state={state}
+						onChange={setFilter}
+						teams={{
+							options: props.teams.map((t) => ({ id: t.handle, label: t.name })),
+							selected: chosen.value,
+							onChange: (handles) => (chosen.value = handles),
+						}}
+					/>
+				}
+				filters={
 					<LaneToggleRow
 						label="Status"
 						options={STATUS_TOGGLES}
@@ -346,9 +389,24 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 							onToggle: (h) => setFilter({ highlights: toggleHighlight(state.highlights, h) }),
 						}}
 					/>
-				</LaneHead>
-
-				<LaneList label="Listings" busy={busy}>
+				}
+				busy={busy}
+				bodyProps={{ ref: bodyRef }}
+				rail={standIn() ?? (
+					<>
+						{ownItems.map(ownRow)}
+						{shownTeams.filter((t) => open.value.includes(teamSection(t.handle))).flatMap((t) => {
+							const read = teamStates.value[t.handle]?.read;
+							return read?.ok ? read.items.map(teamRow(t.handle)) : [];
+						})}
+					</>
+				)}
+				primary={newListing(menuOpen)}
+				secondary={serviceRequests()}
+				settings={sellerSettings()}
+				collapse={laneCollapse()}
+			>
+				{standIn() ?? (
 					<LaneSections>
 						<LaneSection
 							id="cat-lane-own"
@@ -362,17 +420,15 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 						>
 							<SectionRows
 								read={own}
-								activeId={props.activeId}
-								hrefOf={(id) => listingHref(id)}
+								row={ownRow}
 								viewAllHref={consoleHref(state)}
 								narrowed={narrowed}
-								onRetry={() => (onConsole ? void reloadListings() : refresh(state, true))}
+								onRetry={retryOwn}
 							/>
 						</LaneSection>
 
 						{shownTeams.map((team) => {
 							const key = teamSection(team.handle);
-							const entry = teamStates.value[team.handle];
 							return (
 								<LaneSection
 									key={team.handle}
@@ -385,9 +441,8 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 									onToggle={() => toggleSection(key)}
 								>
 									<SectionRows
-										read={entry?.read ?? null}
-										activeId={null}
-										hrefOf={(id) => listingHref(id, team.handle)}
+										read={teamStates.value[team.handle]?.read ?? null}
+										row={teamRow(team.handle)}
 										viewAllHref={consoleHref({ ...state, team: team.handle })}
 										narrowed={narrowed}
 										onRetry={() => void loadTeam(team.handle, state, listQueryKey(state))}
@@ -396,18 +451,22 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 							);
 						})}
 					</LaneSections>
-				</LaneList>
+				)}
+			</MiddleLane>
 
-				<LaneFooterSlots
-					collapse={
-						<LaneCollapseButton
-							collapsed={collapsed.value}
-							icon={<SidebarToggleIcon />}
-							onToggle={() => onCollapse(!collapsed.value)}
-						/>
-					}
-				/>
-			</div>
+			<CanvasContextMenu
+				surface="lane"
+				aria-label="Listings lane actions"
+				model={() =>
+					listingsMenu({
+						state: filter.value,
+						set: setFilter,
+						create: () => openCreate(),
+						lane: laneToggleRows(),
+					})}
+			/>
+			{actions.dialog}
+			{toastMounted.value && <Toast position="bottom-center" />}
 		</div>
 	);
 }
@@ -416,8 +475,7 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 interface SectionRowsProps {
 	/** `null` while the first read is in flight. */
 	read: LaneListingsRead | null;
-	activeId: string | null;
-	hrefOf: (id: string) => string;
+	row: (listing: ListingSummary) => JSX.Element;
 	viewAllHref: string;
 	narrowed: boolean;
 	onRetry: () => void;
@@ -446,23 +504,11 @@ function SectionRows(props: SectionRowsProps): JSX.Element {
 		);
 	}
 	if (read.items.length === 0) {
-		return (
-			<LaneEmpty
-				title={props.narrowed ? "No listings match" : "No listings yet"}
-				note={props.narrowed ? "Try clearing a filter." : undefined}
-			/>
-		);
+		return <p class="cat-lane__none">{props.narrowed ? "No listings match" : "No listings yet"}</p>;
 	}
 	return (
 		<>
-			{read.items.map((l) => (
-				<ListingLaneRow
-					key={l.id}
-					listing={l}
-					href={props.hrefOf(l.id)}
-					active={l.id === props.activeId}
-				/>
-			))}
+			{read.items.map(props.row)}
 			{read.total > read.items.length && (
 				<a class="cat-lane__more" href={props.viewAllHref}>
 					View all {read.total.toLocaleString("en-US")} listings
@@ -470,23 +516,5 @@ function SectionRows(props: SectionRowsProps): JSX.Element {
 			)}
 		</>
 	);
-}
-// #endregion
-
-// #region Quick create
-const CREATE_KINDS: readonly { kind: CatalogueKind; label: string; icon: IconName }[] = [
-	{ kind: "product", label: "New product", icon: "box" },
-	{ kind: "service", label: "New service", icon: "service" },
-];
-
-function newListingItems(onConsole: boolean): LaneCreateMenuItem[] {
-	return CREATE_KINDS.map(({ kind, label, icon }) => ({
-		key: kind,
-		label,
-		icon: <Icon name={icon} size="md" />,
-		...(onConsole
-			? { onSelect: () => openCreate(kind) }
-			: { href: consoleHref({ createOpen: true, createKind: kind }) }),
-	}));
 }
 // #endregion

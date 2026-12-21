@@ -113,8 +113,13 @@ export function stageTriggerToDb(
 // #endregion
 
 // #region Delivery offers
+const TURNAROUND_OUT_OF_RANGE = "Enter a delivery time from 1 to 90 days.";
+
 /** One scope line on a One-Off ("Two rounds of logo concepts"). */
-export const ScopeItem = z.string().trim().min(1).max(140);
+export const ScopeItem = z.string().trim().min(1, "Write what this scope line includes.").max(
+	140,
+	"Keep each scope line to 140 characters or fewer.",
+);
 
 /**
  * A One-Off's offer: its milestones, turnaround and scope. A Direct Deliverable uses the same form
@@ -124,8 +129,9 @@ export const OneOffOfferSchema = z.object({
 	archetype: z.literal("one_off"),
 	milestones: z.array(MilestoneSchema).max(STAGES_MAX),
 	/** Delivery time in days; `null` until the seller sets it. */
-	turnaroundDays: z.number().int().min(1).max(90).nullable(),
-	scope: z.array(ScopeItem).max(24),
+	turnaroundDays: z.number().int().min(1, TURNAROUND_OUT_OF_RANGE).max(90, TURNAROUND_OUT_OF_RANGE)
+		.nullable(),
+	scope: z.array(ScopeItem).max(24, "List up to 24 scope lines."),
 	teamRoles: z.array(TeamRoleSchema).max(STAGES_MAX),
 });
 export type OneOffOffer = z.infer<typeof OneOffOfferSchema>;
@@ -147,8 +153,13 @@ export type PipelineOffer = z.infer<typeof PipelineOfferSchema>;
 /** The session lengths offered as one-tap presets, in minutes. */
 export const SESSION_DURATIONS = [15, 30, 45, 60, 90] as const;
 
+const SESSION_LENGTH_OUT_OF_RANGE = "Enter a session length from 5 to 600 minutes.";
+
 /** A session length in minutes: a preset, or a custom length of 5–600. */
-export const SessionMinutes = z.number().int().min(5).max(600);
+export const SessionMinutes = z.number().int().min(5, SESSION_LENGTH_OUT_OF_RANGE).max(
+	600,
+	SESSION_LENGTH_OUT_OF_RANGE,
+);
 
 /**
  * How a session listing is priced (`service_blueprints.pricing_unit`, SC10): each sitting at the
@@ -162,12 +173,18 @@ const LENGTHS_PRICED_PER_HOUR = {
 	path: ["pricingUnit"],
 };
 
+const SESSION_COUNT_OUT_OF_RANGE = `Enter between 1 and ${SESSION_PLAN_MAX} sessions.`;
+const COHORT_SEATS_OUT_OF_RANGE = "Enter between 1 and 500 seats.";
+
 const sessionFields = {
 	minutes: SessionMinutes,
 	/** Per session, or per hour (SC10). Absent reads as per session, the price every listing had before. */
 	pricingUnit: SessionPricingUnit.optional(),
 	/** Sittings in one booking. */
-	count: z.number().int().min(1).max(SESSION_PLAN_MAX),
+	count: z.number().int().min(1, SESSION_COUNT_OUT_OF_RANGE).max(
+		SESSION_PLAN_MAX,
+		SESSION_COUNT_OUT_OF_RANGE,
+	),
 	/** The room provider; `null` uses the seller's connected default. */
 	meetingProvider: MeetingProvider.nullable(),
 	/** What each sitting covers, by position (`session_plan`). At most {@link count} entries are read. */
@@ -192,7 +209,10 @@ export type SessionOffer = z.infer<typeof SessionOfferSchema>;
 export const CohortListingOfferSchema = z.object({
 	archetype: z.literal("cohort"),
 	...sessionFields,
-	maxSeatsPerCohort: z.number().int().min(1).max(500),
+	maxSeatsPerCohort: z.number().int().min(1, COHORT_SEATS_OUT_OF_RANGE).max(
+		500,
+		COHORT_SEATS_OUT_OF_RANGE,
+	),
 	continuousEnrollment: z.boolean(),
 }).refine(lengthsArePricedPerHour, LENGTHS_PRICED_PER_HOUR);
 export type CohortListingOffer = z.infer<typeof CohortListingOfferSchema>;

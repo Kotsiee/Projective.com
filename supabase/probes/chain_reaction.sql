@@ -64,8 +64,11 @@ UPDATE projects.tickets
 SELECT pg_temp.check((SELECT chain_reaction FROM projects.project_stages WHERE id = :'next_stage'),
     'fixture: chain_reaction defaults on');
 -- Its own price, inside the seeded wallet: the ticket's price prices nothing (Decision #598).
+-- The next stage is open here: this probe is the hold as a ticket arrives. A seeded later stage waits for
+-- the one before it (Seed.md, `waitsFor`), and a waiting stage holds nothing until it opens, which is
+-- stage_dependency_engine.sql's.
 UPDATE projects.project_stages
-   SET unit_price_cents = 10000
+   SET unit_price_cents = 10000, opened_at = now()
  WHERE id = :'next_stage';
 -- The work carries on with the same freelancer only where they could claim it (Decision #593, PM §0.5
 -- #9): seat the payee on the next stage, as a hire would, unless they already hold a seat there.

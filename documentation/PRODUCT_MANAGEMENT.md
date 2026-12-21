@@ -204,7 +204,9 @@ with one truth table run through both (`supabase/probes/stage_display_status.sql
 ruling P5 (e)). The server reads it with `projects.get_stage_display_statuses`, and every surface that
 shows a stage's status shows it: the board's stage columns and inspector, the lane, the channel
 details, the timeline, the overview's and the feed's progress, the submissions tree and the showcase.
-The stored `project_stages.status` is never shown.
+The stored `project_stages.status` is never shown. The public project page and its Preview use three
+words of their own: **Completed** once the stage is settled, **In progress** once the first ticket on it
+has entered work (`started_at`), and **Upcoming** until then, staffed or funded or not (Decision #777).
 
 ### 3.5 Domain lifecycles are NOT build-tracker states (finance, verification, scheduling, comms & assets)
 

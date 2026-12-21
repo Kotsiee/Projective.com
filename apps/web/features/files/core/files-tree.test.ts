@@ -3,12 +3,14 @@ import type { AssetTreeNode } from "../types/file-types.ts";
 import {
 	DRIVES_KEY,
 	filterRows,
+	flatRows,
 	laneTree,
 	lazyPrefixes,
 	LIBRARY_KEY,
 	openChain,
+	parentFolderId,
 	PROJECTS_KEY,
-	rowActionsOf,
+	PURCHASES_KEY,
 	selectedRow,
 } from "./files-tree.ts";
 import { test } from "@projective/testing";
@@ -53,13 +55,42 @@ const TREE: AssetTreeNode[] = [
 	node({ segment: CONNECTION, nodeKind: "drive", label: "Google", readOnly: true }),
 ];
 
-test("the three roots hold their own populations, whatever exists", () => {
-	const [library, projects, drives] = laneTree(TREE, {});
-	assertEquals([library.key, projects.key, drives.key], [LIBRARY_KEY, PROJECTS_KEY, DRIVES_KEY]);
+test("the roots hold their own populations, whatever exists, and Purchases holds none", () => {
+	const [library, projects, drives, purchases] = laneTree(TREE, {});
+	assertEquals([library.key, projects.key, drives.key, purchases.key], [
+		LIBRARY_KEY,
+		PROJECTS_KEY,
+		DRIVES_KEY,
+		PURCHASES_KEY,
+	]);
 	assertEquals(library.children.map((row) => row.label), ["Brand"]);
 	assertEquals(projects.children.map((row) => row.label), ["Rebrand"]);
 	assertEquals(drives.children.map((row) => row.path), [["drives", CONNECTION]]);
-	assertEquals(laneTree([], {}).map((row) => row.children.length), [0, 0, 0]);
+	assertEquals(laneTree([], {}).map((row) => row.children.length), [0, 0, 0, 0]);
+});
+
+test("a flat lane lists every place once, without the headings that open nothing", () => {
+	const rows = laneTree(TREE, {});
+	const flat = flatRows(rows);
+	assertEquals(flat.some(({ row }) => row.key === PROJECTS_KEY || row.key === DRIVES_KEY), false);
+	assertEquals(new Set(flat.map(({ row }) => row.key)).size, flat.length);
+	assertEquals(flat[0].row.key, LIBRARY_KEY);
+	assertEquals(flat.at(-1)?.row.key, PURCHASES_KEY);
+
+	const nested = flat.find(({ row }) => row.label === "Logos");
+	assertEquals(nested?.parent, "Brand");
+	assertEquals(flat.find(({ row }) => row.label === "Brand")?.parent, null);
+});
+
+test("a closed lane keeps the top level of each root", () => {
+	const top = flatRows(laneTree(TREE, {}), "top");
+	assertEquals(top.map(({ row }) => row.label), [
+		"Library",
+		"Brand",
+		"Rebrand",
+		"Google",
+		"Purchases",
+	]);
 });
 
 test("a mounted row is lazy until its children arrive, and an empty answer ends that", () => {
@@ -115,17 +146,9 @@ test("a filter keeps every ancestor of a match", () => {
 	assertEquals(rows[0].children[0].children.map((row) => row.label), ["Logos"]);
 });
 
-test("each row offers what the brief lists, and a read-only one offers nothing", () => {
-	const [library, projects, drives] = laneTree(TREE, {});
-	assertEquals(rowActionsOf(library), ["new-folder"]);
-	assertEquals(rowActionsOf(library.children[0]), ["new-folder", "folder-color", "delete-folder"]);
-	assertEquals(rowActionsOf(projects), []);
-	assertEquals(rowActionsOf(projects.children[0]), []);
-	assertEquals(rowActionsOf(drives), ["connect-drive"]);
-	assertEquals(rowActionsOf(drives.children[0]), ["connect-drive", "disconnect-drive"]);
-});
-
-test("an archived library's rows take no writes", () => {
-	const sealed = TREE.map((n) => n.nodeKind === "root" ? { ...n, readOnly: true } : n);
-	assertEquals(rowActionsOf(laneTree(sealed, {})[0]), []);
+test("a folder knows the folder it sits in, and the library's own folders sit at its root", () => {
+	const rows = laneTree(TREE, {});
+	const brand = rows[0].children[0];
+	assertEquals(parentFolderId(rows, brand), null);
+	assertEquals(parentFolderId(rows, brand.children[0]), brand.folderId);
 });

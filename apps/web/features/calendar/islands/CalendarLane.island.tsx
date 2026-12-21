@@ -1,27 +1,28 @@
-import type { ComponentChildren, JSX, RefObject, TargetedMouseEvent } from "preact";
+import type { JSX, RefObject, TargetedMouseEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/calendar-chrome.css";
-import { scrollBehaviorFor } from "@projective/ui/calendar";
-import {
-	LaneCollapseButton,
-	LaneCreateButton,
-	LaneEmpty,
-	LaneFooter,
-	LaneFooterActions,
-	LaneHead,
-	LaneIconButton,
-	LaneList,
-} from "@projective/ui/navigation";
+import { calendarTime, scrollBehaviorFor } from "@projective/ui/calendar";
+import { LaneEmpty, LaneList, LaneRow, MiddleLane } from "@projective/ui/navigation";
 import { DndContext, type DragEndEvent, DragOverlay, useDraggable } from "@projective/ui/dnd";
-import { Tooltip } from "@projective/ui/feedback";
+import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
-import type { CalendarEvent, Routine, SchedulePage } from "@projective/types/scheduling";
-import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
-import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
-import { openSettings } from "@features/settings/core/settings-bridge.ts";
-import { AgendaFilters } from "../components/AgendaFilters.tsx";
+import { styleVars } from "@ui/core/style.ts";
+import {
+	type CalendarEvent,
+	entryClassOf,
+	type Routine,
+	type SchedulePage,
+} from "@projective/types/scheduling";
+import { laneCollapse } from "@web/features/shell/core/lane-collapse.tsx";
+import {
+	AgendaClassRow,
+	AgendaFilterMenu,
+	AgendaSearch,
+	CLASS_ICON,
+} from "../components/AgendaFilters.tsx";
 import { AgendaRow, type AgendaRowProps, agendaRowTitle } from "../components/AgendaRow.tsx";
+import { calendarSettings, calendarTabs } from "../components/CalendarLaneParts.tsx";
 import { EntryActionMenu } from "../components/EntryActionMenu.tsx";
 import { RoutineEntriesDialog } from "../components/RoutineEntriesDialog.tsx";
 import {
@@ -31,10 +32,8 @@ import {
 	RoutineSection,
 	routineTarget,
 } from "../components/RoutineSection.tsx";
-import { calendarModeHref } from "../core/availability-view.ts";
 import {
 	activeFilterCount,
-	calendarFocus,
 	calendarPage,
 	calendarQuery,
 	eventsSectionOpen,
@@ -50,9 +49,12 @@ import {
 	requestNewRoutine,
 	requestOrganise,
 	requestRoutineEntries,
+	resetFilters,
 	routinesOn,
 	routinesSectionOpen,
 	selectedEventId,
+	selectEvent,
+	setInvitationsOnly,
 	visibleEvents,
 } from "../core/calendar-state.ts";
 import type { CalendarAddress } from "../core/calendar-address.ts";
@@ -60,6 +62,8 @@ import { useCalendarAddress } from "../hooks/useCalendarAddress.ts";
 import { useLaneEdgeScroll } from "../hooks/useLaneEdgeScroll.ts";
 import { repeatSentence } from "../core/event-recurrence.ts";
 import { listRows } from "../core/event-series.ts";
+import { timesLabel } from "../core/event-view.ts";
+import { entryMark } from "../core/grid-marks.ts";
 import { entryOrganisable } from "../core/routine-actions.ts";
 import { groupByRoutine, joinRoutine, leaveRoutine } from "../core/routine-view.ts";
 import { authoringFor, laneRows } from "../core/calendar-authoring.ts";
@@ -67,14 +71,16 @@ import { authoringFor, laneRows } from "../core/calendar-authoring.ts";
 /** What the lane authors: the agenda's own entries, as the grid beside it does (C7 (a)). */
 const AUTHORING = authoringFor("personal");
 
+/** How many of the next entries the closed lane stands for; more would only be a longer strip of glyphs. */
+const RAIL_ENTRIES = 12;
+
 /**
  * CalendarLane — the middle-nav lane for `/calendar`: what is coming, and when am I available.
  *
- * Built from the shared `@projective/ui/navigation` lane chrome, so it reads as the same control set
- * as the `/projects` feed, the `/messages` inbox and the `/wallet` rail rather than a fourth
- * lookalike. Both presentations — the expanded stack and the collapsed icon rail — are always in the
- * DOM and CSS reveals exactly one, keyed off the splitter's `data-mode`. A client width observer
- * would paint the wrong one for a frame on every load.
+ * Built on the shared `MiddleLane` (Decisions #782, #785), so its four width states, its header order
+ * and its footer are every lane's. Its own part is the body: the two sections below, a row that folds
+ * to its title when compact, and, closed, the next {@link RAIL_ENTRIES} entries as glyphs in their own
+ * colours.
  *
  * The month navigator is not here: it is the middle-nav PANEL's (`CalendarPanel`), opened from the
  * header band, so the lane's height goes to the list it exists for.
@@ -83,13 +89,13 @@ const AUTHORING = authoringFor("personal");
  * lane renders whatever is in there, so the upcoming list and the grid can never be built from two
  * different responses.
  *
- * **When I am available is its own page** (`/calendar?view=availability`, Decision #376), reached
- * from the header band's Agenda ⇄ Availability switch and the rail's clock, so this lane is the
- * agenda's alone and its list gets the whole height.
+ * **When I am available is its own page** (`/calendar?view=availability`, Decision #376), the second
+ * tab at the head of the lane, so this list is the agenda's alone and gets the whole height.
  *
  * **One scroller, two sections** (Decision #442). Routines and Events are both folding
- * `LaneSection`s inside `.cal-lane__scroll`, the lane's only scroll container, between the pinned
- * head (search, filter) and the pinned footer: one scrollbar, and the two scroll together. The list
+ * `LaneSection`s inside the lane's body, its only scroll container, between the pinned header and
+ * footer: one scrollbar, and the two scroll together. With nothing to list at all, one centred empty
+ * state takes the place of both. The list
  * is every entry the filters leave, in order and with a series listed once ({@link listRows}),
  * rather than a window that followed the grid's focus — a list that re-anchored whenever the grid
  * scrolled was the grid scrolling it by proxy. The two views meet only on a pick: a row moves the
@@ -107,17 +113,13 @@ const AUTHORING = authoringFor("personal");
  * entry has on the grid, colour and routine included, and anywhere else the lane's own rows — New
  * event · New reminder · New routine · Add entries to a routine ({@link RoutineEntriesDialog}).
  *
- * **Filter sits beside the search**, the `/projects` anatomy: the shared {@link LaneFilterPopover} over
- * {@link CalendarFilterFacets}, narrowing the grid and this list together.
+ * **Filter sits beside the search**, the `/projects` anatomy, with the Event type row under them, both
+ * narrowing the grid and this list together.
  *
- * **Invitations sits under the search**, with the count of what is waiting on the reader, and narrows
- * the grid and this list together (`?filter=invitations`). It is drawn only while there is something
- * to narrow to, or the narrowing is on and has to be turned off.
- *
- * **New event is the lane footer's one create action**, beside a ghost Scheduling settings gear — the
- * anatomy of every lane footer (`/messages`, `/projects`; Decision #378). The footer band carries it
- * only below 767px, where the shell removes this lane, so it moves rather than doubles (Decisions
- * #60/#63). The view switch stays the footer band's.
+ * **The footer** is New event, Invitations and Scheduling settings. Invitations carries the count of
+ * what is waiting on the reader and is a toggle: on, it narrows the grid and this list to them
+ * (`?filter=invitations`). The footer band carries New event only below 767px, where the shell removes
+ * this lane, so it moves rather than doubles (Decisions #60/#63, #378).
  */
 export interface CalendarLaneProps {
 	/** The SSR page, so the lane paints its first frame with the same data the grid has. */
@@ -130,7 +132,6 @@ export interface CalendarLaneProps {
 
 export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 	useCalendarAddress(props.address, props.initial?.timezone ?? null);
-	const collapsed = useSignal(false);
 	const laneRef = useRef<HTMLDivElement>(null);
 	/** The lane's one scroller, holding both sections. */
 	const scrollRef = useRef<HTMLDivElement>(null);
@@ -145,19 +146,9 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 	});
 
 	useEffect(() => {
-		// The splitter owns the width; the lane mirrors its state only so the toggle glyph is right.
-		const el = document.querySelector(".ui-splitter") as HTMLElement | null;
-		if (el) collapsed.value = el.dataset.mode === "collapsed";
 		if (props.invitations) invitationsOnly.value = true;
 		settled.value = true;
 	}, []);
-
-	const setCollapsed = (next: boolean) => {
-		collapsed.value = next;
-		globalThis.dispatchEvent(
-			new CustomEvent(MIDDLE_LANE_TOGGLE_EVENT, { detail: { collapsed: next } }),
-		);
-	};
 
 	// The body's published page wins the moment it exists; the SSR prop covers the first frame.
 	const page = calendarPage.value ?? props.initial;
@@ -177,15 +168,18 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 	const { groups, loose } = groupByRoutine(listed, routines);
 
 	/**
-	 * Bring one row to the middle of the lane's scroller — its own scroll, never the page's. Measured
-	 * from the two boxes rather than `offsetTop`, which counts from whichever ancestor is positioned.
+	 * Bring one row to the middle of the lane's scroller — its own scroll, never the page's. A row in
+	 * full view stays where it is, so a short list opens at its top. Measured from the two boxes rather
+	 * than `offsetTop`, which counts from whichever ancestor is positioned.
 	 */
 	function centreRow(id: string, behavior: ScrollBehavior): void {
 		const scroller = scrollRef.current;
-		const row = scroller?.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(id)}"]`);
+		// The full row, not the glyph the closed lane shows for the same entry.
+		const row = scroller?.querySelector<HTMLElement>(`.cal-up[data-event-id="${CSS.escape(id)}"]`);
 		if (!scroller || !row) return;
-		const at = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top +
-			scroller.scrollTop;
+		const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+		if (top >= 0 && top + row.offsetHeight <= scroller.clientHeight) return;
+		const at = top + scroller.scrollTop;
 		scroller.scrollTo({ top: at - (scroller.clientHeight - row.offsetHeight) / 2, behavior });
 	}
 
@@ -214,7 +208,9 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 		const el = e.target instanceof Element ? e.target : null;
 		const id = el?.closest<HTMLElement>("[data-event-id]")?.dataset.eventId;
 		const event = id ? all.find((x) => x.id === id) ?? null : null;
-		const rid = event ? undefined : el?.closest<HTMLElement>("[data-routine-id]")?.dataset.routineId;
+		const rid = event
+			? undefined
+			: el?.closest<HTMLElement>("[data-routine-id]")?.dataset.routineId;
 		pointed.value = { event, routine: rid ? routines.find((r) => r.id === rid) ?? null : null };
 	}
 
@@ -231,6 +227,12 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 
 	const narrowed = activeFilterCount(props.address) > 0 || calendarQuery.value.trim() !== "" ||
 		invitesOn;
+	const next = listed.filter((e) => e.end > now).slice(0, RAIL_ENTRIES);
+	/** Nothing for either section to hold, so the lane says so once, in the middle. */
+	const bare = listed.length === 0 && (narrowed || routines.length === 0);
+	const emptyState = (inList = false) => (
+		<EventsEmpty invitations={invitesOn} narrowed={narrowed} inList={inList} />
+	);
 
 	const laneMenu = laneRows(pointed.value.routine, routines, {
 		create: requestCreateEntry,
@@ -251,6 +253,7 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 			flashing={e.id === flashing}
 			all={all}
 			leaving={leaving.includes(e.id)}
+			folds
 		/>
 	);
 
@@ -274,152 +277,124 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 	}, [flashing]);
 
 	return (
-		<div class="cal-lanewrap">
-			{/* Collapsed presentation — revealed by CSS at the rail density. */}
-			<div class="cal-rail">
-				<div class="cal-rail__items" role="list">
-					<Tooltip content="Today" placement="right" density="compact">
-						<button
-							type="button"
-							class="cal-rail__item"
-							aria-label="Go to today"
-							onClick={() => (calendarFocus.value = Date.now())}
-						>
-							<Icon name="calendar" />
-						</button>
-					</Tooltip>
-					<Tooltip content="Availability" placement="right" density="compact">
-						<a
-							class="cal-rail__item"
-							href={calendarModeHref("availability")}
-							aria-label="Availability"
-						>
-							<Icon name="clock" />
-						</a>
-					</Tooltip>
-				</div>
-
-				<div class="cal-rail__bottom">
-					<Tooltip content="New event" placement="right" density="compact">
-						<button
-							type="button"
-							class="cal-rail__item cal-rail__item--accent"
-							aria-label="New event"
-							onClick={requestCreate}
-						>
-							<Icon name="plus" />
-						</button>
-					</Tooltip>
-					<LaneCollapseButton
-						collapsed
-						icon={<SidebarToggleIcon />}
-						tooltipPlacement="right"
-						onToggle={() => setCollapsed(false)}
-					/>
-				</div>
-			</div>
-
-			{/* Expanded presentation. */}
-			<div class="cal-lane" ref={laneRef} onContextMenuCapture={aim}>
-				<LaneHead class="cal-lane__head">
-					<AgendaFilters
-						events={all}
-						tz={tz}
-						invitationsOn={invitesOn}
-						invitations={invites}
-						path="/calendar"
-						address={props.address}
-					/>
-				</LaneHead>
-
-				<DndContext
-					onDragStart={(drag) => {
-						dragged.value = all.find((e) => e.id === drag.active.id) ?? null;
+		<div class="cal-lanewrap" ref={laneRef} onContextMenuCapture={aim}>
+			<DndContext
+				onDragStart={(drag) => {
+					dragged.value = all.find((e) => e.id === drag.active.id) ?? null;
+				}}
+				onDragEnd={dropEntry}
+			>
+				<MiddleLane
+					label="Calendar"
+					tabs={calendarTabs("agenda")}
+					search={<AgendaSearch />}
+					tools={<AgendaFilterMenu events={all} tz={tz} address={props.address} />}
+					filters={<AgendaClassRow events={all} address={props.address} />}
+					bodyProps={{ ref: scrollRef }}
+					rail={next.length > 0
+						? next.map((e) => <RailEntry key={e.id} event={e} tz={tz} />)
+						: emptyState()}
+					primary={{ label: "New event", shortLabel: "New", onClick: requestCreate }}
+					secondary={{
+						label: "Invitations",
+						icon: <Icon name="mail" />,
+						count: invites,
+						pressed: invitesOn,
+						onClick: () => setInvitationsOnly(!invitesOn),
 					}}
-					onDragEnd={dropEntry}
+					settings={calendarSettings()}
+					collapse={laneCollapse()}
 				>
-					{/* The lane's ONE scroller: both sections scroll together (Decision #442). */}
-					<LaneScroller scrollRef={scrollRef}>
-						<RoutineSection
-							groups={groups}
-							selected={selected}
-							narrowed={narrowed}
-							renderRow={rowFor}
-							onAdd={AUTHORING.has("create") ? addToRoutine : undefined}
-						/>
-						<EventsSection>
-							<LooseEntries>
-								<LaneList label="Events" class="cal-lane__list">
-									{loose.length > 0
-										? loose.map(rowFor)
-										: listed.length > 0
-										? (
-											<p class="cal-lane__hint">
-												Everything listed is in a routine. Drag an entry here to take it out.
-											</p>
-										)
-										: <EventsEmpty invitations={invitesOn} narrowed={narrowed} />}
-								</LaneList>
-							</LooseEntries>
-						</EventsSection>
-					</LaneScroller>
-					<DragOverlay class="cal-up-ghost">
-						{dragged.value
-							? <span class="cal-up__title">{agendaRowTitle(dragged.value)}</span>
-							: null}
-					</DragOverlay>
-				</DndContext>
-
-				<LaneFooter>
-					<LaneCollapseButton
-						collapsed={collapsed.value}
-						icon={<SidebarToggleIcon />}
-						onToggle={() => setCollapsed(!collapsed.value)}
-					/>
-					<LaneFooterActions>
-						<LaneIconButton
-							icon={<Icon name="settings" />}
-							label="Scheduling settings"
-							tooltipPlacement="top"
-							onClick={() => openSettings("scheduling")}
-						/>
-						<LaneCreateButton
-							label="New event"
-							icon={<Icon name="plus" />}
-							onClick={requestCreate}
-						/>
-					</LaneFooterActions>
-				</LaneFooter>
-				<EntryActionMenu
-					surface={laneRef}
-					target={pointed.value.event ? { event: pointed.value.event, range: null } : null}
-					tz={tz}
-					from="list"
-					background={laneMenu}
-				/>
-				<RoutineEntriesDialog events={all} routines={routines} tz={tz} now={now} />
-			</div>
+					<EdgeScroll scrollRef={scrollRef} />
+					{bare ? emptyState() : (
+						<>
+							<RoutineSection
+								groups={groups}
+								selected={selected}
+								narrowed={narrowed}
+								renderRow={rowFor}
+								onAdd={AUTHORING.has("create") ? addToRoutine : undefined}
+							/>
+							<EventsSection>
+								<LooseEntries>
+									<LaneList label="Events" class="cal-lane__list">
+										{loose.length > 0
+											? loose.map(rowFor)
+											: listed.length > 0
+											? (
+												<p class="cal-lane__hint">
+													Everything listed is in a routine. Drag an entry here to take it out.
+												</p>
+											)
+											: emptyState(true)}
+									</LaneList>
+								</LooseEntries>
+							</EventsSection>
+						</>
+					)}
+				</MiddleLane>
+				<DragOverlay class="cal-up-ghost">
+					{dragged.value
+						? <span class="cal-up__title">{agendaRowTitle(dragged.value)}</span>
+						: null}
+				</DragOverlay>
+			</DndContext>
+			<EntryActionMenu
+				surface={laneRef}
+				target={pointed.value.event ? { event: pointed.value.event, range: null } : null}
+				tz={tz}
+				from="list"
+				background={laneMenu}
+			/>
+			<RoutineEntriesDialog events={all} routines={routines} tz={tz} now={now} />
 		</div>
 	);
 }
 
 /**
- * The lane's one scroll container, between the pinned head and footer. Inside the `DndContext`, so a
- * row held near its edge scrolls it ({@link useLaneEdgeScroll}).
+ * Scrolls the lane's body while a row is held near its edge ({@link useLaneEdgeScroll}). A component of
+ * its own because the hook reads the `DndContext` around the lane.
  */
-function LaneScroller(
-	{ scrollRef, children }: { scrollRef: RefObject<HTMLDivElement | null>; children: ComponentChildren },
-): JSX.Element {
+function EdgeScroll({ scrollRef }: { scrollRef: RefObject<HTMLDivElement | null> }): null {
 	useLaneEdgeScroll(scrollRef);
-	return <div class="cal-lane__scroll" ref={scrollRef}>{children}</div>;
+	return null;
 }
 
 /**
- * The Events section with nothing to list, in words that say why: nothing is waiting on an answer,
- * the search and filters left nothing, or there is nothing on the calendar yet.
+ * One coming entry on the closed lane: its class's glyph in the colour its card has on the grid, named
+ * by a tooltip. A press picks it as the full row's does, and a right-click finds it by the same id.
+ */
+function RailEntry({ event, tz }: { event: CalendarEvent; tz: string }): JSX.Element {
+	const box = useRef<HTMLDivElement>(null);
+	return (
+		<div ref={box} data-event-id={event.id}>
+			<LaneRow
+				label={agendaRowTitle(event)}
+				subtitle={`${calendarTime.fmtDayLabel(event.start, tz)}, ${timesLabel(event, tz, true)}`}
+				leading={
+					<span
+						class="cal-lane__glyph"
+						style={styleVars({ "--cal-up-color": entryMark(event).paint })}
+					>
+						<Icon name={CLASS_ICON[entryClassOf(event)]} />
+					</span>
+				}
+				onClick={() => {
+					const at = box.current?.getBoundingClientRect();
+					selectEvent(event, "list", at && { x: at.left, y: at.top, w: at.width, h: at.height });
+				}}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Nothing to list, in words that say why: nothing is waiting on an answer, the search and filters left
+ * nothing, or there is nothing on the calendar yet. Each offers the way out it has, except inside the
+ * Events section, where the Routines section above already carries New routine.
  */
 function EventsEmpty(
-	{ invitations, narrowed }: { invitations: boolean; narrowed: boolean },
+	{ invitations, narrowed, inList }: { invitations: boolean; narrowed: boolean; inList: boolean },
 ): JSX.Element {
 	if (invitations) {
 		return (
@@ -427,6 +402,7 @@ function EventsEmpty(
 				icon={<Icon name="inbox" />}
 				title="No invitations"
 				note="Anything you are invited to waits here for your answer."
+				actions={<EmptyAction label="Show all events" onClick={() => setInvitationsOnly(false)} />}
 			/>
 		);
 	}
@@ -436,6 +412,15 @@ function EventsEmpty(
 				icon={<Icon name="search" />}
 				title="No events match"
 				note="Nothing matches the search and filters you have set."
+				actions={
+					<EmptyAction
+						label="Clear filters"
+						onClick={() => {
+							calendarQuery.value = "";
+							resetFilters();
+						}}
+					/>
+				}
 			/>
 		)
 		: (
@@ -443,8 +428,18 @@ function EventsEmpty(
 				icon={<Icon name="calendar" />}
 				title="No events yet"
 				note="New event, or a drag across the grid, puts one here."
+				actions={inList
+					? undefined
+					: <EmptyAction label="New routine" onClick={() => requestNewRoutine()} />}
 			/>
 		);
+}
+
+/** The one quiet button under an empty state. */
+function EmptyAction({ label, onClick }: { label: string; onClick: () => void }): JSX.Element {
+	return (
+		<Button size="sm" variant="outlined" severity="secondary" label={label} onClick={onClick} />
+	);
 }
 
 /**

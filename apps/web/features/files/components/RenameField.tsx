@@ -3,12 +3,10 @@ import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { InputText } from "@projective/ui/fields";
 import { styleVars } from "@ui/core/style.ts";
-import type { ExplorerCell } from "../core/files-keyboard.ts";
-import { cellName } from "../core/files-keyboard.ts";
 
 /**
  * RenameField — the inline rename field (F2, the item menu's Rename, or a slow second click on the
- * name, Decision #400), laid over the item's own name.
+ * name, Decision #400), laid over the item's own name, on the canvas and in the lane's tree.
  *
  * Over it rather than in it: the name belongs to `FileCard`, `.subm-card` or a `DataTable` cell, all
  * shared, and windowed rows remount. It sits in the hub in the hub's own coordinates, so it scrolls
@@ -16,24 +14,20 @@ import { cellName } from "../core/files-keyboard.ts";
  * a cancel. The stem is selected, because a person edits a name, not a type.
  */
 export interface RenameFieldProps {
-	cell: ExplorerCell;
+	name: string;
+	/** How much of the name is selected at first; all of it by default. */
+	stem?: number;
 	/** The element whose name this covers: its box places the field. */
 	anchor: Element;
+	/** The positioned box the field is drawn in. */
 	hub: Element;
 	onRename: (name: string) => void;
 	/** The field is done; `byKey` when a key ended it, so focus goes back to the item. */
 	onClose: (byKey: boolean) => void;
 }
 
-function stemLength(cell: ExplorerCell): number {
-	const name = cellName(cell);
-	const dot = cell.kind === "asset" && cell.asset.source !== "link" ? name.lastIndexOf(".") : -1;
-	return dot > 0 ? dot : name.length;
-}
-
 export function RenameField(props: RenameFieldProps): JSX.Element {
-	const { cell, anchor, hub, onRename, onClose } = props;
-	const name = cellName(cell);
+	const { name, stem = name.length, anchor, hub, onRename, onClose } = props;
 	const value = useSignal(name);
 	const closed = useRef(false);
 	const box = useRef<HTMLDivElement>(null);
@@ -42,7 +36,7 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
 	useEffect(() => {
 		const input = box.current?.querySelector("input");
 		input?.focus();
-		input?.setSelectionRange(0, stemLength(cell));
+		input?.setSelectionRange(0, stem);
 	}, []);
 
 	function close(save: boolean, byKey: boolean): void {
@@ -75,7 +69,7 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
 				spellcheck={false}
 				aria-label={`Rename ${name}`}
 				onValueChange={(next) => (value.value = next)}
-				onFocus={(e) => e.currentTarget.setSelectionRange(0, stemLength(cell))}
+				onFocus={(e) => e.currentTarget.setSelectionRange(0, stem)}
 				onBlur={() => close(true, false)}
 				onKeyDown={(e) => {
 					if (e.key !== "Enter" && e.key !== "Escape") return;

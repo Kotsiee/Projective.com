@@ -1,15 +1,14 @@
 import { cloneElement, type ComponentChildren, isValidElement, type JSX } from "preact";
 import { SectionFold } from "@projective/ui/display";
 import { HintPopover } from "@projective/ui/feedback";
-import { type FieldValidation, Select } from "@projective/ui/fields";
+import { type FieldValidation, Select, useId } from "@projective/ui/fields";
 import { choiceOptions, type SetupChoice } from "./setup-format.ts";
-import type { ProjectSetup, ProjectSetupStepKey } from "../../types/projects-types.ts";
 import {
 	anchorId,
 	FOLDED_SETUP_SECTIONS,
 	type SetupSectionKey,
 } from "../../core/setup-sections.ts";
-import { FieldGuard } from "../../core/setup-validation.ts";
+import { FieldGuard, isTouched } from "../../core/setup-validation.ts";
 
 /**
  * setup-primitives — the layout vocabulary every section of the Stage-2 setup form is built from
@@ -85,6 +84,8 @@ export function Validated(props: {
 	validation: FieldValidation;
 	/** Id for the message element — `${controlId}-problem` by convention. */
 	messageId?: string;
+	/** The ladder's sentence for this field, shown while the verdict itself has nothing to say. */
+	requirement?: string;
 	children: ComponentChildren;
 }): JSX.Element {
 	const message = props.validation.message.value;
@@ -95,17 +96,25 @@ export function Validated(props: {
 			onFocusOut={props.validation.handlers.onBlur}
 		>
 			{props.children}
-			{message && (
-				<p
-					class="psu-field__problem"
-					id={props.messageId}
-					data-status={props.validation.hintStatus.value}
-				>
-					{message}
-				</p>
-			)}
+			<FieldProblem
+				id={props.messageId}
+				status={message ? props.validation.hintStatus.value : "gate"}
+				text={message ?? props.requirement}
+			/>
 		</div>
 	);
+}
+
+/**
+ * The one line under a control saying what it still needs, or nothing. The control points its
+ * `aria-describedby` at `id`. `gate` is what publishing waits on; `note` is the meta register, for a
+ * field the ladder counts and does not require.
+ */
+export function FieldProblem(
+	props: { id?: string; text?: string | null; status?: string },
+): JSX.Element | null {
+	if (!props.text) return null;
+	return <p class="psu-field__problem" id={props.id} data-status={props.status}>{props.text}</p>;
 }
 
 /**
@@ -156,8 +165,18 @@ export function Field(props: {
 	 * This is only for STATIC help. A live verdict stays inline and visible — see {@link Validated}.
 	 */
 	hint?: string;
+	/** Rich content for the "?" panel, such as a link to a help article; `hint` stays its plain text. */
+	help?: ComponentChildren;
 	/** Track focus/blur under this key so `fieldStatus` can hold a verdict back until the owner leaves. */
 	fieldKey?: string;
+	/**
+	 * What this field still needs, in one sentence under the control and named by its
+	 * `aria-describedby`. It is the ladder's own hint, so it shows from the start and the section header
+	 * above does not repeat it.
+	 */
+	requirement?: string;
+	/** What is wrong with this field, shown under it once the owner has left it (needs `fieldKey`). */
+	problem?: string;
 	/**
 	 * A live verdict to wrap the control in.
 	 *
@@ -168,12 +187,17 @@ export function Field(props: {
 	validation?: FieldValidation;
 	children: ComponentChildren;
 }): JSX.Element {
-	// Derived from the control's own id where there is one, so it is stable across renders; otherwise
-	// from the label, which is unique within a section on this surface.
-	const hintId = props.hint
-		? `${props.htmlFor ?? `psu-${props.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}-hint`
-		: undefined;
-	const described = hintId ? describedBy(props.children, hintId) : props.children;
+	// The control's own id where there is one, else one minted per mount: the same labels render once per
+	// open stage, so an id made from the label would repeat on the page.
+	const baseId = useId(props.htmlFor, "psu-field");
+	const hintId = props.hint ? `${baseId}-hint` : undefined;
+	const problemId = `${baseId}-problem`;
+	const line = props.problem && props.fieldKey && isTouched(props.fieldKey)
+		? { text: props.problem, status: "required" }
+		: { text: props.requirement, status: "gate" };
+	let described = props.children;
+	if (props.validation || line.text) described = describedBy(described, problemId);
+	if (hintId) described = describedBy(described, hintId);
 
 	const body = (
 		<>
@@ -182,19 +206,27 @@ export function Field(props: {
 					? <label class="psu-field__label" for={props.htmlFor}>{props.label}</label>
 					: <span class="psu-field__label">{props.label}</span>}
 				{props.hint && (
-					<HintPopover label={`About ${props.label.toLowerCase()}`}>{props.hint}</HintPopover>
+					<HintPopover label={`About ${props.label.toLowerCase()}`}>
+						{props.help ?? props.hint}
+					</HintPopover>
 				)}
 			</div>
 			{props.validation
 				? (
 					<Validated
 						validation={props.validation}
-						messageId={props.htmlFor ? `${props.htmlFor}-problem` : undefined}
+						messageId={problemId}
+						requirement={props.requirement}
 					>
 						{described}
 					</Validated>
 				)
-				: described}
+				: (
+					<>
+						{described}
+						<FieldProblem id={problemId} text={line.text} status={line.status} />
+					</>
+				)}
 			{props.hint && <span id={hintId} class="psu-visually-hidden">{props.hint}</span>}
 		</>
 	);
@@ -202,18 +234,6 @@ export function Field(props: {
 	return props.fieldKey
 		? <FieldGuard fieldKey={props.fieldKey} class="psu-field">{body}</FieldGuard>
 		: <div class="psu-field">{body}</div>;
-}
-
-/**
- * Whether a ladder step is still outstanding.
- *
- * Read off the SERVER-derived `setup.steps` rather than re-tested against the data, so the sentence a
- * section shows and the row the progress bar draws are the same verdict. A step this projection does
- * not carry is not outstanding — an absent row is a requirement that does not apply to this shape,
- * which is a different fact from one nobody has satisfied.
- */
-export function outstanding(setup: ProjectSetup, key: ProjectSetupStepKey): boolean {
-	return setup.steps.some((step) => step.key === key && !step.done);
 }
 
 /**

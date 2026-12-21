@@ -141,21 +141,51 @@
 	font-weight: var(--fw-normal);
 }
 
+/*
+ * The band gives way to the view tabs at its centre, sales first and then the title. Beside a lane the
+ * tabs head the lane instead, so the figures have their room back and yield much later.
+ */
 @container cat-band (max-width: 64rem) {
-	.cat-hdr .cat-sales__stat:not(:first-child) {
+	.cat-hdr:not(.cat-hdr--laned) .cat-sales__stat:not(:first-child) {
 		display: none;
 	}
 }
 
 @container cat-band (max-width: 48rem) {
-	.cat-hdr .cat-sales {
+	.cat-hdr:not(.cat-hdr--laned) .cat-sales,
+	.cat-hdr--laned .cat-sales__stat:not(:first-child) {
 		display: none;
 	}
 }
 
 @container cat-band (max-width: 36rem) {
-	.cat-hdr .cat-band__start {
+	.cat-hdr:not(.cat-hdr--laned) .cat-band__start {
 		display: none;
+	}
+}
+
+@container cat-band (max-width: 30rem) {
+	.cat-hdr--laned .cat-sales {
+		display: none;
+	}
+}
+
+@media (min-width: 768px) {
+	.cat-hdr--laned .cat-hdr__views.ui-tabstrip {
+		display: none;
+	}
+}
+
+/* No lane at this width: the band draws the tabs again, and gives way to them again. */
+@media (max-width: 767.98px) {
+	.cat-hdr--laned .cat-sales {
+		display: none;
+	}
+
+	@container cat-band (max-width: 36rem) {
+		.cat-hdr--laned .cat-band__start {
+			display: none;
+		}
 	}
 }
 
@@ -298,54 +328,4 @@
 		inline-size: auto;
 		min-inline-size: 7rem;
 	}
-}
-
-.cat-create__body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-	min-inline-size: 0;
-}
-
-.cat-create__actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: var(--space-2);
-}
-
-.cat-create__field {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	min-inline-size: 0;
-}
-
-.cat-create__label {
-	font-size: var(--fld-label-fs);
-	font-weight: var(--fld-label-fw);
-	color: var(--fld-label-fg);
-}
-
-.cat-create__labelrow {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-}
-
-.cat-create .cat-create__categories {
-	flex-wrap: wrap;
-}
-
-/* The currency a listing is priced in: quiet meta text, never a control (Decision #778). */
-.cat-create__meta {
-	margin: 0;
-	font-size: var(--text-sm);
-	line-height: var(--leading-normal);
-	color: var(--text-secondary);
-}
-
-.cat-create__error {
-	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--danger);
 }

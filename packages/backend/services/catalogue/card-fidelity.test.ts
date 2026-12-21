@@ -132,7 +132,7 @@ test(
 
 		const draft = card("prd-brushpack1");
 		assert(draft?.type === "products");
-		assertEquals([draft.price, draft.priceMinor], ["Set a price", undefined]);
+		assertEquals([draft.price, draft.priceMinor], ["Not priced yet", undefined]);
 
 		assertEquals(card("svc-logosprint1")?.createdAt, "2026-08-30T12:00:00Z");
 	}),

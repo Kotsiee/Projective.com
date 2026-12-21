@@ -1,0 +1,32 @@
+/*
+ * listing-create — the New listing modal. A sheet of its own because the global create host opens the
+ * modal over any page (Decision #788), without the console's stylesheet. Its fields are
+ * `@projective/ui` FormControls, so these rules only space the form and its footer.
+ */
+
+.cat-create__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-inline-size: 0;
+}
+
+.cat-create__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+/* The currency a listing is priced in: quiet meta text, never a control (Decision #778). */
+.cat-create__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.cat-create__error {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--danger);
+}

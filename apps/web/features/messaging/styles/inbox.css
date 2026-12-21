@@ -351,25 +351,20 @@
 /*
  * The placeholder for the inbox LANE (`MessagesSidebar`), declared beside the body's so the two
  * `/messages` placeholders stay in step; the lane island imports this sheet for it. Its rows are the
- * lane's own `.msg-conv` parts (`messages.css`), so the same rule holds: these rules only lay out the
- * region, make the stand-ins inert and seat the blocks.
+ * shared `LaneRow`'s own parts (`middle-lane.css`), so the same rule holds: these rules only lay out
+ * the region, make the stand-ins inert and seat the blocks.
  */
-/* The region lays its rows out as `.ui-lane-list` lays out real ones: a column, `--space-1` apart. */
+/* The region lays its rows out as the lane's body lays out real ones: a column, `--space-1` apart. */
 .msg-conv-list {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
 }
-.msg-conv.msg-conv--placeholder {
+.msg-conv--placeholder {
 	pointer-events: none;
 }
-/*
- * The real avatar is an inline box on its span's baseline, so the descender space beneath it is part
- * of the lane row's height (the avatar's line box, not the 40px disc, is the row's tallest part). The
- * disc sits on that same baseline for the same line box.
- */
-.msg-conv__disc.ui-skeleton {
-	display: inline-block;
+[data-lane-state="rail"] .msg-conv-list {
+	align-items: center;
 }
 .msg-conv__bar.ui-skeleton {
 	display: inline-block;

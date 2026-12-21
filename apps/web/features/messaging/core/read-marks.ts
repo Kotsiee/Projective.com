@@ -48,24 +48,31 @@ export function whenSeen(doc: VisibilitySource, act: () => void): () => void {
 // #endregion
 
 // #region Overlay
-/** Conversations this tab has marked read, keyed by id, layered over the loaded rows. */
-export const readMarks = signal<Readonly<Record<string, true>>>({});
+/**
+ * This tab's marks by conversation id: `true` for the thread the person has open, or the row's own
+ * `updatedAt` when it was marked from a list, so a message that arrives afterwards is unread again.
+ */
+export type ReadMarks = Readonly<Record<string, true | string>>;
+
+/** Conversations this tab has marked read, layered over the loaded rows. */
+export const readMarks = signal<ReadMarks>({});
 
 /** The row with this tab's read mark applied: a conversation marked read carries no unread dot. */
-export function withRead(
-	c: ConversationSummary,
-	marks: Readonly<Record<string, true>>,
-): ConversationSummary {
-	return c.unread && marks[c.id] ? { ...c, unread: false } : c;
+export function withRead(c: ConversationSummary, marks: ReadMarks): ConversationSummary {
+	const mark = marks[c.id];
+	return c.unread && (mark === true || (mark !== undefined && mark === c.updatedAt))
+		? { ...c, unread: false }
+		: c;
 }
 
 /**
  * Mark a conversation the person has seen as read. The lane drops its dot at once; a refusal or a
  * network failure puts it back and says nothing, because unread is the safe direction. Resolves to
- * whether the server took the mark.
+ * whether the server took the mark. `at` is the row's `updatedAt` when a list's menu marks it, since
+ * nobody is watching the thread for what comes next.
  */
-export async function markConversationSeen(id: string): Promise<boolean> {
-	readMarks.value = { ...readMarks.value, [id]: true };
+export async function markConversationSeen(id: string, at?: string): Promise<boolean> {
+	readMarks.value = { ...readMarks.value, [id]: at ?? true };
 	const res = await MessagingService.markRead(id);
 	if (res.ok) return true;
 	const rest = { ...readMarks.value };

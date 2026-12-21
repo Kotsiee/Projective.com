@@ -63,7 +63,10 @@ import { filesLaneFor } from "@web/features/files/core/files-lane-slot.tsx";
 import { filesHeaderFor } from "@web/features/files/core/files-header-slot.tsx";
 import { filesFooterFor } from "@web/features/files/core/files-footer-slot.tsx";
 import { filesPanelDockFor, filesPanelFor } from "@web/features/files/core/files-panel-slot.tsx";
-import { walletLaneFor } from "@web/features/wallet/core/wallet-lane-slot.tsx";
+import {
+	walletLaneFor,
+	walletLaneOptionsFor,
+} from "@web/features/wallet/core/wallet-lane-slot.tsx";
 import ProjectsLane from "@web/features/projects/islands/ProjectsLane.island.tsx";
 import ProjectSidebar from "@web/features/projects/islands/ProjectSidebar.island.tsx";
 import ChatPopoutHost from "@web/features/messaging/islands/ChatPopoutHost.island.tsx";
@@ -252,10 +255,10 @@ async function laneFor(
 		return await catalogueLaneFor(url, context, actor, req);
 	}
 
-	// The Wallet (`/wallet*`): its pages, verification gate and money actions, painted from the read the
-	// page's handler kept on `state`. It registers no header or footer band: the scope and currency
-	// selector and the Settings button sit in the hero, and each card reads its own window in its own
-	// header (Decision #681).
+	// The Wallet (`/wallet*`): a fixed icon rail of its pages, its links seeded from the read the page's
+	// handler kept on `state`. It registers no header or footer band: the scope and currency selector and
+	// the Settings button sit in the hero, and each card reads its own window in its own header
+	// (Decision #681).
 	if (url.pathname === "/wallet" || url.pathname.startsWith("/wallet/")) {
 		return walletLaneFor(url, context, state);
 	}
@@ -324,9 +327,7 @@ async function laneFor(
 			activeContextId={feed.activeContextId}
 			activeContextLabel={feed.activeContextLabel}
 			canOfferServices={feed.canOfferServices}
-			defaultCurrency={feed.defaultCurrency}
 			path={url.pathname}
-			restricted={context.restricted}
 			initialError={feed.loadError}
 		/>
 	);
@@ -372,6 +373,7 @@ export default define.page(async function DashboardLayout(ctx) {
 			chrome={chrome}
 			focusTrail={focus ? checkoutTrailFor(ctx.url, context) : null}
 			lane={lane}
+			laneOptions={walletLaneOptionsFor(ctx.url)}
 			laneWidth={ctx.state.laneWidth}
 			identity={identity}
 			middleNavHeader={middleNavHeader}

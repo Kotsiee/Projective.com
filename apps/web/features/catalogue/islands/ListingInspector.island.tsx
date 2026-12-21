@@ -3,16 +3,19 @@ import { useEffect, useRef } from "preact/hooks";
 import "../styles/workspace.css";
 import { Drawer } from "@projective/ui/feedback";
 import { useMediaQuery } from "@projective/ui/navigation";
+import type { EditSection } from "@projective/types/catalogue";
 import type { ProductItem, ServiceItem } from "@projective/types/explore";
 import type {
 	CatalogueKind,
+	ListingDetail,
 	PublishReadiness,
 	ServiceType,
 	WorkspaceUrlState,
 } from "../types/catalogue-types.ts";
 import { LiveCardPreview } from "../components/inspector/LiveCardPreview.tsx";
-import { ReadinessList } from "../components/inspector/ReadinessList.tsx";
+import { ReadinessLine } from "../components/inspector/ReadinessLine.tsx";
 import { PromotionPanel } from "../components/inspector/PromotionPanel.tsx";
+import { goToSection } from "../components/edit/EditSectionFrame.tsx";
 import ClientDrawer from "./ClientDrawer.island.tsx";
 import {
 	bodyPageShown,
@@ -31,6 +34,7 @@ import {
 	contextDrawerOpen,
 	contextPanelDocked,
 } from "@web/features/shell/core/context-panel-state.ts";
+import { afterOverlay } from "@web/utils/after-overlay.ts";
 
 /** Props for {@link ListingInspector}. */
 export interface ListingInspectorProps {
@@ -39,6 +43,8 @@ export interface ListingInspectorProps {
 	kind: CatalogueKind;
 	/** The delivery model, which decides the archetype's own publish requirements. */
 	serviceType: ServiceType | null;
+	/** Where the listing is in its life, as the server resolved it. */
+	status: ListingDetail["status"];
 	/** The SSR live card and gate, so the panel paints before the workspace hydrates. */
 	card: ServiceItem | ProductItem;
 	readiness: PublishReadiness;
@@ -50,8 +56,8 @@ export interface ListingInspectorProps {
 
 /**
  * ListingInspector — the workspace's middle-nav PANEL: on Edit, the live card (the real feed card,
- * redrawn on every keystroke) and the publish checklist; with `?client=`, the client drawer for the
- * chosen buyer (which brings its own docked body and slide-over). From
+ * redrawn on every keystroke) and one line saying whether it can be published; with `?client=`, the
+ * client drawer for the chosen buyer (which brings its own docked body and slide-over). From
  * 1280px it docks in the frame and the header's Card button opens and closes it; below that the
  * same body slides over in a drawer. On a tab with no panel (Analytics, or Clients with nobody
  * chosen), and on the Buyer questions builder, which draws its own rail (Decision #780), it folds the
@@ -84,17 +90,27 @@ export default function ListingInspector(props: ListingInspectorProps): JSX.Elem
 	const card = (ready ? cardItem.value : null) ?? props.card;
 	const gate = (ready ? readiness.value : null) ?? props.readiness;
 	const serviceType = (ready ? draft.value?.serviceType : undefined) ?? props.serviceType;
+	const status = (ready ? draft.value?.status : undefined) ?? props.status;
+
+	/** Go to what is missing; from the drawer, once it has left the page it covers. */
+	const jumpTo = (section: EditSection) => {
+		if (!contextDrawerOpen.peek()) return goToSection(section);
+		contextDrawerOpen.value = false;
+		afterOverlay(".cat-ws-inspector-drawer", () => goToSection(section));
+	};
 
 	const body = (scope: string) => {
 		if (panel !== "inspector") return null;
 		return (
 			<div class="cat-ws-inspector__body">
-				<LiveCardPreview item={card} idBase={scope} />
-				<ReadinessList
-					listing={{ kind: props.kind, serviceType }}
-					readiness={gate}
-					idBase={scope}
-				/>
+				<div class="cat-ws-inspector__card">
+					<LiveCardPreview item={card} idBase={scope} />
+					<ReadinessLine
+						listing={{ kind: props.kind, serviceType, status }}
+						readiness={gate}
+						onJump={jumpTo}
+					/>
+				</div>
 				<PromotionPanel slug={props.slug} idBase={scope} />
 			</div>
 		);

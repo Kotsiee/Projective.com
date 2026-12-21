@@ -1,23 +1,22 @@
-.cat-lane,
-.cat-lane__full {
-	display: flex;
-	flex-direction: column;
+/*
+ * lane — what the `/catalogue*` lane adds to the shared `MiddleLane`. Its bands, tabs, search, footer
+ * and width states are the package's (`packages/ui/navigation/styles/middle-lane.css`); here are the
+ * listing's face and what a section says when it has no rows to show.
+ */
+
+/* #region Shell */
+.cat-lane {
 	block-size: 100%;
-	min-block-size: 0;
 }
 
-.cat-rail {
-	display: none;
-}
-
-.ui-splitter[data-mode="collapsed"] .cat-lane__full {
-	display: none;
-}
-
-.ui-splitter[data-mode="collapsed"] .cat-rail {
+.cat-lane__failure {
 	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
 }
+/* #endregion */
 
+/* #region Section with no rows */
 .cat-lane__loading {
 	display: flex;
 	flex-direction: column;
@@ -39,10 +38,15 @@
 	padding: var(--space-1) var(--space-2);
 }
 
-.cat-lane__error-text {
+.cat-lane__error-text,
+.cat-lane__none {
 	margin: 0;
 	font-size: var(--text-sm);
 	color: var(--text-secondary);
+}
+
+.cat-lane__none {
+	padding: var(--space-1) var(--space-2);
 }
 
 .cat-lane__retry {
@@ -71,52 +75,22 @@
 	text-decoration: none;
 }
 
-.cat-lane__more:hover {
-	color: var(--on-surface);
-}
-
+.cat-lane__more:hover,
 .cat-lane__more:focus-visible {
 	outline: none;
 	box-shadow: none;
-}
-
-.cat-lrow {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-1) var(--space-2);
-	border-radius: var(--radius-sm);
 	color: var(--on-surface);
-	text-decoration: none;
-	transition:
-		background-color var(--dur-fast) var(--ease-standard);
 }
+/* #endregion */
 
-.cat-lrow:hover {
-	background: var(--surface-2);
-}
-
-.cat-lrow--active {
-	background: var(--surface-2);
-}
-
-.cat-lrow:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring-shadow);
-}
-
-.cat-lrow__icon {
+/* #region Listing face */
+/* A cover and a glyph take the same box, so the titles beside them line up. */
+.cat-lrow__face {
 	display: inline-flex;
-	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--icon-lg);
-	block-size: var(--icon-lg);
-	color: var(--text-secondary);
-}
-
-.cat-lrow--active .cat-lrow__icon {
-	color: var(--on-surface);
+	inline-size: var(--space-6);
+	block-size: var(--space-6);
 }
 
 .cat-lrow__thumb {
@@ -127,150 +101,4 @@
 	background: var(--surface-2);
 	object-fit: cover;
 }
-
-.cat-lrow__title {
-	flex: 1 1 auto;
-	min-inline-size: 0;
-	overflow: hidden;
-	font-size: var(--text-sm);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.cat-lrow--active .cat-lrow__title {
-	font-weight: var(--fw-semibold);
-}
-
-.cat-lrow__signals {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: var(--space-1);
-}
-
-.cat-lrow__sig {
-	display: inline-flex;
-	font-size: var(--text-sm);
-}
-
-.cat-lrow__sig--alert {
-	color: var(--warning);
-}
-
-.cat-lrow__sig--promo {
-	color: var(--secondary);
-}
-
-.cat-lrow__dot {
-	display: block;
-	inline-size: var(--space-2);
-	block-size: var(--space-2);
-	border-radius: var(--radius-full);
-	background: var(--success);
-}
-
-.cat-rail {
-	--cat-press-scale: var(--btn-press-scale);
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
-	block-size: 100%;
-	padding-block: var(--space-3);
-}
-
-.cat-rail__top,
-.cat-rail__bottom {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
-}
-
-.cat-rail__bottom {
-	margin-block-start: auto;
-}
-
-.cat-rail__items {
-	display: flex;
-	flex: 1 1 auto;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-1);
-	min-block-size: 0;
-	padding-block: var(--space-1);
-	overflow-y: auto;
-}
-
-.cat-rail__brand,
-.cat-rail__new,
-.cat-rail__item {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	inline-size: var(--shell-nav-block);
-	block-size: var(--shell-nav-block);
-	border: none;
-	border-radius: var(--radius-base);
-	background: transparent;
-	color: var(--text-secondary);
-	text-decoration: none;
-	cursor: pointer;
-	transition:
-		background-color var(--dur-fast) var(--ease-standard),
-		color var(--dur-fast) var(--ease-standard),
-		transform var(--dur-fast) var(--ease-standard);
-}
-
-.cat-rail__brand {
-	color: var(--primary);
-}
-
-.cat-rail__new {
-	background: var(--primary);
-	color: var(--on-primary);
-}
-
-.cat-rail__item:hover,
-.cat-rail__item--active {
-	background: var(--surface-2);
-	color: var(--on-surface);
-}
-
-.cat-rail__brand:focus-visible,
-.cat-rail__new:focus-visible,
-.cat-rail__item:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring-shadow);
-}
-
-.cat-rail__brand:active,
-.cat-rail__new:active,
-.cat-rail__item:active {
-	transform: scale(var(--cat-press-scale));
-	transition-duration: var(--dur-press);
-}
-
-.cat-rail__dot {
-	position: absolute;
-	inset-block-start: var(--space-2);
-	inset-inline-end: var(--space-2);
-	inline-size: var(--space-2);
-	block-size: var(--space-2);
-	border-radius: var(--radius-full);
-	background: var(--warning);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.cat-rail__brand:active,
-	.cat-rail__new:active,
-	.cat-rail__item:active {
-		transform: none;
-	}
-}
-
-:root[data-motion="reduced"] .cat-rail__brand:active,
-:root[data-motion="reduced"] .cat-rail__new:active,
-:root[data-motion="reduced"] .cat-rail__item:active {
-	transform: none;
-}
+/* #endregion */

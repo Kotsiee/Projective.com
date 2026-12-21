@@ -1,8 +1,9 @@
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
+import { humanIssue } from "@web/utils/human-issue.ts";
 import { apiSellerActor } from "@features/catalogue/core/seller-scope.ts";
 import { CreateListingInputSchema } from "@projective/types/catalogue";
-import { toCatalogueResponse, toFieldErrors } from "@features/catalogue/core/respond.ts";
+import { invalid, toCatalogueResponse } from "@features/catalogue/core/respond.ts";
 import { CatalogueBackendService } from "@server/services/catalogue/CatalogueBackendService.ts";
 
 /**
@@ -17,17 +18,8 @@ export const handler = define.handlers({
 		const actor = await apiSellerActor(ctx.url, readActor(ctx));
 		if (actor instanceof Response) return actor;
 		const raw = await ctx.req.json().catch(() => null);
-		const parsed = CreateListingInputSchema.safeParse(raw);
-		if (!parsed.success) {
-			return Response.json(
-				{
-					ok: false,
-					message: "Check the highlighted fields.",
-					errors: toFieldErrors(parsed.error),
-				},
-				{ status: 422 },
-			);
-		}
+		const parsed = CreateListingInputSchema.safeParse(raw, { error: humanIssue });
+		if (!parsed.success) return invalid(parsed.error);
 		return toCatalogueResponse(await CatalogueBackendService.create(parsed.data, actor));
 	},
 });

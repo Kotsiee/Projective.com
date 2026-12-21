@@ -51,7 +51,9 @@ _`features/files/`, Decision #311._
 and Businesses — then a read-only note, and the upload report in the centre (Decision #399, below).
 Nothing rides its end. The library's actions are `FilesActions` (`components/FilesActions.tsx`,
 `.fh-actions`, a `role="group"` "Library actions"), which `FilesHub` draws at the end of its crumb
-bar after the folder history (`.fh-hub__crumbtail`): New folder · Attach link · Connect drive ·
+bar after the folder history (`.fh-hub__crumbtail`). On `/files` from 768px up, Upload and New folder are
+the lane's footer instead (Decision #785, `laneWrites`), and the cluster keeps the other three; below that
+width and on a team's or business's drive (which has no Connect drive) it holds them too: New folder · Attach link · Connect drive ·
 Export list as tier-4 neutral outlined circles (`Button rounded iconOnly size="sm"`, `.ui-hit`, an
 `aria-label` and a portal `Tooltip` below each), then **Upload**, the cluster's one filled action
 (icon and text, last). No overflow menu: the crumb bar wraps its tail onto a row of its own, still at
@@ -100,11 +102,18 @@ body's direct child.
 
 _Decision #394._
 
-`FilesLane` is one `TreeNav`: Library, Projects and Connected Drives are rows like the folders
-beneath them, and a ghost gear in the `LaneFooter` opens Settings. Every item has `ItemMenu`'s kebab
+`FilesLane` is a `MiddleLane` (Decision #785): the Library · Shared tabs, Find a folder, the body, and a
+footer of the storage meter over Upload · New folder · File settings. Library's body is one `TreeNav`, in
+which Library, Projects, Connected Drives and Purchases are rows like the folders beneath them; the compact
+lane lists the same places one line each and the rail their icons (`core/files-tree.ts`). Shared lists
+what was shared with the viewer. In a read-only location Upload and New folder are disabled and say so.
+Every item has `ItemMenu`'s kebab
 (`.fh-kebab`, revealed on hover and focus, always shown where nothing hovers) and the same rows on
 right-click; a table row gets them from `rowActions`, a card from `ItemMenu`, and the canvas has its
-own `ActionMenu` over `.fh-hub`. `FilesDragSurface` is the one drag source: `data-fh-drag` marks a
+own `CanvasContextMenu` over `.fh-hub`. All of them come from `core/file-menu.ts` (Decision #787): `fileMenu` for a file or a
+folder, `treeRowMenu` for a lane row, which gives a library folder its card's rows with New folder for
+inside it, and `filesAreaMenu` for the empty space of the canvas and the lane alike. Rename in the tree
+is the canvas's `RenameField` laid over the row's label, and Move to… opens `FolderChooserDialog`. `FilesDragSurface` is the one drag source: `data-fh-drag` marks a
 row or card as its own handle past `DRAG_DISTANCE` (6px), a touch press never arms, `M` picks up
 from the keyboard, and `data-fh-drop` marks a target in any region, which `data-drop-over` tints.
 `DataTable` passes marks through `rowAttrs`. `.fh-hub__crumbbar` ends with ghost Back · Forward · Up

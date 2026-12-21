@@ -1,0 +1,187 @@
+/*
+ * ChoiceCard — one option of a small, consequential choice (a delivery model), drawn as a card: a large
+ * centred glyph, the option's name, and one short line saying what picking it means.
+ *
+ * It is a CONTROL, so a full contour is its right (§B.4 tier 5). The selected card carries three
+ * channels at once: the `--primary` contour, the field surface tinted with the brand, and the
+ * SelectionCheck in its corner, so the state never rides on hue alone (§A.5). The fill is a tint rather
+ * than the brand itself, which keeps the label on `--on-surface`, far above AAA in both modes.
+ */
+
+/* #region Group */
+/*
+ * `.ui-choice-cards` is the query container and `__grid` the grid inside it: a container cannot size
+ * itself from its own query. The columns follow the group's own width, never the viewport's, because the
+ * same cards sit in a 36rem dialog and in a form column beside a lane. `data-count` picks the split that
+ * leaves the fewest orphans for that many cards.
+ */
+.ui-choice-cards {
+	container: choice-cards / inline-size;
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.ui-choice-cards__grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+}
+
+@container choice-cards (min-width: 20rem) {
+	.ui-choice-cards__grid:not([data-count="3"]) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container choice-cards (min-width: 28rem) {
+	.ui-choice-cards__grid[data-count="3"],
+	.ui-choice-cards__grid[data-count="5"],
+	.ui-choice-cards__grid[data-count="6"] {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+@container choice-cards (min-width: 44rem) {
+	.ui-choice-cards__grid[data-count="4"] {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+
+@container choice-cards (min-width: 56rem) {
+	.ui-choice-cards__grid[data-count="5"] {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
+}
+/* #endregion */
+
+/* #region Card */
+.ui-choice-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-1);
+	min-inline-size: 0;
+	padding: var(--card-pad-media) var(--card-pad-tight) var(--card-pad);
+	border: var(--fld-bw) solid var(--fld-outline);
+	border-radius: var(--card-radius);
+	background: transparent;
+	color: var(--on-surface);
+	font-family: var(--font-sans);
+	line-height: var(--leading-snug);
+	text-align: center;
+	text-decoration: none;
+	cursor: pointer;
+	user-select: none;
+	transform: scale(1);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		border-color var(--dur-fast) var(--ease-standard),
+		box-shadow var(--dur-fast) var(--ease-standard),
+		transform var(--dur-press) var(--ease-standard);
+}
+
+.ui-choice-card__icon {
+	display: inline-flex;
+	margin-block-end: var(--space-1);
+	font-size: var(--icon-xl);
+	line-height: 0;
+	color: var(--text-secondary);
+	transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-choice-card__label {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+}
+
+.ui-choice-card__description {
+	font-size: var(--text-xs);
+	color: var(--text-secondary);
+	text-wrap: balance;
+}
+
+.ui-choice-card__check {
+	position: absolute;
+	inset-block-start: var(--space-2);
+	inset-inline-end: var(--space-2);
+}
+
+.ui-choice-card:hover:not(:disabled):not([aria-disabled="true"]) {
+	border-color: var(--fld-hover-bd);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+}
+
+.ui-choice-card:active:not(:disabled):not([aria-disabled="true"]) {
+	transform: scale(var(--btn-press-scale));
+}
+
+.ui-choice-card:is([aria-checked="true"], [aria-pressed="true"], [aria-current="true"]),
+.ui-choice-card:is([aria-checked="true"], [aria-pressed="true"], [aria-current="true"]):hover:not(:disabled):not([aria-disabled="true"]) {
+	border-color: var(--primary);
+	background: color-mix(in srgb, var(--primary) var(--tint-soft), var(--surface));
+}
+
+.ui-choice-card:is([aria-checked="true"], [aria-pressed="true"], [aria-current="true"]) .ui-choice-card__icon {
+	color: var(--primary-ink);
+}
+
+.ui-choice-card:focus-visible {
+	outline: none;
+	border-color: var(--fld-focus-bd);
+	box-shadow: var(--fld-focus-glow);
+}
+/* #endregion */
+
+/* #region Status */
+/* Stands down while focus is inside the group, like every field's status (§A.7.5), and never a shadow. */
+.ui-choice-cards--invalid:not(:focus-within) .ui-choice-card,
+.ui-choice-cards--required:not(:focus-within) .ui-choice-card {
+	border-color: var(--fld-invalid-bd);
+}
+
+.ui-choice-cards--warning:not(:focus-within) .ui-choice-card,
+.ui-choice-cards--gate:not(:focus-within) .ui-choice-card {
+	border-color: var(--fld-warning-bd);
+}
+/* #endregion */
+
+/* #region Disabled */
+/*
+ * A choice that can no longer be changed still has to be READ: the held card keeps its contour, tint and
+ * full ink, and only the cards that are no longer on offer step their ink back.
+ */
+.ui-choice-card:disabled,
+.ui-choice-card[aria-disabled="true"] {
+	cursor: not-allowed;
+}
+
+.ui-choice-card:is(:disabled, [aria-disabled="true"]):not([aria-checked="true"]):not([aria-pressed="true"]):not([aria-current="true"]) {
+	border-color: color-mix(in srgb, var(--fld-outline) var(--fld-disabled-mix), transparent);
+}
+
+.ui-choice-card:is(:disabled, [aria-disabled="true"]):not([aria-checked="true"]):not([aria-pressed="true"]):not([aria-current="true"]) :is(.ui-choice-card__icon, .ui-choice-card__label, .ui-choice-card__description) {
+	color: color-mix(in srgb, var(--text-secondary) var(--fld-disabled-mix), transparent);
+}
+
+.ui-choice-card:is(:disabled, [aria-disabled="true"]):not([aria-checked="true"]):not([aria-pressed="true"]):not([aria-current="true"]) .ui-choice-card__check {
+	visibility: hidden;
+}
+/* #endregion */
+
+/* #region Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+	.ui-choice-card,
+	.ui-choice-card__icon,
+	.ui-choice-card:active:not(:disabled):not([aria-disabled="true"]) {
+		transition: none;
+		transform: none;
+	}
+}
+:root[data-motion="reduced"] .ui-choice-card,
+:root[data-motion="reduced"] .ui-choice-card__icon,
+:root[data-motion="reduced"] .ui-choice-card:active:not(:disabled):not([aria-disabled="true"]) {
+	transition: none;
+	transform: none;
+}
+/* #endregion */

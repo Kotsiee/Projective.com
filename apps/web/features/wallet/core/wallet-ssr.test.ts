@@ -109,7 +109,7 @@ test("WP2: every wallet page resolves its context once, and the lane beside it r
 			// The database is down, so the page is its 503 and the lane draws a failed read.
 			assertEquals("ok" in page && page.ok, false, path);
 			const seed = walletLaneSeedFor(url, state);
-			assertEquals(seed, { href: url.href, overview: null, active: null, schedules: null }, path);
+			assertEquals(seed, { href: url.href, overview: null, active: null }, path);
 			assertEquals(resolutions(requests), 1, `${path} with its lane`);
 		}
 	}));
@@ -152,7 +152,7 @@ function counting(failing: string[] = []) {
 	return { reads, resolutions: () => resolved };
 }
 
-test("WP2: the page keeps what the lane paints — its overview, the resolved wallet and its schedules", () =>
+test("WP2: the page keeps what the lane paints — its overview and the resolved wallet", () =>
 	offline(async (requests) => {
 		const url = new URL(`http://localhost/wallet?w=team:${TEAM}`);
 		const state: Pick<State, "walletLane"> = {};
@@ -168,7 +168,6 @@ test("WP2: the page keeps what the lane paints — its overview, the resolved wa
 			href: url.href,
 			overview: OVERVIEW,
 			active: ACTIVE,
-			schedules: { rules: RULES, schedule: SCHEDULE },
 		});
 		// Another address in the same request is never answered from this page's read.
 		const other = new URL("http://localhost/wallet?w=personal");
@@ -176,7 +175,7 @@ test("WP2: the page keeps what the lane paints — its overview, the resolved wa
 		assertEquals([fake.resolutions(), resolutions(requests)], [1, 0]);
 	}));
 
-test("WP2: a part the page could not read is drawn by the lane exactly as its own failed read was", () =>
+test("WP2: only a failed overview empties the lane's seed", () =>
 	offline(async () => {
 		const url = new URL(`http://localhost/wallet?w=team:${TEAM}`);
 		const seedWith = async (failing: string[]) => {
@@ -187,10 +186,10 @@ test("WP2: a part the page could not read is drawn by the lane exactly as its ow
 			});
 			return walletLaneSeedFor(url, state);
 		};
-		assertEquals((await seedWith(["funding"])).schedules, { rules: null, schedule: SCHEDULE });
-		assertEquals((await seedWith(["funding", "payouts"])).schedules, null);
+		// The lane needs only the wallet itself, so another failed part leaves its seed whole.
+		const seed = { href: url.href, overview: OVERVIEW, active: ACTIVE };
+		assertEquals(await seedWith(["funding", "payouts"]), seed);
 		const noOverview = await seedWith(["overview"]);
 		assertEquals([noOverview.overview, noOverview.active], [null, null]);
-		assertEquals(noOverview.schedules, { rules: RULES, schedule: SCHEDULE });
 	}));
 // #endregion

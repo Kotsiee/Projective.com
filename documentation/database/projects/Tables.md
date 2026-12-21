@@ -36,7 +36,7 @@ and high-level metadata.
 | `publish_visibility`        | visibility                    | NOT NULL `DEFAULT 'public'`. Where the owner wants it once published — an INTENT.                       |
 | `currency`                  | text                          | NOT NULL, no default: `projects.create_project` writes the payload's, else its owner's (`org.fn_entity_currency`, ruling M5 (b)). CHECK `^[A-Z]{3}$` (FINANCE DB8); `trg_projects_settlement_currency` refuses one outside `settlement_currencies` (22023, #423 (B), FINANCE DB9). |
 | `budget_type`               | budget_type                   | NOT NULL `DEFAULT 'fixed_price'`. `fixed_price` or `hourly_cap`.                                        |
-| `budget_amount_cents`       | bigint                        | CHECK `NULL` or `>= 0`. Minor units. `NULL` = not set, which is not the same as zero.                  |
+| `budget_amount_cents`       | bigint                        | CHECK `NULL` or `>= 0`. Minor units. `NULL` = not set, which is not the same as zero. On a Task the setup save writes it to the stage's `unit_price_cents` too, which is what escrow charges (Decision #783). |
 | `timeline_preset`           | timeline_preset               | NOT NULL `DEFAULT 'sequential'`. `sequential`, `simultaneous`, `staggered`, `custom`.                   |
 | `target_project_start_date` | timestamptz                   |                                                                                                         |
 | `ip_ownership_mode`         | ip_option_mode                | NOT NULL `DEFAULT 'exclusive_transfer'`. Global default for the project.                                |
@@ -342,6 +342,8 @@ people, never work: nothing caps how many tickets one person holds (Decision #76
 recruitment fills. `capacity`/`seat_count` is the stage's **declared shape**, which exists before any
 seat has been posted and constrains how many may be. `seat_limit` (nullable = unlimited,
 `DEFAULT 3`) is an older headcount column from the creation wizard that coexists with that pair.
+The public project page and Explore's Stage filter count seats from `capacity`/`seat_count` less the
+live `stage_assignments`, and read neither `seat_limit` nor the postings (Decision #777).
 
 ### `projects.project_status_history`
 

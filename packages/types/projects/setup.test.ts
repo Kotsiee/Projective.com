@@ -40,6 +40,7 @@ import {
 	STAGE_PRICE_LOCK_REASON,
 	stagePredecessorOptions,
 	stageTimingApplies,
+	taskStagePriceCents,
 	teamRolesRequired,
 	timelinePresetApplies,
 	wouldCycle,
@@ -1007,6 +1008,41 @@ test("a staged engagement never locks the project amount", () => {
 	assertFalse(projectPriceLocked({ structure: "standard", onboardedCount: 5 }));
 	assertFalse(projectPriceLocked({ structure: "one_off", onboardedCount: 5 }));
 	assertFalse(projectPriceLocked({ structure: "single_stage", onboardedCount: 5 }));
+});
+
+test("a Task's stage is saved at its Budget, the price escrow charges", () => {
+	// The money doors read the stage's price and the form asks for the Budget, so a save that moved one
+	// of them alone would show one figure and charge another (Decision #783).
+	const task = { structure: "single_task" as const, onboardedCount: 0, bought: false };
+	assertEquals(taskStagePriceCents({ ...task, amountCents: 2_500_00 }), 2_500_00);
+	// Zero is a price, and an emptied Budget is no price: neither leaves the old one behind.
+	assertEquals(taskStagePriceCents({ ...task, amountCents: 0 }), 0);
+	assertEquals(taskStagePriceCents({ ...task, amountCents: null }), null);
+});
+
+test("a hired Task, a bought Task with no Budget and every other shape keep their stage's price", () => {
+	// Hired: the price is theirs, and the database refuses to move it, so a save must not try.
+	assertEquals(
+		taskStagePriceCents({
+			structure: "single_task",
+			onboardedCount: 1,
+			bought: false,
+			amountCents: 900_00,
+		}),
+		undefined,
+	);
+	// Bought: an empty Budget says nothing, but one somebody set still counts.
+	const bought = { structure: "single_task" as const, onboardedCount: 0, bought: true };
+	assertEquals(taskStagePriceCents({ ...bought, amountCents: null }), undefined);
+	assertEquals(taskStagePriceCents({ ...bought, amountCents: 900_00 }), 900_00);
+	// Everywhere else the stages carry the prices and the Budget is at most their total.
+	for (const structure of ["standard", "one_off", "single_stage"] as const) {
+		assertEquals(
+			taskStagePriceCents({ structure, onboardedCount: 0, bought: false, amountCents: 900_00 }),
+			undefined,
+			structure,
+		);
+	}
 });
 
 test("the lock reason names what the reader can actually see", () => {

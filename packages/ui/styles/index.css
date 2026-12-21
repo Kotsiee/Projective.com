@@ -683,6 +683,8 @@
 	* first, so a lane that declares nothing still tracks a drag through the collapsed band and this
 	* value applies only before the width has been hoisted.
 	*/
+	--shell-lane-action: 2.25rem;
+	/* a `MiddleLane` footer action and rail icon: one square hit target in every width state */
 	--shell-bottomnav-h: 56px;
 	/* mobile thumb-nav bar height (Part D.3) */
 

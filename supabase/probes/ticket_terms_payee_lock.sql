@@ -100,6 +100,11 @@ BEGIN
         DELETE FROM finance.spending_limits WHERE wallet_id = v_wallet AND member_user_id = c.owner;
         UPDATE security.platform_params SET value = '{"default": 0}'::jsonb WHERE key = 'vault_approval_threshold_cents';
 
+        -- The next stage is open here: what is pinned is the price of a hold as the ticket arrives. A seeded
+        -- later stage waits for the one before it (Seed.md, `waitsFor`), and a waiting stage holds nothing
+        -- until it opens, which is stage_dependency_engine.sql's.
+        UPDATE projects.project_stages SET opened_at = now() WHERE id = c.next_stage;
+
         -- Two installments: the stage under way, then the next one. The ticket's own price prices nothing
         -- (Decision #598) but stays a locked term; it is set so every payee write to it below is a change.
         UPDATE projects.tickets

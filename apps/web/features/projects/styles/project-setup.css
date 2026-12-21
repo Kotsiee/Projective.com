@@ -1743,6 +1743,65 @@
 
 /* #endregion */
 
+/* #region Inline action and protections */
+/* A word in a sentence that acts (View terms, Undo): underlined text, pressed by scale alone. */
+.psu-inline-action {
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--on-surface);
+	font: inherit;
+	font-weight: var(--fw-medium);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+	cursor: pointer;
+}
+
+.psu-inline-action:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.psu-inline-action,
+	.psu-inline-action:active {
+		transform: none;
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] .psu-inline-action,
+:root[data-motion="reduced"] .psu-inline-action:active {
+	transform: none;
+	transition: none;
+}
+
+/* The agreement in force and what it protects (`SetupProtections.tsx`), as plain sentences. */
+.psu-protect {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	max-inline-size: var(--measure);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+}
+
+.psu-protect__agreement {
+	margin: 0;
+	color: var(--on-surface);
+}
+
+.psu-protect__lines {
+	margin: 0;
+	padding-inline-start: var(--space-5);
+	color: var(--text-secondary);
+}
+
+.psu-protect__lines > li + li {
+	margin-block-start: var(--space-1);
+}
+/* #endregion */
+
 /* #region Footer rig */
 .psu-rig {
 	container-type: inline-size;
@@ -1764,32 +1823,6 @@
 
 .ui-button.psu-rig__icon {
 	flex: none;
-}
-
-/* The publish confirmation's body — unboxed; the dialog panel draws the only contour (§B.4, §B.9.7). */
-.psu-rig__publish {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
-
-.psu-rig__publish-lead {
-	margin: 0;
-}
-
-/*
- * Markers stay ON — the owner is being told how MANY terms freeze — and the rhythm comes from a
- * margin between items, because `display: flex` on a `<ul>` costs it its semantics in Safari.
- */
-.psu-rig__publish-notices {
-	margin: 0;
-	padding-inline-start: var(--space-5);
-	font-size: var(--text-sm);
-	color: var(--text-secondary);
-}
-
-.psu-rig__publish-notices > li + li {
-	margin-block-start: var(--space-2);
 }
 
 @media (max-width: 767.98px) {

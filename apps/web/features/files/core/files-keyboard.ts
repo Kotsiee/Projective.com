@@ -26,6 +26,13 @@ export function cellName(cell: ExplorerCell): string {
 	return cell.kind === "folder" ? cell.folder.name : cell.asset.name;
 }
 
+/** How much of a cell's name a rename selects: the name before a file's extension, all of any other. */
+export function stemLength(cell: ExplorerCell): number {
+	const name = cellName(cell);
+	const dot = cell.kind === "asset" && cell.asset.source !== "link" ? name.lastIndexOf(".") : -1;
+	return dot > 0 ? dot : name.length;
+}
+
 /** The canvas in the order it is painted, in both views. */
 export function cellsOf(folders: readonly AssetFolder[], items: readonly AssetItem[]): ExplorerCell[] {
 	return [

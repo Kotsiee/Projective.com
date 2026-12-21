@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
-import { useSignal } from "@preact/signals";
 import { InlineNotice } from "@projective/ui/feedback";
+import { CanvasContextMenu } from "@projective/ui/navigation";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import { useOfflineStall } from "@web/utils/use-offline-stall.ts";
 import { BatchReport } from "../BatchReport.tsx";
@@ -18,13 +19,12 @@ import {
 	toggleSelect,
 } from "../../core/console-store.ts";
 import {
-	type ListingAction,
 	listingsLoadingMore,
 	loadMoreListings,
 	reloadListings,
-	runListingAction,
 } from "../../core/console-actions.ts";
-import { ListingRemovalDialog, type RemovalKind } from "../ListingRemovalDialog.tsx";
+import { listingsMenu } from "../../core/listing-menu.ts";
+import { useListingActions } from "../../hooks/useListingActions.tsx";
 import {
 	type CataloguePage,
 	type CatalogueSort,
@@ -40,7 +40,8 @@ import {
  * ListingsCanvas — the console's Listings view: the batch report, the read's failure (above the last
  * good list, which dims rather than disappears), and then the listings as cards or rows by zoom, or
  * the loading, empty and offline states in their place. A failed read never renders as "empty": an
- * outage and a search with no results must not look alike.
+ * outage and a search with no results must not look alike. A right-click on the page's empty space
+ * opens {@link listingsMenu}.
  */
 
 export interface ListingsCanvasProps {
@@ -54,15 +55,8 @@ function isFiltered(state: ConsoleUrlState): boolean {
 		state.create.length > 0 || state.highlights.length > 0;
 }
 
-interface PendingRemoval {
-	kind: RemovalKind;
-	listing: ListingSummary;
-}
-
 export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX.Element {
-	const notice = useSignal<string | null>(null);
-	const pending = useSignal<PendingRemoval | null>(null);
-	const confirming = useSignal(false);
+	const { menu, notice, dialog } = useListingActions();
 	const stall = useOfflineStall(loadMore);
 
 	async function loadMore(): Promise<void> {
@@ -71,29 +65,6 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 		if (result !== "loaded" && result !== "failed") return;
 		if (stall.settle(result === "loaded")) return;
 		if (result === "failed") listingsError.value = "Couldn't load more listings.";
-	}
-
-	function requestAction(action: ListingAction, listing: ListingSummary): void {
-		if (action === "archive" || action === "delete") {
-			pending.value = { kind: action, listing };
-			confirming.value = true;
-			return;
-		}
-		void onAction(action, listing);
-	}
-
-	function confirmRemoval(): void {
-		const removal = pending.peek();
-		pending.value = null;
-		if (removal) void onAction(removal.kind, removal.listing);
-	}
-
-	async function onAction(action: ListingAction, listing: ListingSummary): Promise<void> {
-		notice.value = null;
-		const outcome = await runListingAction(action, listing);
-		if (outcome.notice) notice.value = outcome.notice;
-		if (outcome.openTab) globalThis.open(outcome.openTab, "_blank", "noopener");
-		if (outcome.navigate) globalThis.location.assign(outcome.navigate);
 	}
 
 	function onSelect(listing: ListingSummary, range: boolean): void {
@@ -122,6 +93,7 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 		});
 	}
 
+	const create = () => openCreate(state.type === "all" ? undefined : state.type);
 	const busy = listingsBusy.value;
 	const items = page.items;
 	const empty = items.length === 0;
@@ -136,7 +108,7 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 			selection={selection}
 			selectionAnchor={selectionAnchor}
 			onSort={onSort}
-			onAction={requestAction}
+			menu={menu}
 			onReachEnd={() => void loadMore()}
 			loading={listingsLoadingMore.value}
 			firstLoad={firstLoad}
@@ -154,7 +126,7 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 				filtered={isFiltered(state)}
 				type={state.type}
 				onClear={clearFilters}
-				onCreate={() => openCreate(state.type === "all" ? undefined : state.type)}
+				onCreate={create}
 			/>
 		);
 	} else if (grid) {
@@ -164,7 +136,7 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 				selected={selection.value}
 				loading={listingsLoadingMore.value}
 				onSelect={onSelect}
-				onAction={requestAction}
+				menu={menu}
 				onReachEnd={() => void loadMore()}
 				team={state.team}
 			/>
@@ -203,15 +175,12 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 					busy={stall.retrying.value}
 				/>
 			)}
-			{pending.value && (
-				<ListingRemovalDialog
-					visible={confirming}
-					kind={pending.value.kind}
-					subject={`“${pending.value.listing.title}”`}
-					onConfirm={confirmRemoval}
-					onCancel={() => (pending.value = null)}
-				/>
-			)}
+			{dialog}
+			<CanvasContextMenu
+				surface="canvas"
+				aria-label="Catalogue actions"
+				model={() => listingsMenu({ state, set: setConsoleUrl, create, lane: laneToggleRows() })}
+			/>
 		</div>
 	);
 }

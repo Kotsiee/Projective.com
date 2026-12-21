@@ -980,6 +980,12 @@ export interface StageSpec {
 	status: StageStatus;
 	skills: string[];
 	completedDaysAgo?: number;
+	/**
+	 * The key of the stage this one waits for (`dependent_on_stage`, Decision #593). It opens when that
+	 * stage is paid. Absent = it starts with the project, or on its `STAGE_STARTS` day. Two stages that
+	 * run side by side after a third both name the third.
+	 */
+	waitsFor?: string;
 	/** `manual`: the client assigns each ticket (Decision #547); absent = open pull. */
 	assignmentMode?: "manual";
 }
@@ -1130,6 +1136,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s2",
 				name: "UX and flows",
+				waitsFor: "s1",
 				brief: "Onboarding, top-up, send and the savings pot flows as annotated wireframes.",
 				priceCents: 1_600_000,
 				status: "open",
@@ -1138,6 +1145,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s3",
 				name: "Visual design and handoff",
+				waitsFor: "s2",
 				brief: "High-fidelity screens on the Helia design system, plus tokens and a handoff pack.",
 				priceCents: 2_400_000,
 				status: "open",
@@ -1314,6 +1322,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s2",
 				name: "Dashboard build",
+				waitsFor: "s1",
 				brief: "The realtime dashboard shell on the web plus companion screens on mobile.",
 				priceCents: 2_250_000,
 				status: "in_progress",
@@ -1322,6 +1331,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s3",
 				name: "Rollout and documentation",
+				waitsFor: "s2",
 				brief: "Staged rollout to three customer cohorts and the operator runbook.",
 				priceCents: 4_500_000,
 				status: "open",
@@ -1600,6 +1610,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s2",
 				name: "iOS build",
+				waitsFor: "s1",
 				brief: "The native iOS app.",
 				priceCents: 2_500_000,
 				status: "open",
@@ -1608,6 +1619,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s3",
 				name: "Android build",
+				waitsFor: "s1",
 				brief: "The native Android app.",
 				priceCents: 2_500_000,
 				status: "open",
@@ -1616,6 +1628,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s4",
 				name: "QA and release",
+				waitsFor: "s3",
 				brief: "Device matrix QA and the store release.",
 				priceCents: 1_000_000,
 				status: "open",
@@ -1723,6 +1736,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s2",
 				name: "Core components",
+				waitsFor: "s1",
 				brief: "Button, field, layout and feedback primitives on the tokens.",
 				priceCents: 2_200_000,
 				status: "in_progress",
@@ -1941,6 +1955,7 @@ export const PROJECTS: ProjectSpec[] = [
 			{
 				key: "s2",
 				name: "Final artwork",
+				waitsFor: "s1",
 				brief: "Print-ready artwork for three bags and the display.",
 				priceCents: 120_000,
 				status: "open",

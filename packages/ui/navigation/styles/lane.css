@@ -302,15 +302,42 @@
 	fill: none;
 }
 
-.ui-lane-iconbtn__dot {
+/* Both marks sit over the glyph, so a ring of the lane's own surface parts them from it. */
+:is(.ui-lane-iconbtn__dot, .ui-lane-iconbtn__count) {
 	position: absolute;
+	border-radius: var(--radius-full);
+	background: var(--primary);
+	box-shadow: 0 0 0 2px var(--surface-1);
+}
+
+.ui-lane-iconbtn__dot {
 	inset-block-start: 0.35rem;
 	inset-inline-end: 0.35rem;
 	inline-size: 6px;
 	block-size: 6px;
-	border-radius: var(--radius-full);
-	background: var(--primary);
-	box-shadow: 0 0 0 2px var(--surface-1);
+}
+
+/* The dot's number, where a narrower lane has folded away the chips it would otherwise repeat. */
+.ui-lane-iconbtn__count {
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	display: none;
+	min-inline-size: 1rem;
+	padding-inline: var(--space-1);
+	font-size: var(--text-2xs);
+	font-weight: var(--fw-semibold);
+	line-height: 1rem;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	color: var(--on-primary);
+}
+
+:is([data-lane-state="compact"], [data-lane-state="rail"]) .ui-lane-iconbtn__count {
+	display: block;
+}
+
+:is([data-lane-state="compact"], [data-lane-state="rail"]) .ui-lane-iconbtn:has(.ui-lane-iconbtn__count) .ui-lane-iconbtn__dot {
+	display: none;
 }
 /* #endregion */
 
@@ -389,6 +416,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
+	min-inline-size: 0;
 	padding: 0.35rem 0.4rem;
 	font: inherit;
 	font-size: var(--text-xs);
@@ -451,7 +479,11 @@
 
 .ui-lane-section__label {
 	flex: 1 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
 	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .ui-lane-section__dot {
@@ -625,36 +657,23 @@
 	}
 }
 
-.ui-lane-empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-6) var(--space-4);
-	text-align: center;
-	color: var(--text-secondary);
+/* The longer tail under a list is for its last row; an empty state centres between equal edges. */
+:is(.ui-lane-list, .ui-middle-lane__body):has(.ui-lane-empty) {
+	padding-block: var(--space-3);
 }
 
-.ui-lane-empty__glyph {
-	display: inline-flex;
-	color: var(--text-secondary);
+/* On the rail only the glyph shows; the words stay for assistive technology. */
+[data-lane-state="rail"] .ui-lane-empty {
+	padding-inline: 0;
 }
 
-.ui-lane-empty__glyph svg {
-	inline-size: 28px;
-	block-size: 28px;
-}
-
-.ui-lane-empty__title {
-	margin: 0;
-	font-size: 0.875rem;
-	font-weight: var(--fw-medium);
-	color: var(--on-surface);
-}
-
-.ui-lane-empty__note {
-	margin: 0;
-	font-size: 0.8125rem;
+[data-lane-state="rail"] .ui-lane-empty > :not(.ui-empty__icon) {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
 }
 /* #endregion */
 

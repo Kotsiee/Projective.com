@@ -149,10 +149,21 @@ with its seat facts and open roles shown. Each stage's disclosure opens on its s
 deliverables (the stage's default checklist) and its skills, and its facts line adds the stage's own
 terms as middot text, never tags: "NDA required", "Funded as the stage before is approved" (a stage
 outside the first paid band, which the owner's rail holds before work starts), and where it sits in
-the run: "Runs alongside X" (it starts with the project, X the first stage of its band) or "After X"
-(the stage it waits for, Decision #593), read from `start_trigger_type` as the setup writes it,
-never the unread `parallel` column (Decision #777). A stage with no price yet reads "Price not set"
-in the price slot rather than a zero, since the owner's preview opens any draft (Decision #777). A
+the run: "Runs alongside X" (it starts with the project, X the first stage of its band), "After X"
+(the stage it waits for, Decision #593) or "Start date 4 Jan 2027" (a stage set to start on a day,
+which waits for no stage; the day is UTC, and the words stay true once it has passed), read from
+`start_trigger_type` as the setup writes it, never the unread `parallel` column (Decision #777).
+A stage's word beside its name ("Completed", "In progress", "Upcoming", printed only when the run
+holds more than one) turns to "In progress" as the first ticket on it enters work (`started_at`),
+never as it is staffed or funded, which is all the stored status records (Decision #777). The live
+stage in the meta line, the "Current stage" row and the lane's "2 of 3" are one stage by one rule
+(`currentStageOf`): the first under way, else the next to come, never a settled or cancelled one.
+Seats are read from the capacity the client set (`stageSeatsOf`, Decision #777): an unlimited stage
+reads "Open to any number of people", a limited one "1 of 3 seats open" (its `seat_count` less the
+people on it), and a stage taking no applications states none. "Open seats" reads "Any number" while
+one unlimited stage has room, else the limited stages' total, else "None"; the lane notes how many
+stages that covers. A role never offers more places than its stage has left.
+A stage with no price yet reads "Price not set" in the price slot rather than a zero, since the owner's preview opens any draft (Decision #777). A
 personal stage (Decision #779) reads "Worked by the client" there and in the lane's stage list, with
 no seats, roles or terms, since nobody is hired onto it. The preview's notice
 names the required setup steps still open and links back to Details. The conversion rail is `ProjectLane` in the END column,

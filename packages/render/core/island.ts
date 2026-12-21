@@ -181,11 +181,21 @@ export function isMarkedIsland(component: unknown): boolean {
 }
 
 /**
- * Wraps one island export. A value that is not a function passes through, and a function
- * already wrapped is returned as it is.
+ * Whether `value` is a context. In Preact 11 a context is a function, its own provider, so an
+ * `islands/` module that exports one looks to the build like one that exports a component.
+ */
+function isContext(value: unknown): boolean {
+	return typeof value === "function" && "Provider" in value && "Consumer" in value;
+}
+
+/**
+ * Wraps one island export. A value that is not a function passes through, as does a context, whose
+ * readers and provider must stay one object; a function already wrapped is returned as it is.
  */
 export function markIsland<T>(component: T, name: string): T {
-	if (typeof component !== "function" || isMarkedIsland(component)) return component;
+	if (typeof component !== "function" || isContext(component) || isMarkedIsland(component)) {
+		return component;
+	}
 	const Original = component as unknown as ComponentType<Record<string, unknown>>;
 
 	function Marked(props: Record<string, unknown>): AnyVNode {

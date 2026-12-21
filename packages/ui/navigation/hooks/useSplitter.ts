@@ -1,6 +1,17 @@
-import { type Signal, useComputed, useSignal } from "@preact/signals";
+import { type Signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { LaneMode } from "../types/mod.ts";
+import { LANE_DEFAULT_WIDTH, LANE_WIDTH_RANGE } from "../core/lane-width.ts";
+
+/**
+ * The widths an element may stop at. Without one a drag stops anywhere between `min` and `max`; with
+ * one the element is never drawn at a width the track does not allow, mid-drag included.
+ */
+export interface SplitterTrack {
+	/** The allowed width nearest to `raw`. */
+	snap: (raw: number) => number;
+	/** The allowed width one keyboard step of `delta` px from `width`. */
+	step: (width: number, delta: number) => number;
+}
 
 export interface UseSplitterOptions {
 	/** Minimum lane width (px). */
@@ -11,12 +22,18 @@ export interface UseSplitterOptions {
 	initial?: number;
 	/** localStorage key to persist the width across sessions. */
 	storageKey?: string;
-	/** Width below which the lane is `collapsed`; between here and `compactMax` it is `compact`. */
+	/** The widths the element may stop at (see {@link SplitterTrack}). Omit it for free resizing. */
+	track?: SplitterTrack;
+	/** Width below which the element counts as collapsed (default 96). */
 	collapseBelow?: number;
-	compactMax?: number;
+	/**
+	 * The narrowest width {@link Splitter.toggle} reopens to (default {@link collapseBelow}). A width
+	 * under it is never remembered as the one to return to.
+	 */
+	reopenFrom?: number;
 	/**
 	 * When set, the hook listens for this window `CustomEvent` and toggles the lane between its
-	 * collapsed rail (`min`) and the last expanded width — the programmatic equivalent of dragging the
+	 * collapsed rail (`min`) and the last reopenable width — the programmatic equivalent of dragging the
 	 * handle shut, so a button elsewhere (e.g. the lane's own footer toggle) can collapse/expand it. A
 	 * `detail.collapsed` boolean forces a direction; omit it to plain-toggle. Opt-in so the package
 	 * stays portable and event-free by default.
@@ -51,8 +68,6 @@ export interface UseSplitterOptions {
 export interface Splitter {
 	/** Current lane width in px (reactive). */
 	width: Signal<number>;
-	/** Density band derived from width (Part D.2): collapsed → compact → full. */
-	mode: Signal<LaneMode>;
 	/**
 	 * Whether the handle is being actively dragged. Lets the view suppress the lane's width transition
 	 * mid-drag (so the panel tracks the pointer 1:1) while keeping it smooth for programmatic
@@ -72,26 +87,31 @@ export interface Splitter {
 	 * the minimum/maximum. Persisted like a drag.
 	 */
 	onKeyDown: (e: KeyboardEvent) => void;
+	/** Shut the element to `min`, or reopen it at the width it last had. Persisted like a drag. */
+	toggle: () => void;
 }
 
-export const SPLITTER_RANGE = { min: 56, max: 560 } as const;
-/** The lane width when nothing says otherwise — the `--shell-lane-w` token default. */
-export const SPLITTER_DEFAULT_WIDTH = 280;
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+/** The pointer and arrow keys are physical, so an element laid out right-to-left grows the other way. */
+function isRtl(e: Event): boolean {
+	return getComputedStyle(e.currentTarget as Element).direction === "rtl";
+}
 
 /**
  * Drag-resize logic for the middle-nav Splitter (DESIGN_SYSTEM.md Part D.2). Signal-first; drag
- * bookkeeping lives in a ref so it survives re-renders. The derived `mode` lets the lane reflow
- * between icon-only (collapsed), icon-matrix (compact), and master-detail (full).
+ * bookkeeping lives in a ref so it survives re-renders. The lane passes the four-state `track`
+ * (`core/lane-width.ts`); the right panel resizes freely between its `min` and `max`.
  */
 export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 	const {
-		min = SPLITTER_RANGE.min,
-		max = SPLITTER_RANGE.max,
-		initial = SPLITTER_DEFAULT_WIDTH,
+		min = LANE_WIDTH_RANGE.min,
+		max = LANE_WIDTH_RANGE.max,
+		initial = LANE_DEFAULT_WIDTH,
 		storageKey,
+		track,
 		collapseBelow = 96,
-		compactMax = 200,
+		reopenFrom = collapseBelow,
 		collapseEventName,
 		edge = "end",
 		step = 16,
@@ -101,16 +121,17 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 	} = opts;
 	// A `start`-edge handle grows the element as the pointer moves toward inline-start.
 	const sign = edge === "start" ? -1 : 1;
+	const settle = (raw: number): number => clamp(track ? track.snap(raw) : raw, min, max);
 
 	const restore = (): number => {
-		if (!storageKey || typeof localStorage === "undefined") return initial;
+		if (!storageKey || typeof localStorage === "undefined") return settle(initial);
 		try {
 			const v = localStorage.getItem(storageKey);
 			const n = v ? Number(v) : NaN;
 			// A non-numeric value (hand-edited, another app's) falls back rather than painting a NaN lane.
-			return Number.isFinite(n) ? clamp(Math.round(n), min, max) : initial;
+			return settle(Number.isFinite(n) ? Math.round(n) : initial);
 		} catch {
-			return initial;
+			return settle(initial);
 		}
 	};
 
@@ -128,32 +149,34 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 	};
 
 	const width = useSignal(restore());
-	const mode = useComputed<LaneMode>(() =>
-		width.value < collapseBelow ? "collapsed" : width.value < compactMax ? "compact" : "full"
-	);
 	const dragging = useSignal(false);
 	const collapsePending = useSignal(false);
-	const drag = useRef({ active: false, startX: 0, startW: 0 });
-	// The width to return to when expanding out of the collapsed rail (last non-collapsed width).
-	// A host may pass a COLLAPSED width as `initial` (the server's copy of a shut lane), which is no width
-	// to expand back to — the default is.
+	const drag = useRef({ active: false, startX: 0, startW: 0, sign });
+	// The width to return to when expanding out of the collapsed rail. A host may pass a COLLAPSED width
+	// as `initial` (the server's copy of a shut lane), which is no width to expand back to — the default is.
 	const lastExpanded = useRef(
-		width.value >= collapseBelow
-			? width.value
-			: initial >= collapseBelow
-			? initial
-			: SPLITTER_DEFAULT_WIDTH,
+		[width.value, initial].find((w) => w >= reopenFrom) ?? LANE_DEFAULT_WIDTH,
 	);
+	const commit = () => {
+		if (width.value >= reopenFrom) lastExpanded.current = width.value;
+		persist(width.value);
+	};
 
 	const onPointerDown = (e: PointerEvent) => {
-		drag.current = { active: true, startX: e.clientX, startW: width.value };
+		if (e.button !== 0) return;
+		drag.current = {
+			active: true,
+			startX: e.clientX,
+			startW: width.value,
+			sign: isRtl(e) ? -sign : sign,
+		};
 		dragging.value = true;
 		(e.currentTarget as Element).setPointerCapture?.(e.pointerId);
 	};
 	const onPointerMove = (e: PointerEvent) => {
 		if (!drag.current.active) return;
-		const raw = drag.current.startW + sign * (e.clientX - drag.current.startX);
-		width.value = clamp(raw, min, max);
+		const raw = drag.current.startW + drag.current.sign * (e.clientX - drag.current.startX);
+		width.value = settle(raw);
 		collapsePending.value = !!onReleaseCollapse && releaseCollapseAt !== undefined &&
 			raw < releaseCollapseAt;
 	};
@@ -167,8 +190,7 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 			onReleaseCollapse?.();
 			return;
 		}
-		if (width.value >= collapseBelow) lastExpanded.current = width.value;
-		persist(width.value);
+		commit();
 	};
 	const onPointerCancel = () => {
 		collapsePending.value = false;
@@ -176,14 +198,24 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 	};
 	const onKeyDown = (e: KeyboardEvent) => {
 		let next: number;
-		if (e.key === "ArrowLeft") next = width.value - sign * step;
-		else if (e.key === "ArrowRight") next = width.value + sign * step;
-		else if (e.key === "Home") next = min;
+		if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+			const toward = (e.key === "ArrowRight" ? 1 : -1) * (isRtl(e) ? -sign : sign);
+			next = track ? track.step(width.value, toward * step) : width.value + toward * step;
+		} else if (e.key === "Home") next = min;
 		else if (e.key === "End") next = max;
 		else return;
 		e.preventDefault();
 		width.value = clamp(next, min, max);
-		if (width.value >= collapseBelow) lastExpanded.current = width.value;
+		commit();
+	};
+	const toggle = (collapsed: boolean = width.value >= collapseBelow) => {
+		if (collapsed === width.value < collapseBelow) return;
+		if (collapsed) {
+			if (width.value >= reopenFrom) lastExpanded.current = width.value;
+			width.value = min;
+		} else {
+			width.value = clamp(lastExpanded.current, reopenFrom, max);
+		}
 		persist(width.value);
 	};
 
@@ -191,17 +223,7 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 	useEffect(() => {
 		if (!collapseEventName || typeof globalThis.addEventListener !== "function") return;
 		const onToggle = (e: Event) => {
-			const detail = (e as CustomEvent).detail as { collapsed?: boolean } | undefined;
-			const isCollapsed = width.value < collapseBelow;
-			const wantCollapsed = detail?.collapsed ?? !isCollapsed;
-			if (wantCollapsed === isCollapsed) return;
-			if (wantCollapsed) {
-				lastExpanded.current = width.value;
-				width.value = min;
-			} else {
-				width.value = clamp(lastExpanded.current, collapseBelow, max);
-			}
-			persist(width.value);
+			toggle(((e as CustomEvent).detail as { collapsed?: boolean } | null)?.collapsed);
 		};
 		globalThis.addEventListener(collapseEventName, onToggle);
 		return () => globalThis.removeEventListener(collapseEventName, onToggle);
@@ -210,7 +232,6 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 
 	return {
 		width,
-		mode,
 		dragging,
 		onPointerDown,
 		onPointerMove,
@@ -218,5 +239,6 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 		onPointerCancel,
 		collapsePending,
 		onKeyDown,
+		toggle: () => toggle(),
 	};
 }

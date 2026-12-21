@@ -2,8 +2,8 @@ import type { JSX, RefObject, VNode } from "preact";
 import type { Signal } from "@preact/signals";
 import "../styles/lane-create-menu.css";
 import { cx } from "../../core/cx.ts";
-import { Popover } from "../../feedback/islands/Popover.tsx";
-import type { BoundarySource } from "../../hooks/useFloating.ts";
+import { Popover, type PopoverTriggerApi } from "../../feedback/islands/Popover.tsx";
+import type { BoundarySource, Side } from "../../hooks/useFloating.ts";
 import type { Placement } from "../../types/mod.ts";
 import { LaneCreateButton, type LaneCreatePresentation } from "./LaneChrome.tsx";
 
@@ -26,6 +26,25 @@ export interface LaneCreateMenuItem {
 	onSelect?: () => void;
 	/** Render the row as a link to a page instead of a button. */
 	href?: string;
+}
+
+/** Props for {@link LaneMenuPopover}. */
+export interface LaneMenuPopoverProps {
+	/** Open state, shared with the consumer so it can close the panel itself. */
+	open: Signal<boolean>;
+	/** Accessible name of the menu (the trigger's own words). */
+	label: string;
+	items: readonly LaneCreateMenuItem[];
+	/** The caption above the rows (default `"Create"`). */
+	heading?: string;
+	placement: Placement;
+	/** Layout zones the panel must not slide under (default: the app shell's sidebar). */
+	avoid?: readonly BoundarySource[];
+	/** Viewport edges the panel may overflow (see `PopoverProps.allowOverflow`). */
+	allowOverflow?: readonly Side[];
+	/** The control that opens it. */
+	trigger: (api: PopoverTriggerApi) => VNode;
+	class?: string;
 }
 
 /** Props for {@link LaneCreateMenu}. */
@@ -52,34 +71,21 @@ export interface LaneCreateMenuProps {
 }
 
 /**
- * LaneCreateMenu — a lane's {@link LaneCreateButton} and the menu of create choices it opens: in the
- * lane's head as an accent icon (Decision #775), or as the footer pill where a lane keeps one.
+ * LaneMenuPopover — the panel of a lane's create menu over any trigger: {@link LaneCreateMenu}'s
+ * button, or an action in a `MiddleLane` footer.
  */
-export function LaneCreateMenu(props: LaneCreateMenuProps): JSX.Element {
-	const heading = props.heading ?? "Create";
-	const inHead = props.presentation === "icon";
+export function LaneMenuPopover(props: LaneMenuPopoverProps): JSX.Element {
 	return (
 		<Popover
 			open={props.open}
-			placement={props.placement ?? (inHead ? "bottom-end" : "top-end")}
+			placement={props.placement}
 			avoid={props.avoid ?? SHELL_AVOID}
-			allowOverflow={[inHead ? "bottom" : "top"]}
+			allowOverflow={props.allowOverflow}
 			class={cx("ui-lane-createmenu-pop", props.class)}
-			trigger={(api) => (
-				<LaneCreateButton
-					triggerRef={api.ref as RefObject<HTMLElement | null>}
-					label={props.label}
-					icon={props.icon}
-					presentation={props.presentation}
-					ariaHasPopup="menu"
-					ariaExpanded={api.expanded}
-					ariaControls={api.panelId}
-					onClick={api.toggle}
-				/>
-			)}
+			trigger={props.trigger}
 		>
 			<div class="ui-lane-createmenu" role="menu" aria-label={props.label}>
-				<span class="ui-lane-createmenu__head" aria-hidden="true">{heading}</span>
+				<span class="ui-lane-createmenu__head" aria-hidden="true">{props.heading ?? "Create"}</span>
 				{props.items.map((item) => {
 					const content = (
 						<>
@@ -115,5 +121,37 @@ export function LaneCreateMenu(props: LaneCreateMenuProps): JSX.Element {
 				})}
 			</div>
 		</Popover>
+	);
+}
+
+/**
+ * LaneCreateMenu — a lane's {@link LaneCreateButton} and the menu of create choices it opens: in the
+ * lane's head as an accent icon (Decision #775), or as the footer pill where a lane keeps one.
+ */
+export function LaneCreateMenu(props: LaneCreateMenuProps): JSX.Element {
+	const inHead = props.presentation === "icon";
+	return (
+		<LaneMenuPopover
+			open={props.open}
+			label={props.label}
+			items={props.items}
+			heading={props.heading}
+			placement={props.placement ?? (inHead ? "bottom-end" : "top-end")}
+			avoid={props.avoid}
+			allowOverflow={[inHead ? "bottom" : "top"]}
+			class={props.class}
+			trigger={(api) => (
+				<LaneCreateButton
+					triggerRef={api.ref as RefObject<HTMLElement | null>}
+					label={props.label}
+					icon={props.icon}
+					presentation={props.presentation}
+					ariaHasPopup="menu"
+					ariaExpanded={api.expanded}
+					ariaControls={api.panelId}
+					onClick={api.toggle}
+				/>
+			)}
+		/>
 	);
 }

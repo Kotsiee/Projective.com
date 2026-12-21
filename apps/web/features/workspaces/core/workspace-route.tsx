@@ -61,7 +61,10 @@ export interface ConsoleData {
  */
 export type ConsoleOutcome = { kind: "data"; data: ConsoleData } | ConsoleRedirect;
 
-/** The roster index body, for `/teams` and `/businesses` (and their `create` deep links). */
+/**
+ * The roster index body, for `/teams` and `/businesses` — and for their `create` deep links, over which
+ * the global create host opens the modal (Decision #788).
+ */
 export async function rosterBody(
 	kind: WorkspaceKind,
 	url: URL,
@@ -76,9 +79,6 @@ export async function rosterBody(
 		canCreate: true,
 		createBlockedReason: null,
 	};
-	// `/teams/create` and `/businesses/create` land here with the modal open, so the sitemap's deep link
-	// and a shared URL both work without a second page to keep in step with the modal.
-	const autoCreate = url.pathname.endsWith("/create");
 	return (
 		<WorkspaceRoster
 			kind={kind}
@@ -89,7 +89,6 @@ export async function rosterBody(
 			initialSort={url.searchParams.get(ROSTER_SORT_PARAM)}
 			initialDir={url.searchParams.get(ROSTER_DIR_PARAM)}
 			initialNotice={toRosterNotice(url.searchParams.get("notice"))}
-			autoCreate={autoCreate}
 		/>
 	);
 }

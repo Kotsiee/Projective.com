@@ -4,7 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { Popover, Tooltip } from "@projective/ui/feedback";
 import { Button, DatePicker, InputText, ToggleSwitch, useId } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
-import { LaneCreateButton } from "@projective/ui/navigation";
+import { LaneRow } from "@projective/ui/navigation";
 import {
 	type AvailabilityPreset,
 	isoDateOf,
@@ -169,14 +169,43 @@ export function PresetList(props: PresetListProps): JSX.Element {
 	);
 }
 
+/**
+ * The templates as the lane's rows: the same links, each with a form for every width state (Decision
+ * #782), so the closed lane still opens any of them.
+ */
+export function PresetLaneRows(props: PresetListProps): JSX.Element {
+	return (
+		<>
+			{props.rows.map((row) => (
+				<LaneRow
+					key={row.id}
+					label={row.name}
+					leading={<Icon name="clock" />}
+					subtitle={row.meta || undefined}
+					dot={row.unsaved}
+					hint={row.unsaved ? "unsaved changes" : undefined}
+					href={calendarModeHref("availability", row.slug)}
+					current={row.id === props.activeId}
+					onClick={(e) => {
+						if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+						e.preventDefault();
+						openPreset(row.id, props.zone);
+					}}
+				/>
+			))}
+		</>
+	);
+}
+
 /** Props for {@link NewTemplateMenu}. */
 export interface NewTemplateMenuProps {
-	/** `lane`: the lane footer's create pill. `inline`: a small outlined button in the body. */
-	tone: "lane" | "inline";
 	zone: string;
 }
 
-/** New template: a copy of the open one, or one of the starting points. */
+/**
+ * New template on a phone, where the page has no lane to create from: a copy of the open one, or one of
+ * the starting points.
+ */
 export function NewTemplateMenu(props: NewTemplateMenuProps): JSX.Element {
 	const open = useSignal(false);
 	const pick = (run: () => void) => () => {
@@ -187,34 +216,21 @@ export function NewTemplateMenu(props: NewTemplateMenuProps): JSX.Element {
 		<Popover
 			open={open}
 			label="New template"
-			placement={props.tone === "lane" ? "top-start" : "bottom-start"}
-			trigger={(api) =>
-				props.tone === "lane"
-					? (
-						<LaneCreateButton
-							label="New template"
-							icon={<Icon name="plus" />}
-							triggerRef={api.ref}
-							ariaHasPopup="dialog"
-							ariaExpanded={api.expanded}
-							ariaControls={api.panelId}
-							onClick={api.toggle}
-						/>
-					)
-					: (
-						<Button
-							size="sm"
-							variant="outlined"
-							severity="secondary"
-							label="New"
-							icon={<Icon name="plus" size="sm" />}
-							triggerRef={api.ref}
-							aria-haspopup="dialog"
-							aria-expanded={api.expanded ? "true" : "false"}
-							aria-controls={api.panelId}
-							onClick={api.toggle}
-						/>
-					)}
+			placement="bottom-start"
+			trigger={(api) => (
+				<Button
+					size="sm"
+					variant="outlined"
+					severity="secondary"
+					label="New"
+					icon={<Icon name="plus" size="sm" />}
+					triggerRef={api.ref}
+					aria-haspopup="dialog"
+					aria-expanded={api.expanded ? "true" : "false"}
+					aria-controls={api.panelId}
+					onClick={api.toggle}
+				/>
+			)}
 		>
 			<ul class="ui-avsched__menu-list">
 				<li>

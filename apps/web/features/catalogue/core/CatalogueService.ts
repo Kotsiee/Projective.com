@@ -72,9 +72,16 @@ export const CatalogueService = {
 		return getCatalogue<{ listing: ListingDetail }>(`/api/catalogue/item?${qs.toString()}`);
 	},
 
-	/** Create a Draft listing from the modal's minimal fields (→ route to `/catalogue/[id]`). */
-	create(input: CreateListingInput): Promise<CatalogueResult<{ listing: ListingDetail }>> {
-		return postCatalogue<{ listing: ListingDetail }>("/api/catalogue/create", input);
+	/**
+	 * Create a Draft listing from the modal's minimal fields (→ route to `/catalogue/[id]`). `team` is
+	 * whose catalogue it joins, `null` for the acting seller's own: named by the caller, because the
+	 * modal opens over any page.
+	 */
+	create(
+		input: CreateListingInput,
+		team: string | null,
+	): Promise<CatalogueResult<{ listing: ListingDetail }>> {
+		return postCatalogue<{ listing: ListingDetail }>("/api/catalogue/create", input, team);
 	},
 
 	/** Persist an editable patch over a listing (autosave / manual save). */

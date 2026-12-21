@@ -1,24 +1,12 @@
 import type { JSX, RefObject } from "preact";
 import { useRef } from "preact/hooks";
-import { requestShare } from "@web/features/share/core/share-request.ts";
 import { Avatar } from "@projective/ui/display";
 import { Tooltip } from "@projective/ui/feedback";
-import {
-	ActionMenu,
-	composeMenu,
-	linkActionItems,
-	linkOpenItem,
-	type MenuItem,
-} from "@projective/ui/navigation";
+import { ActionMenu } from "@projective/ui/navigation";
 import { StatusIcon } from "./StatusIcon.tsx";
 import { BookmarkIcon, KebabIcon, OwnerRoleIcon, WorkerRoleIcon } from "./glyphs.tsx";
-import {
-	canArchiveEngagement,
-	canCancelEngagement,
-	canCopyOrDeleteEngagement,
-	deleteReplacesArchive,
-	isOwnerRole,
-} from "../types/projects-types.ts";
+import { projectMenu, type ProjectMenuActions, projectMenuHref } from "../core/project-menu.ts";
+import { isOwnerRole } from "../types/projects-types.ts";
 import type { ProjectStatus, ProjectSummary } from "../types/projects-types.ts";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 
@@ -32,6 +20,9 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  *   Row 3 (footer): the owning team/business mark (left, shared workspaces only — hidden for
  *     individual freelancer work) and a single icon-only {@link StatusIcon} for the viewer's current
  *     involvement state (right, label on hover).
+ *
+ * A compact lane folds the card to its title in CSS (`projects-lane.css`, "Density"); `folded` then has
+ * the link say the rest in a tooltip.
  *
  * Uses the stretched-link pattern so the whole card navigates while the star and kebab stay
  * independently clickable (§B.4: a hover/active tint + focus ring is allowed on interactive rows).
@@ -54,17 +45,6 @@ const RESTED = new Set<ProjectStatus>(["completed", "cancelled", "archived"]);
 
 // #region Kebab menu
 /**
- * The actions offered by the kebab menu — only actions that DO something (root CLAUDE.md §3.11).
- * Report and Leave are absent rather than inert: neither has a backend or a product rule yet, and a
- * menu row that closes the menu and changes nothing is a control that lies. The split Open row (Open ·
- * Open in new tab · Open in new window), Copy link and Share resolve inside the card; Cancel and
- * Archive are routed to the parent, which confirms and writes. Cancel is the card's because the lane
- * that also offers it is not rendered below the lane breakpoint, so at 390 px the card is the only way
- * a client can end an engagement (Decision #467; #456 flag (d)).
- */
-export type CardMenuAction = "archive" | "cancel" | "duplicate" | "delete";
-
-/**
  * Higher-level layout zone the kebab menu must never slide under. A `bottom-end` menu triggered near
  * the far edge of the narrow middle-nav lane would otherwise clamp only to the viewport and overlap
  * the primary site sidebar (re-measured live, so a collapsed/expanded rail stays honoured).
@@ -84,23 +64,23 @@ export interface ProjectCardProps {
 	item: ProjectSummary;
 	/** Whether this card is the focused engagement (drives the active surface + `aria-current`). */
 	active?: boolean;
+	/** The lane is compact, so the card shows its title alone. */
+	folded?: boolean;
 	/** Toggle the star (optimistic; real persistence lands with the live backend). */
 	onToggleStar: (id: string) => void;
-	/** A kebab-menu action was picked (cancel and archive are routed to the parent, which confirms and writes). */
-	onMenuAction?: (id: string, action: CardMenuAction) => void;
-	/** Told whether Copy link reached the clipboard. */
-	onCopied?: (ok: boolean) => void;
+	/** What its kebab and its right-click run (`useProjectActions`); the rows are `core/project-menu.ts`. */
+	actions: ProjectMenuActions;
 }
 
 export function ProjectCard(
-	{ item, active, onToggleStar, onMenuAction, onCopied }: ProjectCardProps,
+	{ item, active, folded, onToggleStar, actions }: ProjectCardProps,
 ): JSX.Element {
 	const cardRef = useRef<HTMLDivElement>(null);
 
 	// The counterparty is the meaningful "other side" of the engagement (the client to a freelancer,
 	// the provider to a client) — the card's primary identity; fall back to the owner when absent.
 	const face = item.counterparty ?? item.owner;
-	const href = `/projects/${item.slug}`;
+	const href = projectMenuHref(item.slug);
 
 	// A single status dot beside the title signals liveness: an unread accent takes priority, else an
 	// active-engagement dot; nothing at rest.
@@ -131,60 +111,7 @@ export function ProjectCard(
 	// (personal) work hides it. The footer renders when there's a mark or an involvement state to show.
 	const isShared = item.scopeType !== "personal";
 	const hasFooter = isShared || Boolean(item.activity);
-
-	const copyRows: MenuItem[] = canCopyOrDeleteEngagement(item.kind, item.viewerRole)
-		? [{
-			key: "duplicate",
-			label: "Duplicate project",
-			icon: "copy",
-			command: () => onMenuAction?.(item.id, "duplicate"),
-		}]
-		: [];
-	// A deletable draft offers Delete alone; its dialog hands over to Cancel or Archive if it is kept.
-	const deletesInstead = deleteReplacesArchive(item.kind, item.viewerRole, item.status);
-	const ownerRows: MenuItem[] = [
-		...(!deletesInstead && canCancelEngagement(item.kind, item.viewerRole, item.status)
-			? [{
-				key: "cancel",
-				label: item.kind === "service" ? "Cancel service" : "Cancel project",
-				icon: "close",
-				danger: true,
-				command: () => onMenuAction?.(item.id, "cancel"),
-			}]
-			: []),
-		...(!deletesInstead && canArchiveEngagement(item.kind, item.viewerRole)
-			? [{
-				key: "archive",
-				label: "Archive project",
-				icon: "archive-box",
-				danger: true,
-				command: () => onMenuAction?.(item.id, "archive"),
-			}]
-			: []),
-		...(canCopyOrDeleteEngagement(item.kind, item.viewerRole)
-			? [{
-				key: "delete",
-				label: "Delete project",
-				icon: "trash",
-				danger: true,
-				command: () => onMenuAction?.(item.id, "delete"),
-			}]
-			: []),
-	];
-	const menu = composeMenu(
-		[
-			linkOpenItem({ href, label: "Open", copy: false }),
-			...linkActionItems({
-				href,
-				title: item.title,
-				include: ["copy-link", "share"],
-				onShare: () => requestShare({ href, title: item.title, noun: "project" }),
-				onCopied,
-			}),
-			...copyRows,
-		],
-		ownerRows,
-	);
+	const status = item.personal && item.status === "draft" ? "Personal" : STATUS_TITLE[item.status];
 
 	return (
 		<div
@@ -194,15 +121,21 @@ export function ProjectCard(
 			data-status={item.status}
 			data-rested={RESTED.has(item.status) ? "true" : undefined}
 		>
-			<a
-				class="proj-card__link"
-				href={href}
-				aria-current={active ? "page" : undefined}
-				aria-label={`${item.title} — ${face.name} · ${
-					item.personal && item.status === "draft" ? "Personal" : STATUS_TITLE[item.status]
-				}`}
-			>
-			</a>
+			<div class="proj-card__hit">
+				<Tooltip
+					content={folded ? `${item.title} · ${face.name} · ${status}` : ""}
+					placement="right"
+					describes={false}
+				>
+					<a
+						class="proj-card__link"
+						href={href}
+						aria-current={active ? "page" : undefined}
+						aria-label={`${item.title} — ${face.name} · ${status}`}
+					>
+					</a>
+				</Tooltip>
+			</div>
 
 			{/* Row 1 — header */}
 			<div class="proj-card__head">
@@ -249,7 +182,7 @@ export function ProjectCard(
 					</button>
 
 					<ActionMenu
-						model={menu}
+						model={() => projectMenu(item, actions)}
 						surface={cardRef}
 						placement="bottom-end"
 						avoid={SHELL_AVOID}

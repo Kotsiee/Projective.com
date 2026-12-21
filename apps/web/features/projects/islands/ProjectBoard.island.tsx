@@ -81,8 +81,7 @@ import { BoardEmptyColumn } from "../components/BoardEmptyColumn.tsx";
 import { DeleteTicketDialog } from "../components/DeleteTicketDialog.tsx";
 import { ticketDeleteMode } from "../core/ticket-delete-model.ts";
 import { AssignTicketDialog } from "../components/AssignTicketDialog.tsx";
-import { ProjectCreateModal } from "../components/ProjectCreateModal.tsx";
-import { useRestricted } from "@web/features/shell/hooks/useRestricted.ts";
+import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
 import { columnMenuModel, ticketMenuModel } from "../core/board-menus.ts";
 import { channelHref } from "../core/chat-context.ts";
 import { TicketListView } from "../components/TicketListView.tsx";
@@ -178,11 +177,6 @@ export interface ProjectBoardProps {
 	 * is exactly what the URL names, and every change is written back with `history.replaceState`.
 	 */
 	query: BoardQuery;
-	/**
-	 * The viewer is a restricted (13–17) account (Decision #192), as the server resolved it: a project
-	 * they create from a ticket is a personal one.
-	 */
-	restricted?: boolean;
 }
 
 interface PendingWarning {
@@ -272,12 +266,13 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		(scope === "channel" ? "stage" : "project");
 	const boardTitle = initial?.title ?? "Board";
 	const boardStageId = scope === "channel" ? channelId ?? null : null;
-	const restricted = useRestricted(props.restricted ?? false);
 	/**
-	 * The ticket a "Create project from ticket…" opened the create modal for (Decision #678), or
-	 * `null` while it is closed. Offered on a pipeline, to its client side; the door re-checks.
+	 * "Create project from ticket…" (Decision #678): the create modal, linked to the ticket. Offered on a
+	 * pipeline, to its client side; the door re-checks.
 	 */
-	const linkFrom = useSignal<string | null>(null);
+	function createFromTicket(ticket: string): void {
+		openCreateModal({ entity: "project", type: "task", linkPreset: { ticket } });
+	}
 
 	/**
 	 * The placeholder gate for the ONE fetch this board makes — the defensive fallback taken when SSR
@@ -1635,7 +1630,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 						onDelete={access.value.isClient ? (c) => requestDelete(c) : undefined}
 						deleteMode={ticketDeleteMode(viewing, forcedHistory.value)}
 						onCreateLinked={initial?.format === "pipeline" && access.value.isClient && viewing.slug
-							? (c) => (linkFrom.value = c.slug ?? null)
+							? (c) => c.slug && createFromTicket(c.slug)
 							: undefined}
 					/>
 				)
@@ -1738,22 +1733,6 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 				busyId={assignBusy.value}
 				error={assignError.value}
 				onPick={(userId) => void pickAssignee(userId)}
-			/>
-
-			<ProjectCreateModal
-				open={linkFrom.value !== null}
-				initialType="task"
-				defaultCurrency={currency.value}
-				scopeId=""
-				restricted={restricted}
-				linkPreset={linkFrom.value ? { ticket: linkFrom.value } : undefined}
-				onClose={() => (linkFrom.value = null)}
-				onCreated={(slug) => {
-					linkFrom.value = null;
-					try {
-						globalThis.location.assign(`/projects/${slug}`);
-					} catch { /* no-op */ }
-				}}
 			/>
 
 			<BoardWarnings

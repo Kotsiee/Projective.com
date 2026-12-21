@@ -189,6 +189,12 @@ export const LocalKeys = {
 	 * Read pre-paint in `_app.tsx` to set `data-sidebar` before first paint (no flash-of-wrong-width).
 	 */
 	SIDEBAR_COLLAPSED: "pj.local.shell.sidebarCollapsed",
+	/**
+	 * The rail sub-menus this device left open: a JSON object of section key to the lines it last drew
+	 * (`{"projects":5}`). Absent means closed, which is every section's default. Read pre-paint in
+	 * `_app.tsx` to set `:root[data-nav-open]` (`features/shell/core/nav-sections.ts`).
+	 */
+	SIDEBAR_SECTIONS: "pj.local.shell.sidebarSections",
 	/** Persisted middle-nav (Blue lane) drag width in px — restored by the MiddleNavSplitter island. */
 	MIDDLE_LANE_WIDTH: "pj.local.shell.laneWidth",
 	/**

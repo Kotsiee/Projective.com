@@ -4,10 +4,11 @@ import type { IconName } from "./nav-icon-names.ts";
 import { accountFacts, canCreateBusiness } from "./account-facts.ts";
 import { isExploreSurface } from "./explore-surface.ts";
 import { canUseTeams, isRestrictedHref } from "./restricted-surfaces.ts";
+import type { NavSectionKey } from "./nav-sections.ts";
 
 /**
  * nav-model — the single source of truth for the global sidebar's destinations, their glyphs, active
- * state, update-dots, and nested disclosures. Shared by the desktop L-shell sidebar and (later) the
+ * state, update-dots, and which of them carry a sub-menu. Shared by the desktop L-shell sidebar and (later) the
  * mobile shells so the wayfinding stays consistent across all four navigation profiles.
  *
  * The roster is **tailored to the hydrated {@link UserContext}** (User Context Hydration) so the
@@ -17,46 +18,47 @@ import { canUseTeams, isRestrictedHref } from "./restricted-surfaces.ts";
  */
 
 // #region Types
-/** A nested disclosure row (the acting team or business). */
+/** A fixed page listed under its destination. */
 export interface NavSublink {
 	label: string;
 	href: string;
-	/** Leading glyph (Dashboard quick-links). Omitted when `avatar` is set. */
-	icon?: IconName;
-	/** Owner profile picture — workspace rows show this circular avatar instead of an icon. */
-	avatar?: string;
-	/** Owner display name (avatar alt / initials fallback). */
-	owner?: string;
-	active?: boolean;
-	/** Unseen-update indicator — a pulsing dot, never a count. */
-	dot?: boolean;
 }
 
 /** A top-level global-navigation destination. */
 export interface NavModelItem {
-	/** Stable key (also the disclosure id when it has children). */
+	/** Stable key. */
 	key: string;
 	label: string;
 	href: string;
 	icon: IconName;
 	active?: boolean;
 	dot?: boolean;
-	/** When present, the item renders an expandable disclosure of these sublinks (expanded rail only). */
-	children?: NavSublink[];
+	/**
+	 * The entry has a collapsible sub-menu in the expanded rail. Its rows are the reader's own, read
+	 * when it is opened (`nav-section-reads.ts`), unless {@link children} fixes them.
+	 */
+	section?: NavSectionKey;
+	/** The section's fixed pages, for a destination whose sub-menu is not a list of records. */
+	children?: readonly NavSublink[];
 }
 // #endregion
 
+/** Wallet's own pages, as `/wallet` links them; with no `?w=` each opens the acting wallet. */
+const WALLET_PAGES: readonly NavSublink[] = [
+	{ label: "Transactions", href: "/wallet/transactions" },
+	{ label: "Analytics", href: "/wallet/analytics" },
+];
+
 /** True when `path` is `base` or a descendant of it. */
-function isActive(path: string, base: string): boolean {
+export function isActive(path: string, base: string): boolean {
 	return path === base || path.startsWith(`${base}/`);
 }
 
 /**
  * The global navigation roster for a given pathname, tailored to the hydrated {@link UserContext} +
- * the account's standing {@link accountFacts}. Kind-strict disclosures expose the
- * entity the session is acting as (Teams → the acting team, Businesses → the acting business). The
- * Projects and Catalogue entries carry no disclosure until the viewer's own recent projects and
- * listings have a read — never fixture rows that are not the viewer's and do not resolve.
+ * the account's standing {@link accountFacts}. Projects, Catalogue, Teams, Businesses and Wallet
+ * name a sub-menu ({@link NavModelItem.section}); each lists only its own kind, and only the viewer's
+ * own rows, never a fixture that does not resolve (Decision #296 (C)).
  *
  * Role/context tailoring (chrome only — never an access decision; the server re-checks under RLS):
  *  - **Files** → everyone, ungated. An asset hub is not a side of the market.
@@ -66,8 +68,8 @@ function isActive(path: string, base: string): boolean {
  *  - **Businesses** → a buyer surface (Decision #230 (a)): shown when the person belongs to a business,
  *    may create one ({@link canCreateBusiness}: an adult outside an enterprise context with
  *    `businesses_owned` headroom), or is acting as a business. Independent of seller capability.
- *  - No **Analytics** entry: each analytics view is reached from the surface it measures (the
- *    catalogue console, a team's or business's page), never from the rail (Decision #360).
+ *  - No **Analytics** entry of its own: each analytics view is reached from the surface it measures
+ *    (Decision #360), and Wallet's is listed under Wallet.
  *  - A **restricted** (13–17) account loses every entry {@link isRestrictedHref} names — Wallet,
  *    Businesses, Catalogue, Teams — whatever else it holds (Decision #192).
  *
@@ -94,22 +96,6 @@ export function globalNav(
 	const showTeams = canUseTeams(context);
 	const showBusinesses = caps.belongsToBusiness || canCreateBusiness(context) || isBusinessCtx;
 	// #endregion
-
-	/**
-	 * The Teams / Businesses disclosure: the entity the session is ACTING as, when it is one of this kind —
-	 * the one membership the chrome knows for certain without a read. The full list lives one click away
-	 * on the roster (and in the account popover, which reads it live).
-	 */
-	const actingSublinks = (kind: "team" | "business"): NavSublink[] => {
-		if (contextType !== kind || !context.handle) return [];
-		const href = `${kind === "team" ? "/teams" : "/businesses"}/${context.handle}`;
-		return [{
-			label: `@${context.handle}`,
-			href,
-			icon: kind === "team" ? "teams" : "business",
-			active: isActive(path, href),
-		}];
-	};
 
 	const items: Array<NavModelItem | null> = [
 		{ key: "home", label: "Home", href: "/home", icon: "home", active: isActive(path, "/home") },
@@ -141,15 +127,14 @@ export function globalNav(
 			active: isActive(path, "/messages"),
 			dot: true,
 		},
-		// Projects — a sleek briefcase; the disclosure is STRICTLY projects (never teams/businesses).
+		// Projects — a sleek briefcase.
 		{
 			key: "projects",
 			label: "Projects",
 			href: "/projects",
 			icon: "briefcase",
 			active: isActive(path, "/projects"),
-			// No disclosure until the viewer's own recent projects have a read: a fixture list here
-			// showed every user the same two projects that do not exist.
+			section: "projects",
 		},
 		// Calendar — the acting account's own agenda. UNGATED for the same reason Files is:
 		// everyone has a week, whichever side of the market they are on, so this destination carries no
@@ -175,7 +160,7 @@ export function globalNav(
 			active: isActive(path, "/files"),
 		},
 		// Catalogue (Products & Services) — freelancers and teams only; the seller-side management
-		// console (Decisions #53, #443); disclosure is STRICTLY the seller's offerings.
+		// console (Decisions #53, #443); its sub-menu lists the listings that need the seller.
 		showServices
 			? {
 				key: "catalogue",
@@ -183,11 +168,10 @@ export function globalNav(
 				href: "/catalogue",
 				icon: "services",
 				active: isActive(path, "/catalogue"),
-				// No disclosure until the seller's own listings have a read (see Projects above).
+				section: "catalogue",
 			}
 			: null,
-		// Teams — the freelancer persona outside operator mode, or a team context; disclosure is STRICTLY
-		// teams.
+		// Teams — the freelancer persona outside operator mode, or a team context.
 		showTeams
 			? {
 				key: "teams",
@@ -195,11 +179,10 @@ export function globalNav(
 				href: "/teams",
 				icon: "teams",
 				active: isActive(path, "/teams"),
-				children: actingSublinks("team"),
+				section: "teams",
 			}
 			: null,
-		// Businesses — a member, a person who may create one, or a business context; disclosure is
-		// STRICTLY businesses.
+		// Businesses — a member, a person who may create one, or a business context.
 		showBusinesses
 			? {
 				key: "business",
@@ -208,7 +191,7 @@ export function globalNav(
 				href: "/businesses",
 				icon: "business",
 				active: isActive(path, "/businesses"),
-				children: actingSublinks("business"),
+				section: "business",
 			}
 			: null,
 		// NO Basket entry. The basket has exactly ONE control on the chrome and it is the header's,
@@ -222,6 +205,8 @@ export function globalNav(
 			href: "/wallet",
 			icon: "wallet",
 			active: isActive(path, "/wallet"),
+			section: "wallet",
+			children: WALLET_PAGES,
 		},
 	];
 

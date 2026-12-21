@@ -2,37 +2,34 @@ import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import "../styles/projects-lane.css";
-import { Message, Toast, useToast } from "@projective/ui/feedback";
-import { Button } from "@projective/ui/fields";
+import { Icon } from "@projective/ui/icons";
 import {
-	LaneBar,
-	LaneCollapseButton,
-	LaneEmpty,
+	CanvasContextMenu,
 	LaneFilterPopover,
-	type LaneFilterSortOption,
-	LaneFooterSlots,
-	LaneHead,
-	LaneList,
+	MiddleLane,
+	useLaneState,
 } from "@projective/ui/navigation";
+import { openSettings } from "@features/settings/core/settings-bridge.ts";
+import { laneCollapse } from "@web/features/shell/core/lane-collapse.tsx";
 import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.tsx";
-import { type CardMenuAction, ProjectCard } from "../components/ProjectCard.tsx";
-import { ArchiveProjectDialog } from "../components/ArchiveProjectDialog.tsx";
-import { CancelProjectDialog } from "../components/CancelProjectDialog.tsx";
-import { DeleteProjectDialog } from "../components/DeleteProjectDialog.tsx";
-import { isSettleFirstRefusal } from "../core/project-cancel-model.ts";
-import { LaneTabs } from "../components/LaneTabs.tsx";
+import { ProjectCard } from "../components/ProjectCard.tsx";
+import { PROJECT_LANE_SORTS, projectLaneMenu } from "../core/project-lane-menu.ts";
+import { type ProjectChange, useProjectActions } from "../hooks/useProjectActions.tsx";
 import { RoleToggle } from "../components/RoleToggle.tsx";
 import { ServiceModifier } from "../components/ServiceModifier.tsx";
 import { UtilityShortcuts } from "../components/UtilityShortcuts.tsx";
-import { IncomingRequests } from "../components/IncomingRequests.tsx";
 import { FilterPanel } from "../components/FilterPanel.tsx";
-import { CreateMenu } from "../components/CreateMenu.tsx";
-import { ProjectCreateModal } from "../components/ProjectCreateModal.tsx";
-import { PlusIcon, SearchIcon, SlidersIcon } from "../components/glyphs.tsx";
-import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
-import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
+import { SearchIcon, SlidersIcon } from "../components/glyphs.tsx";
+import {
+	projectCreate,
+	ProjectRailRow,
+	ProjectsEmpty,
+	ProjectsFailure,
+	projectTabs,
+} from "../components/ProjectLaneParts.tsx";
 import { ProjectSidebarService } from "../core/ProjectSidebarService.ts";
-import { canCancelEngagement, defaultProjectSortDir } from "../types/projects-types.ts";
+import { defaultProjectSortDir } from "../types/projects-types.ts";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import { readCachedParams, writeCachedParams } from "../core/filter-cache.ts";
 import {
 	FEED_CACHE_TTL_MS,
@@ -44,7 +41,8 @@ import { ProjectCardPlaceholders } from "../components/ProjectCardPlaceholders.t
 import { invalidateCache, readCache, writeCache } from "@web/utils/query-cache.ts";
 import {
 	DEFAULT_PROJECT_PARAMS,
-	popoverActiveCount,
+	isFeedNarrowed,
+	laneFilterCount,
 	serializeProjectParams,
 	toSearchParams,
 } from "../core/projects-state.ts";
@@ -61,7 +59,7 @@ import type {
 	ScopeOption,
 } from "../types/projects-types.ts";
 import { IS_DEV } from "@web/utils/dev.ts";
-import { useRestricted } from "@web/features/shell/hooks/useRestricted.ts";
+import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
 import { logger } from "@web/utils/logger.ts";
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import {
@@ -73,21 +71,22 @@ import {
 } from "@web/utils/dev-seam.ts";
 
 /**
- * ProjectsLane — the spacious, tactile `/projects` middle-nav feed. THIN: no query logic — first
- * paint comes from the SSR `initial` {@link ProjectFeedPayload}, and every refinement is fetched from
- * `/api/projects/*` via the dumb {@link ProjectSidebarService}; the fat `ProjectBackendService` owns
- * filtering/sorting/grouping.
+ * ProjectsLane — the `/projects` middle-nav feed, on the shared `MiddleLane` (Decisions #782, #785). THIN: no
+ * query logic — first paint comes from the SSR `initial` {@link ProjectFeedPayload}, and every
+ * refinement is fetched from `/api/projects/*` via the dumb {@link ProjectSidebarService}; the fat
+ * `ProjectBackendService` owns filtering, sorting and grouping.
  *
- * The header is deliberately calm: friendly `Projects | Services` tabs at the peak (shown only for
- * accounts that can offer services — a client/business account has no Services side, so the tabs are
- * hidden and the feed stays on `projects`), then a growing search with a single Filter action (the
- * facets, sort and direction live in the shared `LaneFilterPopover`, so the list keeps its breathing
- * room). A permanent service-queue modifier appears on the Services tab. Below sits the **involvement
- * row**: a prominent ownership toggle (All · Owner · Working — owner/client/admin vs. worker engagements)
- * paired with the permanent quick-filter shortcuts (Starred · Unread · New tickets · Revision requested
- * · Pending review). A **sticky sidebar footer** carries the incoming-request toggles, the Create
- * action, and a lane collapse/expand toggle (dispatched to the shell splitter via
- * {@link MIDDLE_LANE_TOGGLE_EVENT}). Applied filters are cached per context id (the Continuity rule).
+ * Projects | Services head the lane for an account that can offer services; a client or business
+ * account has no Services side, so it has no tabs and the feed stays on `projects`. The Services tab
+ * puts its service queue under them. Then the search beside one Filter action (facets, sort and
+ * direction live in the shared `LaneFilterPopover`), and a wrapping row of quick filters: the ownership
+ * switch (All · Owner · Working) and the shortcuts (Saved · Unread · New tickets · Revision requested ·
+ * Pending review). A compact or closed lane folds that row into the popover, whose trigger then carries
+ * the number of filters on.
+ *
+ * The footer is the create, which follows the tab; Invitations and requests, a toggle that holds the
+ * feed to what waits on the reader; and notification settings. Applied filters are cached per context id
+ * (the Continuity rule).
  *
  * Every feed read is stale-while-revalidate through `feed-cache` (the client query cache): the SSR
  * first page is written through under its params, and a param set read before in this tab paints at
@@ -106,12 +105,6 @@ const SEARCH_DEBOUNCE_MS = 220;
  * collapsed/expanded sidebar stays honoured.
  */
 const SHELL_AVOID = [".ui-app-shell__sidebar"] as const;
-
-const SORT_OPTS: readonly LaneFilterSortOption<ProjectSort>[] = [
-	{ value: "recent", label: "Recent" },
-	{ value: "priority", label: "Priority" },
-	{ value: "alphabetical", label: "A–Z" },
-];
 
 /**
  * DEV-ONLY. The default feed scope/filtering a simulated {@link DevPersona} lands on — the "Initial
@@ -170,16 +163,8 @@ export interface ProjectsLaneProps {
 	 * the feed stays pinned to the `projects` view.
 	 */
 	canOfferServices: boolean;
-	/**
-	 * The currency a newly created project is SEEDED in — the viewer's resolved money context,
-	 * threaded from SSR rather than read in the browser so the Quick-Init modal opens already showing
-	 * the currency the server would store, never one it corrects a moment later.
-	 */
-	defaultCurrency: string;
 	/** Pathname at SSR — seeds the focused-card highlight. */
 	path: string;
-	/** The viewer is a restricted (13–17) account, as the server resolved it (Decision #192). */
-	restricted: boolean;
 	/**
 	 * Why the SSR read of the first page failed (a lapsed session, an unreachable database), or
 	 * `null`. While it is set and no row is on screen, the list says so with a retry rather than
@@ -189,7 +174,6 @@ export interface ProjectsLaneProps {
 }
 
 export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
-	const restricted = useRestricted(props.restricted);
 	const params = useSignal<ProjectFeedParams>(props.initialParams);
 	const payload = useSignal<ProjectFeedPayload>(props.initial);
 	const queryText = useSignal<string>(props.initialParams.q);
@@ -198,38 +182,15 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 	const loadError = useSignal<string | null>(props.initialError ?? null);
 	const currentPath = useSignal<string>(props.path);
 	const createOpen = useSignal<boolean>(false);
-	// The Quick-Init modal's own state. Two signals rather than one nullable format, because the format
-	// has to SURVIVE the close: the modal animates out, and clearing the work-flow at the moment the
-	// dialog starts leaving would repaint its fields under the reader's cursor on the way.
-	const modalOpen = useSignal<boolean>(false);
-	const modalType = useSignal<ProjectTypeChoice>("pipeline");
 	const filterOpen = useSignal<boolean>(false);
-	const collapsed = useSignal<boolean>(false);
+	const laneRef = useRef<HTMLDivElement>(null);
+	const width = useLaneState(laneRef);
 	/** DEV-ONLY. The active simulated persona (from the Dev Tools Context Switcher), or `null` for the
 	 * real session. Drives the Projects/Services tabs + ownership toggle visibility. Always `null` in
 	 * production (the seam is never written and `readDevSeam` returns `null`). */
 	const devPersona = useSignal<DevPersona | null>(null);
-	/** The card whose kebab asked to archive it — held while the confirmation is up. */
-	const archiveTarget = useSignal<ProjectSummary | null>(null);
-	const archiveOpen = useSignal<boolean>(false);
-	const archiving = useSignal<boolean>(false);
-	/**
-	 * The card whose kebab asked to cancel it — a brief or a bought service — while the one Cancel
-	 * confirmation is up (Decision #467). Also opened by an archive refused over held money.
-	 */
-	const cancelTarget = useSignal<ProjectSummary | null>(null);
-	const cancelOpen = useSignal<boolean>(false);
-	/** The card whose kebab asked to delete it permanently, while that dialog is up (Decision #779). */
-	const deleteTarget = useSignal<ProjectSummary | null>(null);
-	const deleteOpen = useSignal<boolean>(false);
-	/** A duplicate in flight, so a double press makes one copy. */
-	const duplicating = useSignal<boolean>(false);
-	/** Mounted only when no other island has already put a stack up (they share one signal). */
-	const toastMounted = useSignal<boolean>(false);
-	const toast = useToast();
+	const { actionsFor, notify, dialogs } = useProjectActions({ onChanged });
 
-	// `ReturnType<typeof setTimeout>` keeps this env-agnostic: the modal chain pulls Quill's types
-	// (which include `@types/node`), so a browser `setTimeout` may type as `Timeout` here, not `number`.
 	const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const reqId = useRef<number>(0);
 	/** DEV-ONLY. The last-applied `persona|entity` seam key, so a mere ownership/role tweak doesn't
@@ -279,16 +240,6 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		}
 		// Otherwise the previous rows stay up, and the reader is told the filter they chose did not apply.
 		notify("danger", res.message ?? "Couldn’t refresh your projects — please try again.");
-	}
-
-	/** Push a toast, mounting a stack first when the page has none (they all render one signal). */
-	function notify(severity: "success" | "danger", summary: string): void {
-		if (!document.querySelector(".ui-toast")) toastMounted.value = true;
-		toast.show({ severity, summary, life: severity === "danger" ? 6000 : 3000 });
-	}
-
-	function onLinkCopied(ok: boolean): void {
-		notify(ok ? "success" : "danger", ok ? "Link copied" : "Couldn't copy the link");
 	}
 
 	/** Apply a param change: sync the URL (shareable) then read it (see {@link run}). */
@@ -361,31 +312,6 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	// The global header's Create menu deep-links here rather than to a page of its own, because the
-	// Quick-Init modal is the only create surface and it lives inside this island. The marker is
-	// stripped from the URL as soon as it is read: it is an instruction, not a piece of feed state, and
-	// leaving it behind would re-open the modal on every reload and on every Back into this entry.
-	useEffect(() => {
-		try {
-			const url = new URL(globalThis.location.href);
-			if (url.searchParams.get("create") !== "1") return;
-			url.searchParams.delete("create");
-			globalThis.history?.replaceState(null, "", `${url.pathname}${url.search}`);
-			modalType.value = "pipeline";
-			modalOpen.value = true;
-		} catch { /* SSR / no location — non-fatal */ }
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-
-	// Seed the collapse toggle's state from the splitter's persisted density so the icon matches on load.
-	useEffect(() => {
-		try {
-			const el = globalThis.document?.querySelector(".ui-splitter");
-			collapsed.value = (el as HTMLElement | null)?.dataset.mode === "collapsed";
-		} catch { /* no DOM — non-fatal */ }
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-
 	function onSearch(value: string): void {
 		queryText.value = value;
 		if (debounce.current) clearTimeout(debounce.current);
@@ -414,17 +340,6 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 	function onToggleIncoming(): void {
 		const on = params.value.requests.length > 0;
 		apply({ ...params.value, requests: on ? [] : ["client_invite", "service_request"] });
-	}
-
-	/** Collapse/expand the whole middle-nav lane — mirrors the main-nav rail toggle via the splitter. */
-	function onToggleCollapse(): void {
-		const next = !collapsed.value;
-		collapsed.value = next;
-		try {
-			globalThis.dispatchEvent(
-				new CustomEvent(MIDDLE_LANE_TOGGLE_EVENT, { detail: { collapsed: next } }),
-			);
-		} catch { /* SSR / no window — non-fatal */ }
 	}
 
 	function onSort(sort: ProjectSort): void {
@@ -457,168 +372,32 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		if (out.message) notify(out.ok ? "success" : "danger", out.message);
 	}
 
-	function onMenuAction(id: string, action: CardMenuAction): void {
-		const item = payload.value.items.find((r) => r.id === id);
-		if (!item) return;
-		if (action === "cancel") {
-			cancelTarget.value = item;
-			cancelOpen.value = true;
-			return;
-		}
-		if (action === "duplicate") {
-			void duplicateProject(item);
-			return;
-		}
-		if (action === "delete") {
-			deleteTarget.value = item;
-			deleteOpen.value = true;
-			return;
-		}
-		archiveTarget.value = item;
-		archiveOpen.value = true;
-	}
-
 	/**
-	 * Copy the card's project as a new unpublished draft (Decision #779) and open the copy's setup, as a
-	 * fresh create does: the owner's next act is to rename and adjust it.
+	 * A card's menu ended its project (`useProjectActions`). Re-read the feed rather than patch the row:
+	 * counts and groups are the server's. The engagement open in the body reloads when it was cancelled,
+	 * so every view in it shows the ended state, and leaves for the bare feed when it was archived or
+	 * deleted, since that page now addresses a project nobody can reach.
 	 */
-	async function duplicateProject(item: ProjectSummary): Promise<void> {
-		if (duplicating.value) return;
-		duplicating.value = true;
-		const res = await ProjectSidebarService.duplicate(item.slug);
-		duplicating.value = false;
-		if (!res.ok || !res.data) {
-			notify("danger", res.message ?? "That did not duplicate. Please try again.");
+	function onChanged(item: ProjectSummary, change: ProjectChange, message: string): void {
+		if (currentPath.peek() === `/projects/${item.slug}`) {
+			if (change === "cancelled") globalThis.location.reload();
+			else globalThis.location.href = "/projects";
 			return;
 		}
-		invalidateCache(PROJECTS_CACHE_PREFIX);
-		if (res.data.slug === item.slug) {
-			notify("success", res.message ?? "Project duplicated.");
-			return;
-		}
-		try {
-			globalThis.location.assign(`/projects/${res.data.slug}`);
-		} catch { /* no-op */ }
-	}
-
-	/**
-	 * The card's project is gone for good (Decision #779). Deleting the engagement open in the body
-	 * leaves for the bare feed, as an archive does; any other re-reads the feed.
-	 */
-	function onDeleted(slug: string, message: string | null): void {
-		deleteTarget.value = null;
-		invalidateCache(PROJECTS_CACHE_PREFIX);
-		if (isActiveCard(slug)) {
-			globalThis.location.href = "/projects";
-			return;
-		}
-		notify("success", message ?? "Project deleted.");
-		void run(params.value, false);
-	}
-
-	/** A blocked delete handed over to the soft door that fits it. */
-	function onDeleteFallback(action: "archive" | "cancel"): void {
-		const item = deleteTarget.value;
-		deleteTarget.value = null;
-		if (!item) return;
-		if (action === "cancel") {
-			cancelTarget.value = item;
-			cancelOpen.value = true;
-			return;
-		}
-		archiveTarget.value = item;
-		archiveOpen.value = true;
-	}
-
-	/**
-	 * The card's engagement was cancelled: its money settled and it reads Cancelled. Re-read the feed,
-	 * as an archive does, so the card rests with the server's status; the engagement open in the body
-	 * reloads so every view in it shows the ended state.
-	 */
-	function onCancelled(slug: string, message: string | null): void {
-		cancelTarget.value = null;
-		if (isActiveCard(slug)) {
-			globalThis.location.reload();
-			return;
-		}
-		notify("success", message ?? "Cancelled.");
-		void run(params.value, false);
-	}
-
-	/**
-	 * Soft-archive the confirmed card (root CLAUDE.md §5 — the row and its history survive), then
-	 * re-read the feed rather than splicing the row out: counts and groups are the server's, and a
-	 * locally patched list is a second filter that eventually disagrees with the first. Archiving the
-	 * engagement currently open in the body leaves for the bare feed, since that page now addresses a
-	 * project nobody can reach.
-	 */
-	async function archiveProject(): Promise<void> {
-		const target = archiveTarget.value;
-		if (!target || archiving.value) return;
-		archiving.value = true;
-		const res = await ProjectSidebarService.archive(target.slug);
-		archiving.value = false;
-		archiveTarget.value = null;
-		if (!res.ok) {
-			// Nothing archives while money is held (Decision #467): Cancel settles it, so offer it.
-			if (isSettleFirstRefusal(res.errors)) {
-				notify(
-					"danger",
-					res.message ?? "This project still holds escrow. Cancel it, which settles it first.",
-				);
-				cancelTarget.value = target;
-				cancelOpen.value = true;
-				return;
-			}
-			logger.error("Project archive failed", { slug: target.slug, message: res.message });
-			notify("danger", res.message ?? "That did not archive — please try again.");
-			return;
-		}
-		if (isActiveCard(target.slug)) {
-			globalThis.location.href = "/projects";
-			return;
-		}
-		notify("success", res.message ?? "Project archived.");
-		void run(params.value, false);
+		notify("success", message);
+		void run(params.peek(), false);
 	}
 
 	function resetFilters(): void {
 		queryText.value = "";
-		// Reset every filter but keep the resting view controls (the view tab + ownership axis).
-		apply({
-			...DEFAULT_PROJECT_PARAMS,
-			view: params.value.view,
-			involvement: params.value.involvement,
-		});
+		// Every filter the Filter trigger counts. The tab is where the reader is, so it stays.
+		apply({ ...DEFAULT_PROJECT_PARAMS, view: params.value.view });
 	}
 
-	/**
-	 * Launch the create modal (replacing the retired `/projects/create` page) with the picked type
-	 * preselected. The kind arrives already narrowed to {@link ProjectTypeChoice} — the three the
-	 * product offers — so there is no fold from a wider vocabulary and nothing to guess.
-	 */
-	// The footer's label is "Create project" on BOTH tabs. This menu only mints projects — a service
-	// listing is authored provider-side in the catalogue composer — and a button reading "Create
-	// service" while opening a project form names something the surface behind it cannot make.
+	/** Open the app's one New project modal (Decision #788) on the type picked here. */
 	function openCreate(kind: ProjectTypeChoice): void {
 		createOpen.value = false;
-		modalType.value = kind;
-		modalOpen.value = true;
-	}
-
-	/**
-	 * A minted draft — close the modal and route to its Stage-2 workspace by **slug**.
-	 *
-	 * This used to navigate by uuid, because the owner's first act on that surface is usually to rename
-	 * the project and a title-derived slug went stale the moment they did. The slug is minted opaquely
-	 * now and the database refuses to let it move, so it cannot go stale — and the uuid no longer
-	 * routes, so navigating by it would land a successful create on a 404.
-	 */
-	function onCreated(slug: string): void {
-		modalOpen.value = false;
-		try {
-			globalThis.location.assign(`/projects/${slug}`);
-		} catch { /* no-op */ }
+		openCreateModal({ entity: "project", type: kind });
 	}
 
 	const feed = payload.value;
@@ -633,7 +412,9 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 	// The Services tab only exists for accounts that can deliver services; otherwise everything is a
 	// client-side project (the view is pinned to `projects`).
 	const isServices = canProvide && active.view === "engagements";
-	const filterCount = popoverActiveCount(active);
+	const view: ProjectView = isServices ? "engagements" : "projects";
+	const folded = width.value === "compact" || width.value === "rail";
+	const showingRequests = active.requests.length > 0;
 	const isActiveCard = (slug: string) => currentPath.value === `/projects/${slug}`;
 	const listMode = laneListMode({
 		count: feed.count,
@@ -643,13 +424,41 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 	// The dim and `aria-busy` belong to content left on screen while a read is in flight. The
 	// placeholder region carries its own `aria-busy` and must not be dimmed.
 	const busy = loading.value && listMode !== "placeholder";
+	const standIn = () =>
+		listMode === "failure"
+			? (
+				<ProjectsFailure
+					message={loadError.value ?? ""}
+					loading={loading.value}
+					onRetry={() => void run(params.value)}
+				/>
+			)
+			: listMode === "placeholder"
+			? <ProjectCardPlaceholders />
+			: listMode === "empty"
+			? (
+				<ProjectsEmpty
+					view={view}
+					requests={showingRequests}
+					narrowed={isFeedNarrowed(active)}
+					onClear={showingRequests ? onToggleIncoming : resetFilters}
+				/>
+			)
+			: null;
 
 	return (
-		<div class="proj-lane" data-loading={busy ? "true" : undefined}>
-			<LaneHead>
-				{canProvide && <LaneTabs view={active.view} onSelect={onSelectView} />}
-
-				<LaneBar>
+		<div class="proj-lane" ref={laneRef}>
+			<MiddleLane
+				label="Projects"
+				tabs={canProvide ? projectTabs(active.view, onSelectView) : undefined}
+				context={isServices && (
+					<ServiceModifier
+						services={feed.services}
+						value={active.serviceId}
+						onSelect={onServiceQueue}
+					/>
+				)}
+				search={
 					<LaneSearchField
 						value={queryText.value}
 						placeholder={isServices ? "Search services & clients" : "Search projects"}
@@ -657,15 +466,16 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 						icon={SearchIcon}
 						onInput={onSearch}
 					/>
-
+				}
+				tools={
 					<LaneFilterPopover
 						open={filterOpen}
-						active={filterCount}
+						active={laneFilterCount(active)}
 						icon={SlidersIcon}
 						avoid={SHELL_AVOID}
 						onReset={resetFilters}
 						sort={{
-							options: SORT_OPTS,
+							options: PROJECT_LANE_SORTS,
 							value: active.sort,
 							direction: active.dir,
 							onSort,
@@ -677,135 +487,73 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 							params={active}
 							scopes={feed.scopes}
 							services={feed.services}
+							folded={folded}
+							canProvide={canProvide}
 							onApply={apply}
 						/>
 					</LaneFilterPopover>
-
-					{/* The lane's one create, in its head (Decision #775): the footer keeps utilities only. */}
-					<CreateMenu open={createOpen} icon={PlusIcon} onPick={openCreate} presentation="icon" />
-				</LaneBar>
-
-				{isServices && (
-					<ServiceModifier
-						services={feed.services}
-						value={active.serviceId}
-						onSelect={onServiceQueue}
-					/>
-				)}
-
-				<div class="proj-lane__involvement">
-					{
-						/* The ownership role toggle (owner-as-client vs. worker-as-contributor) is only
-					    meaningful for accounts that both own and deliver work — freelancers & teams. A
-					    client/business acts purely in an owner/client capacity, so it is hidden for them
-					    (mirrors the Projects/Services tab rule). */
-					}
-					{canProvide && <RoleToggle value={active.involvement} onSelect={onSelectInvolvement} />}
-					<UtilityShortcuts quick={active.quick} onToggleQuick={onQuick} />
-				</div>
-			</LaneHead>
-
-			<LaneList label="Projects" busy={busy}>
-				{listMode === "failure"
-					? (
-						<div class="proj-lane__failure">
-							<Message severity="danger" variant="subtle" size="sm">{loadError.value}</Message>
-							<Button
-								label="Try again"
-								severity="neutral"
-								variant="outlined"
-								size="sm"
-								loading={loading.value}
-								onClick={() => void run(params.value)}
-							/>
-						</div>
-					)
-					: listMode === "placeholder"
-					? <ProjectCardPlaceholders />
-					: listMode === "empty"
-					? (
-						<LaneEmpty
-							title="Nothing here yet"
-							note={filterCount > 0 || active.scope === "global" || active.q
-								? "Try clearing a filter or widening your scope."
-								: isServices
-								? "Services you deliver will appear here."
-								: "Projects you own or contribute to will appear here."}
-						/>
-					)
-					: feed.items.map((item) => (
-						<ProjectCard
-							key={item.id}
-							item={item}
-							active={isActiveCard(item.slug)}
-							onToggleStar={onToggleStar}
-							onMenuAction={onMenuAction}
-							onCopied={onLinkCopied}
-						/>
-					))}
-			</LaneList>
-
-			<LaneFooterSlots
-				collapse={
-					<LaneCollapseButton
-						collapsed={collapsed.value}
-						icon={<SidebarToggleIcon />}
-						onToggle={onToggleCollapse}
-					/>
 				}
-				utilities={
-					<IncomingRequests
-						count={feed.incomingCount}
-						active={active.requests.length > 0}
-						onToggle={onToggleIncoming}
-					/>
+				filters={
+					<>
+						{
+							/* Owner or worker is only a question for an account that does both. A client or
+						    business acts as an owner throughout, so it has no switch, as it has no tabs. */
+						}
+						{canProvide && <RoleToggle value={active.involvement} onSelect={onSelectInvolvement} />}
+						<UtilityShortcuts quick={active.quick} onToggleQuick={onQuick} />
+					</>
 				}
-			/>
-
-			<ProjectCreateModal
-				open={modalOpen.value}
-				initialType={modalType.value}
-				defaultCurrency={props.defaultCurrency}
-				scopeId={props.activeContextId}
-				restricted={restricted}
-				onClose={() => (modalOpen.value = false)}
-				onCreated={onCreated}
-			/>
-
-			<ArchiveProjectDialog
-				visible={archiveOpen}
-				title={archiveTarget.value?.title ?? null}
-				onAccept={() => void archiveProject()}
-			/>
-
-			<DeleteProjectDialog
-				open={deleteOpen}
-				slug={deleteTarget.value?.slug ?? null}
-				title={deleteTarget.value?.title ?? null}
-				canCancel={deleteTarget.value
-					? canCancelEngagement(
-						deleteTarget.value.kind,
-						deleteTarget.value.viewerRole,
-						deleteTarget.value.status,
-					)
-					: false}
-				onDeleted={onDeleted}
-				onFallback={onDeleteFallback}
-			/>
-
-			{cancelTarget.value
-				? (
-					<CancelProjectDialog
-						open={cancelOpen}
-						projectId={cancelTarget.value.slug}
-						title={cancelTarget.value.title}
-						kind={cancelTarget.value.kind}
-						onCancelled={(_result, message) => onCancelled(cancelTarget.value?.slug ?? "", message)}
+				busy={busy}
+				rail={standIn() ?? feed.items.map((item) => (
+					<ProjectRailRow
+						key={item.id}
+						item={item}
+						active={isActiveCard(item.slug)}
+						actions={actionsFor(item)}
 					/>
-				)
-				: null}
+				))}
+				primary={projectCreate(view, createOpen, openCreate)}
+				secondary={{
+					label: "Invitations and requests",
+					icon: <Icon name="inbox" />,
+					count: feed.incomingCount,
+					pressed: showingRequests,
+					onClick: onToggleIncoming,
+				}}
+				settings={{
+					label: "Notification settings",
+					onClick: () => openSettings("notifications", "routing"),
+				}}
+				collapse={laneCollapse()}
+			>
+				{standIn() ?? feed.items.map((item) => (
+					<ProjectCard
+						key={item.id}
+						item={item}
+						active={isActiveCard(item.slug)}
+						folded={width.value === "compact"}
+						onToggleStar={onToggleStar}
+						actions={actionsFor(item)}
+					/>
+				))}
+			</MiddleLane>
 
-			{toastMounted.value ? <Toast position="bottom-center" /> : null}
+			<CanvasContextMenu
+				surface="lane"
+				aria-label="Projects lane actions"
+				model={() =>
+					projectLaneMenu({
+						params: params.value,
+						canOfferServices: canProvide,
+						create: () => openCreate("pipeline"),
+						onSort,
+						onDirection,
+						onStatuses: (statuses) => apply({ ...params.value, statuses }),
+						lane: laneToggleRows(),
+					})}
+			/>
+
+			{dialogs}
 		</div>
 	);
 }

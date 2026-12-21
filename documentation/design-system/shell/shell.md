@@ -323,21 +323,36 @@ engine hides the bar and the other does not.
   icon-only items are never nameless. Icons are bespoke line glyphs (`nav-icons.tsx`) — Explore is a
   **minimalist compass**, Projects an **architectural arch structure**. (Settings was removed from
   the rail — account access lives in the header profile menu.)
-- **Nested sub-links (YouTube-style).** Under **Projects**, an expandable disclosure of the viewer's
-  most recently-active workspaces — each shown by its **owner's circular avatar** (never a generic
-  icon); under **Teams** / **Businesses**, the entity the session is acting as. The Projects (and
-  Catalogue) disclosures render **only once the viewer's own recent projects (and listings) have a
-  read** — until then the entry is a plain link (Decision #296 (C)): the fixture list they carried
-  showed every user the same two non-existent projects, four 404 listings and hot-linked avatars.
-  **Analytics** leads to the acting context's real view — the team's or business's Analytics
-  module, or a personal seller's `/catalogue?view=analytics` — and is withheld where there is none
-  (there is no `/analytics` page). Sublinks show only in the expanded rail, keyed off a
-  guide-hairline indent. The disclosure caret is **hidden in the collapsed rail**, toggles
-  **vertically** (chevron down = closed, up = open), and its wrapper has **no hover background** —
-  only the glyph itself transitions color.
+- **Sub-menus (YouTube-style, Decision #786).** In the expanded rail **Projects · Catalogue · Teams ·
+  Businesses · Wallet** each carry a chevron at the end of their row. The icon and label go to the
+  page; the chevron opens or closes the rows beneath. Home, Explore, Messages, Calendar and Files have
+  none. The collapsed rail draws neither chevron nor rows.
+
+  | Entry | Rows (at most 5) | Mark | Dot when | Show more | When empty |
+  | :-- | :-- | :-- | :-- | :-- | :-- |
+  | Projects | most recently active | owner's avatar, circle | unread | `/projects` | No recent projects |
+  | Catalogue | listings that need attention | cover or kind glyph, square | always | `/catalogue` | No listings need updates |
+  | Teams | the viewer's teams, updated first | avatar, circle | has an update | `/teams` | No teams yet |
+  | Businesses | the viewer's businesses, updated first | logo, square | has an update | `/businesses` | No businesses yet |
+  | Wallet | **Transactions** `/wallet/transactions` · **Analytics** `/wallet/analytics` | none | never | none | never |
+
+  - **Nothing is read until a section is open.** Each section calls the destination's own read
+    (`features/shell/core/nav-section-reads.ts`) and reuses the answer for 45 s. A failed read says so
+    and offers a retry.
+  - **Open sections are remembered** in `localStorage` (`LocalKeys.SIDEBAR_SECTIONS`, closed by
+    default) with the number of lines last drawn. A pre-paint script in `_app.tsx` writes
+    `:root[data-nav-open]` and that height, so a reload neither flashes nor moves the entries below.
+  - **Active row.** On a page beneath an entry, the entry keeps its solid `--primary` fill and the row
+    takes the lane's neutral `--tint` with `aria-current="page"`. It follows the address through an
+    in-place page change.
+  - **Right-click** on a project, listing, team or business row opens that entity's own menu, the one
+    its card or lane row opens, loaded on first hover or focus.
+  - **Folding** animates height and opacity (`--dur-medium`). A closed list is `visibility: hidden`, so
+    it is out of the tab order. The list of entries scrolls; the toggle stays pinned.
 - **Update indicators.** Micro-updates on destinations are shown as a **pulsing colored dot** (a
   visual color state), **never** a text/count badge (a `NavItem` `dot`; the visually-hidden state is
-  folded into the `aria-label`). Elsewhere use `Badge dot` / `OverlayBadge`.
+  folded into the `aria-label`). A sub-menu row's dot is still, 6px, in `--primary`. Elsewhere use
+  `Badge dot` / `OverlayBadge`.
 - **Alignment discipline:** sidebar button icons share one vertical centerline at both widths;
   padding tokens are fixed so nothing jitters between collapsed and expanded states.
 - **Header element layout (Desktop User):** a strict left→right flow over a three-track grid
@@ -370,7 +385,9 @@ engine hides the bar and the other does not.
     (13–17) account keeps Project alone. **Every entry opens a create flow that exists** (§3 gate
     11, Decision #295): Project → `/projects?create=1` (the feed's Quick-Init), Team →
     `/teams/create`, Business → `/businesses/create`, Service / Product →
-    `/catalogue?create=service|product` (the seller console's Quick-Init on that kind). There is no
+    `/catalogue?create=service|product` (the seller console's Quick-Init on that kind). A plain press
+    opens the modal **over the current page** and goes nowhere: the entry stays a real link, which the
+    global create host takes (§D.15, Decision #788). There is no
     Create Article until member posts have a create flow — `/articles/new` is the editorial reader's
     404; a test resolves every entry against the route tree. Project's href is ONE constant,
     `PROJECT_CREATE_HREF` (`actions-model.ts`), which the BottomNav's Create re-exports, and the
@@ -496,23 +513,37 @@ engine hides the bar and the other does not.
 ### D.2 Middle-nav Flex Splitter
 
 The divider between the middle nav column and the main content is an **active, drag-responsive
-Splitter island** (not a static rule). It reflows the middle column into three
-**pixel-column-driven** layouts (spring: `--spring-standard`, §B.5):
+Splitter island** (`MiddleNavSplitter`), not a static rule. The lane has **four width states**, Decision
+#782, stated once in `packages/ui/navigation/core/lane-width.ts`:
 
-| Width band | Layout | Content |
-| :-- | :-- | :-- |
-| **Collapsed** (narrow) | **Vertical icon-only rows** | Single icon column, tooltips on hover |
-| **Moderate** | **Icon matrix** | Multi-column icon grid with short labels |
-| **Maximized** (wide) | **Full master-detail** | Rich list + detail pane data layout |
+| State (`data-lane-state`) | Width | Header | Rows | Footer |
+| :-- | :-- | :-- | :-- | :-- |
+| **Closed** `rail` | 56px | tab icons in a column, then search, filter and sort icons; the search icon reopens the lane on its field | the leading icon or avatar alone | one centred column of 36px circles |
+| **Compact** `compact` | 180–239px | short words or icons; the search is an icon that grows while it is used | one line of label | the pill with its short word, a circle under 200px |
+| **Open** `open` (default, 280px) | 260–300px | text tabs (past three: icons, the active one with its word), the search and its tools inline | icon, label, subtitle, count | the full pill, then the circles |
+| **Expanded** `expanded` | 320–420px | as open; the search stops at 17.5rem | a two-line preview and inline metadata | as open |
 
-The Splitter is keyboard-accessible (`role="separator"`, `aria-orientation`, arrow-key resize),
-persists its width (per `SYSTEM_ARCHITECTURE.md` caching: local storage), and drives layout via a
-signal bound to a `--middle-nav-w` custom property so the reflow is a single synchronized
-transition. Beyond drag, `useSplitter` accepts an opt-in **`collapseEventName`**: a window
-`CustomEvent` (dispatched by lane chrome such as the Projects lane's footer toggle) collapses the
-lane to its rail (`min`) or restores the last expanded width — the programmatic equivalent of
-dragging the handle shut, matching the main-nav rail toggle. Off by default so the package stays
-portable.
+- **The lane is never drawn between two states.** A drag holds at the nearest band, so releasing it
+  moves nothing: from the rail it goes to 180px once the pointer passes 118px, and 420px is a hard cap.
+  A width stored before the states existed (up to 560px) is read as the nearest one.
+- **It never scrolls sideways.** The splitter's body clips; a `MiddleLane` scrolls its own body only.
+- **The state is an attribute, not a signal**, because the splitter and the lane's content are separate
+  islands, and because CSS keyed on it is right in the server's first byte. `data-mode` carries the older
+  names (`collapsed` · `compact` · `full`) for the lanes that have not moved to `MiddleLane`.
+- **`mode="fixed-rail"`** holds a route's lane at the rail, with no handle and no toggle.
+- **The handle** is a keyboard-accessible window splitter (`role="separator"`): the arrows step, Home and
+  End go to the ends, Enter or a double-click shuts and reopens. It persists the width per device
+  (local storage and its cookie mirror, `SYSTEM_ARCHITECTURE.md`).
+- **`collapseEventName`**: a window `CustomEvent` that shuts the lane, or reopens it at the last width of
+  260px or more. The lane's own toggle dispatches it.
+
+A lane's content is a **`MiddleLane`** (§C.1): header with the tabs first, one scrolling body, and a
+footer that reads close toggle, ghost settings, then at the far end a monochrome secondary and the teal
+primary. Projects, Files, Catalogue and
+Calendar stand on it (Decision #785), and Teams, Businesses, their consoles, Messages, Wallet and
+Explore's filters (Decision #789); a lane that has not moved keeps its #775 form, with its create in
+the head and a footer of utilities. The lane is gone below 768px, so whatever only it holds needs a second
+place there: those four draw their tabs in the header band, hidden from 768px up.
 
 **The right panel (`MiddleNavPanel`, Decision #129)** is the lane's mirror on the inline-end side of
 the frame. `useSplitter({ edge: "start" })` puts the handle on the panel's LEADING edge and inverts
@@ -571,7 +602,7 @@ Below `--bp-md` (768px) the frame adapts:
   primaries — **Home · Explore · Create · Workspace** (Projects/Services) **· Calendar** — each an
   icon + short label with an active tint and a pulsing update-dot (never a count). Every primary
   leads to a route that exists (gate 11, Decision #296 (B)): **Create** opens the project
-  Quick-Init modal (`/projects?create=1`, the Create menu's first entry — there is no `/create`
+  Quick-Init modal over the current page (`/projects?create=1`, the Create menu's first entry, §D.15 — there is no `/create`
   page) and never lights itself (Workspace does); the fifth slot is **Calendar** because the former
   **Dashboard** pointed at the retired `/dashboard` (a 404 the `[handle]` route titled "Profile")
   and the dashboard IS `/home` (PRODUCT_SPEC sitemap), so it duplicated Home — the choice of fifth
@@ -642,3 +673,22 @@ If it is under 12s old, the script marks `<html data-top-progress="handoff">` wi
 `--top-progress-from`, and `top-progress.css` sweeps the idle bar from that step to 100% and fades it
 with keyframes, before hydration. The bridge takes the mark down once the sweep is over, or as soon as a
 new cycle starts.
+
+## D.15 The global create host (Decision #788)
+
+`CreateHost` (`features/shell/islands/`), mounted once in `UserShell`, owns every create modal: New
+project, New listing, New team and New business. No page mounts one of its own. Three things open it:
+
+- **A plain press on any link to a create address**, wherever the link is: the header's Create menu,
+  the BottomNav, the site footer, an empty state. A modified or middle click still follows the link.
+- **`openCreateModal(request, onClosed?)`** (`core/create-bridge.ts`), for a button that knows more
+  than an address can say: the ticket a project comes from, the freelancer it is for, the business it is
+  billed to, the team whose catalogue a listing joins. With no host on the page it goes to the address.
+- **Arriving at a create address.** The modal opens over that page and `?create=` is removed, so a
+  reload or Back never reopens it.
+
+`core/create-request.ts` is the one mapping between a request and its address. Links and arrivals are
+answered only for a create the viewer is offered (`createOffered`), so a client is not shown a listing
+form. Each modal is loaded on first use. On success the modal closes and the browser goes to the new
+item, whose page reads fresh data. Escape and Close return focus to the control that opened it, or to
+the menu's own trigger when the menu has gone. A new entity's create belongs here, not on its page.

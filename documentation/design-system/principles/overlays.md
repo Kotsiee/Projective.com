@@ -314,14 +314,15 @@ that unmounts; Decision #773 (B)], + re-exports of the value/id/list-nav hooks).
 `styles/index.css`: the `--z-*` overlay-stacking scale, `--bp-*` breakpoints, and the over-damped
 `--spring-*` curves. Shared collection/menu/overlay vocabulary (`MenuItem`, `TreeNode`,
 `TableColumn`, `SortState`, `Placement`, `Edge`, …) lives in the package `types/mod.ts`. `MenuItem`
-(re-exported from `@projective/ui/navigation`) carries seven optional ActionMenu fields: `danger`
+(re-exported from `@projective/ui/navigation`) carries ten optional ActionMenu fields: `danger`
 (destructive row in the `--danger` role), `hint` (one Meta-register `--text-secondary` line under the
 label, e.g. "Pending invite"), `disabledReason` (why a `disabled` row is refused — the row stays
 visible and keyboard-readable, the reason shows in a Tooltip), `locked` (the row stays live and
 runs its command, and wears a lock glyph with its `disabledReason`: a gated action whose command
 explains the gate), `glyph` (a domain glyph VNode in the icon slot), `ariaLabel` (the row's name
-when its label alone misleads, e.g. a locked row's "…, unavailable") and `emptyLabel` (shown inside a
-submenu whose `items` is empty, so the parent is never a dead row).
+when its label alone misleads, e.g. a locked row's "…, unavailable"), `emptyLabel` (shown inside a
+submenu whose `items` is empty, so the parent is never a dead row), `choice` with `checked` (a radio or
+checkbox row and its tick) and `keepOpen` (running the row leaves the menu open).
 
 ## Overlay portalling + the layered z-scale
 

@@ -1,5 +1,4 @@
 import type { ComponentChildren, JSX } from "preact";
-import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import ProfileHero from "../islands/ProfileHero.island.tsx";
@@ -92,8 +91,6 @@ export function ConsoleProfileHost(props: ConsoleProfileHostProps): JSX.Element 
 					preview
 					authed={authed}
 					hireProjects={[]}
-					defaultCurrency={PLATFORM_BASE_CURRENCY}
-					scopeId=""
 					ownerEdit={owner.edit}
 					ownerModel={owner.model}
 				/>

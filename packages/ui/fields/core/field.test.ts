@@ -364,6 +364,7 @@ const FOCUS_INDICATOR_RULES: readonly [string, string][] = [
 	["switch.css", ".ui-switch__track:focus-visible"],
 	["select.css", ".ui-select__filter-input:focus-visible"],
 	["select-button.css", ".ui-select-button__option:focus-visible"],
+	["choice-card.css", ".ui-choice-card:focus-visible"],
 	["checkbox.css", ".ui-checkbox__input:focus-visible"],
 	["radio.css", ".ui-radio__input:focus-visible"],
 ];
@@ -438,6 +439,7 @@ test("global.css — the focus neutralisation exempts the form controls", () => 
 			".ui-switch__track",
 			".ui-select__filter-input",
 			".ui-select-button__option",
+			".ui-choice-card",
 		]
 	) {
 		assert(

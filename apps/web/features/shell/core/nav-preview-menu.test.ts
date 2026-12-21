@@ -1,5 +1,7 @@
 import { assertEquals } from "@std/assert";
-import { previewHref, previewRows } from "./nav-preview-menu.ts";
+import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
+import { globalNav } from "./nav-model.ts";
+import { PREVIEW_KIND, previewHref, previewRows } from "./nav-preview-menu.ts";
 import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-03T12:00:00Z");
@@ -43,4 +45,14 @@ test("each destination opens at its own route", () => {
 	assertEquals(previewHref("projects", "prj-ab"), "/projects/prj-ab");
 	assertEquals(previewHref("teams", "studio"), "/teams/studio");
 	assertEquals(previewHref("businesses", "acme"), "/businesses/acme");
+});
+
+test("every rail destination that previews its contents is looked up by its own nav key", () => {
+	const keys = globalNav("/home", {
+		...PERSONAL_MEMBER_CONTEXT,
+		isFreelancer: true,
+		isClient: false,
+	})
+		.map((item) => item.key);
+	for (const key of Object.keys(PREVIEW_KIND)) assertEquals(keys.includes(key), true, key);
 });

@@ -171,12 +171,16 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 
 	return (
 		<>
-			<Field label="Name" htmlFor={fieldId("name")} fieldKey={nameKey}>
+			<Field
+				label="Name"
+				htmlFor={fieldId("name")}
+				fieldKey={nameKey}
+				problem={stage.name.trim() ? undefined : `Give this ${itemLabel} a name.`}
+			>
 				<InputText
 					// Remounted when a preset renames the stage, so the box shows the draft's name.
 					key={`name-${stageReshapeEpoch.value}`}
 					id={fieldId("name")}
-					aria-describedby={`${fieldId("name")}-problem`}
 					value={stage.name}
 					onValueChange={(next: string) => props.onPatch({ name: next })}
 					block

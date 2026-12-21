@@ -183,6 +183,15 @@ export function persistCalendarZoom(): void {
 	}, 200);
 }
 
+/**
+ * Show one view by name, at its own zoom: the empty-area menu's View. Both signals move together, so
+ * the ruler, the header's trail and the grid agree on the press.
+ */
+export function showCalendarView(view: CalendarViewMode): void {
+	calendarView.value = view;
+	if (view !== "timeline") calendarZoom.value = zoomForView(view);
+}
+
 /** Switch between the calendar and the timeline; the calendar returns at the view its zoom names. */
 export function setCalendarMode(mode: CalendarZoomMode): void {
 	calendarView.value = mode === "timeline" ? "timeline" : calendarStateAt(calendarZoom.peek()).view;
@@ -817,6 +826,14 @@ export const recolourRequest = signal<readonly RecolourAsk[]>([]);
 /** Ask the body to draw an entry in another colour. */
 export function requestRecolour(event: CalendarEvent, accent: string | null): void {
 	recolourRequest.value = [...recolourRequest.peek(), { event, accent }];
+}
+
+/** An entry a menu's Duplicate is starting a new one from. The body owns the composer it opens in. */
+export const duplicateAsk = signal<CalendarEvent | null>(null);
+
+/** Ask the body to open the composer on a copy of an entry; nothing is saved until the reader saves. */
+export function requestDuplicate(event: CalendarEvent): void {
+	duplicateAsk.value = event;
 }
 
 /** An entry a menu's Delete is asking the reader to confirm. The body owns the one confirmation. */

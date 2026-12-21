@@ -6,7 +6,8 @@ import type {
 	SchedulerRuleDraft,
 	SchedulerStore,
 } from "@projective/ui/calendar";
-import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
+import { ActionMenu, composeMenu, type MenuItem } from "@projective/ui/navigation";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import { SCHEDULER_TEMPLATES } from "@features/catalogue/core/scheduler-engine.ts";
 import {
 	availabilityBusy,
@@ -16,6 +17,7 @@ import {
 	working,
 } from "@features/catalogue/core/availability-store.ts";
 import { discardDraft, hasPending, saveDraft } from "../core/availability-draft.ts";
+import { calendarModeHref } from "../core/availability-view.ts";
 
 /**
  * AvailabilityMenus — the right-click menus of `/calendar?view=availability` (Decision #380). The grid
@@ -154,6 +156,16 @@ export interface SchedulerMenuProps {
 	 * before each right-click reaches the grid, so a stale target never outlives the press.
 	 */
 	target?: Signal<SchedulerContextTarget | null>;
+	/** The page's own canvas: its empty space also leads back to the calendar and toggles the lane. */
+	page?: boolean;
+}
+
+/** The way back to the calendar, and the lane's toggle: the mirror of the agenda's Availability view. */
+function pageRows(): MenuItem[] {
+	return [
+		{ key: "agenda", label: "Calendar view", icon: "calendar", url: calendarModeHref("agenda") },
+		...laneToggleRows(),
+	];
 }
 
 /** The availability rows bound to a region: a rule's over a band or a card, else the workspace's. */
@@ -177,7 +189,11 @@ export function SchedulerMenu(props: SchedulerMenuProps): JSX.Element {
 	const rule = t?.ruleId ? props.store.draft.value.rules.find((r) => r.id === t.ruleId) : undefined;
 	return (
 		<ActionMenu
-			model={rule ? ruleRows(props.store, rule) : workspaceRows(props.store, t?.slot ?? null)}
+			model={() =>
+				rule ? ruleRows(props.store, rule) : composeMenu(
+					workspaceRows(props.store, t?.slot ?? null),
+					props.page ? pageRows() : [],
+				)}
 			surface={props.surface}
 			aria-label={rule ? "Rule actions" : "Availability actions"}
 		/>

@@ -8,6 +8,7 @@ import {
 	OpenCohortInputSchema,
 	previewCohortStarts,
 } from "@projective/types/projects";
+import { humanIssue } from "@web/utils/human-issue.ts";
 import type { CohortDialog } from "../types/catalogue-types.ts";
 
 /**
@@ -192,7 +193,7 @@ export function draftToInput(
 		minSeats: draft.minSeats,
 		enrolmentClosesAt: draft.closesAt?.toISOString() ?? null,
 		name: null,
-	});
+	}, { error: humanIssue });
 	if (parsed.success) return { ok: true, input: parsed.data };
 	for (const issue of parsed.error.issues) {
 		const key = issue.path.map(String).join(".") || "form";

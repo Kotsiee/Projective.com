@@ -12,7 +12,7 @@ import {
 	sharedViaLabel,
 } from "@projective/types/files";
 import { folderHref } from "../core/asset-model.ts";
-import { filesNavigate } from "../core/files-state.ts";
+import { filesNavigate, sharedListing } from "../core/files-state.ts";
 
 /**
  * SharedWithMe — the files other people shared with the viewer, on `/files?source=shared` (Decision
@@ -25,7 +25,8 @@ import { filesNavigate } from "../core/files-state.ts";
  *
  * It renders in the library body's own box (`.fh-hub`) under the same lane, as the purchases view does.
  * The lane's rows navigate through {@link filesNavigate}, which the library body owns; with no body
- * mounted here, this view registers a navigator that leaves for the library by a full page load.
+ * mounted here, this view registers a navigator that leaves for the library by a full page load. The
+ * lane's Shared tab lists the same files, so the view publishes them ({@link sharedListing}).
  *
  * Dumb island: the files arrive as props, resolved server-side by the route.
  */
@@ -61,8 +62,10 @@ export default function SharedWithMe(props: SharedWithMeProps): JSX.Element {
 			toPath: (path: string[]) => globalThis.location.assign(folderHref("/files", path)),
 			toHref: (href: string) => globalThis.location.assign(href),
 		};
+		sharedListing.value = { files: props.files, failed: props.error !== null };
 		return () => {
 			filesNavigate.value = null;
+			sharedListing.value = null;
 		};
 	}, []);
 

@@ -116,6 +116,11 @@
 	font-size: var(--icon-sm);
 }
 
+/* The compact word of a `MiddleLane` tab; that lane's stylesheet shows it in place of the label. */
+.ui-tabstrip__short {
+	display: none;
+}
+
 .ui-tabstrip__dot {
 	flex: none;
 	display: inline-block;

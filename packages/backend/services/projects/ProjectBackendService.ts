@@ -308,6 +308,7 @@ import {
 	resolveHireOffer,
 	stageInviteAsHire,
 	stageInviteRefusal,
+	taskStagePriceCents,
 } from "@projective/types/projects";
 import {
 	type IntakeField,
@@ -3579,9 +3580,18 @@ export class ProjectBackendService {
 		// only. The stub has no messages, files or money, so nothing here would ever be archived — the
 		// stages a previous shape left behind are simply dropped from the stored configuration.
 		const next = reconcileSetup(base, merged);
-		if (isTaskProject(next.format, next.structure) && next.stages.length > 1) {
+		if (isTaskProject(next.format, next.structure) && next.stages.length > 0) {
 			const root = [...next.stages].sort((a, b) => a.order - b.order)[0];
-			merged = mergeSetupPatch(owner, base, { stages: [root] });
+			// The live save's other half of a Task (Decision #783): its one stage costs its Budget.
+			const price = next.personal || root.personal ? undefined : taskStagePriceCents({
+				structure: next.structure,
+				onboardedCount: current.onboardedCount,
+				amountCents: next.budget.amountCents,
+				bought: next.kind === "service",
+			});
+			merged = mergeSetupPatch(owner, base, {
+				stages: [price === undefined ? root : { ...root, unitPriceCents: price }],
+			});
 		}
 		invalidateProjects(actor);
 		// The response is simulated too, and it has to be: the form adopts what comes back as its new

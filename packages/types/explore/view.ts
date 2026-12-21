@@ -254,9 +254,14 @@ export const ProjectStageSchema = z.object({
 	seatKind: StageSeatKind,
 	/** Open Seats variant only — a general description of who the open seats are for. */
 	seatSummary: z.string().optional(),
-	/** Total open seats — the general pool count (`seats`) or the sum across `roles` (`roles`). */
+	/**
+	 * The stage takes any number of people (`project_stages.capacity` `unlimited`), so the three counts
+	 * below are `0` and mean nothing. Absent on a limited stage and on one taking no applications.
+	 */
+	unlimitedSeats: z.boolean().optional(),
+	/** Seats still open on a limited stage. */
 	openSeats: z.number(),
-	/** Total seats on this stage (open + filled) — drives the seat-fill meter. */
+	/** Seats on a limited stage (open + filled); `0` when it takes no applications, so it states none. */
 	seatsTotal: z.number(),
 	seatsFilled: z.number(),
 	/** Open Roles variant only — the named roles, each with its own open-seat count + ticket price. */
@@ -274,8 +279,8 @@ export const ProjectStageSchema = z.object({
 	/** The stage's stated delivery time (`5 days`), shown as a stage fact. */
 	turnaround: z.string().optional(),
 	/**
-	 * A human dependency note — the preceding stage this one follows (`After Discovery`), or the one it
-	 * runs alongside (`Runs alongside Discovery`).
+	 * How the stage starts, in words: the preceding stage it follows (`After Discovery`), the one it runs
+	 * alongside (`Runs alongside Discovery`), or the day it is set to start (`Start date 4 Jan 2027`).
 	 */
 	dependency: z.string().optional(),
 	/**
@@ -312,7 +317,9 @@ export type ProjectMetric = z.infer<typeof ProjectMetricSchema>;
 export const ProjectFinanceSchema = z.object({
 	/** The per-ticket price across the project — fixed (One-Off) or a spanning range (Pipeline). */
 	ticketPrice: TicketPriceSchema,
-	/** Aggregate open vs total seats across every stage. */
+	/** Whether any stage takes any number of people, which no total can state. */
+	unlimitedSeats: z.boolean().optional(),
+	/** Open vs total seats across the limited stages taking applications. */
 	openSeats: z.number(),
 	totalSeats: z.number(),
 	/**

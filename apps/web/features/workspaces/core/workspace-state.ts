@@ -3,7 +3,11 @@ import type {
 	ArchiveBlockerCode,
 	WorkspaceDetail,
 	WorkspaceKind,
+	WorkspaceRoster,
+	WorkspaceSummary,
 } from "@projective/types/workspace";
+import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
+import type { WorkspaceCardAction } from "./workspace-menu.ts";
 import { peopleZoom, viewMode } from "./view-state.ts";
 import type { RosterTab } from "./roster-model.ts";
 import type { ModuleCommit } from "./header-model.ts";
@@ -80,26 +84,13 @@ export interface ArchiveRefusal {
 export const archiveRefusal = signal<ArchiveRefusal | null>(null);
 // #endregion
 
-// #region Create modal (roster empty state · lane `＋` · header action)
-/** Whether the Create-entity modal is open. */
-export const createModalOpen = signal<boolean>(false);
-
+// #region Create modal (roster empty state · lane footer · footer band)
 /**
- * The kind the create modal opens seeded to. Pre-selected rather than asked, because the viewer arrived
- * from `/teams` or `/businesses` and already told us which they wanted — re-asking would be a question
- * whose answer we can see.
+ * Open the create modal for the surface's own kind, which is never asked. The modal is the global
+ * create host's (Decision #788), so this surface mounts none.
  */
-export const createSeedKind = signal<WorkspaceKind>("team");
-
-/** Open the Create-entity modal, seeding the kind from the surface the trigger sits on. */
-export function openCreate(kind?: WorkspaceKind): void {
-	if (kind) createSeedKind.value = kind;
-	createModalOpen.value = true;
-}
-
-/** Close the Create-entity modal. */
-export function closeCreate(): void {
-	createModalOpen.value = false;
+export function openCreate(kind: WorkspaceKind): void {
+	openCreateModal({ entity: kind });
 }
 // #endregion
 
@@ -196,9 +187,8 @@ export type RosterView = "grid" | "table";
 
 /**
  * The roster index's PARTITION (All · Owned · Member · Invitations · Archived) — ONE value for every
- * root that offers it: the lane's segmented control (and its Invitations toggle) and the canvas
- * toolbar's filter all write it through {@link selectRosterTab}, and each mirrors it into its own
- * control's binding, so the controls always show the same partition.
+ * root that offers it: the lane's tabs, its footer's Invitations toggle and the canvas toolbar's filter
+ * all write it through {@link selectRosterTab}, so they always show the same partition.
  *
  * `null` until a control on either root picks one. Each root renders its server-resolved `?view=`
  * prop until then ({@link rosterTabOr}), so the first painted byte and the first hydrated frame agree,
@@ -219,9 +209,10 @@ export function rosterTabOr(resolved: RosterTab): RosterTab {
 
 /**
  * Whether the roster index is in its FIRST RUN (`roster-model.ts` `isFirstRun`) — published by the
- * canvas, which alone sees a retried read or an answered invitation change it, and read by the lane,
- * whose footer withholds its create while the canvas's empty state carries it. `null` until the
- * canvas publishes; the lane then reads the same rule over its own SSR roster.
+ * canvas, which alone sees a retried read or an answered invitation change it, and read by the footer
+ * band's rig, which withholds its create while the canvas's empty state carries one, and by the lane,
+ * which leaves the plan's reason to that empty state. `null` until the canvas publishes; each then reads
+ * the same rule over its own SSR roster.
  */
 export const rosterFirstRun = signal<boolean | null>(null);
 
@@ -229,6 +220,29 @@ export const rosterFirstRun = signal<boolean | null>(null);
 export function publishRosterFirstRun(firstRun: boolean): void {
 	rosterFirstRun.value = firstRun;
 }
+
+/**
+ * The roster as the canvas last read it, for the lane's rows: a write from either root re-reads it in
+ * the canvas, and both then draw the same entities. `null` until the canvas publishes; the lane then
+ * draws its own SSR roster.
+ */
+export const liveRoster = signal<WorkspaceRoster | null>(null);
+
+/** Publish the canvas's roster to the other roots. */
+export function publishRoster(roster: WorkspaceRoster): void {
+	liveRoster.value = roster;
+}
+
+/** What a lane row's menu asks the canvas for: an action to run, or a copied link to report. */
+export type RosterAsk =
+	& { summary: WorkspaceSummary }
+	& ({ action: WorkspaceCardAction } | { copied: boolean });
+
+/**
+ * A lane row's request, answered by the canvas, which holds the roster's one read and its one status
+ * line. Cleared as it is answered.
+ */
+export const rosterAsk = signal<RosterAsk | null>(null);
 
 /**
  * The roster index's current presentation — DERIVED from the shared zoom, never written.

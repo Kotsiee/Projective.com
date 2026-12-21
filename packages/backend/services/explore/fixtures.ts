@@ -5,6 +5,7 @@ import type {
 	ProductItem,
 	ProfileItem,
 	ProjectItem,
+	ProjectStageFilter,
 	ServiceItem,
 	ServiceType,
 } from "@projective/types/explore";
@@ -558,7 +559,7 @@ const PROJECT_SEED: Array<
 		string,
 		string[],
 		string[],
-		string,
+		ProjectStageFilter,
 		string,
 		"pipeline" | "one-off",
 	]
@@ -627,7 +628,7 @@ const PROJECT_SEED: Array<
 
 export const PROJECTS: ProjectItem[] = PROJECT_SEED.map(
 	(
-		[id, title, owner, stage, budget, roles, phases, _stageKey, description, classification],
+		[id, title, owner, stage, budget, roles, phases, stageKey, description, classification],
 		i,
 	) => ({
 		id: `pj-${id}`,
@@ -636,6 +637,7 @@ export const PROJECTS: ProjectItem[] = PROJECT_SEED.map(
 		owner: OWNERS[owner],
 		org: OWNERS[owner].name,
 		stage,
+		stageFilters: [stageKey],
 		budget,
 		budgetMinor: priceMinorOf(budget),
 		currency: CORPUS_CURRENCY,

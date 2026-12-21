@@ -10,7 +10,6 @@ import { CatalogueToolbar } from "../components/CatalogueToolbar.tsx";
 import { AnalyticsCanvas } from "../components/analytics/AnalyticsCanvas.tsx";
 import { PromotionsCanvas } from "../components/promotions/PromotionsCanvas.tsx";
 import { consoleAnalyticsTarget } from "../core/analytics-view.ts";
-import CatalogueCreateModal from "./CatalogueCreateModal.island.tsx";
 import { CONSOLE_CANVAS_ID } from "../core/catalogue-model.ts";
 import { catalogueZoom } from "../core/view-state.ts";
 import {
@@ -178,7 +177,6 @@ export default function CatalogueConsole(props: CatalogueConsoleProps): JSX.Elem
 						}}
 					/>
 				)}
-			<CatalogueCreateModal defaultCurrency={props.defaultCurrency} />
 		</div>
 	);
 }

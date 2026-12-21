@@ -205,7 +205,8 @@ export function emitProjects(world: World): string {
 						q(s.status === "paid" ? "Accepted and paid" : ""),
 						s.completedDaysAgo !== undefined ? ago(s.completedDaysAgo) : "NULL",
 						"3",
-						// A stage that opens on a set day carries it; every other one starts with its project.
+						// A stage that opens on a set day carries it; every other one starts with its project
+						// until {@link stageWaitsOf} names the stage it waits for.
 						q(start ? "fixed_date" : "on_project_start"),
 						start
 							? localAt(start.tz, start.at.week, start.at.day, minutesOf(start.at.time))
@@ -223,6 +224,7 @@ export function emitProjects(world: World): string {
 			),
 		),
 	);
+	out.push(stageWaitsOf(projects));
 	// #endregion
 
 	// #region Participants, assignments, hiring
@@ -646,6 +648,57 @@ export function emitProjects(world: World): string {
 	// A project's reviews are emitted with their anchors in 06_reviews.sql (emit-reviews.ts).
 
 	return out.join("\n");
+}
+
+/**
+ * The stages that wait for another (`dependent_on_stage`, Decision #593), written once every stage row
+ * exists: `projects.fn_guard_stage_dependency` looks the predecessor up, and one INSERT … SELECT does
+ * not promise its rows' order. A stage whose predecessor is already paid opened when that was paid, so
+ * it carries that instant as `opened_at`; without it `projects.fn_guard_stage_open_work` would refuse
+ * its seeded work, and the opening sweep would open it again and hold escrow on it. A stage still
+ * waiting carries none, so the world may have no work on it: that is refused here, by name, rather than
+ * by a trigger half-way through a reset.
+ */
+function stageWaitsOf(projects: readonly ResolvedProject[]): string {
+	const rows = projects.flatMap((p) =>
+		p.stages.filter((s) => s.waitsFor !== undefined).map((s) => {
+			const at = `world: stage "${p.key}:${s.key}"`;
+			const before = p.stages.find((x) => x.key === s.waitsFor);
+			if (!before) throw new Error(`${at} waits for unknown stage "${s.waitsFor}"`);
+			if (p.stages.indexOf(before) >= p.stages.indexOf(s)) {
+				throw new Error(`${at} waits for "${before.key}", which is not above it`);
+			}
+			if (STAGE_STARTS[`${p.key}:${s.key}`]) {
+				throw new Error(`${at} both waits for a stage and starts on a set day`);
+			}
+			const opened = before.status === "paid" ? before.completedDaysAgo : undefined;
+			if (opened === undefined) {
+				const busy = p.tickets.find((t) =>
+					t.stage === s.key && (WORK_STATUSES.has(t.status) || DOOR_STATUSES.has(t.status))
+				);
+				if (busy) {
+					throw new Error(
+						`${at} is still waiting, but ticket "${busy.key}" is ${busy.status} on it`,
+					);
+				}
+			}
+			return [
+				id(p.stagesByKey.get(s.key)!.id),
+				id(p.stagesByKey.get(before.key)!.id),
+				opened === undefined ? "NULL" : ago(opened),
+			];
+		})
+	);
+	if (!rows.length) return "-- projects.project_stages: no stage waits for another.\n";
+	return `UPDATE projects.project_stages ps
+SET start_trigger_type = 'dependent_on_stage',
+    start_dependency_stage_id = v.waits_for::uuid,
+    opened_at = v.opened_at::timestamptz
+FROM (VALUES
+${rows.map((r) => `  (${r.join(", ")})`).join(",\n")}
+) AS v(id, waits_for, opened_at)
+WHERE ps.id = v.id::uuid AND ps.start_dependency_stage_id IS NULL;
+`;
 }
 
 /**

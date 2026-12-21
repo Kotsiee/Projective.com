@@ -155,6 +155,10 @@ test("applyLedger names the stage without its index and prices the chosen role",
 	const picked = applyLedger(s, "rol-a", "USD");
 	assertEquals(picked.lines.map((l) => l.text ?? l.amount?.minor), ["Build", "Frontend", 25000, "2 open"]);
 	assertEquals(picked.total, null);
+	// A stage with no limit has no count to print; a role on it still has its own.
+	const unlimited = { ...s, unlimitedSeats: true, openSeats: 0, seatsTotal: 0 };
+	assertEquals(applyLedger(unlimited, "", "USD").lines.at(-1)?.text, "Any number");
+	assertEquals(applyLedger(unlimited, "rol-a", "USD").lines.at(-1)?.text, "2 open");
 	assertEquals(applyLedger(null, "", "USD").lines, []);
 });
 

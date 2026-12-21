@@ -40,6 +40,7 @@ import {
 import { CAPACITY_OPTIONS, COUNT_FIELD, minorUnit, MONEY_FIELD, toMajor } from "./setup-format.ts";
 import { StageRoleList, TaskList } from "./SetupStageEditors.tsx";
 import { StageFields } from "./SetupStageFields.tsx";
+import { SetupFees } from "./SetupFees.tsx";
 import { SetupStageSplit } from "./SetupStageSplit.tsx";
 
 /**
@@ -334,7 +335,9 @@ export function StageListSection(
 					))}
 					{setup.stages.length === 0 && (
 						<li class="psu-list__empty">
-							No {itemLabel}s yet.{setup.personal ? "" : " Freelancers cannot be hired until there is at least one."}
+							No {itemLabel}s yet.{setup.personal
+								? ""
+								: " Freelancers cannot be hired until there is at least one."}
 						</li>
 					)}
 				</ul>
@@ -343,8 +346,8 @@ export function StageListSection(
 			{setup.kind === "service" && !setup.viewerIsClient
 				? (
 					<Note>
-						This project runs on a freelancer's service, so new {itemLabel}s are added by the
-						freelancer working it.
+						This project runs on a freelancer's service, so new{" "}
+						{itemLabel}s are added by the freelancer working it.
 					</Note>
 				)
 				: (
@@ -353,6 +356,7 @@ export function StageListSection(
 						Add {itemLabel}
 					</button>
 				)}
+			<SetupFees setup={setup} />
 			<StageLockedDialog
 				visible={locked}
 				name={lockedName.value}
@@ -421,7 +425,7 @@ export function FlatDetailsSection(
 				currency,
 				setup.format === "pipeline" ? "ticket" : "project",
 			)
-			: "Give this project a price.",
+			: hint ?? null,
 		reveal: setupReveal,
 		problemStatus: "gate",
 	});
@@ -447,7 +451,7 @@ export function FlatDetailsSection(
 	const priceLabel = setup.format === "one_off" ? "Budget" : "Ticket price";
 
 	return (
-		<Section sectionKey="details" title="Details" hint={hint}>
+		<Section sectionKey="details" title="Details">
 			<TaskList stage={root} itemLabel={itemLabel} onPatch={patchRoot} />
 
 			{!setup.personal && (
@@ -471,6 +475,7 @@ export function FlatDetailsSection(
 					label={priceLabel}
 					htmlFor="psu-details-price"
 					validation={price}
+					requirement={priceLocked ? undefined : hint}
 					hint={priceLocked ? priceLockReasonFor(setup.structure) : undefined}
 				>
 					<NumberInput
@@ -488,6 +493,8 @@ export function FlatDetailsSection(
 					/>
 				</Field>
 			)}
+
+			<SetupFees setup={setup} />
 
 			{
 				/*

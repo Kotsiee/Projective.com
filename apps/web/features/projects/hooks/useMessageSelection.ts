@@ -27,7 +27,8 @@ import { makeId } from "../core/composer-model.ts";
  *
  * ## What it governs
  *
- * - **Highlight mode.** Entered by a right-click on a message, by Up/Down with the composer
+ * - **Highlight mode.** Entered by a right-click on a message (over text the reader has selected, or
+ *   with Shift held, the browser keeps its own menu), by Up/Down with the composer
  *   unfocused, by a Ctrl/Shift-click, or by a long press on touch. While it is on, every message
  *   that is not selected or under the keyboard cursor is blurred (the CSS reads `data-msg-highlight`
  *   on the surface root), and the cursor's message shows its actions as a context menu. Escape, a
@@ -160,6 +161,8 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 	const menuLink = useSignal<{ id: string; url: string } | null>(null);
 	/** Where a Shift-range starts, and where the first arrow press lands after a plain click. */
 	const anchor = useRef<string | null>(null);
+	/** Whether the reader had text selected in the message now being pressed. */
+	const prose = useRef(false);
 	/** This surface's token on {@link MESSAGE_MENU_OPEN_EVENT}. */
 	const owner = useRef(makeId("msg-sel"));
 	/** The latest options, read by the window listeners registered once. */
@@ -600,6 +603,8 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 					anchor.current = m.id;
 				},
 				onContextMenu(e) {
+					const wantsBrowser = e.button === 2 && (e.shiftKey || prose.current);
+					if (wantsBrowser && !active.value) return;
 					e.preventDefault();
 					if (!authored) return;
 					// A long press on Android arrives as a context menu too; it is the same gesture.
@@ -628,6 +633,10 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 					announce(describe(m.id, selected.value.length));
 				},
 				onPointerDown(e) {
+					// Read before the press, because a platform may select the word under a right-click itself.
+					const picked = globalThis.getSelection();
+					prose.current = picked !== null && !picked.isCollapsed &&
+						picked.containsNode(e.currentTarget, true);
 					if (e.pointerType !== "touch" || !authored || isInteractiveTarget(e.target)) return;
 					endGesture(false);
 					const el = e.currentTarget;

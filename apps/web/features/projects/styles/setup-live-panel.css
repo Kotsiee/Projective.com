@@ -1,13 +1,13 @@
 /*
  * setup-live-panel.css — the owner's live preview on `/projects/[slug]/details`
- * (`SetupLivePanel.island.tsx`), docked in the middle-nav frame's right panel from 1280px and in a
- * drawer below. The listing inspector's counterpart (Decision #777): live card, checklist, money.
+ * (`SetupLivePanel.island.tsx` and `ProjectPreviewCard.tsx`), docked in the middle-nav frame's right
+ * panel from 1280px and in a drawer below. Decision #781.
  *
- * Pure CSS + strict BEM, token-only. The panel sits on the frame's own panel surface. One region is
- * set apart by tone, the live card, because it is a picture of the engagement rather than a fact about
- * it (separation by tonal tint, §B.4); nothing else is boxed. The breakdown's groups, the stage rail and
- * the fees are separated by spacing and one hairline each. Figures are tabular so a price changing under
- * the owner's typing never shifts its neighbours.
+ * Pure CSS + strict BEM, token-only. The panel reads like a page: identity, one timeline line between
+ * hairlines, then the work, with spacing doing the rest. Only a Task's block and a One-off's summary
+ * are set apart, by tone alone (§B.4), because each stands for one thing. Figures are tabular and rows
+ * clip to a fixed number of lines, so a price or a name changing under the owner's typing never shifts
+ * its neighbours sideways.
  */
 
 /* #region Panel */
@@ -21,7 +21,7 @@
 .psu-live {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-6);
+	gap: var(--space-5);
 }
 
 .psu-live__caption {
@@ -31,86 +31,159 @@
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 }
+/* #endregion */
 
-.psu-live__section {
-	margin: 0 0 var(--space-3);
+/* #region Identity */
+.psu-live__identity {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.psu-live__title {
+	display: -webkit-box;
+	overflow: hidden;
+	margin: 0 0 var(--space-1);
+	color: var(--on-surface);
+	font-size: var(--text-lg);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-tight);
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+.psu-live__title[data-empty],
+.psu-flow__name[data-empty] {
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region Timeline line */
+.psu-live__cadence {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+	padding-block: var(--space-3);
+	border-block: var(--hairline);
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.psu-live__cadence-text {
+	overflow: hidden;
+	min-inline-size: 0;
+	color: var(--on-surface);
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* #endregion */
+
+/* #region Work */
+.psu-flow {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.psu-flow__titlerow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+.psu-flow__title {
+	margin: 0;
 	color: var(--on-surface);
 	font-size: var(--text-sm);
 	font-weight: var(--fw-semibold);
 	line-height: var(--leading-tight);
 }
 
-.psu-live__label {
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-	line-height: var(--leading-snug);
+/* A name and its figure on one line, aligned on the baseline however long the name runs. */
+.psu-flow__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
 }
 
-.psu-live__prompt {
-	margin: 0;
+.psu-flow__name {
+	display: -webkit-box;
+	overflow: hidden;
+	min-inline-size: 0;
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+.psu-flow__figure {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.psu-flow__unpriced {
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
-}
-
-.psu-live__unpriced {
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
 	white-space: nowrap;
 }
 
-.psu-live__note {
+.psu-flow__cue,
+.psu-flow__status,
+.psu-flow__fee,
+.psu-flow__empty {
 	margin: 0;
 	color: var(--text-secondary);
 	font-size: var(--text-xs);
 	line-height: var(--leading-snug);
 }
 
-.psu-live__breakdown {
+.psu-flow__cue {
+	display: -webkit-box;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+.psu-flow__status {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.psu-flow__fee {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: var(--space-1);
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
 	font-variant-numeric: tabular-nums;
 }
 
-/* A figure and the punctuation after it, kept on one line. */
-.psu-live__keep {
-	white-space: nowrap;
-}
-
-/* An inline text action (View terms, Undo): a word in the sentence, pressed by scale alone. */
-.psu-live__action {
-	padding: 0;
-	border: none;
-	background: transparent;
-	color: var(--on-surface);
-	font: inherit;
-	font-weight: var(--fw-medium);
-	text-decoration: underline;
-	text-underline-offset: 0.15em;
-	cursor: pointer;
-}
-
-.psu-live__action:active {
-	transform: scale(var(--btn-press-scale));
-	transition-duration: var(--dur-press);
+.psu-flow__empty {
+	font-size: var(--text-sm);
 }
 /* #endregion */
 
-/* #region Live card */
+/* #region Task and One-off */
 /*
- * The live card stands on a tonal well one step up the ramp from the panel, the same separation the
- * listing inspector gives its live card: a solid tone, no border, no shadow. Its geometry is the card
- * rhythm (`--card-pad`, `--card-radius`), like every other card block.
+ * The one thing a Task or a One-off is, on the tonal well the listing's live card uses: a solid step up
+ * the ramp, no border, no shadow, on the card rhythm.
  */
-.psu-live-card {
+.psu-flow__block {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
+	gap: var(--space-2);
 	padding: var(--card-pad);
 	border-radius: var(--card-radius);
 	background: var(--surface-2);
@@ -120,163 +193,74 @@
  * High contrast flattens the surface ramp, so the well keeps its edge as a firm contour instead: an
  * outline, which follows the corner and moves nothing, where a border would shift the content.
  */
-:root[data-contrast="high"] .psu-live-card {
+:root[data-contrast="high"] .psu-flow__block {
 	outline: var(--hairline-strong);
 }
 
 @media (forced-colors: active) {
-	.psu-live-card {
+	.psu-flow__block {
 		outline: 1px solid CanvasText;
 	}
 }
 
-.psu-live-card__title {
-	margin: 0;
-	color: var(--on-surface);
-	font-size: var(--text-lg);
-	font-weight: var(--fw-semibold);
-	line-height: var(--leading-tight);
-	overflow-wrap: anywhere;
-}
-
-.psu-live-card__title[data-empty],
-.psu-live-step__name[data-empty] {
-	color: var(--text-secondary);
-}
-
-.psu-live-card__meta {
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
-}
-
-.psu-live-card__total {
+.psu-flow__milestones,
+.psu-flow__subtasks {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
-	margin-block-start: var(--space-3);
-	font-variant-numeric: tabular-nums;
-}
-/* #endregion */
-
-/* #region Checklist */
-/* The listing inspector's publish checklist (`cat-ws-ready`), row for row. */
-.psu-live-ready__list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	margin: 0;
-	padding: 0;
+	margin: var(--space-1) 0 0;
+	padding: var(--space-3) 0 0;
+	border-block-start: var(--hairline);
 	list-style: none;
 }
 
-.psu-live-ready__item,
-.psu-live-ready__jump {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
-}
-
-.psu-live-ready__item[data-done="true"] {
-	color: var(--on-surface);
-}
-
-.psu-live-ready__jump {
-	inline-size: 100%;
-	padding: 0;
-	border: none;
-	background: transparent;
-	font-family: inherit;
-	text-align: start;
-	cursor: pointer;
-}
-
-.psu-live-ready__jump:hover .psu-live-ready__label {
-	color: var(--on-surface);
-	text-decoration: underline;
-	text-underline-offset: 0.15em;
-}
-
-.psu-live-ready__jump:active {
-	transform: scale(var(--btn-press-scale));
-	transition-duration: var(--dur-press);
-}
-
-.psu-live-ready__meta {
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-}
-
-.psu-live-ready__meta::before {
-	content: "· ";
-}
-/* #endregion */
-
-/* #region What you pay */
-.psu-live-pay {
-	display: flex;
-	flex-direction: column;
-}
-
-.psu-live-pay__group {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	margin: 0;
-}
-
-.psu-live-pay__group + .psu-live-pay__group {
-	margin-block-start: var(--space-3);
-	padding-block-start: var(--space-3);
-	border-block-start: var(--hairline);
-}
-
-.psu-live-pay__row {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
+.psu-flow__milestones {
 	gap: var(--space-3);
 }
 
-.psu-live-pay__label {
+.psu-flow__milestone {
 	display: flex;
 	flex-direction: column;
-	min-inline-size: 0;
+	gap: var(--space-1);
 }
 
-.psu-live-pay__name {
-	color: var(--on-surface);
-	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
-}
-
-.psu-live-pay__row[data-total] .psu-live-pay__name {
-	font-weight: var(--fw-medium);
-}
-
-.psu-live-pay__note {
+/* A Task's checklist, joined by a hairline through open points: the only connector a Task ever draws. */
+.psu-flow__subtask {
+	position: relative;
+	padding-block-end: var(--space-3);
+	padding-inline-start: var(--space-5);
 	color: var(--text-secondary);
 	font-size: var(--text-xs);
 	line-height: var(--leading-snug);
+	overflow-wrap: anywhere;
 }
 
-.psu-live-pay__figure {
-	flex: none;
-	margin: 0;
-	font-variant-numeric: tabular-nums;
+.psu-flow__subtask:last-child {
+	padding-block-end: 0;
 }
 
-.psu-live-pay > .psu-live__note {
-	margin-block-start: var(--space-2);
+.psu-flow__subtask::before {
+	content: "";
+	position: absolute;
+	inset-block-start: var(--space-1);
+	inset-inline-start: 0;
+	box-sizing: border-box;
+	inline-size: var(--space-2);
+	block-size: var(--space-2);
+	border: var(--hairline-strong);
+	border-radius: var(--radius-full);
+}
+
+.psu-flow__subtask:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	inset-block: calc(var(--space-1) + var(--space-2)) calc(-1 * var(--space-1));
+	inset-inline-start: calc(var(--space-2) / 2);
+	border-inline-start: var(--hairline);
 }
 /* #endregion */
 
-/* #region Stage rail */
-.psu-live-rail {
+/* #region Pipeline */
+.psu-flow__steps {
 	display: flex;
 	flex-direction: column;
 	margin: 0;
@@ -284,7 +268,7 @@
 	list-style: none;
 }
 
-.psu-live-step {
+.psu-flow__step {
 	position: relative;
 	display: grid;
 	grid-template-columns: var(--space-6) minmax(0, 1fr);
@@ -292,8 +276,12 @@
 	padding-block-end: var(--space-4);
 }
 
+.psu-flow__step:last-child {
+	padding-block-end: 0;
+}
+
 /* The connector from one marker to the next: one hairline, drawn by the step it leaves. */
-.psu-live-step::before {
+.psu-flow__step:not(:last-child)::before {
 	content: "";
 	position: absolute;
 	inset-block: var(--space-6) 0;
@@ -301,11 +289,7 @@
 	border-inline-start: var(--hairline);
 }
 
-.psu-live-step:last-child::before {
-	display: none;
-}
-
-.psu-live-step__marker {
+.psu-flow__marker {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -319,226 +303,15 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* The stages held before work starts: the one place the panel spends the brand fill. */
-.psu-live-step[data-funding="before_start"] .psu-live-step__marker {
-	background: var(--primary);
-	color: var(--on-primary);
-}
-
-.psu-live-step__body {
+.psu-flow__body {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
 	min-inline-size: 0;
 }
 
-.psu-live-step__head {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: var(--space-3);
+/* The first line sits on the marker's own height, so a name and its number share a centre. */
+.psu-flow__body > .psu-flow__head {
 	min-block-size: var(--space-6);
-}
-
-.psu-live-step__name {
-	min-inline-size: 0;
-	color: var(--on-surface);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-snug);
-	overflow-wrap: anywhere;
-}
-
-.psu-live-step__figure {
-	flex: none;
-	font-variant-numeric: tabular-nums;
-}
-
-.psu-live-step__meta {
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-	line-height: var(--leading-snug);
-}
-/* #endregion */
-
-/* #region Fees */
-.psu-live-fees {
-	display: flex;
-	flex-direction: column;
-}
-
-.psu-live-fee {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--space-2);
-}
-
-.psu-live-fee + .psu-live-fee {
-	margin-block-start: var(--space-3);
-	padding-block-start: var(--space-3);
-	border-block-start: var(--hairline);
-}
-
-.psu-live-fee__head {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-	inline-size: 100%;
-}
-
-.psu-live-fee__name {
-	color: var(--on-surface);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-snug);
-}
-
-/* A fee nobody can choose about: a fact with a lock, never a control drawn disabled. */
-.psu-live-fee__fixed {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-}
-
-.psu-live-cover {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	inline-size: 100%;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.psu-live-cover__row {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: var(--space-3);
-	font-size: var(--text-xs);
-}
-
-.psu-live-cover__name {
-	min-inline-size: 0;
-	color: var(--on-surface);
-	overflow-wrap: anywhere;
-}
-
-.psu-live-cover__figures {
-	display: inline-flex;
-	flex: none;
-	align-items: baseline;
-	gap: var(--space-1);
-	color: var(--text-secondary);
-	font-variant-numeric: tabular-nums;
-}
-
-.psu-live-cover__locked {
-	color: var(--text-secondary);
-}
-/* #endregion */
-
-/* #region Protections */
-.psu-live-terms {
-	border-block-start: var(--hairline);
-}
-
-.psu-live-terms__summary {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--space-2);
-	padding-block: var(--space-3);
-	list-style: none;
-	cursor: pointer;
-}
-
-.psu-live-terms__summary::-webkit-details-marker {
-	display: none;
-}
-
-.psu-live-terms__icon {
-	flex: none;
-	display: inline-flex;
-	color: var(--text-secondary);
-}
-
-.psu-live-terms__heads {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	gap: var(--space-1);
-	min-inline-size: 0;
-}
-
-.psu-live-terms__title {
-	color: var(--on-surface);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-snug);
-}
-
-.psu-live-terms__meta {
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-	line-height: var(--leading-snug);
-}
-
-.psu-live-terms__caret {
-	flex: none;
-	color: var(--text-secondary);
-	transition: transform var(--dur-medium) var(--spring-standard);
-}
-
-.psu-live-terms[open] .psu-live-terms__caret {
-	transform: rotate(180deg);
-}
-
-.psu-live-terms__list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	margin: 0;
-	padding: 0 0 var(--space-3) calc(var(--icon-sm) + var(--space-2));
-	list-style: none;
-}
-
-.psu-live-terms__item {
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-	line-height: var(--leading-snug);
-}
-/* #endregion */
-
-/* #region Motion */
-@media (prefers-reduced-motion: reduce) {
-	.psu-live__action,
-	.psu-live__action:active,
-	.psu-live-ready__jump,
-	.psu-live-ready__jump:active {
-		transform: none;
-		transition: none;
-	}
-
-	.psu-live-terms__caret {
-		transition: none;
-	}
-}
-
-:root[data-motion="reduced"] .psu-live__action,
-:root[data-motion="reduced"] .psu-live__action:active,
-:root[data-motion="reduced"] .psu-live-ready__jump,
-:root[data-motion="reduced"] .psu-live-ready__jump:active {
-	transform: none;
-	transition: none;
-}
-
-:root[data-motion="reduced"] .psu-live-terms__caret {
-	transition: none;
+	padding-block-start: var(--space-px);
 }
 /* #endregion */

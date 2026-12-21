@@ -3,6 +3,12 @@ import { publicObjectUrl } from "../../core/storage-url.ts";
 import { sittingMinutes } from "@projective/types/catalogue";
 import { lowestActivePrice } from "@projective/types/explore";
 import { resolveSkill } from "./skills.ts";
+import {
+	acceptsApplications,
+	currentStageOf,
+	stageSeatsOf,
+	stageStatus,
+} from "./stage-position.ts";
 import type {
 	BlueprintRow,
 	Catalog,
@@ -975,30 +981,6 @@ function articleViewFor(
 
 // #region Project extension
 
-/** The stored stage status as the stage-flow treatment. */
-function stageStatus(status: string): ProjectStageStatus {
-	if (status === "approved" || status === "paid") return "completed";
-	if (
-		status === "in_progress" || status === "assigned" || status === "submitted" ||
-		status === "revisions"
-	) {
-		return "active";
-	}
-	return "upcoming";
-}
-
-/**
- * Whether a stage is taking applications — the same test `projects.apply_to_project` refuses on (hire
- * trigger on, and the stage open or underway), so the apply modal never offers a stage the write will
- * turn away.
- */
-function acceptsApplications(
-	stage: { status: string; hire_trigger_active: boolean | null },
-): boolean {
-	return stage.hire_trigger_active !== false &&
-		(stage.status === "open" || stage.status === "assigned" || stage.status === "in_progress");
-}
-
 /**
  * Whether a stage runs alongside the one above it, read the way the setup form reads it (live-writes'
  * `toStageDependency`, Decision #593): only `on_project_start` runs alongside, and every other
@@ -1009,15 +991,34 @@ function runsAlongside(stage: { start_trigger_type?: string | null }): boolean {
 	return stage.start_trigger_type === "on_project_start";
 }
 
+/**
+ * The day a stage is set to start, or `undefined` for a stage with no set day. The column holds an
+ * instant and no zone, so the day is its UTC one, as every other date on the view reads. "Start date"
+ * rather than "Starts": the day may have passed, and nothing here says work began on it.
+ */
+function setDayOf(stage: RunStage): string | undefined {
+	if (stage.start_trigger_type !== "fixed_date" || !stage.fixed_start_date) return undefined;
+	const day = longDate(stage.fixed_start_date);
+	return day ? `Start date ${day}` : undefined;
+}
+
 /** The columns {@link stageRunFacts} reads from a stage row. */
 export type RunStage = Pick<
 	StageRow,
-	"id" | "name" | "start_trigger_type" | "start_dependency_stage_id" | "is_personal"
+	| "id"
+	| "name"
+	| "start_trigger_type"
+	| "start_dependency_stage_id"
+	| "fixed_start_date"
+	| "is_personal"
 >;
 
 /** Where one stage sits in the run, as the project view states it. */
 export interface StageRunFact {
-	/** "Runs alongside X" or "After X"; absent on the first stage, which waits for nothing. */
+	/**
+	 * "Start date 4 Jan 2027", "Runs alongside X" or "After X"; absent on a first stage with no set
+	 * day, which waits for nothing.
+	 */
 	dependency?: string;
 	/** Outside the first paid execution band, so its escrow is held as it opens, not before work starts. */
 	laterPaidBand: boolean;
@@ -1026,7 +1027,8 @@ export interface StageRunFact {
 /**
  * The run as the owner's rail draws it (Decision #777), for stages in `sort_order`. A stage that runs
  * alongside joins the band of the stage above it (`executionBands`) and names that band's first stage;
- * a waiting stage names the stage it waits for (Decision #593), else the one above it. Money is held
+ * a waiting stage names the stage it waits for (Decision #593), else the one above it; a stage set to
+ * start on a day waits for no stage, so it states the day, wherever it sits in the run. Money is held
  * band by band over the paid stages only, so a personal stage (Decision #779) never opens a band and
  * never counts as a later one.
  */
@@ -1045,8 +1047,9 @@ export function stageRunFacts(stages: readonly RunStage[]): StageRunFact[] {
 	return stages.map((s, i) => {
 		const lead = bandLead.get(s.id) ?? stages[i - 1];
 		const waitsFor = byId.get(s.start_dependency_stage_id ?? "") ?? stages[i - 1];
+		const setDay = setDayOf(s);
 		return {
-			...(i === 0 ? {} : {
+			...(setDay ? { dependency: setDay } : i === 0 ? {} : {
 				dependency: runsAlongside(s) ? `Runs alongside ${lead.name}` : `After ${waitsFor.name}`,
 			}),
 			laterPaidBand: laterPaidBand.has(s.id),
@@ -1100,7 +1103,7 @@ function projectViewFor(
 ): ProjectViewExtra | undefined {
 	const entry = catalog.projectBySlug.get(item.id);
 	if (!entry) return undefined;
-	const { row, stages, roles, seats } = entry;
+	const { row, stages, roles, seats, taken } = entry;
 	const currency = row.currency;
 	const owner = catalog.profileByHandle.get(item.owner.handle);
 
@@ -1108,6 +1111,7 @@ function projectViewFor(
 	const flow: ProjectStage[] = stages.map((s, i) => {
 		// A personal stage (Decision #779) is worked by the client side: no seats, roles or price to show.
 		const personal = s.is_personal === true;
+		const offered = stageSeatsOf(s, taken);
 		const stageRoles = personal ? [] : roles.filter((r) => r.project_stage_id === s.id);
 		const openSeatRows = personal
 			? []
@@ -1118,17 +1122,14 @@ function projectViewFor(
 			return {
 				...(r.allow_proposals !== false ? { id: r.id } : {}),
 				name: r.role_title,
-				openSeats: Math.max(1, r.quantity ?? 1),
+				// A hire records its stage and not its role, so a role offers no more than its stage has left.
+				openSeats: !offered
+					? 0
+					: Math.min(Math.max(1, r.quantity ?? 1), offered.unlimited ? Infinity : offered.open),
 				price: ticketPrice(each, each, currency),
 			};
 		});
 		const seatKind = roleList.length ? "roles" as const : "seats" as const;
-		const openSeats = seatKind === "roles"
-			? roleList.reduce((sum, r) => sum + r.openSeats, 0)
-			: openSeatRows.length;
-		const seatsTotal = personal
-			? 0
-			: Math.max(openSeats, s.seat_count ?? s.seat_limit ?? openSeats);
 		const seatPrice = openSeatRows.length
 			? ticketPrice(
 				Math.min(
@@ -1152,15 +1153,16 @@ function projectViewFor(
 			index: i + 1,
 			name: s.name,
 			description: s.description_text ?? "",
-			status: stageStatus(s.status),
-			acceptingApplications: !personal && acceptsApplications(s),
+			status: stageStatus(s),
+			acceptingApplications: acceptsApplications(s),
 			seatKind,
 			seatSummary: seatKind === "seats"
 				? openSeatRows[0]?.description_of_need ?? undefined
 				: undefined,
-			openSeats,
-			seatsTotal,
-			seatsFilled: Math.max(0, seatsTotal - openSeats),
+			...(offered?.unlimited ? { unlimitedSeats: true } : {}),
+			openSeats: offered?.open ?? 0,
+			seatsTotal: offered?.total ?? 0,
+			seatsFilled: offered ? offered.total - offered.open : 0,
 			roles: roleList,
 			price,
 			skills: (s.skills ?? []).map(resolveSkill),
@@ -1173,6 +1175,7 @@ function projectViewFor(
 
 	const openSeats = flow.reduce((sum, s) => sum + s.openSeats, 0);
 	const totalSeats = flow.reduce((sum, s) => sum + s.seatsTotal, 0);
+	const unlimitedSeats = flow.some((s) => s.unlimitedSeats);
 	const priced = flow.filter((s) => s.price.max > 0);
 	const projectTicket = priced.length
 		? ticketPrice(
@@ -1182,12 +1185,15 @@ function projectViewFor(
 		)
 		: { min: 0, max: 0, label: "Priced per stage" };
 	const classification = item.classification;
-	const current = flow.find((s) => s.status === "active") ??
-		flow.find((s) => s.status === "upcoming");
+	const current = currentStageOf(stages);
 	const metrics: ProjectMetric[] = [
 		{ icon: "type", label: "Type", value: classification === "pipeline" ? "Pipeline" : "One-Off" },
 		{ icon: "stages", label: "Stages", value: String(flow.length) },
-		{ icon: "seats", label: "Open seats", value: String(openSeats) },
+		{
+			icon: "seats",
+			label: "Open seats",
+			value: unlimitedSeats ? "Any number" : String(openSeats),
+		},
 	];
 	if (projectTicket.max > 0) {
 		metrics.push({ icon: "ticket", label: "Ticket", value: projectTicket.label });
@@ -1204,7 +1210,7 @@ function projectViewFor(
 		classificationLabel: classification === "pipeline" ? "Pipeline" : "One-Off",
 		stage: classification === "pipeline" ? current?.name : undefined,
 		stages: flow,
-		finance: { ticketPrice: projectTicket, openSeats, totalSeats, currency },
+		finance: { ticketPrice: projectTicket, unlimitedSeats, openSeats, totalSeats, currency },
 		metrics,
 		screeningQuestions: screeningQuestionsOf(row.screening_questions),
 	};

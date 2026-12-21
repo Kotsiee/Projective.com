@@ -130,6 +130,7 @@ END $$;
 SET LOCAL session_replication_role = replica;
 UPDATE projects.project_stages
    SET file_duration_mode = 'fixed_deadline',
+       start_trigger_type = 'on_project_start',
        start_dependency_stage_id = NULL,
        opened_at = NULL,
        file_due_date = current_setting('probe.t0')::timestamptz + interval '12 days'

@@ -5,20 +5,16 @@ import { FileKind } from "@projective/types/files";
 import {
 	DEADLINE_BONUS_FUNDED,
 	DEADLINE_BONUS_RATE,
-	PROJECT_TYPE_HINT,
-	PROJECT_TYPE_LABEL,
-	ProjectTypeChoice,
-	projectTypeOf,
 	STAGE_DELAY_MAX_DAYS,
 } from "../../types/projects-types.ts";
 import type {
 	IpOwnershipMode,
 	PortfolioDisplayRights,
-	ProjectFormat,
-	ProjectSetup,
+	ProjectTypeChoice,
 	ProjectVisibility,
 	TimelinePreset,
 } from "../../types/projects-types.ts";
+import { type DeliveryModelChoice, PROJECT_DELIVERY_MODELS } from "@web/utils/delivery-models.ts";
 
 /**
  * setup-format — the words and the numbers behind the Stage-2 setup form's controls: the label maps and
@@ -135,7 +131,7 @@ export function optionsOf<K extends string>(labels: Record<K, string>): Option[]
 }
 
 /**
- * The SESSION segment, appended only to an engagement that already is one.
+ * The SESSION model, appended only to an engagement that already is one.
  *
  * A session is a service a freelancer sells, not a project a client posts — which is why
  * {@link ProjectTypeChoice} has three members and none of them is this. Offering it here as a target
@@ -145,31 +141,18 @@ export function optionsOf<K extends string>(labels: Record<K, string>): Option[]
  */
 export const SESSION_TYPE_VALUE = "session";
 
-/**
- * The type segments this engagement may show: the three the product offers, plus `session` where the
- * engagement already is one.
- *
- * Derived from the SSOT enum's own members rather than restated, so the settings selector, the create
- * modal and the lane's create menu are three renderings of one list.
- */
-export function typeOptions(format: ProjectFormat): Option[] {
-	const base: Option[] = ProjectTypeChoice.options.map((value) => ({
-		value,
-		label: PROJECT_TYPE_LABEL[value],
-	}));
-	return format === "session" ? [...base, { value: SESSION_TYPE_VALUE, label: "Sessions" }] : base;
-}
-
-/**
- * The sentence under the selector. The three product types read theirs from the SSOT; a session gets
- * its own, because it is a shape this form can describe and never offer.
- */
-export function typeHint(setup: ProjectSetup): string {
-	const type = projectTypeOf(setup.format, setup.structure);
-	return type
-		? PROJECT_TYPE_HINT[type]
-		: "Booked time rather than tickets — one-to-one or a cohort.";
-}
+/** The three models plus the session one, for an engagement that already is a session. */
+export const SESSION_PROJECT_MODELS: readonly DeliveryModelChoice<
+	ProjectTypeChoice | typeof SESSION_TYPE_VALUE
+>[] = [
+	...PROJECT_DELIVERY_MODELS,
+	{
+		value: SESSION_TYPE_VALUE,
+		label: "Sessions",
+		commitment: "Booked time, one session at a time",
+		icon: "video",
+	},
+];
 
 /*
  * TWO retired controls, and the one that replaced them.
@@ -182,7 +165,7 @@ export function typeHint(setup: ProjectSetup): string {
  * combination (a pipeline with stages off) named a shape nothing in the product has a word for, and
  * two others were the same product stored differently depending on which surface minted it.
  *
- * Both are now the single three-segment selector in {@link BasicsSection}. `columnsForProjectType` is
+ * Both are now the one Delivery model choice in {@link BasicsSection}. `columnsForProjectType` is
  * the one mapping onto the stored pair and `projectTypeOf` reads it back, so the form, the create
  * modal and the lane's create menu are three renderings of one list.
  *

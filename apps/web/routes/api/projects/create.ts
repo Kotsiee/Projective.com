@@ -1,5 +1,6 @@
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
+import { humanIssue } from "@web/utils/human-issue.ts";
 import { CreateProjectSchema } from "@projective/types/projects";
 import { toProjectsResponse } from "@features/projects/core/respond.ts";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
@@ -39,7 +40,7 @@ export const handler = define.handlers({
 		}
 
 		const raw = await ctx.req.json().catch(() => null);
-		const parsed = CreateProjectSchema.safeParse(raw);
+		const parsed = CreateProjectSchema.safeParse(raw, { error: humanIssue });
 		if (!parsed.success) {
 			// First issue per control wins: a field with three complaints gets the first one, because
 			// the form shows one message per input and the rest would never be read.

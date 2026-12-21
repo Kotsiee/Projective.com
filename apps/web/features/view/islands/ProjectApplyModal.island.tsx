@@ -44,6 +44,7 @@ import { CtaButton } from "../components/CtaButton.tsx";
 import { OfferLedger } from "../components/OfferLedger.tsx";
 import { applyLedger } from "../core/conversion-ledger.ts";
 import type { OfferSummary } from "../core/offer-summary.ts";
+import { stageSeatWords } from "../core/project-view-model.ts";
 import { useCtaFeedback } from "../core/cta-feedback.ts";
 import { applyOpen, applyProjectSlug, openApplyWithConsent } from "../core/view-state.ts";
 import { ClientTrustDialog } from "@features/reviews/components/ClientTrustDialog.tsx";
@@ -576,6 +577,7 @@ function answerRefusalOf(
 
 /** A stage's pill sub-line: its ticket price and the seats still open. */
 function stageFacts(stage: ProjectStage): string {
-	const open = stage.openSeats === 1 ? "1 seat open" : `${stage.openSeats} seats open`;
-	return [stage.price.label, open].filter(Boolean).join(" · ");
+	// Shorter than the page's own words, so the pill keeps to one line.
+	const seats = stage.unlimitedSeats ? "Any number of seats" : stageSeatWords(stage);
+	return [stage.price.label, seats].filter(Boolean).join(" · ");
 }

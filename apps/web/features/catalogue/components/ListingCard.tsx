@@ -6,8 +6,7 @@ import { Icon } from "@projective/ui/icons";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { ActionMenu } from "@projective/ui/navigation";
 import { listingHref, statusMeta } from "../core/catalogue-model.ts";
-import type { ListingAction } from "../core/console-actions.ts";
-import { listingMenu } from "../core/listing-menu.ts";
+import { listingMenu, type ListingMenuActions } from "../core/listing-menu.ts";
 import type { ListingSummary } from "../types/catalogue-types.ts";
 
 /**
@@ -28,7 +27,8 @@ export interface ListingCardProps {
 	/** A selection exists, so every card shows its checkbox. */
 	selecting: boolean;
 	onSelect: (listing: ListingSummary, range: boolean) => void;
-	onAction: (action: ListingAction, listing: ListingSummary) => void;
+	/** What the card's menu runs. */
+	menu: ListingMenuActions;
 	/**
 	 * Draw the card without its selection checkbox and its actions menu — for a host that shows the
 	 * listings but owns no selection and no listing writes (a team console's Catalogue module, Decision
@@ -48,7 +48,7 @@ function metaParts(listing: ListingSummary): string[] {
 }
 
 export function ListingCard(props: ListingCardProps): JSX.Element {
-	const { listing, href, selected, selecting, onSelect, onAction } = props;
+	const { listing, href, selected, selecting, onSelect, menu } = props;
 	const mask = useMaskFigures();
 	const cardRef = useRef<HTMLElement>(null);
 	const meta = statusMeta(listing.status);
@@ -117,7 +117,7 @@ export function ListingCard(props: ListingCardProps): JSX.Element {
 
 			{!props.readOnly && (
 				<ActionMenu
-					model={listingMenu(listing, onAction, href ?? listingHref(listing.id))}
+					model={listingMenu(listing, menu, href ?? listingHref(listing.id))}
 					surface={cardRef}
 					placement="bottom-end"
 					aria-label={`Actions for ${listing.title}`}

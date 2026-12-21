@@ -34,6 +34,14 @@ side is `useSearchSuggest` over the pure `core/suggest-controller.ts` (200ms deb
 searches are per-device (`core/search-history.ts`, `LocalKeys.EXPLORE_RECENT_SEARCHES`).
 `SearchDashboard.runSearch` aborts and sequence-guards its own refinements and shows a Retry notice
 on failure instead of stale results.
+**The Stage filter (Decision #777).** `query.ts` matches `?stage=` against `ProjectItem.stageFilters`
+(`ProjectStageFilter`), never the stage's name: `hiring`, a stage taking applications has a seat left;
+`planning`, no stage has started; `in-progress`, a stage has work under way (`stageFiltersOf`,
+`stage-position.ts`). A seat is left on an `unlimited` stage, and on a `limited` one while its live
+assignments are under `seat_count`; that count is read as service role, since a visitor holds no grant
+on `projects.stage_assignments`, and only the number of seats left goes out (the filter's answer, and
+the project page's seat count, which reads the same `stageSeatsOf`), never who holds one. A project between two
+stages answers neither `planning` nor `in-progress`.
 **Ranking and personalisation (Decision #178).** The catalogue load also reads the ranking signals —
 penalised `search.profiles_index` rows, `search.ranking_weights()`, `search.trending_entities()`
 (definers projecting coefficients and an aggregate floored at three people) and, as service role,

@@ -1,4 +1,4 @@
-import type { JSX, TargetedKeyboardEvent } from "preact";
+import type { ComponentChildren, JSX, TargetedKeyboardEvent } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 import { signal } from "@preact/signals";
 import "../styles/select-button.css";
@@ -7,7 +7,13 @@ import { useControllable } from "../hooks/useControllable.ts";
 import { useId } from "../hooks/useId.ts";
 import { ariaInvalid } from "../core/field.ts";
 import { segmentKey } from "../core/segment-keys.ts";
+import { ChoiceCardBody, ChoiceCardGrid } from "../components/ChoiceCard.tsx";
 import type { BaseFieldProps, Bindable, Option, ValueChange } from "../types/mod.ts";
+
+/** One option of a {@link SelectButton}: an {@link Option} whose `icon` may be a rendered glyph. */
+export interface SelectButtonOption extends Omit<Option, "icon"> {
+	icon?: ComponentChildren;
+}
 
 /** Props for {@link SelectButton}. */
 export interface SelectButtonProps extends BaseFieldProps {
@@ -16,7 +22,7 @@ export interface SelectButtonProps extends BaseFieldProps {
 	 * option carrying one switches the group to the described layout (a wrapping grid of two-line
 	 * segments instead of a one-line pill).
 	 */
-	options: Option[];
+	options: SelectButtonOption[];
 	/**
 	 * Bound selection — a `string` (single) or `string[]` (multiple), raw or as a `Signal`. Match the
 	 * shape to `multiple`.
@@ -33,6 +39,13 @@ export interface SelectButtonProps extends BaseFieldProps {
 	 * not followed — so the host keeps the address bar in step (`history.replaceState`).
 	 */
 	hrefFor?: (value: string) => string;
+	/**
+	 * `segments` (default) is the pill track. `cards` draws each option as a card on a responsive grid:
+	 * its `icon` large and centred, its label, its `description` as one short line, and a selection
+	 * check. For a small choice with consequences, where the reader compares before picking. The roles,
+	 * the roving tab stop and the arrow keys are the same in both.
+	 */
+	layout?: "segments" | "cards";
 	class?: string;
 }
 
@@ -43,7 +56,7 @@ export interface SelectButtonProps extends BaseFieldProps {
  * Space/Enter toggles). With `hrefFor` the segments are links: before hydration a plain group of
  * links (`aria-current` on the selected one, every link reachable by Tab), after it the same
  * radiogroup with each radio keeping its `href`. Segments share one outline with single interior
- * hairline seams. Signal-first.
+ * hairline seams; `layout="cards"` draws the same group as a grid of cards. Signal-first.
  */
 export function SelectButton(props: SelectButtonProps): JSX.Element {
 	const {
@@ -52,6 +65,7 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 		onValueChange,
 		multiple,
 		hrefFor,
+		layout = "segments",
 		id,
 		disabled,
 		required,
@@ -76,7 +90,20 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 		hydrated.value = true;
 	}, []);
 	const asLinks = linked && !hydrated.value;
-	const described = options.some((o) => !!o.description);
+	const cards = layout === "cards";
+	const described = !cards && options.some((o) => !!o.description);
+	const optionClass = cards ? "ui-choice-card" : "ui-select-button__option";
+	const rootClass = cards
+		? cx("ui-choice-cards", status !== "default" && `ui-choice-cards--${status}`, className)
+		: cx(
+			"ui-select-button",
+			`ui-select-button--size-${size}`,
+			status !== "default" && `ui-select-button--${status}`,
+			fluid && "ui-select-button--fluid",
+			described && "ui-select-button--described",
+			disabled && "ui-select-button--disabled",
+			className,
+		);
 
 	const current = ctrl.signal.value;
 	const selectedValues = multiple ? (Array.isArray(current) ? current : []) : [];
@@ -127,7 +154,19 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 		}
 	};
 
-	const segmentBody = (opt: Option) => (
+	const segmentBody = (opt: SelectButtonOption, selected: boolean) =>
+		cards
+			? (
+				<ChoiceCardBody
+					icon={opt.icon}
+					label={opt.label}
+					description={opt.description}
+					selected={selected}
+				/>
+			)
+			: pillBody(opt);
+
+	const pillBody = (opt: SelectButtonOption) => (
 		<>
 			{opt.icon && <span class="ui-select-button__icon" aria-hidden="true">{opt.icon}</span>}
 			{opt.description
@@ -141,81 +180,75 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 		</>
 	);
 
+	const segments = options.map((opt, i) => {
+		const selected = isSelected(opt.value);
+		const optDisabled = disabled || opt.disabled;
+		if (linked && hrefFor) {
+			const href = hrefFor(opt.value);
+			return (
+				<a
+					key={opt.value}
+					ref={(el) => {
+						refs[i] = el;
+					}}
+					href={optDisabled ? undefined : href}
+					role={asLinks ? undefined : "radio"}
+					class={optionClass}
+					aria-label={opt.ariaLabel}
+					aria-current={asLinks && selected ? "true" : undefined}
+					aria-checked={asLinks ? undefined : selected}
+					aria-disabled={optDisabled || undefined}
+					tabIndex={asLinks ? undefined : i === tabbableIndex ? 0 : -1}
+					onClick={(e) => {
+						if (asLinks) return;
+						if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+						e.preventDefault();
+						focusIndex.value = i;
+						toggle(i);
+					}}
+					onKeyDown={asLinks ? undefined : (e) => onKeyDown(e, i)}
+				>
+					{segmentBody(opt, selected)}
+				</a>
+			);
+		}
+		return (
+			<button
+				key={opt.value}
+				ref={(el) => {
+					refs[i] = el;
+				}}
+				type="button"
+				role={multiple ? undefined : "radio"}
+				class={optionClass}
+				aria-label={opt.ariaLabel}
+				aria-pressed={multiple ? selected : undefined}
+				aria-checked={multiple ? undefined : selected}
+				tabIndex={i === tabbableIndex ? 0 : -1}
+				disabled={optDisabled}
+				onClick={() => {
+					focusIndex.value = i;
+					toggle(i);
+				}}
+				onKeyDown={(e) => onKeyDown(e, i)}
+			>
+				{segmentBody(opt, selected)}
+			</button>
+		);
+	});
+
 	return (
 		<div
 			id={rootId}
 			role={multiple || asLinks ? "group" : "radiogroup"}
-			class={cx(
-				"ui-select-button",
-				`ui-select-button--size-${size}`,
-				status !== "default" && `ui-select-button--${status}`,
-				fluid && "ui-select-button--fluid",
-				described && "ui-select-button--described",
-				disabled && "ui-select-button--disabled",
-				className,
-			)}
+			class={rootClass}
 			aria-label={ariaLabel}
 			aria-describedby={describedBy}
 			aria-invalid={asLinks ? undefined : ariaInvalid(status)}
 			aria-required={asLinks ? undefined : required || undefined}
 			aria-disabled={disabled || undefined}
 		>
-			{options.map((opt, i) => {
-				const selected = isSelected(opt.value);
-				const optDisabled = disabled || opt.disabled;
-				if (linked && hrefFor) {
-					const href = hrefFor(opt.value);
-					return (
-						<a
-							key={opt.value}
-							ref={(el) => {
-								refs[i] = el;
-							}}
-							href={optDisabled ? undefined : href}
-							role={asLinks ? undefined : "radio"}
-							class="ui-select-button__option"
-							aria-label={opt.ariaLabel}
-							aria-current={asLinks && selected ? "true" : undefined}
-							aria-checked={asLinks ? undefined : selected}
-							aria-disabled={optDisabled || undefined}
-							tabIndex={asLinks ? undefined : i === tabbableIndex ? 0 : -1}
-							onClick={(e) => {
-								if (asLinks) return;
-								if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
-								e.preventDefault();
-								focusIndex.value = i;
-								toggle(i);
-							}}
-							onKeyDown={asLinks ? undefined : (e) => onKeyDown(e, i)}
-						>
-							{segmentBody(opt)}
-						</a>
-					);
-				}
-				return (
-					<button
-						key={opt.value}
-						ref={(el) => {
-							refs[i] = el;
-						}}
-						type="button"
-						role={multiple ? undefined : "radio"}
-						class="ui-select-button__option"
-						aria-label={opt.ariaLabel}
-						aria-pressed={multiple ? selected : undefined}
-						aria-checked={multiple ? undefined : selected}
-						tabIndex={i === tabbableIndex ? 0 : -1}
-						disabled={optDisabled}
-						onClick={() => {
-							focusIndex.value = i;
-							toggle(i);
-						}}
-						onKeyDown={(e) => onKeyDown(e, i)}
-					>
-						{segmentBody(opt)}
-					</button>
-				);
-			})}
+			{cards ? <ChoiceCardGrid count={options.length}>{segments}</ChoiceCardGrid> : segments}
 		</div>
 	);
 }

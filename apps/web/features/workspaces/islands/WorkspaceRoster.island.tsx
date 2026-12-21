@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
+import { untracked, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import "@web/features/projects/styles/fx-toolbar.css";
 import "../styles/workspace.css";
@@ -7,6 +7,8 @@ import { Grid } from "@projective/ui/layout";
 import { MetaLine } from "@projective/ui/display";
 import { Button, InputText, Select, SortControl } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
+import { CanvasContextMenu } from "@projective/ui/navigation";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
 import {
 	type IncomingInvite,
 	kindCopy,
@@ -27,7 +29,9 @@ import {
 } from "../core/invitation-strip-model.ts";
 import {
 	openCreate,
+	publishRoster,
 	publishRosterFirstRun,
+	rosterAsk,
 	rosterTabOr,
 	rosterView,
 	selectRosterTab,
@@ -62,12 +66,16 @@ import {
 import { restoredNotice } from "../core/settings-model.ts";
 import { tierProps } from "../core/create-model.ts";
 import { cloneGlyph, DeclineGlyph, SearchGlyph } from "../core/workspace-glyphs.tsx";
-import { WorkspaceCard, type WorkspaceCardAction } from "../components/WorkspaceCard.tsx";
+import {
+	rosterMenu,
+	type WorkspaceCardAction,
+	type WorkspaceMenuActions,
+} from "../core/workspace-menu.ts";
+import { WorkspaceCard } from "../components/WorkspaceCard.tsx";
 import { WorkspaceTable } from "../components/WorkspaceTable.tsx";
 import { InvitationStrip } from "../components/InvitationStrip.tsx";
 import { RosterFiltered, RosterFirstRun } from "../components/RosterEmpty.tsx";
 import { RosterSkeleton } from "../components/RosterSkeleton.tsx";
-import CreateWorkspaceModal from "./CreateWorkspaceModal.island.tsx";
 
 /**
  * WorkspaceRoster — the body of the `/teams` and `/businesses` INDEX, built on `@projective/ui`
@@ -83,13 +91,12 @@ import CreateWorkspaceModal from "./CreateWorkspaceModal.island.tsx";
  *     invitation waiting · Acting as North Loop`), then the shared sticky `.fx-toolbar` the File
  *     Explorer and the Catalogue console draw (Decision #307): the search, then — side by side at the
  *     end — the partition filter (All · Owned · Member · Invitations · Archived, a bare `Select`) and
- *     the `SortControl`. No count rides in the toolbar. No filled button: the index's one create is the
- *     lane head's, and the canvas never duplicates it. With no entity of the kind, neither the head
+ *     the `SortControl`. No count rides in the toolbar. No filled button: the index's create is
+ *     in the lane's footer. With no entity of the kind, neither the head
  *     nor the toolbar is drawn (Decision #775).
  *   - **Body** — the invitation strip, then the cards or the `DataTable`, whichever the shared zoom
- *     selects; a ui `EmptyState` in first run (with the create, which the lane and the footer band's
- *     rig then withhold) and
- *     when a filter leaves nothing (with a tier-5 Clear filters); a danger `InlineNotice` with a
+ *     selects; a ui `EmptyState` in first run (with the create, which the footer band's rig then
+ *     withholds) and when a filter leaves nothing (with a tier-5 Clear filters); a danger `InlineNotice` with a
  *     tier-4 Try again when the roster could not be read.
  *
  * **One partition across roots.** The toolbar's filter and the lane's segmented control write the ONE
@@ -126,11 +133,6 @@ export interface WorkspaceRosterProps {
 	/** The sort direction the URL carried (`?dir=`). */
 	initialDir?: string | null;
 	/**
-	 * Open the creation modal on mount — set by the `/teams/create` and `/businesses/create` addresses,
-	 * so a deep link lands on the same modal the lane's New opens rather than a separate page.
-	 */
-	autoCreate?: boolean;
-	/**
 	 * Why the viewer was sent here (`?notice=`). `unavailable` — a console they followed a link to is not
 	 * theirs to open; the line says so without saying whether the entity exists.
 	 */
@@ -164,12 +166,6 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 	const refreshing = useSignal(false);
 
 	const { switching, error: switchError, switchTo, exitToPersonal } = useContextSwitch();
-
-	// The `/create` deep link opens the modal once on arrival; it reads no signal, so it never re-runs
-	// and cannot reopen a modal the reader has just dismissed.
-	useSignalEffect(() => {
-		if (props.autoCreate) openCreate(props.kind);
-	});
 	// #endregion
 
 	// #region Derived
@@ -249,6 +245,19 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 	// state carries it; both are other hydration roots, so the reading travels through the shared signal.
 	useSignalEffect(() => {
 		publishRosterFirstRun(firstRun.value);
+	});
+	useSignalEffect(() => {
+		publishRoster(roster.value);
+	});
+	// A lane row's menu runs here, so its outcome is said in the same line as a card's.
+	useSignalEffect(() => {
+		const ask = rosterAsk.value;
+		if (!ask) return;
+		untracked(() => {
+			rosterAsk.value = null;
+			if ("action" in ask) void onAction(ask.action, ask.summary);
+			else copied(ask.copied, ask.summary);
+		});
 	});
 	// #endregion
 
@@ -332,9 +341,6 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 			case "wallet":
 				navigate(walletHrefFor(summary.kind, summary.id));
 				return;
-			case "copy":
-				await copyLink(workspaceHref(summary.kind, summary.handle), summary.name);
-				return;
 			case "archive":
 			case "restore": {
 				// A restore lands where the server decides (Decision #250 (c)): live if it ever was.
@@ -355,15 +361,11 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 		}
 	}
 
-	async function copyLink(href: string, name: string): Promise<void> {
-		try {
-			const url = new URL(href, globalThis.location.origin).toString();
-			await globalThis.navigator.clipboard.writeText(url);
-			info.value = `Link to ${name} copied.`;
-		} catch {
-			actionError.value =
-				"Couldn't reach the clipboard — copy the address from the URL bar instead.";
-		}
+	function copied(ok: boolean, summary: WorkspaceSummary): void {
+		info.value = ok ? `Link to ${summary.name} copied.` : null;
+		actionError.value = ok
+			? null
+			: "Couldn't reach the clipboard — copy the address from the URL bar instead.";
 	}
 
 	function navigate(href: string): void {
@@ -404,6 +406,11 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 	const retryControl = control("retry");
 	const createControl = control("create");
 	const clearControl = control("clear");
+	const menu: WorkspaceMenuActions = {
+		run: (action, summary) => void onAction(action, summary),
+		copied,
+		busy: switching.value,
+	};
 
 	return (
 		<div class="wsp" data-kind={props.kind}>
@@ -605,12 +612,7 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 								/>
 							)}
 							{state.value === "populated" && (
-								<RosterBody
-									kind={props.kind}
-									rows={rows.value}
-									busy={switching.value}
-									onAction={onAction}
-								/>
+								<RosterBody kind={props.kind} rows={rows.value} menu={menu} />
 							)}
 						</div>
 					</div>
@@ -618,14 +620,30 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 				{/* #endregion */}
 			</div>
 
-			{
-				/*
-				 * Mounted HERE, once, because the index is where creation belongs and this island is on every
-				 * `/teams` · `/businesses` index render. A console route must mount it itself — see the note in
-				 * `CreateWorkspaceModal`; two mounted instances would paint two dialogs.
-				 */
-			}
-			<CreateWorkspaceModal kind={props.kind} />
+			<CanvasContextMenu
+				surface="canvas"
+				aria-label={`${copy.Plural} actions`}
+				model={() =>
+					rosterMenu({
+						kind: props.kind,
+						createBlocked: roster.peek().canCreate
+							? null
+							: roster.peek().createBlockedReason ?? `You can't create another ${copy.noun} yet.`,
+						create: () => openCreate(props.kind),
+						tab: tab.peek(),
+						onTab: selectRosterTab,
+						tabs: tools.peek() ? ROSTER_TABS : undefined,
+						sort: tools.peek()
+							? {
+								by: sort.peek(),
+								dir: sortDir.peek(),
+								onSort: (by) => (sortBy.value = by),
+								onDirection: (dir) => (sortDir.value = dir),
+							}
+							: undefined,
+						lane: laneToggleRows(),
+					})}
+			/>
 		</div>
 	);
 }
@@ -659,8 +677,7 @@ function RosterBody(
 	props: {
 		kind: WorkspaceKind;
 		rows: WorkspaceSummary[];
-		busy: boolean;
-		onAction: (action: WorkspaceCardAction, summary: WorkspaceSummary) => void;
+		menu: WorkspaceMenuActions;
 	},
 ): JSX.Element {
 	const label = `Your ${kindCopy(props.kind).plural}`;
@@ -671,9 +688,8 @@ function RosterBody(
 				kind={props.kind}
 				items={props.rows}
 				hrefFor={(s) => workspaceHref(s.kind, s.handle)}
-				busy={props.busy}
 				label={label}
-				onAction={props.onAction}
+				menu={props.menu}
 			/>
 		);
 	}
@@ -694,8 +710,7 @@ function RosterBody(
 					key={summary.id}
 					summary={summary}
 					href={workspaceHref(summary.kind, summary.handle)}
-					busy={props.busy}
-					onAction={props.onAction}
+					menu={props.menu}
 				/>
 			))}
 		</Grid>

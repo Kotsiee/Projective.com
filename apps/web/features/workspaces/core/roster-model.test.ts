@@ -110,16 +110,12 @@ interface LaneApi {
 	laneZones(input: {
 		view: "roster";
 		kind: WorkspaceKind;
-		liveCount: number;
 		invitationCount: number;
 		canCreate: boolean;
 		createBlockedReason?: string | null;
 		firstRun?: boolean;
-	}): {
-		context: { create: { action: string; label: string } | null };
-		footer: { note: string | null };
-	};
-	ROSTER_PARTITIONS: readonly { value: string; label: string }[];
+	}): { footer: { create: { label: string } | null; note: string | null } };
+	ROSTER_LANE_TABS: Record<WorkspaceKind, readonly { value: string; label: string }[]>;
 	statusTag(status: string): { label: string; severity: string };
 }
 const lane = await importWithoutGlyphs<LaneApi>("./lane-model.ts");
@@ -135,12 +131,14 @@ test("roster: the canvas partitions are All · Owned · Member · Invitations ·
 		"Archived",
 	]);
 	assertEquals(ROSTER_TABS.map((t) => t.value), TABS);
-	// The lane's segments use the same words over the same partition, minus the canvas-only Archived
-	// and Invitations, which the lane draws as its own toggle beside the search (Decision #307).
-	assertEquals(
-		lane.ROSTER_PARTITIONS,
-		ROSTER_TABS.filter((t) => t.value !== "archived" && t.value !== "invitations"),
-	);
+	// The lane's tabs are the same partitions, minus Archived, and a business's keep the canvas's words
+	// (Decision #789).
+	const ofRoster = (tabs: readonly { value: string; label: string }[]) =>
+		tabs.filter((t) => t.value !== "invitations" && t.value !== "archived");
+	assertEquals(ofRoster(lane.ROSTER_LANE_TABS.business), ofRoster(ROSTER_TABS));
+	for (const kind of KINDS) {
+		for (const tab of lane.ROSTER_LANE_TABS[kind]) assert(TABS.some((t) => t === tab.value));
+	}
 });
 
 test("roster: a raw value coerces to a partition", () => {
@@ -277,7 +275,19 @@ test("roster: the sort orders by recency, name, members or live projects, ties i
 	assertEquals(ids("projects", "asc"), ["a", "b", "c"]);
 	// Pure: the input is never reordered in place.
 	assertEquals(rows.map((r) => r.id), ["a", "b", "c"]);
-	assertEquals(ROSTER_SORTS.map((s) => s.value), ["recent", "name", "members", "projects"]);
+	const seats = sortRoster(
+		[summary({ id: "m", role: "member" }), summary({ id: "o", role: "owner" })],
+		"role",
+		"desc",
+	);
+	assertEquals(seats.map((r) => r.id), ["o", "m"]);
+	assertEquals(ROSTER_SORTS.map((s) => s.value), [
+		"recent",
+		"name",
+		"role",
+		"members",
+		"projects",
+	]);
 	assertEquals([DEFAULT_ROSTER_SORT, DEFAULT_ROSTER_SORT_DIR], ["recent", "desc"]);
 	assertEquals(toRosterSort("members"), "members");
 	assertEquals(toRosterSort("price"), "recent");
@@ -339,7 +349,7 @@ test("roster: each state's canvas controls, at their tiers", () => {
 	);
 });
 
-test("roster: one filled control per decision region and ONE create per page in every state, beside the lane and without it", () => {
+test("roster: one filled control per decision region and one create per region in every state, beside the lane and without it", () => {
 	type Scene = {
 		state: RosterCanvasState;
 		/** What the lane's SSR roster would hold; `null` when the read failed and the lane got none. */
@@ -426,16 +436,14 @@ test("roster: one filled control per decision region and ONE create per page in 
 					const zones = lane.laneZones({
 						view: "roster",
 						kind,
-						liveCount: scene.lane?.entities ?? 0,
 						invitationCount: scene.lane?.invitations ?? 0,
 						canCreate: chromeCanCreate,
 						createBlockedReason: chromeCanCreate ? null : REASON,
 						firstRun,
 					});
-					// What the reader sees of the lane: the rail leads with its create but says no reason
-					// (`WorkspaceRail`), and nothing is left once the frame hides it. The create is the
-					// head's accent icon (Decision #775) — a create, but no fill.
-					const laneCreate = place === "off-canvas" ? null : zones.context.create;
+					// What the reader sees of the lane: closed, it keeps its create but says no reason, and
+					// nothing is left once the frame hides it.
+					const laneCreate = place === "off-canvas" ? null : zones.footer.create;
 					const laneNote = place === "expanded" ? zones.footer.note : null;
 					// The footer band's rig reads the same first-run rule (the slot's SSR read, then the
 					// canvas's published reading).
@@ -467,8 +475,9 @@ test("roster: one filled control per decision region and ONE create per page in 
 					// footer band's rig.
 					assert(canvasFills + stripFills <= 1, `the canvas holds two fills: ${where}`);
 					assert(rigFills <= 1, `the band holds two fills: ${where}`);
-					// The page offers exactly ONE create while the plan admits one, and none when it does not:
-					// the canvas's in first run, else the lane's head beside the lane and the rig's without it.
+					// The lane's footer keeps its create in every state (Decision #789); of the canvas and the
+					// band, only the canvas's empty state offers one beside it, and the band's rig stands in
+					// for the lane once the frame hides it.
 					const canvasCreates = rosterCanvasControls({
 						kind,
 						state: scene.state,
@@ -478,10 +487,10 @@ test("roster: one filled control per decision region and ONE create per page in 
 					}).filter((c) => c.key === "create").length;
 					const rigCreates = rig.actions.filter((a) => a.key === "create").length;
 					const laneCreates = laneCreate ? 1 : 0;
+					const bare = place === "off-canvas";
+					assertEquals(laneCreates, !bare && chromeCanCreate ? 1 : 0, where);
 					if (scene.state !== "first-run") {
-						const bare = place === "off-canvas";
 						assertEquals(canvasCreates, 0, where);
-						assertEquals(laneCreates, !bare && chromeCanCreate ? 1 : 0, where);
 						assertEquals(rigCreates, bare && chromeCanCreate ? 1 : 0, where);
 					}
 					if (scene.invites > 0) assertEquals(stripFills, 1, where);
@@ -494,10 +503,10 @@ test("roster: one filled control per decision region and ONE create per page in 
 					} else {
 						assertEquals(notes, [], where);
 					}
-					// In first run the one create is the canvas's, never the lane's — the page's ONLY create
-					// at any tier: the rig's New is withheld too, in every layout.
+					// In first run the canvas's create is the page's own, so the rig's New is withheld in
+					// every layout.
 					if (scene.state === "first-run") {
-						assertEquals(laneCreates + rigCreates, 0, where);
+						assertEquals(rigCreates, 0, where);
 						assertEquals(canvasCreates, canCreate ? 1 : 0, where);
 						assertEquals(canvasFills + stripFills, canCreate ? 1 : 0, where);
 					}
@@ -520,10 +529,10 @@ test("roster: first run sells in one sentence from PRODUCT_SPEC, per kind", () =
 	assertEquals(business.title, "Hire as a company");
 	assertEquals(business.action, "Create a business");
 	assert(business.description.includes("employer of record"));
-	// The plan's reason follows the sentence when the create is withheld; a blank one adds nothing.
+	// The plan's reason comes apart from the sentence, which is cut at three lines; a blank one adds nothing.
 	const reason = "Your plan includes 1 team — archive one or upgrade to create another.";
-	assertEquals(rosterFirstRunCopy("team", reason).description, `${team.description} ${reason}`);
-	assertEquals(rosterFirstRunCopy("team", "  ").description, team.description);
+	assertEquals(rosterFirstRunCopy("team", reason), { ...team, reason });
+	assertEquals(rosterFirstRunCopy("team", "  "), team);
 });
 
 test("roster: a business's first run lists three plain points; a team's lists none (BU1)", () => {
@@ -553,11 +562,12 @@ test("roster: a business's first run lists three plain points; a team's lists no
 		);
 	}
 	assert(points[2].includes("Business Pro"), points[2]);
-	// A withheld create keeps the points and still appends the plan's reason to the sentence.
+	// A withheld create keeps the sentence and the points, and gives the plan's reason beside them.
 	const reason = "Your plan includes no business — upgrade to create one.";
 	const blocked = rosterFirstRunCopy("business", reason);
 	assertEquals(blocked.points, points);
-	assertEquals(blocked.description, `${rosterFirstRunCopy("business").description} ${reason}`);
+	assertEquals(blocked.description, rosterFirstRunCopy("business").description);
+	assertEquals(blocked.reason, reason);
 	// The points are body text, so the first run still draws exactly one filled control.
 	const controls = rosterCanvasControls({
 		kind: "business",

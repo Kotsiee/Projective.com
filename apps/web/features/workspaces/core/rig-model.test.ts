@@ -299,9 +299,9 @@ test("rig: exactly one host mounts the invite modal on every module — the scre
 	// The screens that answer `true` really mount it, and the lane mounts it only where they do not.
 	assert(/<InviteModal\b/.test(source("../islands/EntityProjectsScreen.island.tsx")));
 	assert(/<InviteModal\b/.test(source("../islands/MembersScreen.island.tsx")));
-	const lane = source("../islands/WorkspaceLane.island.tsx");
+	const lane = source("../components/lane/ConsoleLane.tsx");
 	assert(
-		/!screenHostsInvite\(props\.kind, props\.activeModule\)[\s\S]{0,40}<InviteModal\b/.test(lane),
+		/!screenHostsInvite\(kind, props\.activeModule\)[\s\S]{0,40}<InviteModal\b/.test(lane),
 	);
 	// Nothing links to Members to open the modal any more.
 	assert(!/\?invite=1/.test(source("./rig-model.ts")));
@@ -317,7 +317,7 @@ test("rig: Settings is a link, never offered on Settings itself", () => {
 	assert(!keys(inConsole({ canManageSettings: false })).includes("settings"));
 });
 
-test("rig (#775): beside the lane the roster's band is the zoom alone — the lane's head creates", () => {
+test("rig (#775): beside the lane the roster's band is the zoom alone — the lane creates", () => {
 	const roster = rigModel(onRoster());
 	assertEquals(roster.zoom, { label: "Teams view zoom" });
 	assertEquals(roster.actions, []);
@@ -342,8 +342,7 @@ test("rig: with the lane off-canvas the roster's New is the tier-3 create (#245 
 		assertEquals(rigFilledCount(bare), 1, kind);
 		assertEquals(bare.note, null, kind);
 		assertEquals(bare.holds, "create", kind);
-		// Beside the lane, expanded or as the rail, the lane's head LaneCreateButton is the create, so
-		// the band draws none.
+		// Beside the lane, open or closed, its footer holds the create, so the band draws none.
 		for (const lane of ["expanded", "rail", undefined] as const) {
 			const docked = rigModel(onRoster({ kind, lane }));
 			assertEquals(docked.actions, [], kind);
@@ -706,7 +705,7 @@ test("footer rig: the roster draws both layouts, and the sheet paints one with t
 	);
 
 	// That block's query IS the frame's, character for character, so the rig's tier-2 New and the
-	// lane's LaneCreateButton never paint together and the page is never left without either. A
+	// lane's own New never paint together and the page is never left without either. A
 	// `rem` copy would agree only at a 16px browser default: a media query's `rem` reads the
 	// browser's default font size, and the frame's `px` does not move with it.
 	const frameSheet = new URL(import.meta.resolve("@ui/navigation/styles/middle-nav.css"));

@@ -1,0 +1,124 @@
+/*
+ * lane-row-menu — a middle-lane row's kebab. It lies over the row's own end, so a row is as wide with
+ * the menu as without it, and whatever the row draws there (a `LaneRow`'s dot or count, or a feature
+ * row's `data-lane-row-end`) fades while it is up.
+ */
+.lane-rowmenu {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+}
+
+.lane-rowmenu > :first-child {
+	grid-area: 1 / 1 / auto / -1;
+	min-inline-size: 0;
+}
+
+.lane-rowmenu__trigger {
+	position: relative;
+	grid-area: 1 / 2;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--space-6);
+	block-size: var(--space-6);
+	margin-inline-end: var(--space-1);
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--text-secondary);
+	cursor: pointer;
+	opacity: 0;
+	-webkit-tap-highlight-color: transparent;
+	touch-action: manipulation;
+	transition:
+		opacity var(--dur-fast) var(--ease-standard),
+		background-color var(--dur-fast) var(--ease-standard),
+		var(--btn-transition-press);
+}
+
+.lane-rowmenu:is(:hover, :focus-within) > .lane-rowmenu__trigger,
+.lane-rowmenu__trigger[aria-expanded="true"] {
+	opacity: 1;
+}
+
+.lane-rowmenu :is([data-lane-row-end], .ui-lane-row__dot, .ui-lane-row__count, .ui-lane-row__meta) {
+	transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.lane-rowmenu:is(:hover, :focus-within) [data-lane-row-end],
+.lane-rowmenu:has(> .lane-rowmenu__trigger[aria-expanded="true"]) [data-lane-row-end] {
+	opacity: 0;
+}
+
+.lane-rowmenu__trigger:hover,
+.lane-rowmenu__trigger[aria-expanded="true"] {
+	background: var(--surface-3);
+	color: var(--on-surface);
+}
+
+.lane-rowmenu__trigger:active {
+	transform: scale(var(--btn-press-scale-icon));
+	transition-duration: var(--dur-press);
+}
+
+.lane-rowmenu__trigger:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+.lane-rowmenu:is(:hover, :focus-within) :is(.ui-lane-row__dot, .ui-lane-row__count, .ui-lane-row__meta),
+.lane-rowmenu:has(> .lane-rowmenu__trigger[aria-expanded="true"]) :is(.ui-lane-row__dot, .ui-lane-row__count, .ui-lane-row__meta) {
+	opacity: 0;
+}
+
+/* The words stop short of the kebab instead of running under it. */
+.lane-rowmenu:is(:hover, :focus-within) .ui-lane-row__text,
+.lane-rowmenu:has(> .lane-rowmenu__trigger[aria-expanded="true"]) .ui-lane-row__text {
+	padding-inline-end: var(--space-5);
+}
+
+/* A closed lane has no end to lay a kebab over: the row is its icon, and a right-click opens the menu. */
+[data-lane-state="rail"] .lane-rowmenu__trigger {
+	display: none;
+}
+
+[data-lane-state="rail"] .lane-rowmenu.lane-rowmenu :is(.ui-lane-row__dot, .ui-lane-row__count) {
+	opacity: 1;
+}
+
+/* A touch screen has no hover: the kebab stands beside the row, and the row keeps its own end. */
+@media (pointer: coarse) {
+	.lane-rowmenu > :first-child {
+		grid-area: 1 / 1;
+	}
+
+	.lane-rowmenu__trigger {
+		opacity: 1;
+	}
+
+	.lane-rowmenu.lane-rowmenu :is([data-lane-row-end], .ui-lane-row__dot, .ui-lane-row__count, .ui-lane-row__meta) {
+		opacity: 1;
+	}
+
+	.lane-rowmenu.lane-rowmenu .ui-lane-row__text {
+		padding-inline-end: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lane-rowmenu__trigger,
+	.lane-rowmenu__trigger:active,
+	.lane-rowmenu :is([data-lane-row-end], .ui-lane-row__dot, .ui-lane-row__count, .ui-lane-row__meta) {
+		transition: none;
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .lane-rowmenu__trigger,
+:root[data-motion="reduced"] .lane-rowmenu__trigger:active,
+:root[data-motion="reduced"] .lane-rowmenu :is([data-lane-row-end], .ui-lane-row__dot, .ui-lane-row__count, .ui-lane-row__meta) {
+	transition: none;
+	transform: none;
+}

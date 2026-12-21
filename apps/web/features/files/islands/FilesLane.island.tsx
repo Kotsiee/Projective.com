@@ -4,93 +4,114 @@ import { useEffect, useRef } from "preact/hooks";
 import "../styles/files-chrome.css";
 import "../styles/files-hub.css";
 import {
-	LaneBar,
-	LaneCollapseButton,
-	LaneEmpty,
-	LaneFooterSlots,
-	LaneHead,
-	LaneList,
+	CanvasContextMenu,
 	type MenuItem,
-	NavItem,
+	MiddleLane,
 	TreeNav,
 	type TreeNavNode,
+	useLaneState,
 } from "@projective/ui/navigation";
-import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.tsx";
-import { Tooltip } from "@projective/ui/feedback";
-import { Button } from "@projective/ui/fields";
+import { useToast } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
-import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
+import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.tsx";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
-import { statusMark, TREE_MARK } from "../components/AssetTree.tsx";
+import { laneCollapse } from "@web/features/shell/core/lane-collapse.tsx";
+import { laneToggleRows } from "@web/utils/canvas-menu-rows.ts";
+import { purchasesHref } from "@projective/types/catalogue";
+import { statusMark } from "../components/AssetTree.tsx";
+import { FilesActions } from "../components/FilesActions.tsx";
+import {
+	filesTabs,
+	LocationRow,
+	NoMatches,
+	rowDrop,
+	rowIcon,
+	SharedEmpty,
+	SharedRow,
+} from "../components/FilesLaneParts.tsx";
 import { folderColorRow } from "../components/FolderColorGrid.tsx";
-import { FolderMark } from "../components/FolderMark.tsx";
 import { QuotaMeter } from "../components/QuotaMeter.tsx";
-import { NodeMark } from "../components/file-hub-glyphs.tsx";
+import { RenameField } from "../components/RenameField.tsx";
 import { FilesService } from "../core/FilesService.ts";
-import { pathKey } from "../core/asset-model.ts";
-import { dropAttrs } from "../core/files-dnd.ts";
+import { locationHref, pathKey } from "../core/asset-model.ts";
+import { type TreeRowActions, treeRowMenu } from "../core/file-menu.ts";
+import { duplicateRows, renameFolder } from "../core/files-actions.ts";
 import {
 	allRowKeys,
 	DRIVES_KEY,
 	filterRows,
+	flatRows,
 	type LaneNode,
 	laneTree,
 	lazyPrefixes,
 	LIBRARY_KEY,
 	type LoadedChildren,
 	openChain,
+	parentFolderId,
 	PROJECTS_KEY,
-	type RowAction,
-	rowActionsOf,
+	PURCHASES_KEY,
 	selectedRow,
 	treePath,
 } from "../core/files-tree.ts";
 import {
+	askMove,
 	askNewFolder,
 	currentPath,
 	currentScope,
 	disconnectOpen,
+	enqueueUploads,
+	filesAreaRows,
+	filesNavigate,
+	folderId,
 	goTo,
+	hrefOfPath,
+	newFolderOpen,
 	pendingDisconnect,
 	pendingRemoval,
 	quota,
+	readOnly,
 	removalOpen,
 	seeded,
+	sharedListing,
 	subjectId as subjectIdSignal,
 	tree,
 	treeRevision,
 } from "../core/files-state.ts";
 import { recentPress } from "../core/press-point.ts";
-import type { AssetNodeKind, FileScope } from "../types/file-types.ts";
-import { purchasesHref } from "@projective/types/catalogue";
-import { sharedWithMeHref } from "@projective/types/files";
+import { openUploadDrawer } from "../core/upload-drawer-state.ts";
+import { uploadTasksOf } from "../core/upload-tasks.ts";
+import type { AssetOwnerType, FileScope } from "../types/file-types.ts";
 
 /**
- * FilesLane — the `/files` middle-nav lane: one tree, and the allowance.
+ * FilesLane — the `/files` middle-nav lane, on the shared `MiddleLane` (Decisions #782, #785): the
+ * Library and Shared tabs, the places in the library, and the footer that uploads and makes folders.
  *
- * ## One tree, three roots
+ * ## One tree, and what it folds into
  *
- * Library, Projects and Connected Drives are ordinary rows of a single {@link TreeNav}, so a root folds
- * and reads exactly as a folder inside it does. They still separate populations that behave differently
- * (`core/files-tree.ts` holds the model): the library is writable, while a project or a drive is
- * read-only as a LOCATION, never a second write path into someone else's system of record. Their rows
- * therefore take no drops and offer no New Folder. A project's submissions and a drive's folders are
- * read when their row is opened, because neither can be bounded in the tree's one payload.
+ * Library, Projects, Connected Drives and Purchases are ordinary rows of a single {@link TreeNav}, so a
+ * root folds and reads exactly as a folder inside it does. They still separate populations that behave
+ * differently (`core/files-tree.ts` holds the model): the library is writable, while a project or a
+ * drive is read-only as a LOCATION, never a second write path into someone else's system of record.
+ * Their rows therefore take no drops and offer no New folder. A project's submissions and a drive's
+ * folders are read when their row is opened, because neither can be bounded in the tree's one payload.
  *
- * ## Two presentations, one DOM
+ * A compact lane has no room to indent, so it lists the same places flat, one line each; a closed one
+ * keeps the top level alone, as folder glyphs in their own colours. Both draw {@link LocationRow}s with
+ * the tree rows' own menus.
  *
- * The expanded stack and the collapsed icon rail are BOTH rendered and CSS reveals exactly one, keyed
- * off the splitter's `data-mode` — the shipped repo pattern (`ProjectSidebar`, `WalletLane`,
- * `CatalogueLane`). A client width observer would paint the wrong presentation for a frame on every
- * load, and a navigation tree that flickers between two shapes reads as a broken lane.
+ * ## The footer writes where the reader is
+ *
+ * Upload and New folder act on the folder on screen, and are locked, with the reason in their tooltip,
+ * at a read-only location. On Shared and Purchases no library body is mounted to carry the popovers and
+ * the upload pipeline, so the lane mounts that layer itself and both land in the library's root.
  *
  * ## Why it fetches its own tree
  *
  * `laneFor` in `(dashboard)/_layout.tsx` hands the lane no data (see `files-lane-slot.tsx`), so it
  * reads `files-state.tree`, which the server-rendered BODY publishes when it seeds, and issues its own
  * `FilesService.tree` read on mount and after any structural write ({@link treeRevision}). Both are the
- * same server projection, so they cannot disagree.
+ * same server projection, so they cannot disagree. The Shared tab lists what that view publishes
+ * ({@link sharedListing}).
  *
  * Every row move goes through the body (`goTo`), the single fetch owner. Dumb island: it calls
  * `/api/files/*` through the thin service and touches no database.
@@ -102,31 +123,17 @@ export interface FilesLaneProps {
 	subjectId: string | null;
 	/** The folder path within the scope; `[]` is the scope root. */
 	segments: string[];
+	/** Whose library the footer writes to. */
+	ownerType: AssetOwnerType;
 	ownerId: string;
-	/** On the purchases view (`/files?source=purchases`, Decision #488): its lane row is the current page. */
+	/** On the purchases view (`/files?source=purchases`, Decision #488): its row is the current page. */
 	purchases?: boolean;
-	/** On Shared with me (`/files?source=shared`, Decision #570): its lane row is the current page. */
+	/** On Shared with me (`/files?source=shared`, Decision #570): the Shared tab is the current one. */
 	shared?: boolean;
 }
 // #endregion
 
-// #region Row rendering
-function rowIcon(row: LaneNode): JSX.Element {
-	if (row.key === PROJECTS_KEY) return <Icon name="projects" />;
-	if (row.key === DRIVES_KEY) return <Icon name="box" />;
-	if (row.nodeKind === "root" || row.nodeKind === "folder") {
-		return <FolderMark color={row.color} folderId={row.folderId} size={TREE_MARK} />;
-	}
-	return <NodeMark nodeKind={row.nodeKind as AssetNodeKind} />;
-}
-
-/** The library root and a writable folder take drops; a mounted row refuses them by having no target. */
-function rowDrop(row: LaneNode): Record<`data-${string}`, string> | null {
-	if (row.readOnly) return null;
-	if (row.key === LIBRARY_KEY) return dropAttrs(null);
-	return row.folderId ? dropAttrs(row.folderId) : null;
-}
-
+// #region Tree nodes
 function toNavNode(row: LaneNode): TreeNavNode {
 	return {
 		key: row.key,
@@ -140,7 +147,7 @@ function toNavNode(row: LaneNode): TreeNavNode {
 		count: row.fileCount,
 		children: row.children.map(toNavNode),
 		expandable: row.lazy,
-		grouping: row.path === null,
+		grouping: row.path === null && row.key !== PURCHASES_KEY,
 		attrs: rowDrop(row),
 	};
 }
@@ -148,29 +155,11 @@ function toNavNode(row: LaneNode): TreeNavNode {
 function flatten(rows: readonly LaneNode[]): LaneNode[] {
 	return rows.flatMap((row) => [row, ...flatten(row.children)]);
 }
-
-/** The ghost settings gear: file settings are the connected drives, in Settings. */
-function SettingsGear(props: { placement?: "right" }): JSX.Element {
-	return (
-		<Tooltip content="File settings" placement={props.placement}>
-			<Button
-				iconOnly
-				rounded
-				size="sm"
-				variant="text"
-				severity="secondary"
-				class="ui-hit"
-				icon={<Icon name="settings" size="sm" />}
-				aria-label="File settings"
-				onClick={() => void openSettings("integrations", "storage")}
-			/>
-		</Tooltip>
-	);
-}
 // #endregion
 
 export default function FilesLane(props: FilesLaneProps): JSX.Element {
-	const collapsed = useSignal(false);
+	const laneRef = useRef<HTMLDivElement>(null);
+	const width = useLaneState(laneRef);
 	const query = useSignal("");
 	const expanded = useSignal<Set<string>>(new Set([LIBRARY_KEY, PROJECTS_KEY, DRIVES_KEY]));
 	const loaded = useSignal<LoadedChildren>({});
@@ -178,6 +167,8 @@ export default function FilesLane(props: FilesLaneProps): JSX.Element {
 	const treeError = useSignal<string | null>(null);
 	const loadingTree = useSignal(false);
 	const loading = useRef(new Set<string>());
+	/** Neither Shared nor Purchases mounts the library body, whose layer the footer opens. */
+	const besideLibrary = !props.shared && !props.purchases;
 
 	// #region Data
 	/**
@@ -224,11 +215,6 @@ export default function FilesLane(props: FilesLaneProps): JSX.Element {
 		subjectIdSignal.value = props.subjectId;
 		currentPath.value = props.segments;
 
-		try {
-			const el = globalThis.document?.querySelector(".ui-splitter") as HTMLElement | null;
-			collapsed.value = el?.dataset.mode === "collapsed";
-		} catch { /* no DOM — non-fatal */ }
-
 		void load();
 	}, []);
 
@@ -249,22 +235,13 @@ export default function FilesLane(props: FilesLaneProps): JSX.Element {
 	});
 	// #endregion
 
-	// #region Navigation
-	function setLaneCollapsed(next: boolean): void {
-		collapsed.value = next;
-		try {
-			globalThis.dispatchEvent(
-				new CustomEvent(MIDDLE_LANE_TOGGLE_EVENT, { detail: { collapsed: next } }),
-			);
-		} catch { /* SSR — non-fatal */ }
-	}
-	// #endregion
-
 	// #region Derived tree
 	const q = useComputed(() => query.value.trim().toLowerCase());
 	const rows = useComputed(() => filterRows(laneTree(tree.value, loaded.value), q.value));
 	const index = useComputed(() => new Map(flatten(rows.value).map((row) => [row.key, row])));
-	const matches = useComputed(() => rows.value.some((row) => row.children.length > 0));
+	const matches = useComputed(() =>
+		rows.value.some((row) => row.children.length > 0 || row.label.toLowerCase().includes(q.value))
+	);
 
 	// A search that matched deep in the tree must SHOW its matches, so a live query force-opens every
 	// surviving branch. In an effect, since writing a signal while rendering re-enters the render.
@@ -276,211 +253,280 @@ export default function FilesLane(props: FilesLaneProps): JSX.Element {
 		if (open.size !== expanded.peek().size) expanded.value = open;
 	});
 
-	const selectedKey = selectedRow(tree.value, seeded.value ? currentPath.value : props.segments);
+	const selectedKey = props.purchases
+		? PURCHASES_KEY
+		: selectedRow(tree.value, seeded.value ? currentPath.value : props.segments);
 	// #endregion
 
 	// #region Row menus
-	function menuRow(action: RowAction, row: LaneNode): MenuItem {
-		switch (action) {
-			case "folder-color":
-				return folderColorRow({
-					folderId: row.folderId ?? "",
-					name: row.label,
-					color: row.color,
-				});
-			case "new-folder":
-				return {
-					key: action,
-					label: "New Folder",
-					icon: "folder",
-					command: () => askNewFolder(row.key === LIBRARY_KEY ? null : row.folderId, recentPress()),
-				};
-			case "delete-folder":
-				return {
-					key: action,
-					label: "Delete Folder",
-					icon: "trash",
-					danger: true,
-					command: () => {
-						pendingRemoval.value = {
-							assetIds: [],
-							folderIds: row.folderId ? [row.folderId] : [],
-							name: row.label,
-						};
-						removalOpen.value = true;
-					},
-				};
-			case "connect-drive":
-				return {
-					key: action,
-					label: "Connect Drive",
-					icon: "link",
-					command: () => void openSettings("integrations", "storage"),
-				};
-			case "disconnect-drive":
-				return {
-					key: action,
-					label: "Disconnect Drive",
-					icon: "close",
-					danger: true,
-					command: () => {
-						pendingDisconnect.value = { connectionId: row.connectionId ?? "", name: row.label };
-						disconnectOpen.value = true;
-					},
-				};
-		}
+	const toast = useToast();
+	const treeBox = useRef<HTMLDivElement>(null);
+	/** The folder whose name is being typed over in the tree. */
+	const renaming = useSignal<LaneNode | null>(null);
+
+	async function duplicate(row: LaneNode): Promise<void> {
+		const folder = { assetIds: [], folderIds: row.folderId ? [row.folderId] : [] };
+		if (!(await duplicateRows(folder, parentFolderId(rows.peek(), row)))) return;
+		toast.show({ severity: "success", summary: "Duplicated", detail: row.label, life: 3000 });
+	}
+
+	/** What a row's menu runs. The dialogs and the read are the library body's, so its pages alone write. */
+	function treeActions(): TreeRowActions {
+		return {
+			open: (row) => goTo(row.path ?? []),
+			hrefOf: (row) => (row.path ? hrefOf(row) : null),
+			copied: (ok) =>
+				toast.show({
+					severity: ok ? "success" : "warning",
+					summary: ok ? "Link copied" : "Couldn't copy the link",
+					life: 3000,
+				}),
+			connectDrive: () => void openSettings("integrations", "storage"),
+			write: filesAreaRows.value === null ? undefined : {
+				newFolder: (row) =>
+					askNewFolder(row.key === LIBRARY_KEY ? null : row.folderId, recentPress()),
+				rename: (row) => (renaming.value = row),
+				move: (row) =>
+					askMove({
+						assetIds: [],
+						folderIds: row.folderId ? [row.folderId] : [],
+						name: row.label,
+						from: parentFolderId(rows.peek(), row),
+					}),
+				duplicate: (row) => void duplicate(row),
+				colour: (row) =>
+					folderColorRow({ folderId: row.folderId ?? "", name: row.label, color: row.color }),
+				remove: (row) => {
+					pendingRemoval.value = {
+						assetIds: [],
+						folderIds: row.folderId ? [row.folderId] : [],
+						name: row.label,
+					};
+					removalOpen.value = true;
+				},
+				disconnectDrive: (row) => {
+					pendingDisconnect.value = { connectionId: row.connectionId ?? "", name: row.label };
+					disconnectOpen.value = true;
+				},
+			},
+		};
 	}
 
 	function rowActions(node: TreeNavNode): MenuItem[] {
 		const row = index.value.get(node.key);
-		return (row ? rowActionsOf(row) : []).flatMap((action) =>
-			action === "folder-color"
-				? [{ separator: true }, menuRow(action, row!), { separator: true }]
-				: [menuRow(action, row!)]
-		);
+		return row ? treeRowMenu(row, treeActions()) : [];
+	}
+
+	/** The renamed row's name on screen; `null` once a search or a fold has taken the row away. */
+	const renamed = renaming.value;
+	const renamedLabel = renamed?.folderId
+		? treeBox.current?.querySelector(
+			`[data-fh-drop="${
+				CSS.escape(renamed.folderId)
+			}"] :is(.ui-treenav__label, .ui-lane-row__label)`,
+		) ?? null
+		: null;
+	// #endregion
+
+	// #region Footer
+	const uploadInput = useRef<HTMLInputElement>(null);
+	const newFolderButton = useRef<HTMLElement>(null);
+	/** The form is open, and this lane's button opened it: closing it returns focus there. */
+	const formIsMine = useSignal(false);
+	const locked = besideLibrary && readOnly.value ? "This location is read-only" : undefined;
+
+	useSignalEffect(() => {
+		if (newFolderOpen.value || !formIsMine.peek()) return;
+		formIsMine.value = false;
+		newFolderButton.current?.focus({ preventScroll: true });
+	});
+
+	/** The press now landing on New folder began with its form open, so it closes the form. */
+	const pressCloses = useRef(false);
+
+	// On the window, ahead of the popover's own outside-press listener, which shuts the form before the
+	// click of the same press arrives.
+	useEffect(() => {
+		const onPress = (e: PointerEvent) => {
+			const on = e.target instanceof Node && newFolderButton.current?.contains(e.target);
+			pressCloses.current = on === true && newFolderOpen.peek();
+		};
+		globalThis.addEventListener("pointerdown", onPress, true);
+		return () => globalThis.removeEventListener("pointerdown", onPress, true);
+	}, []);
+
+	function onNewFolder(): void {
+		if (pressCloses.current) {
+			pressCloses.current = false;
+			return;
+		}
+		const box = newFolderButton.current?.getBoundingClientRect();
+		askNewFolder(undefined, box ? { x: box.left, y: box.top } : null);
+		formIsMine.value = true;
+	}
+
+	function onFilesPicked(files: File[]): void {
+		if (files.length === 0) return;
+		enqueueUploads(uploadTasksOf(files, folderId.value));
+		// The library's footer reports the batch; these two views have none, so the queue itself shows.
+		if (!besideLibrary) openUploadDrawer();
 	}
 	// #endregion
 
-	/** The top-level library folders the collapsed rail offers as direct jumps. */
-	const railFolders = useComputed(() => rows.value[0]?.children.slice(0, 7) ?? []);
+	// #region Body
+	function hrefOf(row: LaneNode): string {
+		if (row.path === null) return purchasesHref();
+		return hrefOfPath(row.path) ?? locationHref("/files", row.path, "path");
+	}
+
+	/** The tree while there is room to indent it; the same places in one flat list where there is not. */
+	function places(): JSX.Element {
+		const closed = width.value === "rail";
+		if (!closed && width.value !== "compact") {
+			return (
+				<TreeNav
+					class="fh-lane__tree"
+					nodes={rows.value.map(toNavNode)}
+					selectedKey={selectedKey}
+					expanded={expanded}
+					onSelect={(node) => {
+						if (node.key === PURCHASES_KEY) globalThis.location.assign(purchasesHref());
+						const path = index.value.get(node.key)?.path;
+						if (path) goTo(path);
+					}}
+					onToggle={(node, open) => {
+						const row = index.value.get(node.key);
+						if (open && row?.lazy && row.path) void loadChildren(row.path);
+					}}
+					rowActions={rowActions}
+					aria-label="File locations"
+				/>
+			);
+		}
+		return (
+			<nav aria-label="File locations">
+				{flatRows(rows.value, closed ? "top" : "all").map(({ row, parent }) => (
+					<LocationRow
+						key={row.key}
+						row={row}
+						parent={parent}
+						href={hrefOf(row)}
+						current={selectedKey === row.key}
+						onOpen={row.path && filesNavigate.value ? () => goTo(row.path ?? []) : null}
+						menu={row.path
+							// A glyph has no name on screen to type over, so a closed lane offers no Rename.
+							? () => treeRowMenu(row, treeActions()).filter((i) => !closed || i.key !== "rename")
+							: null}
+					/>
+				))}
+			</nav>
+		);
+	}
+
+	function sharedFiles(): JSX.Element | JSX.Element[] | null {
+		const listing = sharedListing.value;
+		if (!listing) return null;
+		if (listing.files.length === 0) return <SharedEmpty failed={listing.failed} />;
+		const files = listing.files.filter((f) =>
+			`${f.name} ${f.sharedByName ?? ""}`.toLowerCase().includes(q.value)
+		);
+		return files.length === 0
+			? <NoMatches tab="shared" onClear={() => (query.value = "")} />
+			: files.map((file) => <SharedRow key={file.itemId} file={file} />);
+	}
+	// #endregion
 
 	return (
-		<div class="fh-lanewrap">
-			{/* Collapsed presentation — revealed by CSS at the rail density. */}
-			<div class="fh-rail">
-				<Tooltip content="Library" placement="right">
-					<button
-						type="button"
-						class="fh-rail__item"
-						data-active={props.segments.length === 0 ? "true" : undefined}
-						aria-label="Library root"
-						onClick={() => goTo([])}
-					>
-						<FolderMark size={TREE_MARK} />
-					</button>
-				</Tooltip>
+		<div class="fh-lanewrap" ref={laneRef}>
+			<CanvasContextMenu
+				surface="lane"
+				aria-label="Files lane actions"
+				model={() => filesAreaRows.value?.() ?? laneToggleRows()}
+			/>
 
-				<div class="fh-rail__items" role="list">
-					{railFolders.value.map((row) => (
-						<Tooltip key={row.key} content={row.label} placement="right">
-							<button
-								type="button"
-								class="fh-rail__item"
-								// HTML allows no such role on a button, so Preact's types refuse it (Decision #773 flag (a)).
-								role={"listitem" as never}
-								data-active={selectedKey === row.key ? "true" : undefined}
-								aria-label={row.label}
-								onClick={() =>
-									goTo(row.path ?? [])}
-							>
-								{rowIcon(row)}
-							</button>
-						</Tooltip>
-					))}
-				</div>
-
-				<div class="fh-rail__bottom">
-					{quota.value && (
-						<Tooltip content={`${Math.round(quota.value.pct)}% of storage used`} placement="right">
-							<span class="fh-rail__quota">
-								<QuotaMeter quota={quota.value} compact />
-							</span>
-						</Tooltip>
-					)}
-					<SettingsGear placement="right" />
-					<LaneCollapseButton
-						collapsed
-						icon={<SidebarToggleIcon />}
-						tooltipPlacement="right"
-						onToggle={() => setLaneCollapsed(false)}
+			<MiddleLane
+				label="Files"
+				tabs={filesTabs(props.shared ? "shared" : "library")}
+				search={
+					<LaneSearchField
+						value={query.value}
+						placeholder={props.shared ? "Find a shared file" : "Find a folder"}
+						label={props.shared ? "Find a shared file" : "Find a folder in this library"}
+						icon={<Icon name="search" />}
+						onInput={(v) => (query.value = v)}
 					/>
-				</div>
-			</div>
-
-			{/* Expanded presentation. */}
-			<div class="fh-lane">
-				<LaneHead class="fh-lane__head">
-					<LaneBar>
-						<LaneSearchField
-							value={query.value}
-							placeholder="Find a folder"
-							label="Find a folder in this library"
-							icon={<Icon name="search" />}
-							onInput={(v) => (query.value = v)}
-						/>
-					</LaneBar>
-				</LaneHead>
-
-				<LaneList label="File locations" class="fh-lane__tree" busy={loadingTree.value}>
-					{treeError.value && <p class="fh-lane__error" role="status">{treeError.value}</p>}
-
-					{q.value && !matches.value
-						? (
-							<LaneEmpty
-								title="No folder matches"
-								note="Try a shorter term, or clear the search."
-								icon={<Icon name="folder" />}
-							/>
-						)
-						: (
-							<TreeNav
-								nodes={rows.value.map(toNavNode)}
-								selectedKey={selectedKey}
-								expanded={expanded}
-								onSelect={(node) => {
-									const path = index.value.get(node.key)?.path;
-									if (path) goTo(path);
-								}}
-								onToggle={(node, open) => {
-									const row = index.value.get(node.key);
-									if (open && row?.lazy && row.path) void loadChildren(row.path);
-								}}
-								rowActions={rowActions}
-								aria-label="File locations"
-							/>
-						)}
-				</LaneList>
-
-				{/* Shared with me (Decision #570) and what the account bought (#488): pages, not folders. */}
-				<nav class="fh-lane__pages" aria-label="Shared and bought">
-					<NavItem
-						href={sharedWithMeHref()}
-						label="Shared with me"
-						icon={<Icon name="share" />}
-						active={props.shared ? "page" : undefined}
-					/>
-					<NavItem
-						href={purchasesHref()}
-						label="Purchases"
-						icon={<Icon name="basket" />}
-						active={props.purchases ? "page" : undefined}
-					/>
-				</nav>
-
-				{
-					/*
-					 * The allowance sits at the foot of the lane, not in the body: it is a standing fact about
-					 * this library rather than a row of it, and it has to stay legible while the workspace
-					 * scrolls. `null` (a mount, a share) renders nothing at all rather than an empty meter.
-					 */
 				}
-				{quota.value && (
-					<div class="fh-lane__quota">
-						<QuotaMeter quota={quota.value} />
-					</div>
+				busy={props.shared ? sharedListing.value === null : loadingTree.value}
+				footnote={quota.value && <QuotaMeter quota={quota.value} />}
+				primary={{
+					label: "Upload",
+					icon: <Icon name="upload" />,
+					lockedReason: locked,
+					onClick: () => uploadInput.current?.click(),
+				}}
+				secondary={{
+					label: "New folder",
+					icon: <Icon name="folder-plus" />,
+					lockedReason: locked,
+					popup: {
+						triggerRef: newFolderButton,
+						kind: "dialog",
+						expanded: newFolderOpen.value && formIsMine.value,
+					},
+					onClick: onNewFolder,
+				}}
+				settings={{
+					label: "File settings",
+					onClick: () => void openSettings("integrations", "storage"),
+				}}
+				collapse={laneCollapse()}
+			>
+				{props.shared ? sharedFiles() : (
+					<>
+						{treeError.value && <p class="fh-lane__error" role="status">{treeError.value}</p>}
+						{q.value && !matches.value
+							? <NoMatches tab="library" onClear={() => (query.value = "")} />
+							: (
+								<div ref={treeBox} class="fh-lane__treebox">
+									{places()}
+									{renamed?.folderId && renamedLabel && treeBox.current && (
+										<RenameField
+											key={renamed.key}
+											name={renamed.label}
+											anchor={renamedLabel}
+											hub={treeBox.current}
+											onRename={(name) => void renameFolder(renamed.folderId ?? "", name)}
+											onClose={() => (renaming.value = null)}
+										/>
+									)}
+								</div>
+							)}
+					</>
 				)}
+			</MiddleLane>
 
-				<LaneFooterSlots
-					collapse={
-						<LaneCollapseButton
-							collapsed={collapsed.value}
-							icon={<SidebarToggleIcon />}
-							onToggle={() => setLaneCollapsed(!collapsed.value)}
-						/>
-					}
-					utilities={<SettingsGear />}
+			<input
+				ref={uploadInput}
+				class="ui-visually-hidden"
+				type="file"
+				multiple
+				tabIndex={-1}
+				aria-hidden="true"
+				onChange={(e) => {
+					const el = e.currentTarget;
+					onFilesPicked(Array.from(el.files ?? []));
+					// Reset, or picking the same file twice in a row fires no change event at all.
+					el.value = "";
+				}}
+			/>
+			{!besideLibrary && (
+				<FilesActions
+					ownerType={props.ownerType}
+					ownerId={props.ownerId}
+					segments={[]}
+					layerOnly
 				/>
-			</div>
+			)}
 		</div>
 	);
 }

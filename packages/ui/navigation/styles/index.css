@@ -13,6 +13,8 @@
 @import "./checklist-row.css";
 @import "./progress-strip.css";
 @import "./lane.css";
+@import "./tabstrip.css";
+@import "./middle-lane.css";
 @import "./splitter.css";
 @import "./mobile-menu.css";
 @import "./bottom-nav.css";

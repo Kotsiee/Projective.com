@@ -20,7 +20,7 @@ export const PREVIEW_KIND: Readonly<Record<string, NavPreviewKind>> = {
 	projects: "projects",
 	catalogue: "catalogue",
 	teams: "teams",
-	businesses: "businesses",
+	business: "businesses",
 };
 
 const EMPTY: Record<NavPreviewKind, string> = {

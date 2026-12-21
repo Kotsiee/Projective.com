@@ -1,5 +1,4 @@
 import type { UserContext } from "@projective/types/auth";
-import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 import { parseProjectParams } from "./projects-state.ts";
 import type { ProjectFeedParams, ProjectFeedPayload } from "../types/projects-types.ts";
@@ -28,14 +27,6 @@ export interface FeedBootstrap {
 	 * where every engagement is simply a project.
 	 */
 	canOfferServices: boolean;
-	/**
-	 * The currency the Quick-Init modal seeds a new project in.
-	 *
-	 * The viewer's own currency, from the country they confirmed (`UserContext.homeCurrency`, a
-	 * settlement currency), else the platform base. Never the display currency, which is presentational
-	 * only (Decision #337, ruling M5 (b)).
-	 */
-	defaultCurrency: string;
 	/**
 	 * Why the first page could not be read, or `null` when it was.
 	 *
@@ -102,7 +93,6 @@ export async function resolveProjectsFeed(
 		activeContextId,
 		activeContextLabel,
 		canOfferServices,
-		defaultCurrency: context.homeCurrency ?? PLATFORM_BASE_CURRENCY,
 		loadError: res.ok ? null : res.message ?? FEED_UNAVAILABLE,
 	};
 }

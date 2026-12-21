@@ -282,7 +282,7 @@ function source(file: string): string {
 const BAND = source("../islands/WorkspaceHeaderBand.island.tsx");
 const MENU = source("../components/EntityMenu.tsx");
 const COMMIT = source("../components/ModuleCommitButton.tsx");
-const LANE = source("../islands/WorkspaceLane.island.tsx");
+const LANE = source("../components/lane/ConsoleLane.tsx");
 
 test("header band: no raw <button>, no action-styled anchor, no hand-rolled tab strip", () => {
 	assert(!/<button\b/.test(BAND), "the band renders a raw <button>");

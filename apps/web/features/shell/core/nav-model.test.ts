@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { GUEST_CONTEXT, PERSONAL_MEMBER_CONTEXT, type UserContext } from "@projective/types/auth";
 import { isExploreSurface, isForeignProfilePath } from "./explore-surface.ts";
 import { globalNav } from "./nav-model.ts";
+import { NAV_SECTIONS } from "./nav-sections.ts";
 import { test } from "@projective/testing";
 
 const me = { ...PERSONAL_MEMBER_CONTEXT, handle: "@juno" };
@@ -133,16 +134,24 @@ test("globalNav — no Analytics entry for any context (Decision #360)", () => {
 	}
 });
 
-test("globalNav — no fixture disclosures: Projects and Catalogue are plain links", () => {
-	for (const ctx of [freelancer, client]) {
-		for (const item of globalNav("/home", ctx)) {
-			if (item.key === "projects" || item.key === "catalogue") {
-				assertEquals(item.children, undefined, item.key);
-			}
-			for (const sub of item.children ?? []) {
-				assertEquals(sub.avatar, undefined, "no hot-linked owner avatars");
-			}
-		}
+test("globalNav — the sub-menus are Projects, Catalogue, Teams, Businesses and Wallet", () => {
+	const seller = { ...client, isClient: false, isFreelancer: true };
+	const sections = globalNav("/home", seller).filter((i) => i.section).map((
+		i,
+	) => [i.key, i.section]);
+	assertEquals(sections, NAV_SECTIONS.map((key) => [key, key]));
+	for (const key of ["home", "explore", "messages", "calendar", "files"]) {
+		assertEquals(globalNav("/home", seller).find((i) => i.key === key)?.section, undefined, key);
+	}
+});
+
+test("globalNav — only Wallet carries fixed rows; every other section's are read", () => {
+	for (const item of globalNav("/home", freelancer)) {
+		assertEquals(
+			item.children?.map((c) => c.href),
+			item.key === "wallet" ? ["/wallet/transactions", "/wallet/analytics"] : undefined,
+			item.key,
+		);
 	}
 });
 // #endregion

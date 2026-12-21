@@ -7,6 +7,7 @@ import {
 	revisionAllowanceKind,
 	type StageRevisions,
 } from "@projective/types/explore";
+import { stageSeatWords } from "../core/project-view-model.ts";
 import { MetaLine, ScopeChecklist } from "./entity-view-parts.tsx";
 
 /**
@@ -122,17 +123,14 @@ export function StageProgressLedger(
 
 			{stages.map((stage) => {
 				const status = STATUS_META[stage.status];
-				const hasSeats = showSeats && stage.seatsTotal > 0;
+				const seatWords = showSeats ? stageSeatWords(stage) : null;
+				const openRoles = seatWords ? stage.roles.filter((r) => r.openSeats > 0) : [];
 				const facts: string[] = [];
 				if (stage.turnaround) facts.push(stage.turnaround);
 				if (stage.dependency) facts.push(stage.dependency);
-				if (hasSeats) {
-					facts.push(
-						stage.seatKind === "roles"
-							? `${stage.roles.length} open roles`
-							: `${stage.openSeats} of ${stage.seatsTotal} seats open`,
-					);
-				}
+				if (openRoles.length > 0) {
+					facts.push(openRoles.length === 1 ? "1 open role" : `${openRoles.length} open roles`);
+				} else if (seatWords) facts.push(seatWords);
 				for (const flag of stage.flags ?? []) facts.push(FLAG_WORDS[flag]);
 				const unpriced = !stage.personal && unpricedLabel !== undefined && !(stage.price.max > 0);
 				const priceWords = stage.personal
@@ -140,7 +138,7 @@ export function StageProgressLedger(
 					: (unpriced && unpricedLabel) || null;
 
 				const expandable = !!stage.deliverables?.length || !!stage.skills.length ||
-					(hasSeats && stage.seatKind === "roles") || !!stage.description || facts.length > 0;
+					!!stage.description || facts.length > 0;
 
 				return (
 					<li class="evp-track__item" key={stage.id} id={`stage-${stage.id}`}>
@@ -227,11 +225,11 @@ export function StageProgressLedger(
 										)
 										: null}
 
-									{hasSeats && stage.seatKind === "roles" && stage.roles.length > 0 && (
+									{openRoles.length > 0 && (
 										<>
 											<h3 class="evp-track__subhead">Open roles</h3>
 											<ul class="evp-track__roles">
-												{stage.roles.map((role) => (
+												{openRoles.map((role) => (
 													<li class="evp-track__role" key={role.name}>
 														<span class="evp-track__rolename">{role.name}</span>
 														<span class="evp-track__rolemeta">
@@ -243,7 +241,7 @@ export function StageProgressLedger(
 										</>
 									)}
 
-									{hasSeats && stage.seatKind === "seats" && stage.seatSummary && (
+									{seatWords && stage.seatKind === "seats" && stage.seatSummary && (
 										<p class="evp-track__seatsummary">{stage.seatSummary}</p>
 									)}
 

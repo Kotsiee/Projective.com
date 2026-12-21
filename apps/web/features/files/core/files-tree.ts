@@ -26,6 +26,9 @@ export const PROJECTS_KEY = "__projects__";
 /** The Connected Drives heading. A grouping with no location of its own. */
 export const DRIVES_KEY = "__drives__";
 
+/** The Purchases row (Decision #488): a page of its own, not a folder, so it holds nothing. */
+export const PURCHASES_KEY = "__purchases__";
+
 /** The children read so far, by the `pathKey` of the node they sit under. */
 export type LoadedChildren = Readonly<Record<string, readonly AssetTreeNode[]>>;
 
@@ -94,8 +97,8 @@ function laneNode(node: AssetTreeNode, path: string[], loaded: LoadedChildren): 
 }
 
 /**
- * The lane's three roots. Each is always present: a Connected Drives row with nothing beneath it is
- * where a person right-clicks to connect one.
+ * The lane's roots. Each is always present: a Connected Drives row with nothing beneath it is where a
+ * person right-clicks to connect one, and Purchases is the way to a page rather than a folder.
  */
 export function laneTree(tree: readonly AssetTreeNode[], loaded: LoadedChildren): LaneNode[] {
 	const root = tree.find((node) => node.nodeKind === "root");
@@ -117,6 +120,7 @@ export function laneTree(tree: readonly AssetTreeNode[], loaded: LoadedChildren)
 		},
 		groupNode(PROJECTS_KEY, "Projects", rows(["project", "channel"])),
 		groupNode(DRIVES_KEY, "Connected Drives", rows(["drive"])),
+		groupNode(PURCHASES_KEY, "Purchases", []),
 	];
 }
 
@@ -161,27 +165,49 @@ export function filterRows(rows: readonly LaneNode[], needle: string): LaneNode[
 	});
 }
 
+/** A row out of its tree: the location itself, and the name of the folder or place it sits in. */
+export interface FlatRow {
+	row: LaneNode;
+	parent: string | null;
+}
+
+/**
+ * The tree as one flat list of the places a person can go, for a lane too narrow to indent: every
+ * library folder in tree order, then each project and drive, then Purchases. `depth` holds it to the
+ * top level of each root, which is all a closed lane has room to tell apart.
+ */
+export function flatRows(
+	rows: readonly LaneNode[],
+	depth: "all" | "top" = "all",
+): FlatRow[] {
+	const under = (row: LaneNode, parent: string | null): FlatRow[] => [
+		{ row, parent },
+		...(depth === "all" ? row.children.flatMap((child) => under(child, row.label)) : []),
+	];
+	return rows.flatMap((root) => {
+		const itself = root.path !== null || root.key === PURCHASES_KEY
+			? [{ row: root, parent: null }]
+			: [];
+		return [...itself, ...root.children.flatMap((child) => under(child, null))];
+	});
+}
+
 /** Every key in a set of rows: what a live search force-opens so its matches are visible. */
 export function allRowKeys(rows: readonly LaneNode[]): string[] {
 	return rows.flatMap((row) => [row.key, ...allRowKeys(row.children)]);
 }
 
-/** What a row's right-click can do. */
-export type RowAction =
-	| "new-folder"
-	| "folder-color"
-	| "delete-folder"
-	| "connect-drive"
-	| "disconnect-drive";
+/** Whether a row is a library folder that takes writes: it renames, moves, copies and is removed. */
+export function isLibraryFolder(row: LaneNode): boolean {
+	return row.folderId !== null && !row.readOnly;
+}
 
-/**
- * The actions a row offers. A project and a drive's inner folders offer none: a mounted location is
- * read-only (`SYSTEM_ARCHITECTURE.md`), so its row keeps the browser's own menu.
- */
-export function rowActionsOf(row: LaneNode): RowAction[] {
-	if (row.key === DRIVES_KEY) return ["connect-drive"];
-	if (row.connectionId) return ["connect-drive", "disconnect-drive"];
-	if (row.readOnly) return [];
-	if (row.key === LIBRARY_KEY) return ["new-folder"];
-	return row.folderId ? ["new-folder", "folder-color", "delete-folder"] : [];
+/** The folder a row's folder sits in, by the tree it hangs in; `null` at the library's root. */
+export function parentFolderId(rows: readonly LaneNode[], row: LaneNode): string | null {
+	for (const candidate of rows) {
+		if (candidate.children.some((child) => child.key === row.key)) return candidate.folderId;
+		const found = parentFolderId(candidate.children, row);
+		if (found !== null) return found;
+	}
+	return null;
 }

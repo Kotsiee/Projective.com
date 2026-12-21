@@ -64,7 +64,7 @@ folders are the §C.1 roster.
 | §C.2 engineering guidelines · Part E merge gates | this file |
 | §C.4 media assets | [components/icons-and-editor.md](components/icons-and-editor.md) |
 | §C.5 tables and charts | [components/display.md](components/display.md) |
-| §D.1 desktop · §D.2 splitter · §D.3 mobile · §D.11 progress line | [shell/shell.md](shell/shell.md) |
+| §D.1 desktop · §D.2 splitter · §D.3 mobile · §D.11 progress line · §D.15 create host | [shell/shell.md](shell/shell.md) |
 | §D.4 channel and chat chrome | [surfaces/messaging.md](surfaces/messaging.md) |
 | §D.5 guest shell · §D.6 focus chrome | [shell/guest-and-focus.md](shell/guest-and-focus.md) |
 | §D.7 conversion lane | [shell/conversion-lane.md](shell/conversion-lane.md) |

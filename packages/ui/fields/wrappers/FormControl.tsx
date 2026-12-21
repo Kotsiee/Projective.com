@@ -35,6 +35,11 @@ export interface FormControlProps {
 	/** Helper/description text (id wired into `aria-describedby`); shown per {@link hintMode}. */
 	hint?: string;
 	/**
+	 * Rich content for the "?" panel in place of the plain `hint` — a sentence and a help link. The
+	 * control is still described by `hint`, so the two say the same thing.
+	 */
+	help?: ComponentChildren;
+	/**
 	 * How the hint shows. `popover` (default, Decision #305): a `HintPopover` "?" beside the label,
 	 * the text kept visually hidden for `aria-describedby`. `inline`: a visible line under the
 	 * control — only for what the user must see without asking: a live counter, a warning, a reason a
@@ -83,6 +88,7 @@ export function FormControl(props: FormControlProps): JSX.Element {
 		label,
 		labelAside,
 		hint,
+		help,
 		hintMode = "popover",
 		note,
 		error,
@@ -120,7 +126,7 @@ export function FormControl(props: FormControlProps): JSX.Element {
 						{required && <span class="ui-field-label__required" aria-hidden="true">*</span>}
 					</label>
 					{rows.behindHint && (
-						<HintPopover label={`About ${label.toLowerCase()}`}>{hint}</HintPopover>
+						<HintPopover label={`About ${label.toLowerCase()}`}>{help ?? hint}</HintPopover>
 					)}
 					{labelAside !== undefined && labelAside !== null && (
 						<span class="ui-form-control__aside">{labelAside}</span>

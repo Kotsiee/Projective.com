@@ -1,8 +1,6 @@
 import { signal } from "@preact/signals";
 import type {
-	DepositRuleView,
 	LedgerLine,
-	PayoutScheduleView,
 	RecurringRuleAction,
 	WalletAction,
 	WalletLockCode,
@@ -12,10 +10,9 @@ import type {
 import type { FlowPeriod } from "./wallet-model.ts";
 
 /*
- * Every wallet page is three hydration roots — the middle-nav lane (page links, the verification gate,
- * the rails), the hero (the carousel, the balance and the money actions) and the page body (the sheet
- * and every dialog), the one part a swap replaces (Decision #704) — and these signals are the seam
- * between them.
+ * Every wallet page is three hydration roots — the middle-nav lane (page links), the hero (the carousel,
+ * the balance and the money actions) and the page body (the sheet and every dialog), the one part a
+ * swap replaces (Decision #704) — and these signals are the seam between them.
  *
  * Every one of them is written ONLY from client event handlers and effects, never during a render: a
  * module signal is shared by every request a server process renders, so a value written while one
@@ -26,8 +23,8 @@ import type { FlowPeriod } from "./wallet-model.ts";
 // #region Lane ⇄ page
 /**
  * The overview the page body last read, published once it has hydrated and again after every money
- * movement, so the lane's action grid and verification gate follow what the page shows rather than
- * the snapshot the lane was server-rendered with.
+ * movement, so the hero's figures and actions follow what the page shows rather than the snapshot the
+ * hero was server-rendered with.
  */
 export const walletOverviewLive = signal<WalletOverview | null>(null);
 
@@ -36,19 +33,6 @@ export const walletOverviewLive = signal<WalletOverview | null>(null);
  * other page that draws one; `null` until they pick.
  */
 export const walletFlowLive = signal<FlowPeriod | null>(null);
-
-/** The wallet's standing schedules: its recurring deposits and its automatic payout. */
-export interface WalletSchedules {
-	/** `null` where the wallet has none to read (the rollup) or the read failed. */
-	rules: DepositRuleView[] | null;
-	schedule: PayoutScheduleView | null;
-}
-
-/**
- * The schedules the page body last read, published once it has hydrated and again after every money
- * movement, so the lane's Scheduled rail follows a rule paused or a payout changed in a dialog.
- */
-export const walletSchedulesLive = signal<WalletSchedules | null>(null);
 
 /**
  * The wallet switcher (the carousel's accounts and their balances) the page body last read. The hero

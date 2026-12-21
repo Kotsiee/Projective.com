@@ -25,10 +25,11 @@ import {
 	rememberContractFile,
 } from "../../core/contract-terms.ts";
 import { useAttachmentUpload } from "../../hooks/useAttachmentUpload.ts";
-import { Field, Note, Section } from "./setup-primitives.tsx";
+import { Field, FieldGroup, Note, Section } from "./setup-primitives.tsx";
 import { DropZone, PendingFileRow } from "./SetupAttachmentsSection.tsx";
 import { ContractPreviewDialog } from "./ContractPreviewDialog.tsx";
 import { CustomTermsDialog, type PendingContract } from "./CustomTermsDialog.tsx";
+import { SetupProtections } from "./SetupProtections.tsx";
 
 /**
  * SetupContractSection — which agreement governs the work (Decision #671): Projective's standard
@@ -48,6 +49,9 @@ import { CustomTermsDialog, type PendingContract } from "./CustomTermsDialog.tsx
  * one, or holding one whose statement was never confirmed, is a publish blocker
  * (`contractPublishBlocker`), stated here before the gate does. Whatever the contract says, escrow
  * holds, payouts and Fair Exit run on Projective's Escrow Terms, and the section says so as a fact.
+ *
+ * It closes on the protections the engagement runs under and the way to read the agreement
+ * ({@link SetupProtections}, Decision #781), which the Publish dialog confirms in the same words.
  */
 
 // #region Constants
@@ -373,6 +377,10 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 						Additional terms (optional)
 					</button>
 				)}
+
+			<FieldGroup id="psu-contract-protections-head" label="Protections">
+				<SetupProtections setup={setup} onViewTerms={() => (previewOpen.value = true)} />
+			</FieldGroup>
 
 			<AssetPicker
 				requesterId={CONTRACT_PICKER}

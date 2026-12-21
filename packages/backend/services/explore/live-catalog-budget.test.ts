@@ -154,7 +154,6 @@ function unit(copy: number): CatalogInputs {
 			skills: ["brand-identity"],
 			unit_price_cents: 400_000,
 			seat_count: 0,
-			seat_limit: 2,
 			start_trigger_type: i === 0 ? "on_project_start" : "dependent_on_stage",
 			hire_trigger_active: true,
 		})),

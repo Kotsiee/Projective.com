@@ -1,4 +1,6 @@
 import { computed, signal } from "@preact/signals";
+import type { SharedFile } from "@projective/types/files";
+import type { MenuItem } from "@ui/types/mod.ts";
 import type {
 	AssetCrumb,
 	AssetFolder,
@@ -298,6 +300,28 @@ export const pendingRemoval = signal<PendingRemoval | null>(null);
 
 /** Whether the delete confirmation is up. Apart from its rows, which must outlive the closing dialog. */
 export const removalOpen = signal(false);
+
+/** Rows waiting to be told which folder they move to. */
+export interface PendingMove {
+	assetIds: string[];
+	folderIds: string[];
+	/** What the chooser calls them. */
+	name: string;
+	/** The folder they are in, which is no place to move them; `null` is the library's root. */
+	from: string | null;
+}
+
+/** The move awaiting a folder; kept while the closing dialog still names it. */
+export const pendingMove = signal<PendingMove | null>(null);
+
+/** Whether the Move to chooser is up. */
+export const moveOpen = signal(false);
+
+/** Ask, through the body's chooser, which folder these rows move to. */
+export function askMove(move: PendingMove): void {
+	pendingMove.value = move;
+	moveOpen.value = true;
+}
 
 /**
  * A tier change waiting for the owner's confirm because it would stop share links (Decision #570): the
@@ -617,6 +641,8 @@ export function resetFilesState(): void {
 	attachLinkAt.value = null;
 	pendingRemoval.value = null;
 	removalOpen.value = false;
+	pendingMove.value = null;
+	moveOpen.value = false;
 	pendingDisconnect.value = null;
 	disconnectOpen.value = false;
 	folderColorOpen.value = false;
@@ -663,6 +689,18 @@ export function goTo(path: string[]): void {
 export function goToHref(href: string): void {
 	filesNavigate.value?.toHref(href);
 }
+
+/**
+ * The library's empty-area menu, registered by the body on mount: it reads the body's own upload, sort
+ * and view state, and the lane's empty space opens the same one.
+ */
+export const filesAreaRows = signal<(() => MenuItem[]) | null>(null);
+
+/**
+ * What Shared with me lists, published by that view on mount for the lane beside it; `null` until then.
+ * `failed` is a read that did not land, which is not the same as nothing shared.
+ */
+export const sharedListing = signal<{ files: readonly SharedFile[]; failed: boolean } | null>(null);
 
 /** The header's way to its search field, registered on mount; a host with no band has none. */
 export const filesSearchFocus = signal<(() => void) | null>(null);

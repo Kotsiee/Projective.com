@@ -29,14 +29,80 @@ import {
 } from "../core/calendar-state.ts";
 import type { CalendarAddress } from "../core/calendar-address.ts";
 
-/** The registry glyph each class is drawn with in the quick row. */
-const CLASS_ICON: Record<EntryClass, IconName> = { event: "calendar", reminder: "flag" };
+/** The registry glyph each class is drawn with, in the quick row and on the closed lane. */
+export const CLASS_ICON: Record<EntryClass, IconName> = { event: "calendar", reminder: "flag" };
 
-/** Props for {@link AgendaFilters}. */
-export interface AgendaFiltersProps {
+/** What every part of the agenda's narrowing reads. */
+interface AgendaNarrowingProps {
 	/** Every entry on the page, the session's own included. */
 	events: readonly CalendarEvent[];
+	/** What the URL asks to be shown (Decision #413), so `?kind=` presses its row in the first byte. */
+	address?: CalendarAddress;
+}
+
+/** The agenda's search field, shared by the lane and the grid beside it. */
+export function AgendaSearch({ label = "Search your calendar" }: { label?: string }): JSX.Element {
+	return (
+		<LaneSearchField
+			value={calendarQuery.value}
+			placeholder={label}
+			label={label}
+			icon={<Icon name="search" />}
+			onInput={(v) => (calendarQuery.value = v)}
+		/>
+	);
+}
+
+/** Props for {@link AgendaFilterMenu}. */
+export interface AgendaFilterMenuProps extends AgendaNarrowingProps {
 	tz: string;
+	/** A team's or business's calendar (Decision #725), whose filter reads its Type and Project facets. */
+	scope?: EntityCalendarScope;
+}
+
+/** The shared {@link LaneFilterPopover} over {@link CalendarFilterFacets}. */
+export function AgendaFilterMenu(props: AgendaFilterMenuProps): JSX.Element {
+	const open = useSignal(false);
+	return (
+		<LaneFilterPopover
+			open={open}
+			active={activeFilterCount(props.address)}
+			icon={<Icon name="filter" />}
+			onReset={resetFilters}
+		>
+			<CalendarFilterFacets events={props.events} tz={props.tz} scope={props.scope} />
+		</LaneFilterPopover>
+	);
+}
+
+/**
+ * The Event type quick row. It offers only the classes actually ON the page, so it never presents a
+ * filter that would empty the list, and draws nothing when there is one. It is SINGLE-select, because
+ * the shared lane chrome names every toggle "Show {label} only" and a control has to mean what its
+ * accessible name says. It writes the same `hiddenClasses` deny list the filter's facet reads, so the
+ * two are one axis with two entry points, and the filter's count already holds it.
+ */
+export function AgendaClassRow({ events, address }: AgendaNarrowingProps): JSX.Element | null {
+	const present = classesOnPage(events);
+	if (present.length < 2) return null;
+	const options: readonly LaneToggleOption<EntryClass>[] = present.map((entry) => ({
+		key: entry,
+		label: ENTRY_CLASS_PLURAL[entry],
+		icon: <Icon name={CLASS_ICON[entry]} />,
+	}));
+	const solo = soleVisibleClass(present, hiddenClassesAt(address));
+	return (
+		<LaneToggleRow
+			label="Event type"
+			options={options}
+			active={solo ? [solo] : []}
+			onToggle={(c) => showOnlyClass(c, present)}
+		/>
+	);
+}
+
+/** Props for {@link AgendaFilters}. */
+export interface AgendaFiltersProps extends AgendaFilterMenuProps {
 	/** Whether Invitations Only is on. */
 	invitationsOn: boolean;
 	/** How many invitations are waiting on the reader. */
@@ -45,71 +111,31 @@ export interface AgendaFiltersProps {
 	path: string;
 	/** The search field's placeholder and name (default "Search your calendar"). */
 	searchLabel?: string;
-	/** What the URL asks to be shown (Decision #413), so `?kind=` presses its row in the first byte. */
-	address?: CalendarAddress;
-	/**
-	 * A team's or business's calendar (Decision #725): the filter reads its Type and Project facets, and
-	 * the Event type row is not drawn, because the list's own two sections already split it by kind.
-	 */
-	scope?: EntityCalendarScope;
 }
 
 /**
- * AgendaFilters — what narrows an agenda list and the grid beside it: Search with the shared
- * {@link LaneFilterPopover} over {@link CalendarFilterFacets} (the `/projects` anatomy), the Event type
- * quick row, and Invitations with the count waiting on the reader (`?filter=invitations`). Drawn in
- * the `/calendar` lane's head and at the top of a team's or business's Events tab, so the two read
- * as one control set.
- *
- * The quick row offers only the classes actually ON the page, so it never presents a filter that
- * would empty the list — and it is SINGLE-select, because the shared lane chrome names every toggle
- * "Show {label} only" and a control has to mean what its accessible name says. It writes the same
- * `hiddenClasses` deny list the filter's facet reads, so the two are one axis with two entry points.
- * Invitations is drawn only while there is something to narrow to, or the narrowing is on and has to
- * be turned off.
+ * AgendaFilters — what narrows an agenda list and the grid beside it, stacked for the top of the right
+ * panel's Events tab: {@link AgendaSearch} with {@link AgendaFilterMenu}, the {@link AgendaClassRow}
+ * (not on a team's or business's calendar, whose list already splits by kind), and Invitations with the
+ * count waiting on the reader (`?filter=invitations`), drawn only while there is something to narrow to
+ * or the narrowing is on and has to be turned off. The `/calendar` lane lays the same parts out in its
+ * own header and footer.
  */
 export function AgendaFilters(props: AgendaFiltersProps): JSX.Element {
-	const filterOpen = useSignal(false);
-	const present = classesOnPage(props.events);
-	const classToggles: readonly LaneToggleOption<EntryClass>[] = present.map((entry) => ({
-		key: entry,
-		label: ENTRY_CLASS_PLURAL[entry],
-		icon: <Icon name={CLASS_ICON[entry]} />,
-	}));
-	const solo = soleVisibleClass(present, hiddenClassesAt(props.address));
 	const { invitationsOn, invitations } = props;
-	const searchLabel = props.searchLabel ?? "Search your calendar";
-
 	return (
 		<>
 			<LaneBar>
-				<LaneSearchField
-					value={calendarQuery.value}
-					placeholder={searchLabel}
-					label={searchLabel}
-					icon={<Icon name="search" />}
-					onInput={(v) => (calendarQuery.value = v)}
+				<AgendaSearch label={props.searchLabel} />
+				<AgendaFilterMenu
+					events={props.events}
+					tz={props.tz}
+					address={props.address}
+					scope={props.scope}
 				/>
-				<LaneFilterPopover
-					open={filterOpen}
-					active={activeFilterCount(props.address)}
-					icon={<Icon name="filter" />}
-					onReset={resetFilters}
-				>
-					<CalendarFilterFacets events={props.events} tz={props.tz} scope={props.scope} />
-				</LaneFilterPopover>
 			</LaneBar>
 
-			{classToggles.length > 1 && !props.scope
-				? (
-					<LaneToggleRow
-						label="Event type"
-						options={classToggles}
-						active={solo ? [solo] : []}
-						onToggle={(c) => showOnlyClass(c, present)}
-					/>
-				)
-				: null}
+			{props.scope ? null : <AgendaClassRow events={props.events} address={props.address} />}
 
 			{invitations > 0 || invitationsOn
 				? (

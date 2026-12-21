@@ -157,8 +157,17 @@ Score's accordion step header and each of its parts; `aria-hidden`, the row spea
 
 ### `MiddleNavSplitter`
 
-- The lane's trailing-edge `role="separator"` handle: `aria-valuenow` over an
-  `aria-valuemin`/`aria-valuemax` clamp and Arrow/Home/End resize, persisted like a drag — Teams Z2;
+- The lane's frame and its four width states, Decision #782 (§D.2 has the bands): `data-lane-state`
+  `rail` · `compact` · `open` · `expanded` on `.ui-splitter`, in the server's first byte, so every
+  lane part lays itself out in CSS alone. `data-mode` (`collapsed` · `compact` · `full`) is the same
+  state under the names the lanes not yet on `MiddleLane` read. The bands are `core/lane-width.ts`,
+  the one statement of them;
+- `mode`: `resizable` (default) or `fixed-rail`, a lane that is only ever the 56px rail — no handle, no
+  toggle, and the reader's stored width neither read nor written (`data-lane-mode`). A route sets it
+  through `UserShell`'s `laneOptions`;
+- the trailing-edge `role="separator"` handle: Arrow keys step and always cross a gap, Home/End go to
+  the ends, Enter or a double-click shuts and reopens the lane, `aria-valuetext` speaks the state; each
+  is persisted like a drag — Teams Z2;
 - an invisible hit strip whose hover, keyboard focus or drag lights the canvas's own inline-start
   border as the §D.2 edge cue; first paint, Decision #697: `inheritWidthOnServer` leaves the server
   render's `--shell-lane-w` to `:root`, where the app's `pj.lane_w` cookie and pre-paint restorer
@@ -199,6 +208,10 @@ Overlay body-portalled at its `modal` stack slot.
   No sentinel (the rail is a grid item beside the content), the stuck state read from the bar itself,
   the active row `aria-current="location"`; `dockedStripBottom(bar)` gives a host's in-page jump the
   docked strip's lower edge so a section lands below it, `0` while the rail is the column;
+- **`pending`** (Decision #781) on an item marks a section that still needs something: a
+  `--warning` dot on the corner of its glyph, or after its label when it has none, plus the given words
+  for a screen reader ("Basics, not finished"). It is placed absolutely, so it appears and goes with no
+  shift;
 - `DockTabsPlaceholder` draws the same bar in a loading skeleton — same geometry, `aria-hidden`, no
   links, nothing active — and carries the stylesheet with the island that draws it.
 
@@ -217,11 +230,56 @@ Overlay body-portalled at its `modal` stack slot.
   `secondary` · `sm` · `rounded`, the active ink on a neutral `--btn-accent: var(--on-surface)`
   hover, a caret, a `Popover` picker of every tab) between two ghost icon-only chevrons that step
   circularly, links on a link strip, each with a portal `Tooltip`;
+- for a `MiddleLane`, Decision #782: an item's `shortLabel` is the word its compact state shows, `tips`
+  names a tab in a portal `Tooltip` while its words are folded away, and a strip the stylesheet stacks
+  into a column never collapses, takes the up and down arrows and sets `aria-orientation`;
 - a horizontal swipe on the dropdown steps too; a lane strip under 8rem drops the chevrons; one tab
   shows nothing; an item's `lockedReason` keeps a tab visible but locked — an `aria-disabled` button
   in the `--fld-disabled-mix` ink, no underline, its glyph shown at every width, its reason in a
   portal `Tooltip`, a disabled picker option, skipped by the chevrons, which hide when no other tab
   is open — §D.4.
+
+### `MiddleLane`
+
+The one anatomy of a middle-nav lane, Decision #782. New and migrated lanes use it; the parts under
+Lane chrome that it replaces (LaneHead, LaneFooter, LaneFooterSlots, LaneList, LaneCreateButton) stay
+for the lanes that have not moved.
+
+- **Header, body, footer.** The header is `tabs` first, then `context` (a `LaneBackLink`, an entity's
+  name), then `search` with its `tools` (icon-only filter and sort). The body is the only scroller,
+  never sideways. The footer is `footnote` (one block that is not a control, the Files storage meter),
+  then the actions: `collapse` and `settings` at the start, `secondary` and `primary` at the end (Decision
+  #785). The rail stands that row on its end, the primary on top. A zone with nothing in it is not drawn.
+- **Tabs** are links (`href`) or in-place (`onSelect`); with a `panelId` the body becomes the
+  `role="tabpanel"`, and with `controls` they switch the region of that id beside the lane instead
+  (Decision #785). Every tab needs an `icon`, which is all the rail shows of it. Past three tabs the open
+  state shows icons too, and only the active tab keeps its word.
+- **`filters`** is a row of quick filters under the search. It wraps, and folds away in the compact and
+  rail states, so the filter popover's `active` must count what it holds.
+- **`search`** is an icon in the rail that reopens the lane on its field, given a `collapse`.
+- **`primary`** is the solid teal pill (`Button` primary, `rounded`): full label when open, `shortLabel`
+  when compact, a circle under 200px and in the rail. **`secondary`** is the `structural` circle, black
+  in light and near-white in dark, with an optional corner `count` and a `pressed` state that fills it
+  teal. **`settings`** is a ghost circle after the close toggle. **`collapse`** is that toggle,
+  first in the row and at the same spot on the screen in every state that shows it; a compact lane with all
+  three actions has no room for it, and the handle shuts the lane there.
+- **An action** runs `onClick`, follows an `href`, opens a `menu` of `LaneCreateMenuItem`s, or opens the
+  consumer's own overlay through `popup.triggerRef`. Every one is a `--shell-lane-action` (36px) square
+  target, and one element in all four states, so closing the lane never drops focus or an open menu.
+  One that cannot run here takes a `lockedReason`: it stays, disabled, and its tooltip says why.
+- **`rail`** replaces the body in the rail, for content with no icon-only form. `LaneRow` and `LaneEmpty`
+  have one. Words a state folds away stay in the accessible name and show in a `Tooltip`.
+- Outside a splitter (a phone's drawer) it draws its open state without the close toggle.
+- `useLaneState(ref)` gives the state to script, for which side an overlay opens on. Layout never reads
+  it: it is right only after mount, the attribute from the first byte.
+
+### `LaneRow`
+
+A row of a `MiddleLane` body, Decision #782: a link (`current`) or a button (`pressed`) with its `actions`
+beside it, never inside. Rail: `leading` alone. Compact: one line of `label`, with the `leading` kept by
+`compactLeading` where rows are told apart by a face or a logo. Open: `leading`, `label`,
+`subtitle`, `count`. Expanded: a two-line `preview` in place of the subtitle, and inline `meta`. In the rail and
+compact states a `count` is a dot (§D.1), and `hint` puts it into words.
 
 ### Lane chrome
 
@@ -246,27 +304,23 @@ bands the word folds away to a 32px chevron), LaneCreateButton (a lane's ONE pri
 one of two presentations. `presentation="icon"` (Decision #775) draws it as the head's accent
 `LaneIconButton` (`.ui-lane-create-icon`, `--primary-ink`, named by `aria-label` and a portal
 Tooltip, `tooltipPlacement` default `bottom`) at the END of the lane's search row, after its filter
-and toggles — and, in a collapsed rail, at the top of the rail, where the expanded head has it. The
-six split surfaces take it: New message (Messages), Create project (Projects), New listing
-(Catalogue) and the four-zone Teams / Businesses lane's New team · New business on the roster
-(withheld while the roster is in first run, where the canvas's `EmptyState` holds the page's one
-create — Teams R1). Their footers hold no create (`LaneFooterSlots`). The default
+and toggles — and, in a collapsed rail, at the top of the rail, where the expanded head has it. It is
+for a lane not on `MiddleLane` whose footer holds no create (`LaneFooterSlots`); no app lane draws it
+since Decision #789. The default
 `presentation="pill"` is the tier-2 monochrome pill — `.ui-lane-create`, the §B.8.1 tier-2 / §D.7.7 inverted pair `--on-surface`
 fill · `--surface` ink, the same tone as `<Button structural>`, so it swaps with the theme by
 construction; its pill stands as the lane surface's own shape (§B.8.4); the §B.12 zero tonal step
 with the border-ring hover in `--surface` and a scale-only press, removed under both reduced-motion
 channels; the label folds away in a collapsed splitter; `href` renders the same pill as a link — a
 create action that lands on another page is an `<a>`, never a button that assigns `location`, as
-`LaneIconButton`'s `href`. The pill is what a lane outside those six still draws in its footer —
-the Calendar lane and the Availability page (flag (a) of Decision #775) — by Decision #228 (D),
-which closed #157 flag (i), and which #775 amends for the six surfaces), LaneCreateMenu (the
-popover a `LaneCreateButton` opens when a lane creates more than one kind of thing — Create project
-(Projects: Task · One-off · Pipeline), New listing (Catalogue: New product · New service); it takes
+`LaneIconButton`'s `href`. Projects, Files, Catalogue, Calendar, Messages, Teams and Businesses
+have moved to `MiddleLane` and draw neither presentation, Decisions #785, #789), LaneCreateMenu (the
+popover a `LaneCreateButton` opens when a lane creates more than one kind of thing; it takes
 the button's `presentation`, and in the head (`icon`) it opens `bottom-end`, from the footer
 `top-end`; `.ui-lane-createmenu`, a
 section-header "Create" caption over glyph-led rows that carry the label only, never a description;
 a row runs `onSelect` after closing the popover, or with `href` is an `<a>` to the page whose create
-flow mounts the modal), LaneSearch (the `sm` field shell — `--fld-h-sm` tall, `--fld-r-sm` corners,
+flow mounts the modal; its panel is `LaneMenuPopover`, which a `MiddleLane` action's `menu` opens too), LaneSearch (the `sm` field shell — `--fld-h-sm` tall, `--fld-r-sm` corners,
 `--fld-fs-sm` type, glyph inset `--fld-px-sm`; unfilled at rest and in focus, a solid `--surface-2`
 step on hover, the glyph and placeholder naming it and a `--primary` edge marking focus — Decisions #330, #346;
 an `inputRef` for a host that focuses it, and an optional `hint` drawn as a trailing `aria-hidden`
@@ -287,13 +341,15 @@ page (`.ui-lane-section__link`, `--on-surface` ink on hover and while `current` 
 `toggleLabel`, so following the title never folds the section and folding it never navigates — the
 team lane's Catalogue, Decision #316), LaneCollapseButton (stationary: docks to the `.ui-splitter`
 block-end/inline-start corner, centred on `--shell-lane-rail-w`, so render it in BOTH the expanded
-footer and the collapsed rail and the two share one hitbox), LaneEmpty — the shared middle-nav lane
-control set every lane surface composes.
+footer and the collapsed rail and the two share one hitbox), LaneEmpty (`EmptyState` at its `xs` size,
+centred in the lane's body, with optional `actions`; the rail keeps its glyph alone — Decision #782) —
+the shared middle-nav lane control set every lane surface composes.
 
 ### Lane filter
 
 - Decision #323: LaneFilterPopover — the ghost Filter trigger beside a lane's search, a `--primary`
-  dot and "Filters (N active)" while anything narrows, never a drawn number, opening a solid
+  dot and "Filters (N active)" while anything narrows, the dot a drawn number only in a compact or closed
+  lane, which has folded away the filters it counts (Decision #785), opening a solid
   `--surface` panel of a heading with Reset, an optional `LaneFilterSortSpec` row on `SortControl`,
   and the consumer's facets, each a LaneFilterFacet — a section-header caption above its control;
 - LaneFilterIcons — icon-only multi-select ghost toggles named by tooltip + `aria-label`;
@@ -346,7 +402,7 @@ its `global` binding yields to a card surface that took the event — Decision #
   `MenuItem.submenuOn: "contextmenu"` makes a submenu open only on a right-click on its row (or
   ArrowRight / the ContextMenu key) — no caret, hover does nothing, a press or tap runs the row
   (Decision #372);
-- `surfaceExclude` (a selector) leaves chosen descendants of a `surface` — the header bar's links,
+- `surfaceExclude` (a selector, or a test given the target and the pointer) leaves chosen descendants of a `surface` — the header bar's links,
   buttons and fields — to the browser's own menu; every `url` row, split parents included, is an
   anchor so a middle-click opens a new tab;
 - `MenuItem.image` draws an `Avatar` (initials for `null`) in place of the icon; rows may change
@@ -361,7 +417,38 @@ its `global` binding yields to a card surface that took the event — Decision #
   `aria-describedby`), typeahead, Right/Enter/Space open onto the first child, Left/Escape close one
   level through the shared escape stack, Tab closes all;
 - mouse hover-intent with a safe-triangle aim test, touch taps toggle; `danger`/`hint`/`emptyLabel`
-  rows; pure logic in `navigation/core/menu-tree.ts`.
+  rows; pure logic in `navigation/core/menu-tree.ts`;
+- a `choice` row is a `menuitemradio` or `menuitemcheckbox` with `aria-checked` and a trailing tick
+  whose place is held while it is unticked, and a `keepOpen` row runs with the menu left open, so
+  several filters are set in one visit (Decision #784);
+- an open menu closes when the scroller that holds what it opened from moves (a carousel elsewhere
+  leaves it), when the window loses focus, and when the pathname changes; a sort or filter written to
+  the query leaves it open (`useDismissOnLeave`). A right-click a menu takes stops there, so nothing
+  around it opens a second one;
+- `model` may be a function, read as the menu opens and on each redraw while it is open;
+- `useActionMenu` is the same menu without the render-prop: `surfaceRef` for the item, `triggerProps`
+  to spread on its kebab, `menu` to render once. The caller re-renders as the menu opens, so a long
+  list keeps the component;
+- `menuActions` builds the standard verbs, `open` · `openInNewTab` · `openInNewWindow` · `copyLink` ·
+  `edit` · `duplicate` · `archive` · `delete`, so a label, an icon and the danger role are written once;
+  `composeMenu` puts the dividers between the groups.
+
+### `CanvasContextMenu`
+
+- What a right-click on a page's empty space offers (Decision #784): an ActionMenu with no kebab, on a
+  `surface` that is `"canvas"` (the page's `<main>`), `"lane"` (the middle-nav lane) or an element of
+  the page's own;
+- background only (`isBackground`, `navigation/core/context-surface.ts`): links, buttons, fields,
+  media, draggable things, text under the pointer and anything inside an item with a menu of its own
+  are left alone, and `data-no-canvas-menu` opts an area out. Blank space beside a paragraph counts as
+  background; the words do not;
+- `canvasMenu({ create, sort, filter, view })` orders and divides the rows, and `canvasActions` builds
+  them from the surface's own state: `sortBy` (a lane's `LaneFilterSortSpec` fits as it is), `filter`,
+  `choice`, `layout`, `toggleLane`, `refresh`. An empty model leaves the browser's menu;
+- it wraps nothing, since a wrapper would miss the region's padding and break its flex column: render
+  it once in the page's own island;
+- every row must also be reachable from a visible control. A right-click is a shortcut that touch
+  never finds.
 
 ### `TabMenu`
 
@@ -419,6 +506,7 @@ app's group layouts). Shell tokens (`--radius-container-lg`, `--glass-blur`, `--
 submenus over the shared `MenuItem` model + `navigation/core/menu.ts` helpers), ActionMenu (the
 portalled kebab menu app surfaces adopt instead of a hand-built `Popover` + `role="menu"`; its
 open-path, key-resolution and hover-aim logic is the pure, unit-tested `navigation/core/menu-tree.ts`),
+CanvasContextMenu (the same menu on a region's empty space),
 Breadcrumb, Steps,
 TabMenu, TabView (+TabPanel), and Paginator (alias Pagination) — full WAI-ARIA menu/tab/menubar
 keyboard models, `useFloating`/`useDismiss` anchoring, and reduced-motion ink-bar transitions.
@@ -433,8 +521,10 @@ _Part D four-profile matrix._
 (`apps/web/features/shell/islands/ShellSidebar.island.tsx`) composing the package `ShellSidebar`
 frame
 
-- `NavItem` + `Tooltip` + nested disclosures — it owns the cached collapse preference (via the app's
-  `storage-keys.ts`, pre-painted through `:root[data-sidebar]`) and the Projects/Dashboard sub-link
-  disclosures. New shell tokens: `--radius-2xl/-3xl`, fluid `--radius-container-lg/-xl`,
+- `NavItem` + `Tooltip` + sub-menus — it owns the cached collapse preference (via the app's
+  `storage-keys.ts`, pre-painted through `:root[data-sidebar]`) and the Projects, Catalogue, Teams,
+  Businesses and Wallet sub-menus (Decision #786, `shell/shell.md`). The package draws them from
+  `.ui-sidebar-group` (`__row` · `__caret` · `__panel`) and `.ui-sidebar-sublink` (`__mark` · `__dot`,
+  `--active`, `--quiet`); the `--ui-sidebar-group-*` properties open one. New shell tokens: `--radius-2xl/-3xl`, fluid `--radius-container-lg/-xl`,
   `--hairline`, `--shell-nav-block`. `MiddleNavSplitter` no longer hardcodes its persistence key —
   the app wrapper passes `LocalKeys.MIDDLE_LANE_WIDTH` so the package stays portable.

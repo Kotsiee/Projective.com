@@ -1,24 +1,39 @@
 /*
  * EmptyState — a centred placeholder drawn straight on its parent's ground, the `/messages`
- * `.msg-empty` anatomy. Separation hierarchy (§B.4): static content is never boxed, so no fill,
- * border or radius — spacing, the glyph's disc and the title register carry it. It fills a flex or
- * definite-height parent and centres in the space it was given; in an auto-height block it is its
- * content plus padding. Token-only.
+ * empty-inbox anatomy. Separation hierarchy (§B.4): static content is never boxed, so no fill,
+ * border or radius — spacing, the glyph's disc and the title register carry it. Token-only.
+ *
+ * It centres on both axes in the space its container gives it: the rest of a flex column or row, a
+ * grid area, or a block with a definite height. It fills rather than asking for `100%` as a minimum,
+ * which beside a toolbar in the same column made it a whole container tall and sat it low. An
+ * auto-height block has no spare height to centre in, so there it is its content plus padding.
  */
 
 .ui-empty {
-	flex: 1;
+	--ui-empty-measure: 38ch;
+	box-sizing: border-box;
+	flex: 1 1 0;
+	place-self: stretch;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
+	/* `safe`: content taller than its container scrolls from its top edge instead of losing it. */
+	justify-content: safe center;
 	gap: var(--space-3);
-	min-block-size: 100%;
+	inline-size: 100%;
+	min-inline-size: 0;
+	block-size: 100%;
+	min-block-size: min-content;
 	padding: var(--space-6);
 	text-align: center;
 	color: var(--on-surface);
 }
 
+/* A middle-nav lane's size (`LaneEmpty`). */
+.ui-empty--xs {
+	gap: var(--space-2);
+	padding: var(--space-4) var(--space-2);
+}
 .ui-empty--sm {
 	gap: var(--space-2);
 	padding-block: var(--space-5);
@@ -40,6 +55,13 @@
 .ui-empty__icon svg {
 	inline-size: var(--icon-xl);
 	block-size: var(--icon-xl);
+}
+.ui-empty--xs .ui-empty__icon {
+	padding: var(--space-2);
+}
+.ui-empty--xs .ui-empty__icon svg {
+	inline-size: var(--icon-md);
+	block-size: var(--icon-md);
 }
 .ui-empty--sm .ui-empty__icon {
 	padding: var(--space-3);
@@ -63,7 +85,15 @@
 
 .ui-empty__description {
 	margin: 0;
-	max-inline-size: 40ch;
+	/* Three lines at most: one or two short sentences, never a paragraph. */
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+	max-inline-size: var(--ui-empty-measure);
+	text-wrap: balance;
+	overflow-wrap: anywhere;
 	font-family: var(--font-sans);
 	font-size: var(--text-md);
 	line-height: var(--leading-normal);
@@ -72,7 +102,15 @@
 
 /* The optional body (a first run's short list): body text at the description's measure. */
 .ui-empty__body {
-	max-inline-size: 40ch;
+	max-inline-size: var(--ui-empty-measure);
+}
+
+.ui-empty--xs .ui-empty__title {
+	font-size: var(--text-md);
+}
+
+.ui-empty--xs .ui-empty__description {
+	font-size: var(--text-sm);
 }
 
 .ui-empty__actions {

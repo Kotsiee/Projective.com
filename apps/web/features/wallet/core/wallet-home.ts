@@ -401,48 +401,6 @@ export function upcomingItems(src: UpcomingSources): UpcomingItem[] {
 }
 // #endregion
 
-// #region Lane rails
-/** One standing arrangement as the lane's Scheduled rail lists it. */
-export interface ScheduleRow {
-	id: string;
-	title: string;
-	/** The next run ("Next run Mon 1 Dec"), or "Paused" for a rule that is not running. */
-	when: string | null;
-	/** What it moves; a scheduled payout sweeps the balance, so only a threshold one has a figure. */
-	amount: MoneyView | null;
-	paused: boolean;
-}
-
-/**
- * The wallet's recurring deposits, then its automatic payout — the standing arrangements the lane
- * lists at a glance, worded exactly as the Upcoming list words them. A manual payout schedule never
- * runs, so it is no row at all; a paused rule stays listed, marked paused.
- */
-export function scheduleRows(
-	rules: readonly DepositRuleView[] | null,
-	schedule: PayoutScheduleView | null,
-): ScheduleRow[] {
-	const rows: ScheduleRow[] = (rules ?? []).map((rule) => ({
-		id: `rule-${rule.id}`,
-		title: ruleTitle(rule.interval),
-		when: rule.active ? rule.nextRunLabel : "Paused",
-		amount: rule.amount,
-		paused: !rule.active,
-	}));
-	const payout = schedule ? payoutTitle(schedule.mode) : null;
-	if (schedule && payout) {
-		rows.push({
-			id: "payout-schedule",
-			title: payout,
-			when: schedule.nextRunLabel,
-			amount: schedule.mode === "threshold" ? schedule.threshold : null,
-			paused: false,
-		});
-	}
-	return rows;
-}
-// #endregion
-
 // #region Fund allocation
 /** The sentence each fund state carries, specific to this wallet's stages and cases. */
 export function fundStateHint(state: AllocationState, overview: WalletOverview): string {

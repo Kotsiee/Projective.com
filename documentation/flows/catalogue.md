@@ -25,8 +25,10 @@
 └───────────────────┴───────────────────────────────────────────────────────┴────────────────┘
 ```
 
-- **Lane** (Decision #323: one layout on `/catalogue` and `/catalogue/[id]`, the `/projects`
-  lane's anatomy).
+- **Lane** (Decision #323: one layout on `/catalogue` and `/catalogue/[id]`; Decision #785: a
+  `MiddleLane`).
+  - Tabs: Listings · Analytics · Clients · Promotions, the console's views. They switch the canvas in
+    place on `/catalogue` and are links back to the console beside a listing.
   - Head: `LaneSearch` and the shared Filter popover (`CatalogueFilterPopover`: sort + direction,
     Status, Highlights, Delivery model (services only), CREATE category as icon-only multi-select
     toggles, and the Teams selector), then a `LaneToggleRow` quick bar of the Status ⟷ Highlights
@@ -36,13 +38,16 @@
     Catalogue the viewer may open, less the acting team ("<team> listings", linked to
     `/teams/:h/catalogue`, rows to the team's listing routes). Rows are `ListingLaneRow`; past one
     page a section ends on "View all N listings".
-  - Footer: the collapse toggle and the quick-create menu.
+  - Footer: New listing (New product · New service) · Requests and orders (the incoming service requests,
+    `/projects?view=engagements&requests=service_request`) · Payout settings.
+  - Rail: the four tab icons, search, filter, then one cover a listing, each named by its tooltip.
   - On `/catalogue` the filter is the console URL; on `/catalogue/[id]` the lane holds it and reads
     `/api/catalogue/list`. Filter, team choice and open sections persist in the `pj_catalogue_lane`
     cookie so the server paints the next page's lane as it was left; the scroll offset rides in
     session storage.
-- **Header band** (`.cat-band`, shared with the workspace): identity at the start, the view
-  switch centred, the sales figures at the end.
+- **Header band** (`.cat-band`, shared with the workspace): identity at the start, the sales figures at
+  the end. The view switch is the lane's; the band centres it only where there is no such lane, below
+  768px and on a team's catalogue (Decision #785).
   - Title over the catalogue's health (`CatalogueHealth`): "9 of 14 live · Rated 4.8", inline
     middot meta text.
   - The view switch (`TabMenu`, centred, 2px `::after` underline on the band's hairline).
@@ -76,7 +81,7 @@
 │ Your listings ▾   │ [Draft]                  ⟨Edit|Preview|Analytics|…⟩  │  Live card      │
 │ <team> listings ▸ ├──────────────────────────────────────────────────────┤  (real          │
 │                   │ Edit: ┃ Basics    Basics · [Media showcase 3×2,      │   ServiceCard)  │
-│                   │         Media       slot 1 = cover] · Offer          │  Readiness ✓✓✗  │
+│                   │         Media       slot 1 = cover] · Offer          │  "2 things left"│
 │                   │         Offer       (archetype) · Pricing · …        │ Clients tab:    │
 │                   │         …           (sticky section rail, #309)      │  client drawer  │
 │                   ├──────────────────────────────────────────────────────┤                 │
@@ -90,7 +95,7 @@ missing line (Decision #310).
 
 | Tab | Canvas | Panel (docked ≥1280; a `Drawer` from a header button below that) |
 | :-- | :-- | :-- |
-| `edit` | Basics, the Offer, Pricing and (for a session) Availability, then the media showcase, Buyer questions and a folded SEO & reach (§4.3; Decisions #304, #525), beside the sticky `EditSectionNav` rail, laid out as the project setup shell: the rail flush at the start, the stack centred at 44rem (a scrolling tab strip below a 52rem canvas; Decisions #309, #310). | Live feed card and publish-readiness list. |
+| `edit` | Basics, the Offer, Pricing and (for a session) Availability, then the media showcase, Buyer questions and a folded SEO & reach (§4.3; Decisions #304, #525), beside the sticky `EditSectionNav` rail, laid out as the project setup shell: the rail flush at the start, the stack centred at 44rem (a scrolling tab strip below a 52rem canvas; Decisions #309, #310). | Live feed card, and on a draft one line saying whether it can be published (Decision #781). |
 | `preview` | `<iframe src="/catalogue/[id]/simulate?device=">` with a device toggle. | None; the canvas takes the full width. |
 | `analytics` | Per-item tiles, funnel, revenue area, keyword table, booking heatmap (sessions), churn. An empty window still draws every chart (axes, gridlines, zero baseline) under a centred `InlineNotice`; a failed read never does (Decision #220). | None. |
 | `clients` | This listing's pipeline lanes. | Client drawer (`?client=@handle`). |
@@ -110,10 +115,10 @@ features/catalogue/
     components/listings/ListingsTable.tsx          virtual table (zoom < threshold)
     components/analytics/AnalyticsCanvas.tsx       shared with the workspace (scope prop)
     components/clients/ClientPipelineBoard.tsx     shared with the workspace (scope prop)
-  islands/CatalogueLane.island.tsx                 facets + sections + quick-create
+  islands/CatalogueLane.island.tsx                 view tabs + facets + sections + footer actions
   islands/CatalogueHeader.island.tsx               title · search · CatalogueRollups · view TabMenu
   islands/CatalogueFooterRig.island.tsx            zoom/sort ⇄ BatchBar
-  islands/CatalogueCreateModal.island.tsx          Quick-Init (no /catalogue/new)
+  islands/CatalogueCreateModal.island.tsx          Quick-Init, mounted by the shell's CreateHost (no /catalogue/new)
   islands/ClientDrawer.island.tsx                  MiddleNavPanel body / <Drawer> below 1280
 ```
 
@@ -141,7 +146,7 @@ features/catalogue/
     clients/ClientPipelineBoard.tsx (shared)
   islands/ListingHeader.island.tsx                  title · status · centred TabMenu · Card icon toggle
   islands/ListingActionRig.island.tsx               save status · icon-only lifecycle actions · Publish (lock + missing list)
-  islands/ListingInspector.island.tsx               panel body: LiveCardPreview + ReadinessList + PromotionPanel (#454) | ClientDrawer
+  islands/ListingInspector.island.tsx               panel body: LiveCardPreview + ReadinessLine (#781) + PromotionPanel (#454) | ClientDrawer
 ```
 
 ### 4.3 Archetype → section matrix
@@ -274,7 +279,11 @@ Each new `@projective/ui` component lands with its `DESIGN_SYSTEM.md` §C.1 rost
 2. **Live card.** `LiveCardPreview` renders the real `ServiceCard` / `ProductCard` from
    `listingCardItem(workspace.draft.value)`, so it updates on every keystroke. It lives in the
    **panel**, never a third sticky column, in a `--surface-2` well that sets the card off from the
-   panel without a border (Decision #777; the project setup rail's card sits in the same well).
+   panel without a border (Decision #777; a Task or One-off preview sits in the same well). The well
+   reserves what an unset field would add later (the title's second line, the price's unit) and gives a
+   missing cover its own tile, so filling a field in never resizes the card; a product takes the feed's
+   fixed 16:10 frame there. An unset title or price reads "Untitled product" / "Not priced yet" in the
+   secondary ink (Decision #781).
    Below 1280 the header's "Card" button opens the same body in a `Drawer`.
 3. **Full buyer simulation.**
    - `/catalogue/[id]/simulate` is a dashboard route with `chrome: "bare"`. It reads

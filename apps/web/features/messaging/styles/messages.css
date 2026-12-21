@@ -1,15 +1,14 @@
 /*
- * messages.css — the `/messages` inbox lane (MessagesSidebar) + its modals (New Conversation · Message
- * Settings). Token-only, strict BEM (root CLAUDE.md §3 / DESIGN_SYSTEM.md §B). The lane renders BOTH an
- * expanded stack and a collapsed rail; CSS reveals exactly one via `.ui-splitter[data-mode]` (the same
- * density switch as `ProjectSidebar`). Non-interactive content is separated by spacing + hairlines +
- * tonal tints (§B.4) — full borders only on interactive controls.
+ * messages.css — the `/messages` inbox lane (`MessagesSidebar`) and its modals. Token-only, strict BEM
+ * (root CLAUDE.md §3 / DESIGN_SYSTEM.md §B). The lane's anatomy, its rows and every width state are the
+ * shared `MiddleLane` and `LaneRow`'s (`middle-lane.css`); what is here is what only a conversation
+ * has: a face, the muted mark on it, and a heavier name while it is unread.
  */
 
 /* The ranked people picker (New message · New group · Add members), shared with the share modal. */
 @import "./contact-picker.css";
 
-/* #region Density switch (expanded stack ⇄ collapsed rail) */
+/* #region Lane */
 .msg-sidebar {
     display: flex;
     flex-direction: column;
@@ -17,95 +16,25 @@
     min-block-size: 0;
 }
 
-.msg-sidebar__full {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-block-size: 0;
-}
-
-.msg-rail {
-    display: none;
-}
-
-.ui-splitter[data-mode="collapsed"] .msg-sidebar__full {
-    display: none;
-}
-
-.ui-splitter[data-mode="collapsed"] .msg-rail {
-    display: flex;
-}
-
-/*
- * Widen the collapsed inbox lane to a substantial icon rail.
- *
- * Set on the FRAME, not on the splitter: `--shell-lane-rail-w` is the one number both the
- * collapsed lane's `inline-size` and the nested frame's inset accumulator read, so the lane's
- * trailing edge and the Green canvas's rounded corner stay one boundary. An `inline-size`
- * override here would move the lane and leave the seam behind (a measured 14px of canvas painting
- * under the rail). `:has()` scopes it, so every other lane keeps its own rail width.
- */
-.ui-middle-nav:has(.msg-sidebar) {
-    --shell-lane-rail-w: calc(var(--shell-sidebar-w) + 6px);
-}
-
 /* #endregion */
 
-/*
- * The lane's header band, tab strip, search field, icon buttons, quick-filter toggles, scrolling
- * list, empty state, footer band, and collapse toggle are ALL the shared lane chrome (`.ui-lane-*`,
- * owned by `@projective/ui/navigation/styles/lane.css`) — the very same components the `/projects`
- * lane composes, so the two surfaces are identical by construction rather than by duplication. Only
- * the conversation rows, the collapsed rail, and the messaging modals are styled here.
- */
-
-/* #region Conversation list */
-.msg-conv {
-    position: relative;
-    display: flex;
-    align-items: stretch;
-    border-radius: var(--radius-lg);
-    transition: background-color var(--dur-fast) var(--ease-standard);
-}
-
-.msg-conv:hover,
-.msg-conv[data-menu="true"] {
-    background: var(--surface-2);
-}
-
-.msg-conv[data-active="true"] {
-    background: var(--surface-3);
-}
-
-.msg-conv__link {
-    flex: 1;
-    min-inline-size: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) 0 var(--space-2) var(--space-2);
-    text-decoration: none;
-    color: inherit;
-}
-
-.msg-conv__link::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-}
-
-/* The conversation row is the primary navigation of a top-level route and had NO focus rule at all,
-   so keyboard traversal of the inbox was invisible. Matches the row's own radius so the ring traces
-   the shape the user sees, not the anchor's box. */
-.msg-conv__link:focus-visible {
-    outline: none;
-    border-radius: var(--radius-lg);
-    box-shadow: none;
-}
-
+/* #region Conversation row */
+/* The face is an icon's size where it stands alone, and a full lane target beside two lines of text. */
 .msg-conv__avatar {
+    --msg-conv-face: 1.75rem;
     position: relative;
     flex: none;
+    display: flex;
+    inline-size: var(--msg-conv-face);
+    block-size: var(--msg-conv-face);
+}
+
+.msg-conv__avatar .ui-avatar {
+    --avatar-size: var(--msg-conv-face);
+}
+
+:is([data-lane-state="open"], [data-lane-state="expanded"]) .msg-conv__avatar {
+    --msg-conv-face: var(--shell-lane-action);
 }
 
 .msg-conv__muted {
@@ -124,249 +53,12 @@
     block-size: var(--icon-2xs);
 }
 
-.msg-conv__body {
-    flex: 1;
-    min-inline-size: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.msg-conv__name {
-    font-family: var(--font-sans);
-    font-size: var(--text-md);
-    font-weight: var(--fw-medium);
-    color: var(--on-surface);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.msg-conv[data-unread="true"] .msg-conv__name {
+.msg-conv[data-unread="true"] .ui-lane-row__label {
     font-weight: var(--fw-bold);
 }
 
-.msg-conv__preview {
-    min-inline-size: 0;
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.msg-conv[data-unread="true"] .msg-conv__preview {
+.msg-conv[data-unread="true"] :is(.ui-lane-row__subtitle, .ui-lane-row__preview) {
     color: var(--on-surface);
-}
-
-.msg-conv__slot {
-    flex: none;
-    display: grid;
-    inline-size: 48px;
-    place-items: center;
-}
-
-.msg-conv__meta,
-.msg-conv__menu {
-    grid-area: 1 / 1;
-}
-
-.msg-conv__meta {
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    padding-block: var(--space-3);
-    pointer-events: none;
-    transition: opacity var(--dur-fast) var(--ease-standard);
-}
-
-.msg-conv__time {
-    font-size: var(--text-xs);
-    line-height: var(--leading-tight);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary);
-    white-space: nowrap;
-}
-
-.msg-conv__dot {
-    inline-size: 8px;
-    block-size: 8px;
-    border-radius: var(--radius-full);
-    background: var(--primary);
-}
-
-.msg-conv__menu {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: var(--fld-hit);
-    block-size: var(--fld-hit);
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-full);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    opacity: 0;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-    transform: translateZ(0) scale(1);
-    transition: opacity var(--dur-fast) var(--ease-standard), var(--btn-transition-press);
-}
-
-.msg-conv:hover .msg-conv__meta,
-.msg-conv:focus-within .msg-conv__meta,
-.msg-conv[data-menu="true"] .msg-conv__meta {
-    opacity: 0;
-}
-
-.msg-conv:hover .msg-conv__menu,
-.msg-conv:focus-within .msg-conv__menu,
-.msg-conv[data-menu="true"] .msg-conv__menu {
-    opacity: 1;
-}
-
-.msg-conv__menu:hover,
-.msg-conv__menu[data-open="true"] {
-    background: var(--surface-3);
-    color: var(--on-surface);
-}
-
-.msg-conv__menu:active {
-    transform: translateZ(0) scale(var(--btn-press-scale-icon));
-    transition-duration: var(--dur-press);
-}
-
-.msg-conv__menu:focus-visible {
-    outline: none;
-    box-shadow: none;
-}
-
-.msg-conv__menu svg {
-    inline-size: var(--icon-sm);
-    block-size: var(--icon-sm);
-}
-
-@media (pointer: coarse) {
-    .msg-conv__meta {
-        align-self: start;
-        flex-direction: row;
-        gap: var(--space-1);
-        padding-block: var(--space-2) 0;
-    }
-
-    .msg-conv__menu {
-        align-self: end;
-        margin-block-end: var(--space-2);
-        opacity: 1;
-    }
-
-    .msg-conv:hover .msg-conv__meta,
-    .msg-conv:focus-within .msg-conv__meta,
-    .msg-conv[data-menu="true"] .msg-conv__meta {
-        opacity: 1;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-    .msg-conv__meta,
-    .msg-conv__menu {
-        transition: none;
-    }
-
-    .msg-conv__menu,
-    .msg-conv__menu:active {
-        transform: none;
-    }
-}
-
-:root[data-motion="reduced"] .msg-conv,
-:root[data-motion="reduced"] .msg-conv__meta,
-:root[data-motion="reduced"] .msg-conv__menu {
-    transition: none;
-}
-
-:root[data-motion="reduced"] .msg-conv__menu,
-:root[data-motion="reduced"] .msg-conv__menu:active {
-    transform: none;
-}
-
-/* #endregion */
-
-/* #region Collapsed rail */
-.msg-rail {
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-1);
-    block-size: 100%;
-    padding: var(--space-3) 0;
-}
-
-.msg-rail__group {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-1);
-}
-
-.msg-rail__group--bottom {
-    margin-block-start: auto;
-}
-
-.msg-rail__btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: var(--shell-nav-block, 48px);
-    block-size: var(--shell-nav-block, 48px);
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-base);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    position: relative;
-    transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-
-.msg-rail__btn:hover {
-    background: var(--surface-2);
-    color: var(--on-surface);
-}
-
-.msg-rail__btn:focus-visible {
-    outline: none;
-    box-shadow: none;
-}
-
-.msg-rail__btn svg {
-    inline-size: var(--icon-lg);
-    block-size: var(--icon-lg);
-}
-
-.msg-rail__btn--accent {
-    color: var(--primary-ink);
-}
-
-.msg-rail__btn--avatar {
-    padding: 0;
-}
-
-.msg-rail__btn--avatar[data-unread="true"]::before {
-    content: "";
-    position: absolute;
-    inset-block-start: 8px;
-    inset-inline-end: 8px;
-    inline-size: 8px;
-    block-size: 8px;
-    border-radius: var(--radius-full);
-    background: var(--primary);
-    border: 2px solid var(--surface-1);
-    z-index: 1;
 }
 
 /* #endregion */
@@ -419,94 +111,34 @@
     box-shadow: none;
 }
 
-/* #endregion */
-
-/* #region Empty-state (inbox root + not-found body) */
-/*
- * `min-block-size: 60vh` sized this against the VIEWPORT rather than the region it lives in, so it
- * always sat in the upper two-thirds of the canvas with a dead band beneath it. Filling its parent
- * instead centres it in the space it was actually given, at any frame height.
- */
-.msg-empty {
-    flex: 1;
+/* With no list to stand above, the failure is the body, and centres as an empty list does. */
+.msg-lane-failure {
+    flex: 1 1 auto;
     display: flex;
     flex-direction: column;
+}
+
+/* The closed lane has room for the way out, not for the reason, which is still announced. */
+[data-lane-state="rail"] .msg-lane-error {
     align-items: center;
-    justify-content: center;
-    gap: var(--space-3);
-    min-block-size: 100%;
-    padding: var(--space-6);
-    text-align: center;
+    padding: 0;
 }
 
-.msg-empty__glyph {
-    display: inline-flex;
-    padding: var(--space-4);
-    border-radius: var(--radius-full);
-    background: var(--surface-2);
-    color: var(--text-secondary);
+[data-lane-state="rail"] .msg-lane-error__text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
-.msg-empty__glyph svg {
-    inline-size: var(--icon-xl);
-    block-size: var(--icon-xl);
-}
-
-.msg-empty__title {
-    margin: 0;
-    font-family: var(--font-sans);
-    font-size: var(--text-xl);
-    font-weight: var(--fw-medium);
-    color: var(--on-surface);
-}
-
-.msg-empty__note {
-    margin: 0;
-    max-inline-size: 40ch;
-    font-size: var(--text-md);
-    line-height: var(--leading-normal);
-    color: var(--text-secondary);
-}
-
-.msg-empty__action {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-block-size: var(--fld-hit);
-    margin-block-start: var(--space-2);
-    padding: var(--space-2) var(--space-4);
-    font-family: var(--font-sans);
-    font-size: var(--text-md);
-    font-weight: var(--fw-semibold);
-    color: var(--on-primary);
-    text-decoration: none;
-    background: var(--primary);
-    border-radius: var(--radius-full);
-}
-
-.msg-empty__action:hover {
-    background: color-mix(in srgb, var(--primary) var(--tint-heavy), var(--on-surface));
-}
-
-.msg-empty__action:focus-visible {
-    outline: none;
-    box-shadow: none;
-}
-
-.msg-empty__action svg {
-    inline-size: var(--icon-sm);
-    block-size: var(--icon-sm);
+[data-lane-state="rail"] .msg-lane-error__retry {
+    padding-inline: var(--space-1);
 }
 
 /* #endregion */
-
-@media (prefers-reduced-motion: reduce) {
-
-    .msg-conv,
-    .msg-btn {
-        transition: none;
-    }
-}
 
 /* #region Failure copy (the states that used to be silent) */
 .msg-set__error {

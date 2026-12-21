@@ -9,6 +9,7 @@ import type {
 } from "../types/messaging-types.ts";
 import { folderOverrides, withFolder } from "./folder-moves.ts";
 import { deletedConversations, muteOverrides, withMute } from "./conversation-overlays.ts";
+import { readMarks, withRead } from "./read-marks.ts";
 import {
 	type ConversationSort,
 	type ConversationSortDir,
@@ -125,16 +126,17 @@ export function withStar(
 }
 
 /**
- * The overlaid set — this tab's stars, mutes and folder moves applied, its deletions dropped — the basis
- * for every count and every partition.
+ * The overlaid set — this tab's stars, mutes, folder moves and read marks applied, its deletions dropped —
+ * the basis for every count and every partition.
  */
 export const inboxMerged = computed<ConversationSummary[]>(() => {
 	const stars = inboxStars.value;
 	const mutes = muteOverrides.value;
 	const gone = deletedConversations.value;
 	const moved = folderOverrides.value;
+	const read = readMarks.value;
 	return inboxAll.value.filter((c) => !gone.has(c.id)).map((c) =>
-		withFolder(withMute(withStar(c, stars), mutes), moved)
+		withRead(withFolder(withMute(withStar(c, stars), mutes), moved), read)
 	);
 });
 // #endregion

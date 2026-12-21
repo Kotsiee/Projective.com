@@ -169,6 +169,12 @@
 	gap: var(--space-6);
 }
 
+.cat-ws-inspector__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
 .cat-ws-card {
 	display: flex;
 	flex-direction: column;
@@ -187,7 +193,8 @@
 /*
  * The live card stands on a tonal well one step up the ramp from the panel (Decision #777): it is a
  * picture of the feed card, so it is set apart from the rail's own facts by tone, never by a border or
- * a shadow around a card. The project setup rail's live card (`psu-live-card`) stands on the same well.
+ * a shadow around a card. The project preview's Task and One-off block (`psu-flow__block`) stands on the
+ * same well.
  */
 .cat-ws-card__frame {
 	padding: var(--space-3);
@@ -211,40 +218,77 @@
 	}
 }
 
+/*
+ * The card is redrawn on every keystroke, so it reserves what an unset field would otherwise add later:
+ * the title's second line, and the unit's line under a price that is not set yet (Decision #781). The
+ * feed itself is untouched: these rules reach only the picture in this well.
+ */
+.cat-ws-card__frame :is(.ex-card__title, .ex-prod__title) {
+	min-block-size: 2lh;
+}
+
+/*
+ * The feed's media tile, and the ground its picture loads over, are the well's own tone, so a card with
+ * no cover yet would show no tile at all.
+ */
+.cat-ws-card__frame .ex-media {
+	background: var(--bg);
+}
+
+.cat-ws-card__frame .ex-media .ui-pimg {
+	--pimg-ground: var(--bg);
+}
+
+.cat-ws-card__frame[data-untitled] :is(.ex-card__title, .ex-prod__title),
+.cat-ws-card__frame[data-unpriced] .ex-pricebadge__amount {
+	color: var(--text-secondary);
+	font-weight: var(--fw-medium);
+}
+
+.cat-ws-card__frame[data-unpriced] .ex-pricebadge__unit {
+	visibility: hidden;
+}
+
+/* One line under the card: whether it can be published, and the way to what is missing. */
 .cat-ws-ready {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-
-.cat-ws-ready__title {
-	margin: 0;
-	color: var(--on-surface);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-semibold);
-	line-height: var(--leading-tight);
-}
-
-.cat-ws-ready__list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.cat-ws-ready__item {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
+	margin: 0;
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
 	line-height: var(--leading-snug);
 }
 
-.cat-ws-ready__item[data-done="true"] {
+.cat-ws-ready__jump {
+	padding: 0;
+	border: none;
+	background: transparent;
 	color: var(--on-surface);
+	font: inherit;
+	text-align: start;
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+	cursor: pointer;
+}
+
+.cat-ws-ready__jump:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cat-ws-ready__jump,
+	.cat-ws-ready__jump:active {
+		transform: none;
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] .cat-ws-ready__jump,
+:root[data-motion="reduced"] .cat-ws-ready__jump:active {
+	transform: none;
+	transition: none;
 }
 
 .cat-ws-promo {

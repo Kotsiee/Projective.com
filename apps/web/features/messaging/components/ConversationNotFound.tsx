@@ -1,4 +1,6 @@
 import type { JSX } from "preact";
+import { Button } from "@projective/ui/fields";
+import { EmptyState } from "@projective/ui/utils";
 import { MESSAGES_ROOT } from "../core/conversation-model.ts";
 import { MessagingIcon } from "./messaging-glyphs.tsx";
 
@@ -11,18 +13,18 @@ import { MessagingIcon } from "./messaging-glyphs.tsx";
  */
 export function ConversationNotFound(): JSX.Element {
 	return (
-		<div class="msg-empty">
-			<span class="msg-empty__glyph" aria-hidden="true">
-				<MessagingIcon name="inbox" />
-			</span>
-			<h1 class="msg-empty__title">Conversation not found</h1>
-			<p class="msg-empty__note">
-				This conversation doesn’t exist any more, or you no longer have access to it.
-			</p>
-			<a class="msg-empty__action" href={MESSAGES_ROOT}>
-				<MessagingIcon name="back" />
-				Back to your inbox
-			</a>
-		</div>
+		<EmptyState
+			icon={<MessagingIcon name="inbox" />}
+			title="Conversation not found"
+			heading={1}
+			description="This conversation doesn’t exist any more, or you no longer have access to it."
+			actions={
+				<Button
+					label="Back to your inbox"
+					icon={<MessagingIcon name="back" />}
+					href={MESSAGES_ROOT}
+				/>
+			}
+		/>
 	);
 }
