@@ -337,13 +337,10 @@ status line. A personal stage is never a segment; its header carries "Personal" 
 figure on this page is in it."), never a picker. **`ContractSection`**
 (`components/setup/SetupContractSection.tsx`, the setup rail's "Contract" entry) is a full-width
 lede (the radiogroup's description), then the agreements as one list of full-width rows drawn from
-`CONTRACT_OPTIONS` (Decision #778): each row a label spanning the row around a visually hidden
-`<input type="radio">` (one native arrow-key group, the whole row the hit area), a glyph, a title over
-a `--text-secondary` line, and a tick slot where a radio was, filled `--primary` / `--on-primary`
-with a `check` on the chosen row and empty otherwise. The rows are controls and carry the section's
-only borders (`--surface-1`, hairline, `--radius-md`, `--space-2` apart; the chosen one `--primary`;
-press `scale`). The standard row's preview is an icon-only `eye` button (`aria-label` "Preview the
-Standard Projective Agreement") laid over a column its label keeps empty, never inside the label.
+`CONTRACT_OPTIONS` (Decision #778), each a package `ChoiceRow` (Decision #790): one native arrow-key
+group, the whole row the hit area, a glyph and a title over a `--text-secondary` line, the chosen row
+raised out of the tray with no tick. The standard row's preview is an icon-only `eye` button
+(`aria-label` "Preview the Standard Projective Agreement") in the row's `aside`, never inside the label.
 Choosing the custom row opens a "Contract PDF" `Field`: the attachments `DropZone`, a file row (name,
 size, an `eye` link opening the PDF, a trash `Remove`; it wraps its controls under the name in a
 narrow column), "Choose a PDF" (the `AssetPicker` on documents, a non-PDF refused on pick) and

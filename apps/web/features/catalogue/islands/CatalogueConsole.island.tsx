@@ -3,6 +3,7 @@ import { batch, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/console.css";
 import "../styles/listing-card.css";
+import { onCreated } from "@web/features/shell/core/create-bridge.ts";
 import { useCtrlWheelZoom } from "@web/features/shell/hooks/useCtrlWheelZoom.ts";
 import { ListingsCanvas } from "../components/listings/ListingsCanvas.tsx";
 import { ClientsCanvas } from "../components/clients/ClientsCanvas.tsx";
@@ -119,6 +120,11 @@ export default function CatalogueConsole(props: CatalogueConsoleProps): JSX.Elem
 		if (typing) timer.current = setTimeout(() => void reloadListings(), SEARCH_DEBOUNCE_MS);
 		else void reloadListings();
 	});
+
+	useEffect(() =>
+		onCreated((record) => {
+			if (record.entity === "listing") void reloadListings();
+		}), []);
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {

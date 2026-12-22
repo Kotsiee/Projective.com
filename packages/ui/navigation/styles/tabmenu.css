@@ -1,26 +1,13 @@
 /*
  * TabMenu (ui-tabmenu) — top-bar anchor-style tab strip. The strip itself carries only a single
  * bottom hairline (§B.4); the sliding ink-bar is the active indicator. Reduced motion collapses the
- * ink-bar slide and the chevron scroll to an instant jump.
+ * ink-bar slide to an instant jump. Overflow is `TabScroller`'s.
  */
 
 .ui-tabmenu {
 	position: relative;
-	display: flex;
-	align-items: stretch;
 	font-family: var(--font-sans);
 	border-block-end: 1px solid var(--border-subtle);
-}
-
-.ui-tabmenu__scroll {
-	flex: 1 1 auto;
-	overflow-x: auto;
-	overflow-y: hidden;
-	scrollbar-width: none;
-}
-
-.ui-tabmenu__scroll::-webkit-scrollbar {
-	display: none;
 }
 
 .ui-tabmenu__list {
@@ -126,35 +113,9 @@
 		inline-size var(--dur-medium) var(--ease-standard);
 }
 
-.ui-tabmenu__chevron {
-	flex: 0 0 auto;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	inline-size: 2rem;
-	font-size: 1rem;
-	color: var(--on-surface-variant, var(--text-secondary));
-	background: var(--surface);
-	border: none;
-	cursor: pointer;
-}
-
-.ui-tabmenu__chevron:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
-}
-
-.ui-tabmenu__chevron:focus-visible {
-	outline: none;
-	box-shadow: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
 	.ui-tabmenu__ink {
 		transition-duration: 0ms;
-	}
-
-	.ui-tabmenu__scroll {
-		scroll-behavior: auto;
 	}
 
 	.ui-tabmenu__tab,

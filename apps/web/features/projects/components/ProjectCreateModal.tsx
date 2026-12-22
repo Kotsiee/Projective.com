@@ -4,7 +4,7 @@ import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Backdrop, useAppModal } from "@projective/ui/overlay";
 import { styleVars } from "@ui/core/style.ts";
-import { Button, Checkbox, FormControl, InputText, Textarea } from "@projective/ui/fields";
+import { Button, Checkbox, FormControl, InputText, Select, Textarea } from "@projective/ui/fields";
 import type { FieldStatus } from "@projective/ui/fields";
 import { toDisplayCurrency, toMinorUnits } from "@projective/types/finance";
 import { PERSONAL_PROJECT_NOTE } from "@projective/types/auth";
@@ -23,6 +23,7 @@ import type {
 	LinkSourceTicket,
 	ProjectTypeChoice,
 } from "../types/projects-types.ts";
+import { projectMenuHref } from "../core/project-menu.ts";
 import { ProjectSidebarService } from "../core/ProjectSidebarService.ts";
 import { formFocusEntry, formKeyNav, formPointerDown } from "../core/form-keys.ts";
 import { CloseIcon } from "./glyphs.tsx";
@@ -51,7 +52,9 @@ import { PROJECT_LEVEL, ProjectCreateLinkSection } from "./ProjectCreateLinkSect
  *  - **Type** — Task · One-off · Pipeline, the three the product offers ({@link ProjectTypeChoice});
  *  - **Invited freelancer** — CONTEXTUAL: rendered only when the modal was opened from a seller's
  *    profile, and SENT — once the draft exists the service invites them through the hire path
- *    (Decision #195). A refused invitation keeps the draft and says why before navigating;
+ *    (Decision #195). A refused invitation keeps the draft, and the modal stays to say why;
+ *  - **Billed to** — CONTEXTUAL: rendered only when a business was named (a business console's create,
+ *    Decision #724). It starts on that business and can be changed to the creator (Decision #792);
  *  - **Link to an existing pipeline** — OPTIONAL and progressively disclosed
  *    ({@link ProjectCreateLinkSection}, Decision #678): shown only when the creator reviews a running
  *    pipeline, and open from the start when the modal came from a ticket ({@link
@@ -99,7 +102,8 @@ export interface ProjectCreateModalProps {
 	/**
 	 * The currency the project is created in — the viewer's account currency (`UserContext.homeCurrency`,
 	 * from the country they confirmed), threaded from SSR and narrowed to `DISPLAY_CURRENCIES`. Shown as
-	 * metadata, never chosen here (Decision #778); a ticket-linked project takes its pipeline's instead.
+	 * metadata, never chosen here (Decision #778); a project billed to a business takes the business's
+	 * instead ({@link billedTo}), and a ticket-linked one its pipeline's.
 	 */
 	defaultCurrency: string;
 	/** Active workspace id → the created engagement's `scopeId`. */
@@ -107,11 +111,12 @@ export interface ProjectCreateModalProps {
 	/** Present only when opened from a `/[handle]` profile — renders the invited-freelancer row. */
 	seller?: CreateModalSeller;
 	/**
-	 * The business the draft is billed to — a business console's Create project (Decision #724). The
-	 * draft is created under it (`scopeType: "business"`), and since a billed project is never a
-	 * personal one, the Personal toggle is not offered and one line says whose it is.
+	 * The business the draft starts out billed to — a business console's Create project (Decision #724).
+	 * The draft is created under it (`scopeType: "business"`), and since a billed project is never a
+	 * personal one, the Personal toggle is not offered while it is chosen. A field shows the choice, and
+	 * the creator can take the project on themselves instead.
 	 */
-	billedTo?: { id: string; name: string };
+	billedTo?: { id: string; name: string; currency: string };
 	/**
 	 * The creator is a restricted (13–17) account (Decision #192): the project will be personal, so
 	 * the pricing fields are left out and one line says what the project will be.
@@ -134,11 +139,28 @@ export interface ProjectCreateModalProps {
 	linkPreset?: { ticket: string };
 	onClose: () => void;
 	/**
-	 * Called with the created project's minted `prj-` **slug** — the only project address that routes
-	 * and the one that survives every rename (Decision #88). Never the uuid, which 404s.
+	 * Called once, as soon as the draft exists. `finished` is `false` when its invitation was refused:
+	 * the modal then stays open to say why, and closes through {@link onClose}.
 	 */
-	onCreated: (slug: string) => void;
+	onCreated: (created: ProjectModalCreated, finished: boolean) => void;
 }
+
+/** The project the modal created. */
+export interface ProjectModalCreated {
+	/**
+	 * The minted `prj-` slug: the only project address that routes, and the one that survives every
+	 * rename (Decision #88). Never the uuid, which 404s.
+	 */
+	slug: string;
+	title: string;
+	/** The business it is billed to, or `null`. */
+	businessId: string | null;
+	/** What the invitation did, in the server's words; `null` when none went out. */
+	invitation: string | null;
+}
+
+/** Who a project is billed to: the business the modal was opened for, or the creator. */
+type Payer = "business" | "self";
 
 /** Which control a server-side field error belongs to. */
 type FieldKey = "title" | "format" | "description" | "source" | PricingFieldKey;
@@ -196,9 +218,12 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	const currencyFrom = useSignal<CreateCurrencySource>("account");
 	/** The baseline in MAJOR units of {@link currency}, converted once at submit. */
 	const amount = useSignal<number | null>(null);
+	/** Who pays: the business the modal was opened for, or the creator. */
+	const payer = useSignal<Payer>(billedTo ? "business" : "self");
+	const payingBusiness = billedTo && payer.value === "business" ? billedTo : null;
 	/** The creator's own choice of a personal project; a restricted account's is always one. */
 	const personalChoice = useSignal(false);
-	const personal = !!props.restricted || personalChoice.value;
+	const personal = !!props.restricted || (personalChoice.value && !payingBusiness);
 	/** Set only when the draft exists but its invitation was refused, so the reader sees why first. */
 	const created = useSignal<CreatedProject | null>(null);
 	/**
@@ -247,6 +272,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		return res.data;
 	};
 	const presetTicket = props.linkPreset?.ticket;
+	const businessCurrency = billedTo?.currency;
 
 	// Seed the form whenever the modal (re)opens, so a dismissed half-filled draft never leaks into
 	// the next attempt.
@@ -254,8 +280,9 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		if (!open) return;
 		step.value = stepped ? 1 : 2;
 		title.value = "";
-		currency.value = toDisplayCurrency(defaultCurrency);
-		currencyFrom.value = "account";
+		payer.value = businessCurrency ? "business" : "self";
+		currency.value = toDisplayCurrency(businessCurrency ?? defaultCurrency);
+		currencyFrom.value = businessCurrency ? "business" : "account";
 		amount.value = null;
 		personalChoice.value = false;
 		created.value = null;
@@ -297,7 +324,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 				currencyFrom.value = "pipeline";
 			}
 		});
-	}, [open, initialType, stepped, defaultCurrency, presetTicket]);
+	}, [open, initialType, stepped, defaultCurrency, businessCurrency, presetTicket]);
 
 	/** The title's own verdict, independent of whether it has been shown yet. */
 	const titleVerdict = useComputed<FieldStatus>(() => {
@@ -355,6 +382,15 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	const onTitleChange = (value: string) => {
 		title.value = value;
 		clearFieldError("title");
+	};
+
+	/** Whoever pays sets the currency, unless a linked pipeline already has. */
+	const onPayerChange = (value: string) => {
+		const next: Payer = value === "business" ? "business" : "self";
+		payer.value = next;
+		if (currencyFrom.value === "pipeline" || !billedTo) return;
+		currency.value = toDisplayCurrency(next === "business" ? billedTo.currency : defaultCurrency);
+		currencyFrom.value = next === "business" ? "business" : "account";
 	};
 
 	const onAmountChange = (value: number | null) => {
@@ -473,8 +509,8 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 			currency: currency.value,
 			baselineAmountCents: personal ? null : toMinorUnits(amount.value, currency.value),
 			inviteeHandle: seller?.handle,
-			scopeType: billedTo ? "business" : "personal",
-			scopeId: billedTo?.id ?? scopeId,
+			scopeType: payingBusiness ? "business" : "personal",
+			scopeId: payingBusiness?.id ?? scopeId,
 			personal,
 		};
 	};
@@ -494,20 +530,24 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		formError.value = null;
 		fieldErrors.value = {};
 		carryError.value = null;
-		const res = await ProjectSidebarService.create(buildPayload(chosen));
+		const payload = buildPayload(chosen);
+		const res = await ProjectSidebarService.create(payload);
 		submitting.value = false;
 		if (res.ok && res.data) {
-			if (res.data.invitation?.outcome === "refused") {
+			const { slug, invitation } = res.data;
+			const refused = invitation?.outcome === "refused";
+			if (refused) {
 				created.value = res.data;
 				setTimeout(() => {
-					const actions = panelRef.current?.querySelectorAll<HTMLButtonElement>(
-						".pjc__actions button",
-					);
-					actions?.[actions.length - 1]?.focus();
+					panelRef.current?.querySelector<HTMLElement>(".pjc__actions a")?.focus();
 				}, 0);
-				return;
 			}
-			onCreated(res.data.slug);
+			onCreated({
+				slug,
+				title: payload.title,
+				businessId: payingBusiness?.id ?? null,
+				invitation: invitation && !refused ? invitation.message : null,
+			}, !refused);
 			return;
 		}
 		const next: Partial<Record<FieldKey, string>> = {};
@@ -636,9 +676,25 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 									<InlineNotice align="start" text={PERSONAL_PROJECT_NOTE} />
 								)}
 								{format && billedTo && (
-									<InlineNotice align="start" text={`Billed to ${billedTo.name}.`} />
+									<div class="pjc__field">
+										<FormControl label="Billed to">
+											{({ id, describedBy }) => (
+												<Select
+													id={id}
+													aria-describedby={describedBy}
+													options={[
+														{ label: billedTo.name, value: "business" },
+														{ label: "You", value: "self" },
+													]}
+													value={payer.value}
+													onValueChange={onPayerChange}
+													fluid
+												/>
+											)}
+										</FormControl>
+									</div>
 								)}
-								{format && !props.restricted && !seller && !billedTo && (
+								{format && !props.restricted && !seller && !payingBusiness && (
 									<div class="pjc__check">
 										<Checkbox
 											value={personalChoice}
@@ -733,7 +789,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 										variant="filled"
 										severity="primary"
 										label="Open project"
-										onClick={() => onCreated(drafted.slug)}
+										href={projectMenuHref(drafted.slug)}
 									/>
 								</div>
 							)

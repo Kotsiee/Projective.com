@@ -243,9 +243,9 @@ the balance in the buyer's currency only, `tabular-nums`; a balance held in anot
 `FxBreakdown` ⓘ beside the row's radio, never inside it — `Held in USD: …` and the locked rate when
 the quote converts that pair, Decision #433) · **Credit / Debit Card** (sub: the chosen card, else how many are on
 file) · **Invoice** (only once monthly invoicing is arranged; sub: the statement note) — each a
-compact row (`.cko-route__head`: a drawn radio dot that fills `--primary` when chosen, a registry
-glyph, name and Meta sub) inside one bordered list (the control's border, §B.4), the chosen row on a
-solid `--surface-2` step. Only the chosen route expands its panel: the wallet's decorative
+compact row (`.cko-route__head`: a registry glyph, name and Meta sub) on one recessed tray, the chosen
+one raised by `--choice-raised` / `--choice-lift` with its panel inside the same surface and no radio
+dot (Decision #790). Only the chosen route expands its panel: the wallet's decorative
 `PaymentCard variant="wallet"` face at `--cko-plate-w` (omitted when `compact`; no `currency` code on
 the checkout's face, #433 — the row and the ⓘ already say it) beside a tier-4
 **Top Up** (and, when short, _Set up automatic top-ups_ and a reload note); the card route's

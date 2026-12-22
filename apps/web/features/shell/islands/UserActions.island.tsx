@@ -23,6 +23,7 @@ import { ActionMenu, composeMenu, linkOpenItem, type MenuItem } from "@projectiv
 import { cycleThemePreference, type ThemePreference, themePreference } from "@projective/ui/system";
 import { type IconName, NavIcon } from "@web/features/shell/core/nav-icons.tsx";
 import { createMenuOptions, profileLinks } from "@web/features/shell/core/actions-model.ts";
+import { onCreated } from "@web/features/shell/core/create-bridge.ts";
 import { canUseTeams } from "@web/features/shell/core/restricted-surfaces.ts";
 import { accountFacts } from "@web/features/shell/core/account-facts.ts";
 import { copyNote, noteCopied } from "@web/features/shell/core/copy-note.ts";
@@ -646,6 +647,14 @@ export default function UserActions(
 		const live = res.data.items.filter((item) => item.status !== "archived");
 		memberships.value = { ...memberships.peek(), [kind]: live };
 	}
+
+	// A team or business created over this page is one more to switch to: the next opening reads again.
+	useSignalEffect(() =>
+		onCreated((record) => {
+			if (record.entity !== "team" && record.entity !== "business") return;
+			memberships.value = { ...memberships.peek(), [record.entity]: null };
+		})
+	);
 
 	/** Read the enterprises the viewer may act as, once. */
 	async function loadEnterprises(): Promise<void> {

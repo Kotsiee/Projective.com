@@ -409,12 +409,6 @@ label.evm-meta__k {
 	display: flex;
 	align-items: stretch;
 	gap: var(--space-1);
-	overflow-x: auto;
-	scrollbar-width: none;
-}
-
-.evm-tabs::-webkit-scrollbar {
-	display: none;
 }
 
 /* An underline, not a pill: the strip sits directly on the region hairline, so the active mark lands

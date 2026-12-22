@@ -1,4 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
+import { useRef } from "preact/hooks";
+import { TAB_TRACK_CLASS, TabScroller } from "@ui/navigation/components/TabScroller.tsx";
 import {
 	chapterFeatures,
 	chapterNumber,
@@ -37,41 +39,45 @@ export function ChapterStill({ children }: { children: ComponentChildren }): JSX
 // #endregion
 
 // #region Navigation
-/** Props for {@link ChapterNav}. */
+/** Props for {@link ChapterNavView}. */
 export interface ChapterNavProps {
 	/** The chapter `?section=` asked for, marked as the reader's place; `null` marks none. */
 	target: FeatureChapterId | null;
 }
 
 /**
- * ChapterNav — the index of chapters under the page head (`flows/LANDING.md` §2.6 note 3): each a
+ * ChapterNavView — the index of chapters under the page head (`flows/LANDING.md` §2.6 note 3): each a
  * real in-page link (`#money`), so it works with no JavaScript, numbered as the chapters are. One
- * sideways row below `--bp-md`; from `--bp-md` it stays pinned under the bar while the chapters
+ * sideways row, between the shared chevrons where it overflows (`TabScroller`, live once the
+ * `ChapterNav` island hydrates it); from `--bp-md` it stays pinned under the bar while the chapters
  * scroll by, on the canvas's solid tone with one hairline beneath. The server marks the chapter
  * `?section=` named with `aria-current="location"`; once the reader moves, the dialog island moves
  * the marker to the chapter they are in (each link names its chapter in `NAV_CHAPTER_ATTR`;
  * `chapterAt`, `core/feature-dialog.ts`) and clears it above the first chapter and past the last.
  */
-export function ChapterNav({ target }: ChapterNavProps): JSX.Element {
+export function ChapterNavView({ target }: ChapterNavProps): JSX.Element {
+	const list = useRef<HTMLOListElement>(null);
 	return (
 		<nav class="lp-features__nav" aria-label={FEATURES_COPY.nav}>
-			<ol class="lp-features__nav-list">
-				{FEATURE_CHAPTERS.map((chapter) => (
-					<li key={chapter.id} class="lp-features__nav-item">
-						<a
-							class="lp-features__nav-link"
-							href={`#${chapter.id}`}
-							aria-current={chapter.id === target ? "location" : undefined}
-							{...{ [NAV_CHAPTER_ATTR]: chapter.id }}
-						>
-							<span class="lp-features__nav-num" aria-hidden="true">
-								{chapterNumber(chapter.id)}
-							</span>
-							{chapter.title}
-						</a>
-					</li>
-				))}
-			</ol>
+			<TabScroller trackRef={list} class="lp-features__nav-bar">
+				<ol ref={list} class={`lp-features__nav-list ${TAB_TRACK_CLASS}`}>
+					{FEATURE_CHAPTERS.map((chapter) => (
+						<li key={chapter.id} class="lp-features__nav-item">
+							<a
+								class="lp-features__nav-link"
+								href={`#${chapter.id}`}
+								aria-current={chapter.id === target ? "location" : undefined}
+								{...{ [NAV_CHAPTER_ATTR]: chapter.id }}
+							>
+								<span class="lp-features__nav-num" aria-hidden="true">
+									{chapterNumber(chapter.id)}
+								</span>
+								{chapter.title}
+							</a>
+						</li>
+					))}
+				</ol>
+			</TabScroller>
 		</nav>
 	);
 }
@@ -221,6 +227,8 @@ export function FeatureChapterSection(
 // #region Index
 /** Props for {@link FeatureIndex}. */
 export interface FeatureIndexProps {
+	/** The chapter navigation: the `ChapterNav` island over {@link ChapterNavView}. */
+	nav: ComponentChildren;
 	/** The chapter `?section=` asked for, or `null`. */
 	target: FeatureChapterId | null;
 	/** Each chapter's picture, by chapter; a chapter with none prints its rows alone. */
@@ -236,10 +244,10 @@ export interface FeatureIndexProps {
  * a row carries is its "Try it" control's, and a chapter's still sits in the demo stage's own
  * window. Nothing here moves.
  */
-export function FeatureIndex({ target, stills }: FeatureIndexProps): JSX.Element {
+export function FeatureIndex({ nav, target, stills }: FeatureIndexProps): JSX.Element {
 	return (
 		<>
-			<ChapterNav target={target} />
+			{nav}
 			{FEATURE_CHAPTERS.map((chapter) => (
 				<FeatureChapterSection
 					key={chapter.id}

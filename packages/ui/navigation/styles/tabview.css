@@ -7,23 +7,18 @@
 	font-family: var(--font-sans);
 }
 
+.ui-tabview__bar {
+	border-block-end: 1px solid var(--border-subtle);
+}
+
 .ui-tabview__nav {
 	position: relative;
 	display: flex;
 	align-items: stretch;
-	border-block-end: 1px solid var(--border-subtle);
-}
-
-.ui-tabview__nav--scrollable {
-	overflow-x: auto;
-	scrollbar-width: none;
-}
-
-.ui-tabview__nav--scrollable::-webkit-scrollbar {
-	display: none;
 }
 
 .ui-tabview__tab {
+	flex: none;
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);

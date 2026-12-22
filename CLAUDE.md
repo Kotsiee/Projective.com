@@ -87,7 +87,7 @@ surface gets all of it.
 | :-- | :-- |
 | Install (after a pull that changes `package-lock.json`) | `npm ci` |
 | Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `npm run dev` / `npm run dev:mock` |
-| Build / production serve | `npm run build` / `npm run start` (build + `npm run serve`) |
+| Build / production serve | `npm run build` / `npm run start` (builds into its own `_fresh/start`, then serves it; `npm run serve` serves `npm run build`'s and needs a restart after each one) |
 | Type-check (incl. all route files) | `npm run check` |
 | Lint / format check | `npm run lint` (oxlint) / `npm run fmt:check` (dprint; never format the whole tree, only files you touch: `npm run fmt -- <files>`) |
 | Unit tests / full gate | `npm run test:unit` (Vitest) / `npm run test` (check + lint + unit) |

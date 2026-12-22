@@ -401,8 +401,34 @@
 	border-radius: var(--radius-full);
 	animation: ui-button-spin 0.6s linear infinite;
 }
+/* Inside the icon slot the slot has already stepped the size up. */
+.ui-button__icon .ui-button__spinner {
+	font-size: inherit;
+}
+.ui-button__label {
+	transition:
+		opacity var(--dur-fast) var(--ease-standard),
+		filter var(--dur-fast) var(--ease-standard),
+		scale var(--dur-fast) var(--ease-standard);
+}
 .ui-button--loading .ui-button__label {
 	opacity: 0.85;
+}
+/* Loading with no icon and an unchanged label: the label blurs away and the spinner takes its box, so
+   the button keeps its width. `opacity`, not `visibility` — the label is still the button's name. */
+.ui-button--loading .ui-button__label--veiled {
+	opacity: 0;
+	filter: blur(var(--swap-blur));
+	scale: var(--swap-scale);
+}
+.ui-button__veil {
+	position: absolute;
+	inset: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	animation: ui-swap-in var(--dur-swap) var(--spring-snappy) backwards;
 }
 .ui-button__badge {
 	position: absolute;

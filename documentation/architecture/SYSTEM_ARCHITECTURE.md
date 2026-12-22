@@ -112,7 +112,9 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
     islands' chunks and the props. A failure, an answer from another build or one with none of the
     page's partials reloads the page; a redirect to a page without them is followed. Back and
     Forward swap and restore scroll, and reload while the first `[f-client-nav]` reads `"false"`
-    (a surface's hold). `apps/web/utils/client-nav.ts` and `partial-swap.ts` steer it. The names
+    (a surface's hold). `apps/web/utils/client-nav.ts` and `partial-swap.ts` steer it.
+    `refreshPartials(names)` reads the page shown again and swaps only those partials, with no history
+    entry, scroll or full load, for a change made over the page (Decision #792). The names
     `fresh-partial`, `f-client-nav`, `fClientNav`, `data-frsh-key` and `__frsh_c` are the ones Fresh
     gave them, kept as this app's own contract (Decision #766 (C)).
   - **The Vite plugin is `projectiveIslands()` (`/vite`).** It owns:
@@ -158,6 +160,10 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
     lockfile equal.
   - A script that runs a TypeScript file runs it through tsx, which resolves those `paths`. The
     server does not: `npm run serve` runs `deploy/server.ts` as it is, since Node strips its types.
+  - A running server loads each page's chunk from its build folder on the page's first request, and a
+    build empties the folder it writes. `npm run start` therefore builds into `apps/web/_fresh/start/`
+    (`scripts/start.ts`), which no other build touches. `npm run serve` runs `npm run build`'s folder,
+    so restart it after a build.
   - Scripts reach Node through `scripts/script-runtime.ts`: the entry-point test, `.env` loading by
     `@std/dotenv`'s rules, file reads, child processes, and `serveFlags`, the permission flags a
     script that starts the server gives it. Each script's header states what it may touch; nothing

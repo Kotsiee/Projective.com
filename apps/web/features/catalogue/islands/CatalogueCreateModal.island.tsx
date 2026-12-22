@@ -7,6 +7,7 @@ import {
 	Button,
 	FormControl,
 	InputText,
+	Select,
 	SelectButton,
 	useFieldValidation,
 } from "@projective/ui/fields";
@@ -20,6 +21,7 @@ import type { CreateCategory } from "@projective/types/org";
 import { DeliveryModelField } from "@web/components/DeliveryModelField.tsx";
 import { LISTING_DELIVERY_MODELS, LISTING_MODEL_HELP } from "@web/utils/delivery-models.ts";
 import { formFocusEntry, formKeyNav, formPointerDown } from "@features/projects/core/form-keys.ts";
+import type { CreateTeam, ListingHome } from "@features/shell/core/create-defaults.ts";
 import { CreateCategoryField } from "../components/CreateCategoryField.tsx";
 import { CatalogueService } from "../core/CatalogueService.ts";
 
@@ -32,8 +34,10 @@ import { CatalogueService } from "../core/CatalogueService.ts";
  * It asks only what the seller knows before the draft exists: the title, product or service (and a
  * service's delivery model) and the CREATE category if they know it. The delivery model and the
  * category are the Edit page's own controls. The currency is not asked (Decision #778): the listing is
- * priced in the seller's account currency (`UserContext.homeCurrency`) and one quiet line says so. A
- * created draft opens on its workspace's Basics section.
+ * priced in the seller's account currency (`UserContext.homeCurrency`) and one quiet line says so.
+ *
+ * Opened for a team, it says whose catalogue the listing joins, and a seller with a catalogue of their
+ * own can choose that one instead (Decision #792).
  *
  * The keyboard is the project forms' rule (`form-keys.ts`, Decision #778): Enter in the title moves to
  * the next field and never creates the draft; only the footer's Create draft does.
@@ -58,13 +62,25 @@ export interface CatalogueCreateModalProps {
 	/** The kind and delivery model it opens on. */
 	kind?: CatalogueKind;
 	model?: ServiceType;
-	/** The team whose catalogue the listing joins; absent, the viewer's own. */
-	team?: string;
+	/**
+	 * The catalogues the listing can join, the preset one first. Empty means the viewer's own, with
+	 * nothing to choose.
+	 */
+	homes: readonly ListingHome[];
 	/** The seller's account currency (`UserContext.homeCurrency`): what the listing is priced in. */
 	defaultCurrency: string;
 	onClose: () => void;
-	/** The new draft's slug. */
-	onCreated: (slug: string) => void;
+	/** Called once the draft exists. */
+	onCreated: (created: CreatedListing) => void;
+}
+
+/** The listing the modal created. */
+export interface CreatedListing {
+	slug: string;
+	title: string;
+	kind: CatalogueKind;
+	/** The team whose catalogue it joined, or `null` for the viewer's own. */
+	team: CreateTeam | null;
 }
 
 export default function CatalogueCreateModal(props: CatalogueCreateModalProps): JSX.Element {
@@ -72,6 +88,8 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 	const kind = useSignal<CatalogueKind>("service");
 	const model = useSignal<ServiceType>(DEFAULT_MODEL);
 	const category = useSignal<CreateCategory | null>(null);
+	/** Which of {@link CatalogueCreateModalProps.homes} it joins. */
+	const homeIndex = useSignal(0);
 	const submitting = useSignal(false);
 	const error = useSignal<string | null>(null);
 	const titleScope = useRef<HTMLDivElement>(null);
@@ -91,6 +109,7 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 			kind.value = seed.current.kind ?? "service";
 			model.value = seed.current.model ?? DEFAULT_MODEL;
 			category.value = null;
+			homeIndex.value = 0;
 			submitting.value = false;
 			error.value = null;
 			titleField.reset();
@@ -99,6 +118,7 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 	});
 
 	const isService = kind.value === "service";
+	const home = props.homes[homeIndex.value];
 
 	async function submit(): Promise<void> {
 		if (submitting.peek()) return;
@@ -109,16 +129,19 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 		}
 		submitting.value = true;
 		error.value = null;
+		const team = home?.team ?? null;
+		const chosen = kind.value;
 		const res = await CatalogueService.create({
 			title: name,
 			kind: kind.value,
 			serviceType: isService ? model.value : undefined,
 			createCategory: category.value ?? undefined,
 			currency: props.defaultCurrency,
-		}, props.team ?? null);
+		}, team?.handle ?? null);
 		submitting.value = false;
-		if (res.ok && res.data) props.onCreated(res.data.listing.id);
-		else error.value = res.message ?? "Couldn't create the listing. Try again.";
+		if (res.ok && res.data) {
+			props.onCreated({ slug: res.data.listing.id, title: name, kind: chosen, team });
+		} else error.value = res.message ?? "Couldn't create the listing. Try again.";
 	}
 
 	return (
@@ -205,7 +228,23 @@ export default function CatalogueCreateModal(props: CatalogueCreateModalProps): 
 					onChange={(next) => (category.value = next)}
 				/>
 
+				{props.homes.length > 1 && (
+					<FormControl label="Catalogue">
+						{({ id, describedBy }) => (
+							<Select
+								id={id}
+								aria-describedby={describedBy}
+								options={props.homes.map((h, i) => ({ label: h.label, value: String(i) }))}
+								value={String(homeIndex.value)}
+								onValueChange={(value) => (homeIndex.value = Number(value))}
+								fluid
+							/>
+						)}
+					</FormControl>
+				)}
+
 				<p class="cat-create__meta">
+					{props.homes.length === 1 && `Joins ${props.homes[0].label}. `}
 					Priced in {props.defaultCurrency}, your account currency.
 				</p>
 

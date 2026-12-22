@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import SearchBar from "@features/marketing/islands/SearchBar.island.tsx";
+import ChapterNav from "@features/landing/islands/ChapterNav.island.tsx";
 import FeatureDemoDialog from "@features/landing/islands/FeatureDemoDialog.island.tsx";
 import DemoStage from "@features/landing/components/DemoStage.tsx";
 import { Pricing } from "@features/landing/components/Pricing.tsx";
@@ -36,6 +37,7 @@ export interface FeaturesPageProps extends Omit<FeaturesPageViewProps, "islands"
  * L5), rendered inside LandingShell's `<main>`. It builds the page's island-bearing parts and hands
  * them to {@link FeaturesPageView}:
  *
+ *   - the chapter navigation ({@link ChapterNav});
  *   - each chapter's picture, every one a real component over L3's fixtures: Find & hire shows the
  *     Booking demo's opening picture — a live session's times on both clocks — ({@link
  *     BookingPoster}, beside "Services & sessions"), Run the work the Work board's real
@@ -60,6 +62,7 @@ export function FeaturesPage({ hero, demo, ...view }: FeaturesPageProps): JSX.El
 			{...view}
 			viewer={hero.viewer}
 			islands={{
+				nav: <ChapterNav target={view.section} />,
 				dialog: <FeatureDemoDialog fees={fees} entries={featureDemoEntries()} />,
 				stills: {
 					"find-and-hire": <BookingPoster />,

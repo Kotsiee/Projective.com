@@ -22,6 +22,7 @@ attribute on `:root` or a `<DesignSystemProvider>` scope), never per-component p
 		--dur-fast: 0ms;
 		--dur-medium: 0ms;
 		--dur-slow: 0ms;
+		--dur-swap: 0ms;
 		--dur-highlight: 0ms;
 		--dur-stagger: 0ms;
 		--dur-ambient: 0ms;

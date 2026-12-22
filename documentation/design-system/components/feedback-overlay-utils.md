@@ -66,7 +66,9 @@ instead.
 - `useToast().show` with an `id` that is already showing renews that toast in place — new content,
   the countdown restarted, announced again — rather than stacking a copy (`upsertToast`), so a
   repeated trigger stays one toast, Decision #685;
-- while screen sharing mode is on, `summary` and `detail` are drawn through `maskSensitiveText` by
+- `action` — one link (`label`, `href`) under the text, to what the toast is about. Never the only way to
+  get there. The countdown holds while the pointer is over the toast or focus is in it, Decision #792;
+- while screen sharing mode is on, `summary`, `detail` and the action's label are drawn through `maskSensitiveText` by
   the stylesheet-free `ToastBody`, so a toast never shows a figure, an email address or a phone
   number, §B.14 item 6.
 

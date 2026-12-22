@@ -24,7 +24,11 @@ Two rhythm tokens sit beside the ramp, so a list entrance or a live loop never c
 | `--dur-ambient` | `2400ms` | one period of an ambient loop — a live dot's pulse, a pending mark's breathe |
 | `--dur-route` | `200ms` | the route entrance — a split surface's canvas, and its lane when it arrives from another surface |
 
-All three collapse to `0ms` with the rest of the ramp under **both** reduced-motion channels
+`--dur-swap` (`180ms`) is a button's label or icon arriving in place of another, from `--swap-blur`
+(`4px`) and `--swap-scale` (`0.94`), while the old one leaves over `--dur-fast`
+(`ButtonContentTransition`).
+
+All of them collapse to `0ms` with the rest of the ramp under **both** reduced-motion channels
 (`prefers-reduced-motion: reduce` and `:root[data-motion="reduced"]`), where `animation: none` also
 stops the loop itself. An ambient loop is still bounded where it signals something live (WCAG 2.2.2,
 below).

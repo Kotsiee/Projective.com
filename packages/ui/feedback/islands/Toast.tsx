@@ -2,12 +2,13 @@
  * Toast — a corner overlay stack of transient notifications, fed by {@link useToast} from anywhere in
  * the tree (no prop drilling; one module-level signal per document, matching the "no true DOM
  * portals" pattern — this renders `position: fixed` at `--z-toast`). Each item auto-dismisses after
- * `life` ms (default 3000, `sticky` disables it) behind a visible countdown bar, pauses on
- * pointer-hover, and can be swiped horizontally past a threshold to dismiss early. The region is
+ * `life` ms (default 3000, `sticky` disables it) behind a visible countdown bar, pauses while the
+ * pointer is over it or focus is in it, and can be swiped horizontally past a threshold to dismiss
+ * early. It may carry one link (`action`) to what it is about. The region is
  * `aria-live="polite"`; individual items escalate to `role="alert"`/assertive for `warning`/`danger`.
  * While screen sharing mode is on, every row's text is masked where it is drawn ({@link ToastBody}).
  */
-import type { JSX, TargetedPointerEvent } from "preact";
+import type { JSX, TargetedFocusEvent, TargetedPointerEvent } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { signal, useSignal } from "@preact/signals";
 import "../styles/toast.css";
@@ -65,7 +66,7 @@ interface RowProps {
 	item: ToastMessage;
 }
 
-/** A single toast: owns its own countdown timer, pause-on-hover, and swipe-to-dismiss gesture. */
+/** A single toast: owns its own countdown timer, its pause, and its swipe-to-dismiss gesture. */
 function ToastRow({ item }: RowProps): JSX.Element {
 	const closing = useSignal(false);
 	const mounted = useSignal(false);
@@ -75,6 +76,8 @@ function ToastRow({ item }: RowProps): JSX.Element {
 	const remainingMs = useRef(item.sticky ? 0 : item.life ?? 3000);
 	const startedAt = useRef(0);
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	/** What is holding the countdown: the pointer over the toast, focus inside it. */
+	const holds = useRef(new Set<"hover" | "focus">());
 	const dragging = useRef(false);
 	const dragStartX = useRef(0);
 	/** Times this row's message was renewed in place — keys the body and the countdown bar. */
@@ -138,19 +141,27 @@ function ToastRow({ item }: RowProps): JSX.Element {
 		return () => clearTimeout(t);
 	}, [closing.value]);
 
-	const onPointerEnter = () => {
-		if (item.sticky || closing.value) return;
+	// Hover and focus each hold the countdown, and it runs on only once both have gone.
+	const hold = (by: "hover" | "focus") => {
+		holds.current.add(by);
+		if (item.sticky || closing.value || paused.value) return;
 		paused.value = true;
 		clearTimer();
 		remainingMs.current = Math.max(0, remainingMs.current - (Date.now() - startedAt.current));
 	};
-	const onPointerLeave = () => {
-		if (item.sticky || closing.value) return;
+	const release = (by: "hover" | "focus") => {
+		holds.current.delete(by);
+		if (item.sticky || closing.value || !paused.value || holds.current.size > 0) return;
 		paused.value = false;
 		arm();
 	};
+	const onFocusOut = (e: TargetedFocusEvent<HTMLDivElement>) => {
+		if (!e.currentTarget.contains(e.relatedTarget as Node | null)) release("focus");
+	};
 
 	const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
+		// A press on the link or the close button is theirs: capturing it would retarget the click.
+		if (e.target instanceof Element && e.target.closest("a, button")) return;
 		dragging.current = true;
 		dragStartX.current = e.clientX;
 		e.currentTarget.setPointerCapture(e.pointerId);
@@ -193,15 +204,22 @@ function ToastRow({ item }: RowProps): JSX.Element {
 				"--toast-life": `${item.sticky ? 0 : item.life ?? 3000}ms`,
 			})}
 			role={assertive ? "alert" : "status"}
-			onPointerEnter={onPointerEnter}
-			onPointerLeave={onPointerLeave}
+			onPointerEnter={() => hold("hover")}
+			onPointerLeave={() => release("hover")}
+			onFocusIn={() => hold("focus")}
+			onFocusOut={onFocusOut}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={endDrag}
 			onPointerCancel={endDrag}
 		>
 			{icon && <span class="ui-toast__icon" aria-hidden="true">{icon}</span>}
-			<ToastBody key={`body-${renewals.value}`} summary={item.summary} detail={item.detail} />
+			<ToastBody
+				key={`body-${renewals.value}`}
+				summary={item.summary}
+				detail={item.detail}
+				action={item.action}
+			/>
 			{item.closable !== false && (
 				<button
 					type="button"

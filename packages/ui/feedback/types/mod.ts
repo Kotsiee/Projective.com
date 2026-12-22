@@ -38,6 +38,14 @@ export interface MessageItem {
  */
 export type { ToastAnchor, ToastLogicalAnchor, ToastPosition } from "../core/toast-position.ts";
 
+/** Where a toast's one link goes: the thing the toast is about. */
+export interface ToastAction {
+	/** The link's words, e.g. "Open project". */
+	label: string;
+	/** An address in the app. */
+	href: string;
+}
+
 /**
  * A single toast notification pushed via `useToast().show(...)`. `life` defaults to `3000`ms;
  * `sticky` disables auto-dismiss (and the countdown affordance) entirely.
@@ -48,6 +56,11 @@ export interface ToastMessage {
 	severity?: Severity;
 	summary?: string;
 	detail?: string;
+	/**
+	 * One link under the text. A shortcut, never the only way there: a toast leaves on its own. Give it
+	 * a longer `life` than a plain message, since it asks the reader to decide something.
+	 */
+	action?: ToastAction;
 	/** Auto-dismiss delay in ms (default `3000`). Ignored when `sticky`. */
 	life?: number;
 	/** Never auto-dismiss; the user must close it explicitly. */

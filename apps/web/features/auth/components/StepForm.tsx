@@ -205,14 +205,13 @@ function PickRow(props: {
  * is the hit target. A press — pointer, Space, or Enter through the chain — selects it and advances,
  * whether or not it was already the selection: a radio fires no `change` for the checked option, so
  * the advance rides `click`, and `change` only keeps the selection in step when the arrow keys move
- * it (the step root tells `onPress` to hold still for those). `neutral` renders the initial
- * un-chosen state where nothing is highlighted.
+ * it (the step root tells `onPress` to hold still for those). Until a pick is
+ * made no card is raised.
  */
 function ChoiceCard(props: {
 	name: string;
 	value: string;
 	active: boolean;
-	neutral?: boolean;
 	art: ChoiceArtKind;
 	title: string;
 	desc: string;
@@ -223,7 +222,7 @@ function ChoiceCard(props: {
 }): JSX.Element {
 	return (
 		<label
-			class={`auth-choice${props.active ? " is-active" : ""}${props.neutral ? " is-neutral" : ""}`}
+			class={`auth-choice${props.active ? " is-active" : ""}`}
 		>
 			<input
 				class="auth-choice__native"
@@ -361,12 +360,15 @@ function StepFields(
 	if (id === "account") {
 		return (
 			<>
-				<div class="auth-choices auth-choices--2">
+				<div
+					class="auth-choices auth-choices--2"
+					role="radiogroup"
+					aria-label="Account type"
+				>
 					<ChoiceCard
 						name="accountType"
 						value="individual"
 						active={chosen && !enterprise}
-						neutral={!chosen}
 						art="individual"
 						title="Individual"
 						desc="Freelancer or client — one personal account."
@@ -382,7 +384,6 @@ function StepFields(
 						name="accountType"
 						value="enterprise"
 						active={chosen && enterprise}
-						neutral={!chosen}
 						art="enterprise"
 						title="Enterprise"
 						desc="A company workspace that hires talent."
@@ -417,12 +418,15 @@ function StepFields(
 		// Individual-only step (enterprises skip straight past — they're always the client).
 		return (
 			<>
-				<div class="auth-choices auth-choices--2">
+				<div
+					class="auth-choices auth-choices--2"
+					role="radiogroup"
+					aria-label="What you want to do"
+				>
 					<ChoiceCard
 						name="intent"
 						value="client"
 						active={store.intent.value === "client"}
-						neutral={store.intent.value === ""}
 						art="client"
 						title="I want to hire"
 						desc="Post work and bring on brilliant talent."
@@ -435,7 +439,6 @@ function StepFields(
 						name="intent"
 						value="freelancer"
 						active={store.intent.value === "freelancer"}
-						neutral={store.intent.value === ""}
 						art="freelancer"
 						title="I want to work"
 						desc="Offer your services and get hired."

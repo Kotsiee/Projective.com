@@ -21,7 +21,7 @@ import {
 } from "../core/booking-state.ts";
 import { useCtaFeedback } from "../core/cta-feedback.ts";
 import type { ContactActionKind, ServiceBookingOffer } from "@projective/types/services";
-import { Textarea } from "@projective/ui/fields";
+import { ButtonContentTransition, Textarea } from "@projective/ui/fields";
 import { Menu } from "@projective/ui/navigation";
 
 /**
@@ -285,10 +285,12 @@ export default function ContactPopover(
 									data-phase={cta.phase}
 									onClick={() => void cta.run(send)}
 								>
-									{cta.phase === "settled"
-										? <Icon name="check" size="sm" aria-hidden />
-										: <Icon name="send" size="sm" aria-hidden />}
-									<span>
+									<ButtonContentTransition glyph>
+										{cta.phase === "settled"
+											? <Icon name="check" size="sm" aria-hidden />
+											: <Icon name="send" size="sm" aria-hidden />}
+									</ButtonContentTransition>
+									<ButtonContentTransition>
 										{cta.phase === "pending"
 											? "Sending…"
 											: cta.phase === "settled"
@@ -296,7 +298,7 @@ export default function ContactPopover(
 											: simulating.value
 											? SIMULATED_COMMIT_LABEL
 											: "Send"}
-									</span>
+									</ButtonContentTransition>
 								</button>
 							</div>
 							{simulating.value && <SimulationOutcome />}

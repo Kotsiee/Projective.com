@@ -25,7 +25,8 @@
  *
  * The list is centred on the OUTER row, never on the scroller: `justify-content: center` on an
  * overflowing scroll container strands the first tab, so the row centres and the list shrinks to
- * content, degrading to a start-anchored scroller only when the tabs genuinely do not fit.
+ * content, degrading to a start-anchored scroller between two chevrons (`TabScroller`) only when the
+ * tabs genuinely do not fit.
  */
 
 /* #region Dock + sentinel */
@@ -143,12 +144,16 @@
 	padding: 0;
 	min-inline-size: 0;
 	list-style: none;
-	overflow-x: auto;
-	scrollbar-width: none;
 }
 
-.ui-docktabs__list::-webkit-scrollbar {
-	display: none;
+/* The chevrons stand in the pill's own inset, so showing them costs the tabs less room. */
+.ui-docktabs__pill > .ui-tabscroll {
+	--ui-tabscroll-pull: var(--ui-docktabs-inset);
+	flex: 0 1 auto;
+}
+
+.ui-docktabs[data-stuck="true"] .ui-tabscroll {
+	--ui-tabscroll-ink: var(--on-surface-variant);
 }
 
 .ui-docktabs__item {
@@ -347,6 +352,8 @@
 	.ui-docktabs.ui-docktabs--rail .ui-docktabs__list {
 		flex-direction: column;
 		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
 		overflow: visible;
 	}
 

@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import type { SubmissionStatus } from "../types/projects-types.ts";
 import type { WorkflowActions } from "../core/submission-access.ts";
 import { statusTone } from "../core/submission-model.ts";
@@ -116,7 +117,11 @@ export function SubmissionActionBar(props: SubmissionActionBarProps): JSX.Elemen
 							<span class="subm-actions__icon" aria-hidden="true">
 								<TicketGlyph size={16} />
 							</span>
-							<span class="subm-actions__btnlabel">{copyBusy ? "Copying…" : "Copy to ticket"}</span>
+							<span class="subm-actions__btnlabel">
+								<ButtonContentTransition>
+									{copyBusy ? "Copying…" : "Copy to ticket"}
+								</ButtonContentTransition>
+							</span>
 						</button>
 					)
 					: null}
@@ -148,7 +153,9 @@ export function SubmissionActionBar(props: SubmissionActionBarProps): JSX.Elemen
 							<span class="subm-actions__icon" aria-hidden="true">
 								<AcceptedGlyph size={16} />
 							</span>
-							{approveBusy ? "Approving…" : "Approve Stage"}
+							<ButtonContentTransition>
+								{approveBusy ? "Approving…" : "Approve Stage"}
+							</ButtonContentTransition>
 						</button>
 					)
 					: null}

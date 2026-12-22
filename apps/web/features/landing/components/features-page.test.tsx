@@ -18,6 +18,7 @@
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { renderToString } from "preact-render-to-string";
+import { ChapterNavView } from "./FeatureIndex.tsx";
 import { FEATURES_TITLE_ID, FeaturesPageView } from "./FeaturesPageView.tsx";
 import { FINAL_SECTION_ID } from "./FinalCta.tsx";
 import { BoardPicture } from "./demos/BoardPicture.tsx";
@@ -134,6 +135,7 @@ function render(section: FeatureChapterId | null = null): Node {
 			section={section}
 			fees={FEES}
 			islands={{
+				nav: <ChapterNavView target={section} />,
 				dialog: <div data-standin="dialog" />,
 				stills: {
 					"find-and-hire": <BookingPoster />,

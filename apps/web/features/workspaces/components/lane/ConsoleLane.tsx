@@ -11,6 +11,8 @@ import {
 import { MetaLine, Tag, VerificationStampBadge } from "@projective/ui/display";
 import { Tooltip } from "@projective/ui/feedback";
 import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.tsx";
+import { onCreated } from "@web/features/shell/core/create-bridge.ts";
+import { publishCreateDefaults } from "@web/features/shell/core/create-defaults.ts";
 import { laneCollapse } from "@web/features/shell/core/lane-collapse.tsx";
 import {
 	type WorkspaceDetail,
@@ -33,6 +35,7 @@ import {
 	signalLabel,
 	verificationWords,
 } from "../../core/lane-model.ts";
+import { mayCreateProject } from "../../core/entity-projects-model.ts";
 import { entityMenuPlan } from "../../core/header-model.ts";
 import { screenHostsInvite } from "../../core/rig-model.ts";
 import { archiveRefusal, openInvite, publishDetail } from "../../core/workspace-state.ts";
@@ -105,6 +108,7 @@ export function ConsoleLane(props: ConsoleLaneProps): JSX.Element {
 		channel: props.channel,
 		listing: props.listing,
 	});
+	usePageCreateDefaults(kind, detail, views);
 	const signals = laneSignals(detail);
 	const search = useConsoleSearch();
 	const sections = useConsoleSections(views, props.listings);
@@ -205,6 +209,25 @@ export function ConsoleLane(props: ConsoleLaneProps): JSX.Element {
 		</div>
 	);
 }
+
+// #region Create defaults
+/** What a create modal opened anywhere in this console starts from: its team, or its business. */
+function usePageCreateDefaults(
+	kind: WorkspaceKind,
+	detail: WorkspaceDetail,
+	views: ConsoleViewsZone,
+): void {
+	const { id, handle, name, viewerCapabilities, status } = detail;
+	const { currency } = detail.finance.available;
+	const lists = views.catalogue?.canCreate === true;
+	const commissions = mayCreateProject(kind, viewerCapabilities, status);
+	useEffect(() =>
+		publishCreateDefaults({
+			team: lists ? { handle, name } : undefined,
+			billedTo: commissions ? { id, name, currency } : undefined,
+		}), [id, handle, name, currency, lists, commissions]);
+}
+// #endregion
 
 // #region Search
 /** The typeahead: the field shows every keystroke, the hits follow once typing pauses. */
@@ -359,6 +382,12 @@ function useConsoleSections(
 	seed: LaneListingsRead | null,
 ): ConsoleSectionsState {
 	const listings = useLaneListings(catalogue?.team ?? null, seed);
+	const team = catalogue?.team ?? null;
+	useEffect(() =>
+		onCreated((record) => {
+			if (record.entity !== "listing" || team === null || record.team?.handle !== team) return;
+			if (listings.state.peek().phase !== "idle") listings.reload();
+		}), [team]);
 	const creating = useSignal(false);
 	const open = useSignal<Record<SectionId, boolean>>({
 		operations: true,

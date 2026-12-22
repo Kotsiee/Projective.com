@@ -34,7 +34,7 @@ reduced-motion channel every `~n~` item renders its static state (§2.7).
     (crawlable). DemoHost hydrates when the stage scrolls into view; only the active demo's chunk
     loads (≤ 35 KB gzip).
 11. **Tablist** — "Work board · Payment protection · Booking · Team pay"; one sideways-scrolling row
-    with a trailing fade (lifted at its end), the active tab scrolled into view by the host (with no
+    between two chevrons while it overflows (Decision #791), the active tab scrolled into view by the host (with no
     JavaScript, `scroll-initial-target` where supported). Server-rendered, every tab is a link and
     its own tab stop; once DemoHost hydrates, a roving tabindex: arrows move focus, Enter/Space
     activate (manual activation, so arrowing never loads chunks; #298). URL `?demo=…` via

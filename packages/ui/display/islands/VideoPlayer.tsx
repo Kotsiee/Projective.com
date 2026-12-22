@@ -9,6 +9,7 @@ import type {
 } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { ButtonContentTransition } from "../../fields/components/ButtonContentTransition.tsx";
 import "../styles/video-player.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
@@ -505,7 +506,9 @@ export function VideoPlayer(props: VideoPlayerProps): JSX.Element {
 					togglePlay();
 				}}
 			>
-				<Icon name={playGlyph} size="sm" />
+				<ButtonContentTransition glyph>
+					<Icon name={playGlyph} size="sm" />
+				</ButtonContentTransition>
 			</button>
 		</Tooltip>
 	);

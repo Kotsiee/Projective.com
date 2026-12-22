@@ -18,37 +18,6 @@ import { type DemoAnnouncement, DemoStageView } from "../components/DemoStageVie
 // #region Stage
 /** How far ahead of the viewport the stage starts loading its open demo. */
 const NEAR_MARGIN = "50% 0px";
-
-/** The share of a scrolling tab strip its trailing fade covers (`lp-demo.css`, `.lp-demo__tabs`). */
-const TAB_FADE = 0.15;
-// #endregion
-
-// #region Tab strip
-/**
- * Below --bp-md the tab strip scrolls sideways: scroll it — the strip only, never the page — so
- * the open tab is wholly in view, clear of the trailing fade. Instant under either reduced-motion
- * channel.
- */
-function revealTab(tab: HTMLElement | null | undefined): void {
-	const strip = tab?.parentElement;
-	if (!tab || !strip || strip.scrollWidth <= strip.clientWidth) return;
-	const box = strip.getBoundingClientRect();
-	const at = tab.getBoundingClientRect();
-	const end = box.right - box.width * TAB_FADE;
-	const delta = at.left < box.left ? at.left - box.left : at.right > end ? at.right - end : 0;
-	if (delta === 0) return;
-	strip.scrollTo({
-		left: strip.scrollLeft + delta,
-		behavior: motionAllowed() ? "smooth" : "auto",
-	});
-}
-
-/** Mark a scrolled-to-the-end strip, so its trailing fade lifts and its last tab reads whole. */
-function markStripEnd(strip: HTMLElement): void {
-	const atEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
-	if (atEnd) strip.dataset.atEnd = "";
-	else delete strip.dataset.atEnd;
-}
 // #endregion
 
 // #region Host
@@ -75,8 +44,8 @@ export interface DemoHostProps {
  *   - Tabs: every tab is its own tab stop until the host hydrates (with no JavaScript the arrows
  *     do nothing, so all four must be reachable); then a click, Enter or Space opens a tab without
  *     leaving the page and writes `?demo=` with `history.replaceState` (no scroll jump), and arrows
- *     and Home / End move the roving focus. Below --bp-md the open tab is scrolled into the strip's
- *     view whenever it changes, a `?demo=` deep link included. A
+ *     and Home / End move the roving focus. Where the tabs overflow, the open tab is scrolled into
+ *     view whenever it changes (`TabScroller`), a `?demo=` deep link included. A
  *     same-page "see it work" link anywhere on the page (`/?demo=board#demo`, the hero's "Try it
  *     yourself") opens its tab here and scrolls the stage into view instead of reloading.
  *   - Loading: once the stage nears the viewport (an IntersectionObserver), it imports ONLY the
@@ -127,24 +96,9 @@ export default function DemoHost(
 			});
 	};
 
-	// Hydrated: the tablist becomes a roving tab stop, and its strip follows the open tab.
+	// Hydrated: the tablist becomes a roving tab stop.
 	useEffect(() => {
 		hydrated.value = true;
-		const strip = tabs.current[0]?.parentElement;
-		if (!strip) return;
-		const sync = () => markStripEnd(strip);
-		strip.addEventListener("scroll", sync, { passive: true });
-		const stop = effect(() => {
-			const tab = tabs.current[DEMO_IDS.indexOf(active.value)];
-			requestAnimationFrame(() => {
-				revealTab(tab);
-				sync();
-			});
-		});
-		return () => {
-			strip.removeEventListener("scroll", sync);
-			stop();
-		};
 	}, []);
 
 	// Near the viewport: from then on the open tab's demo loads.

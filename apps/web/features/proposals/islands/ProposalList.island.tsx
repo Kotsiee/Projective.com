@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import "../styles/proposals.css";
 import type { ApplicationStatus, SentApplication } from "@projective/types/projects";
 import { meterLine } from "../core/allowance-model.ts";
@@ -125,7 +126,9 @@ export default function ProposalList(): JSX.Element | null {
 												aria-busy={isBusy}
 												onClick={() => void withdraw(row)}
 											>
-												{isBusy ? "Withdrawing…" : "Confirm withdraw"}
+												<ButtonContentTransition>
+													{isBusy ? "Withdrawing…" : "Confirm withdraw"}
+												</ButtonContentTransition>
 											</button>
 											<button
 												type="button"

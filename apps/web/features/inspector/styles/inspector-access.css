@@ -60,59 +60,6 @@
 .ins-access__tiers > .ins-access__subtitle {
 	margin-block-end: var(--space-1);
 }
-.ins-access__tier {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: start;
-	column-gap: var(--space-3);
-	row-gap: var(--space-1);
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-base);
-	cursor: pointer;
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-.ins-access__tier:hover {
-	background: var(--surface-2);
-}
-.ins-access__tier[data-chosen="true"] {
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), var(--surface-1));
-}
-.ins-access__tier:has(.ins-access__tier-input:focus-visible) {
-	box-shadow: none;
-}
-.ins-access__tiers:disabled .ins-access__tier {
-	cursor: default;
-	opacity: var(--fld-disabled-alpha);
-}
-.ins-access__tier-input {
-	grid-column: 1;
-	grid-row: 1 / span 2;
-	inline-size: 1rem;
-	block-size: 1rem;
-	margin: 0;
-	margin-block-start: 0.15rem;
-	accent-color: var(--primary);
-	cursor: inherit;
-}
-.ins-access__tier-label {
-	grid-column: 2;
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	color: var(--on-surface);
-}
-.ins-access__tier[data-chosen="true"] .ins-access__glyph {
-	color: var(--primary-ink);
-}
-.ins-access__tier-note {
-	grid-column: 2;
-	font-size: var(--text-xs);
-	line-height: var(--leading-normal);
-	color: var(--text-secondary);
-}
-
 .ins-access__scope {
 	gap: var(--space-3);
 }

@@ -41,8 +41,8 @@ export interface SelectButtonProps extends BaseFieldProps {
 	hrefFor?: (value: string) => string;
 	/**
 	 * `segments` (default) is the pill track. `cards` draws each option as a card on a responsive grid:
-	 * its `icon` large and centred, its label, its `description` as one short line, and a selection
-	 * check. For a small choice with consequences, where the reader compares before picking. The roles,
+	 * its `icon` large and centred, its label and its `description` as one short line, the selected one
+	 * raised out of the group's tray. For a small choice with consequences, where the reader compares before picking. The roles,
 	 * the roving tab stop and the arrow keys are the same in both.
 	 */
 	layout?: "segments" | "cards";
@@ -154,14 +154,13 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 		}
 	};
 
-	const segmentBody = (opt: SelectButtonOption, selected: boolean) =>
+	const segmentBody = (opt: SelectButtonOption) =>
 		cards
 			? (
 				<ChoiceCardBody
 					icon={opt.icon}
 					label={opt.label}
 					description={opt.description}
-					selected={selected}
 				/>
 			)
 			: pillBody(opt);
@@ -208,7 +207,7 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 					}}
 					onKeyDown={asLinks ? undefined : (e) => onKeyDown(e, i)}
 				>
-					{segmentBody(opt, selected)}
+					{segmentBody(opt)}
 				</a>
 			);
 		}
@@ -232,7 +231,7 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 				}}
 				onKeyDown={(e) => onKeyDown(e, i)}
 			>
-				{segmentBody(opt, selected)}
+				{segmentBody(opt)}
 			</button>
 		);
 	});

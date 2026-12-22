@@ -51,6 +51,12 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
   already widens under high contrast. A non-filled action that is `transparent` at rest, or washes
   against `transparent` on hover, is a finding: its colour is whatever lies beneath it, which on a
   dark surface read as mud.
+- **Raised choice — `--choice-raised`, `--choice-lift`, `--choice-ink-secondary`** (Decision #790). The selected option of a card
+  or row choice, over a `--track-recessed` tray. Light raises it to `--surface`; dark mixes
+  `--tint-strong` of `--on-surface` into `--surface-2`, because `--surface` is dark's darkest tone and
+  would sink below the tray. The lift is a hairline contour, Low and Medium elevation; high contrast
+  swaps in a `--space-px` inner contour in `--primary-ink`. The raised option resets `--text-secondary` to
+  `--choice-ink-secondary`, which keeps small text above 4.5:1 on it.
 - **Elevation ramp:** Low `0 2px 4px /.05` · Medium `0 4px 12px /.1` · High `0 8px 24px /.15`, each
   scaled by `--shadow-intensity`. Reserved: Low = cards, Medium = hover/sidebar header, High =
   modals/popovers.

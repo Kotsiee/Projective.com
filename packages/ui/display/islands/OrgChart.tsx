@@ -1,4 +1,5 @@
 import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
+import { ButtonContentTransition } from "../../fields/components/ButtonContentTransition.tsx";
 import "../styles/orgchart.css";
 import { cx } from "../../core/cx.ts";
 import { useControllable } from "../../hooks/useControllable.ts";
@@ -161,7 +162,9 @@ export function OrgChart<T = unknown>(props: OrgChartProps<T>): JSX.Element {
 									toggle(node.key);
 								}}
 							>
-								{isCollapsed(node.key) ? "+" : "−"}
+								<ButtonContentTransition glyph>
+									{isCollapsed(node.key) ? "+" : "−"}
+								</ButtonContentTransition>
 							</button>
 						)}
 					</span>

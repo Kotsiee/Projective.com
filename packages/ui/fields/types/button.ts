@@ -23,6 +23,11 @@ export interface ButtonBaseProps
 	extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "size" | "icon" | "loading"> {
 	/** Button label. Optional for icon-only buttons (pass `aria-label` then). */
 	label?: string;
+	/**
+	 * Every label this button can show, when they are close in length ("Copy" · "Copied"): the label is
+	 * then as wide as the longest and a change of label moves nothing.
+	 */
+	reserveLabels?: readonly string[];
 	/** Size ramp (default `md`). */
 	size?: FieldSize;
 	/** Elevated (raised) surface with a resting shadow. */
@@ -35,7 +40,7 @@ export interface ButtonBaseProps
 	icon?: VNode;
 	/** Icon placement (default `left`). */
 	iconPos?: "left" | "right";
-	/** Loading state — swaps the icon for a spinner and blocks activation. */
+	/** Loading state — swaps the icon (or a label with no icon) for a spinner and blocks activation. */
 	loading?: boolean;
 	/** Optional badge value shown at the top-right corner. */
 	badge?: string | number;

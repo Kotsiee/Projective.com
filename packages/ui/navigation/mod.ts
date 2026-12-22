@@ -191,6 +191,7 @@ export type { MenuItem, MenuItemCommandEvent } from "../types/mod.ts";
 // #endregion
 
 // #region Trails, steps & tabs
+export { TAB_TRACK_CLASS, TabScroller, type TabScrollerProps } from "./components/TabScroller.tsx";
 export { Breadcrumb, type BreadcrumbProps } from "./components/Breadcrumb.tsx";
 export { Steps, type StepsProps } from "./islands/Steps.tsx";
 export { TabMenu, type TabMenuProps } from "./islands/TabMenu.tsx";

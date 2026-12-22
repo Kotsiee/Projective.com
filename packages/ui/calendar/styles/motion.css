@@ -35,7 +35,6 @@
 	.cal-pop__input,
 	.cal-pop__submit,
 	.cal-pop__expand,
-	.cal-pop__spreadopt,
 	.cal-pop__pane--forward,
 	.cal-pop__pane--back {
 		transition: none;

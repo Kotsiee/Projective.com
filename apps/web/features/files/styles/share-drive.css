@@ -244,74 +244,6 @@
 	gap: var(--space-2);
 }
 
-/*
- * A choice row is a real `<label>` around a NATIVE `<input type="radio">`.
- *
- * Native, deliberately, and not the package `RadioButton`: that control binds through
- * `useControllable`, which seeds an internal signal ONCE from a raw prop and never re-reads it — so a
- * write that the server refuses and this dialog reverts would leave the drawn radio showing a state
- * the file is not in. Preact writes `checked` as a DOM property on every render, so a native input
- * stays wherever the state says it is. The input is tokenized through `accent-color` rather than
- * redrawn, so nothing here is a second radio family.
- *
- * The whole row is the target: a bare radio is ~14px, well under the 24px floor (WCAG 2.5.8), and a
- * labelled control's target includes its label.
- */
-.fsh-choice {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: start;
-	column-gap: var(--space-3);
-	row-gap: var(--space-1);
-	padding: var(--space-3);
-	border-radius: var(--radius-base);
-	cursor: pointer;
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-.fsh-choice:hover {
-	background: var(--surface-1);
-}
-/* The chosen row carries a tonal tint AND the radio's own mark — never tone alone. */
-.fsh-choice[data-chosen="true"] {
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), var(--surface));
-}
-.fsh-choice:has(.fsh-choice__input:focus-visible) {
-	box-shadow: none;
-}
-.fsh-choice__input {
-	grid-column: 1;
-	grid-row: 1 / span 2;
-	inline-size: 1rem;
-	block-size: 1rem;
-	margin: 0;
-	margin-block-start: 0.15rem;
-	accent-color: var(--primary);
-	cursor: pointer;
-}
-.fsh-choice__label {
-	grid-column: 2;
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	color: var(--on-surface);
-	font-size: var(--text-md);
-	font-weight: var(--fw-medium);
-}
-.fsh-choice__glyph {
-	display: inline-flex;
-	color: var(--text-secondary);
-}
-.fsh-choice[data-chosen="true"] .fsh-choice__glyph {
-	color: var(--primary-ink);
-}
-.fsh-choice__note {
-	grid-column: 2;
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	line-height: 1.45;
-}
-
 /* The read-only rendering for a viewer without `canManage` — a fact, with no control beside it. */
 .fsh-readonly {
 	display: flex;
@@ -797,60 +729,6 @@
 	font-size: var(--text-md);
 	font-weight: var(--fw-semibold);
 }
-/* Same construction, and for the same reason, as `.fsh-choice` — see the note there. */
-.drv-mode {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: start;
-	column-gap: var(--space-3);
-	row-gap: var(--space-1);
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-base);
-	cursor: pointer;
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-.drv-mode:hover {
-	background: var(--surface-1);
-}
-.drv-mode[data-chosen="true"] {
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), var(--surface));
-}
-.drv-mode:has(.drv-mode__input:focus-visible) {
-	box-shadow: none;
-}
-.drv-mode--blocked {
-	cursor: not-allowed;
-}
-.drv-mode__input {
-	grid-column: 1;
-	grid-row: 1 / span 2;
-	inline-size: 1rem;
-	block-size: 1rem;
-	margin: 0;
-	margin-block-start: 0.15rem;
-	accent-color: var(--primary);
-	cursor: inherit;
-}
-.drv-mode__label {
-	grid-column: 2;
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	color: var(--on-surface);
-	font-size: var(--text-md);
-	font-weight: var(--fw-medium);
-}
-.drv-mode__note {
-	grid-column: 2;
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	line-height: 1.45;
-}
-/*
- * The quota consequence is the entire difference between the two flows, so it is set apart from the
- * rest of the sentence by weight — never by a colour that a reader may not separate.
- */
 .drv-mode__cost {
 	color: var(--on-surface);
 	font-weight: var(--fw-medium);

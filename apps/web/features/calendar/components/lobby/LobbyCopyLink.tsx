@@ -41,6 +41,7 @@ export function LobbyCopyLink(props: { text: string }): JSX.Element {
 				size="sm"
 				icon={<Icon name={state.value === "copied" ? "check" : "link"} size="sm" />}
 				label={label}
+				reserveLabels={["Copy lobby link", "Couldn’t copy"]}
 				onClick={() => void copy()}
 			/>
 			<span class="ui-visually-hidden" role="status">

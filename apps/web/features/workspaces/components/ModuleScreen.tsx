@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { Partial } from "@projective/render/runtime";
 import {
 	type BusinessBench,
 	kindCopy,
@@ -25,6 +26,10 @@ import { entityCalendarScope } from "../core/calendar-module-model.ts";
 import type { HomeViewModel } from "@projective/types/home";
 import { ConsoleHomeTab } from "./overview/ConsoleHomeTab.tsx";
 import type { ConsoleProfileRead } from "../core/workspace-route.tsx";
+import {
+	CONSOLE_HOME_PARTIAL,
+	CONSOLE_PROJECTS_PARTIAL,
+} from "@web/features/shell/core/created-partials.ts";
 import { ConsoleProfileHost } from "@features/profile/components/ConsoleProfileHost.tsx";
 import DiscoveryScoreStrip from "@features/discovery/islands/DiscoveryScoreStrip.island.tsx";
 import ReadinessScoreStrip from "../islands/ReadinessScoreStrip.island.tsx";
@@ -140,15 +145,21 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 		case "analytics":
 		case "activity":
 			// `/home`'s command center over the entity (Decision #713): one implementation, two hosts.
-			return props.home ? <ConsoleHomeTab workspace={ws} home={props.home} /> : (
-				<ModulePlaceholder
-					kind={ws.kind}
-					module={mod!}
-					note={`${ws.name}'s ${
-						mod?.label.toLowerCase() ?? "overview"
-					} couldn't be read just now. Try again in a moment.`}
-				/>
-			);
+			return props.home
+				? (
+					<Partial name={CONSOLE_HOME_PARTIAL}>
+						<ConsoleHomeTab workspace={ws} home={props.home} />
+					</Partial>
+				)
+				: (
+					<ModulePlaceholder
+						kind={ws.kind}
+						module={mod!}
+						note={`${ws.name}'s ${
+							mod?.label.toLowerCase() ?? "overview"
+						} couldn't be read just now. Try again in a moment.`}
+					/>
+				);
 
 		case "members":
 		case "invitations":
@@ -257,15 +268,17 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 			// What a team delivers and a business has commissioned, on one screen (Decision #724): the
 			// portfolio table ⇄ cards, a team's proposals, the peek in the middle-nav panel.
 			return (
-				<EntityProjectsScreen
-					workspace={ws}
-					view={props.view ?? null}
-					projects={props.projects ?? {
-						read: null,
-						error: `${ws.name}'s projects couldn't be read just now. Try again in a moment.`,
-					}}
-					search={props.projects?.search ?? ""}
-				/>
+				<Partial name={CONSOLE_PROJECTS_PARTIAL}>
+					<EntityProjectsScreen
+						workspace={ws}
+						view={props.view ?? null}
+						projects={props.projects ?? {
+							read: null,
+							error: `${ws.name}'s projects couldn't be read just now. Try again in a moment.`,
+						}}
+						search={props.projects?.search ?? ""}
+					/>
+				</Partial>
 			);
 		case "calendar":
 			// The union of the entity's projects' calendars, read as the viewer (Decision #308).

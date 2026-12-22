@@ -674,7 +674,7 @@ If it is under 12s old, the script marks `<html data-top-progress="handoff">` wi
 with keyframes, before hydration. The bridge takes the mark down once the sweep is over, or as soon as a
 new cycle starts.
 
-## D.15 The global create host (Decision #788)
+## D.15 The global create host (Decisions #788, #792)
 
 `CreateHost` (`features/shell/islands/`), mounted once in `UserShell`, owns every create modal: New
 project, New listing, New team and New business. No page mounts one of its own. Three things open it:
@@ -684,11 +684,33 @@ project, New listing, New team and New business. No page mounts one of its own. 
 - **`openCreateModal(request, onClosed?)`** (`core/create-bridge.ts`), for a button that knows more
   than an address can say: the ticket a project comes from, the freelancer it is for, the business it is
   billed to, the team whose catalogue a listing joins. With no host on the page it goes to the address.
-- **Arriving at a create address.** The modal opens over that page and `?create=` is removed, so a
-  reload or Back never reopens it.
+- **Arriving at a create address.** The modal opens over that page and the address becomes the page's
+  own (`pageUnderCreate`: `?create=` goes, `/teams/create` reads `/teams`), so a reload or Back never
+  reopens it. Every other parameter stays.
 
-`core/create-request.ts` is the one mapping between a request and its address. Links and arrivals are
-answered only for a create the viewer is offered (`createOffered`), so a client is not shown a listing
-form. Each modal is loaded on first use. On success the modal closes and the browser goes to the new
-item, whose page reads fresh data. Escape and Close return focus to the control that opened it, or to
-the menu's own trigger when the menu has gone. A new entity's create belongs here, not on its page.
+`core/create-request.ts` is the one mapping between a request and its address. Each modal is loaded on
+first use. Escape and Close return focus to the control that opened it, or to the menu's own trigger
+when the menu has gone. A new entity's create belongs here, not on its page.
+
+**The reader stays where they are.** Opening, dismissing and creating leave the path, the query, the
+scroll and the history alone. After a create the modal closes and:
+
+- one toast names what was made, with a link to it ("Open project"). Following it is the reader's choice;
+- `onCreated()` (`core/create-bridge.ts`) tells every list on the page, and each one it belongs in reads
+  again: the lanes, the site rail's sections, the rosters, the catalogue, the board, the account switcher;
+- a list the server drew sits in a named `<Partial>` listed in `core/created-partials.ts`, and
+  `refreshPartials` swaps it: `/home`, the `/projects` index, a console's Overview and Projects;
+- `learnAccountFacts` (`core/effective-context.ts`) brings the chrome up to date with a first team or
+  business, ahead of the new session token's claims.
+
+A list added to a page that shows projects, listings, teams or businesses joins one of the first two.
+
+**A page may preset who it is for** (`core/create-defaults.ts`): a team's console starts a listing in that
+team's catalogue, a business's console bills a project to that business. The modal draws the preset as a
+`Select` ("Catalogue", "Billed to"), so it can be changed; with one possible catalogue it is a line of
+text. A page publishes only what the viewer may do there.
+
+**A create the account is not offered says why** (`core/create-refusal.ts`), in a small dialog over the
+page, with the one step that would change the answer when there is one: Become a freelancer, or See
+plans. It covers what the shell knows (age, account type, acting context, the business allowance);
+everything else is the server's to refuse, inside the modal.

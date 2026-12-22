@@ -1,0 +1,120 @@
+/*
+ * TabScroller (ui-tabscroll) — the overflow behaviour every scrolling tab bar shares. The chevrons are
+ * siblings of the track, in flow, so they never cover a tab or its active mark.
+ *
+ * Host knobs: `--ui-tabscroll-pull` lets a chevron stand in the host's own inline padding (a dock
+ * pill's inset) and must not exceed a chevron's width; `--ui-tabscroll-ink` is its ink.
+ */
+.ui-tabscroll {
+	--ui-tabscroll-step: 2rem;
+	--ui-tabscroll-pull: 0px;
+	--ui-tabscroll-ink: var(--text-secondary);
+	--ui-tabscroll-ink-hover: var(--on-surface);
+	display: flex;
+	align-items: stretch;
+	min-inline-size: 0;
+}
+
+/* Two classes, so a host's own list rules never bring the vertical axis back in any load order. */
+.ui-tabscroll > .ui-tabscroll__track {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-inline: contain;
+	/* Both pans stay native: sideways moves the tabs, a vertical swipe begun on them moves the page. */
+	touch-action: pan-x pan-y pinch-zoom;
+	scrollbar-width: none;
+}
+
+.ui-tabscroll > .ui-tabscroll__track::-webkit-scrollbar {
+	display: none;
+}
+
+/*
+ * An underline hung 1px below its tab is vertical overflow, which a scroller either scrolls to or
+ * clips. The track takes that pixel in and gives it back, so nothing around it moves.
+ */
+.ui-tabscroll--seam > .ui-tabscroll__track {
+	padding-block-end: 1px;
+	margin-block-end: -1px;
+}
+
+.ui-tabscroll__step {
+	appearance: none;
+	position: relative;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--ui-tabscroll-step);
+	margin: 0;
+	margin-inline-start: calc(-1 * var(--ui-tabscroll-pull));
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-tabscroll-ink);
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+	transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-tabscroll__step--next {
+	margin-inline: 0 calc(-1 * var(--ui-tabscroll-pull));
+}
+
+.ui-tabscroll__step:hover {
+	color: var(--ui-tabscroll-ink-hover);
+}
+
+.ui-tabscroll__step[aria-disabled="true"] {
+	color: color-mix(in srgb, var(--ui-tabscroll-ink) 40%, transparent);
+	cursor: default;
+}
+
+.ui-tabscroll__step .ui-icon {
+	transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.ui-tabscroll__step:active:not([aria-disabled="true"]) .ui-icon {
+	transform: scale(var(--btn-press-scale-icon));
+}
+
+.ui-tabscroll__step:dir(rtl) {
+	transform: scaleX(-1);
+}
+
+/* A finger gets a 44px target: full width, and height past a shorter bar without lengthening it. */
+@media (pointer: coarse) {
+	.ui-tabscroll {
+		--ui-tabscroll-step: 2.75rem;
+	}
+
+	.ui-tabscroll__step::before {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		inset-block: min(0px, calc((100% - 2.75rem) / 2));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-tabscroll__step,
+	.ui-tabscroll__step .ui-icon {
+		transition: none;
+	}
+
+	.ui-tabscroll__step:active:not([aria-disabled="true"]) .ui-icon {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-tabscroll__step,
+:root[data-motion="reduced"] .ui-tabscroll__step .ui-icon {
+	transition: none;
+}
+
+:root[data-motion="reduced"] .ui-tabscroll__step:active:not([aria-disabled="true"]) .ui-icon {
+	transform: none;
+}

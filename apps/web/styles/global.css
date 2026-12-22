@@ -360,10 +360,18 @@ summary:focus-visible,
 .ui-switch__track:focus-visible,
 .ui-select__filter-input:focus-visible,
 .ui-select-button__option:focus-visible,
-.ui-choice-card:focus-visible,
 .apk-main__back:focus-visible,
 .pf-media__iconbtn:focus-visible {
 	box-shadow: var(--fld-focus-glow) !important;
+}
+
+/* The selected card is told apart by its lift, so the glow joins that lift instead of replacing it. */
+.ui-choice-card:focus {
+	box-shadow: var(--choice-card-lift) !important;
+}
+
+.ui-choice-card:focus-visible {
+	box-shadow: var(--fld-focus-glow), var(--choice-card-lift) !important;
 }
 
 /*

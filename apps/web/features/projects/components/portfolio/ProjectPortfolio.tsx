@@ -31,8 +31,8 @@ import {
  * middot line, and the only contained things are the filter controls (controls), their figures
  * (counts) and each row's lifecycle status (§B.11 — the three things containment is for).
  *
- * The empty state's one action opens the Quick-Init create modal, which lives in the projects lane
- * beside this page and opens on `?create=1` (the same deep link the header's Create menu uses).
+ * The empty state's one action opens the Quick-Init create modal over this page: `?create=1` is a
+ * create address, which the shell's create host answers (the header's Create menu uses the same one).
  */
 export interface ProjectPortfolioProps {
 	items: readonly ProjectSummary[];

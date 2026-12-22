@@ -81,7 +81,7 @@ import { BoardEmptyColumn } from "../components/BoardEmptyColumn.tsx";
 import { DeleteTicketDialog } from "../components/DeleteTicketDialog.tsx";
 import { ticketDeleteMode } from "../core/ticket-delete-model.ts";
 import { AssignTicketDialog } from "../components/AssignTicketDialog.tsx";
-import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
+import { onCreated, openCreateModal } from "@web/features/shell/core/create-bridge.ts";
 import { columnMenuModel, ticketMenuModel } from "../core/board-menus.ts";
 import { channelHref } from "../core/chat-context.ts";
 import { TicketListView } from "../components/TicketListView.tsx";
@@ -566,6 +566,12 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			stages.value = withCreatedStage(stages.peek(), created.stage);
 		}
 	});
+	// A project made from one of these tickets is linked to it, which the card says.
+	useSignalEffect(() =>
+		onCreated((record) => {
+			if (record.entity === "project") void refreshBoard();
+		})
+	);
 	// Buy Now closed over a ticket: restore the ticket it replaced.
 	useSignalEffect(() => {
 		const open = buyNowOpen.value;

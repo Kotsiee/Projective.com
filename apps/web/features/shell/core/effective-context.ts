@@ -1,4 +1,4 @@
-import { type ReadonlySignal, useSignal } from "@preact/signals";
+import { effect, type ReadonlySignal, signal, untracked, useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { ContextRole, ContextType, UserContext } from "@projective/types/auth";
 import {
@@ -26,6 +26,27 @@ import {
  * Production-safe: {@link readDevSeam}/{@link subscribeDevSeam} degrade to "no override" (the whole
  * dev seam tree-shakes out), so {@link useEffectiveContext} always resolves to the base context there.
  */
+
+// #region Learned facts
+/** The account facts a page can learn after it loaded. */
+export type LearnedFacts = Pick<
+	UserContext,
+	"belongsToTeam" | "belongsToBusiness" | "businessHeadroom"
+>;
+
+/**
+ * What this page has learned about the account since the server painted it. The facts ride in the
+ * session token, so they are as old as the page: a team or business created in place has to reach the
+ * chrome from here until the next page brings the new token's (Decision #792). Browser only: nothing
+ * writes it during a render.
+ */
+const learnedFacts = signal<LearnedFacts>({});
+
+/** Tell the chrome an account fact changed on this page. */
+export function learnAccountFacts(facts: LearnedFacts): void {
+	learnedFacts.value = { ...learnedFacts.peek(), ...facts };
+}
+// #endregion
 
 /** The live-resolved context + whether a dev override is currently shaping it. */
 export interface EffectiveContext {
@@ -84,8 +105,9 @@ export function deriveEffectiveContext(base: UserContext, seam: DevSeamState | n
 
 /**
  * A reactive {@link EffectiveContext} for an island: seeded from the SSR `base` (so hydration matches
- * the server byte-for-byte), then re-derived on mount and on every {@link subscribeDevSeam} change.
- * In production the seam is inert, so the signal stays `{ context: base, overridden: false }` forever.
+ * the server byte-for-byte), then re-derived on mount, on every {@link subscribeDevSeam} change and
+ * whenever the page learns an account fact ({@link learnAccountFacts}). In production the seam is
+ * inert, so only a learned fact ever moves it.
  */
 export function useEffectiveContext(base: UserContext): ReadonlySignal<EffectiveContext> {
 	const sig = useSignal<EffectiveContext>({
@@ -98,15 +120,22 @@ export function useEffectiveContext(base: UserContext): ReadonlySignal<Effective
 	useEffect(() => {
 		const apply = (seam: DevSeamState | null): void => {
 			sig.value = {
-				context: deriveEffectiveContext(base, seam),
+				context: deriveEffectiveContext({ ...base, ...learnedFacts.peek() }, seam),
 				overridden: seam !== null,
 				profileSetup: seam?.profileSetup ?? "auto",
 				verificationStamp: seam?.verificationStamp ?? "auto",
 				discoveryScore: seam?.discoveryScore ?? "auto",
 			};
 		};
-		apply(readDevSeam());
-		return subscribeDevSeam(apply);
+		const stopFacts = effect(() => {
+			learnedFacts.value;
+			untracked(() => apply(readDevSeam()));
+		});
+		const stopSeam = subscribeDevSeam(apply);
+		return () => {
+			stopFacts();
+			stopSeam();
+		};
 		// `base` is a stable SSR prop; re-subscribing on identity churn is unnecessary.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);

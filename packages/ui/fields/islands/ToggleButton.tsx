@@ -1,6 +1,7 @@
 import type { JSX, VNode } from "preact";
 import "../styles/toggle-button.css";
 import { cx } from "../../core/cx.ts";
+import { ButtonContentTransition } from "../components/ButtonContentTransition.tsx";
 import { useControllable } from "../hooks/useControllable.ts";
 import { useId } from "../hooks/useId.ts";
 import { ariaInvalid } from "../core/field.ts";
@@ -78,8 +79,12 @@ export function ToggleButton(props: ToggleButtonProps): JSX.Element {
 			disabled={disabled}
 			onClick={toggle}
 		>
-			{icon && <span class="ui-toggle-button__icon">{icon}</span>}
-			<span class="ui-toggle-button__label">{label}</span>
+			{icon && (
+				<ButtonContentTransition glyph class="ui-toggle-button__icon">
+					{icon}
+				</ButtonContentTransition>
+			)}
+			<ButtonContentTransition class="ui-toggle-button__label">{label}</ButtonContentTransition>
 		</button>
 	);
 }

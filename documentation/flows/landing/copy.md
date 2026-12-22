@@ -177,7 +177,8 @@ motion is off.
   viewport's ratio is 3 / 4 below 480px, 4 / 3 to 1023px, 16 / 9 to 1279px and 2 / 1 from 1280px.
 - Tabs: server-rendered, every tab is a link and its own tab stop (no JavaScript, no arrow keys);
   once the host hydrates, the open tab holds a roving tab stop. Below `--bp-md` the strip scrolls
-  the open tab into view (a `?demo=` deep link included) and drops its trailing fade at its end.
+  the open tab into view (a `?demo=` deep link included) between two chevrons, "Scroll tabs backward" /
+  "Scroll tabs forward" (Decision #791; before it, a trailing fade).
 - Tabs: **Work board** · **Payment protection** · **Booking** · **Team pay**
 
 **Work board (`board`)**

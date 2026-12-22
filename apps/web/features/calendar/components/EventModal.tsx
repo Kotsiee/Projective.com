@@ -1,6 +1,7 @@
 import type { JSX, RefObject, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { TAB_TRACK_CLASS, TabScroller } from "@projective/ui/navigation";
 /*
  * The event surface carries its OWN stylesheet.
  *
@@ -259,6 +260,7 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	const creating = mode === "create";
 
 	const bodyRef = useRef<HTMLDivElement>(null);
+	const tablistRef = useRef<HTMLDivElement>(null);
 	// A press aimed at one field opens with focus there rather than on the first control (Decision
 	// #700). The trap resolves this ref when it places focus, so the two never race for it. It reads
 	// the panel through `modal`, which is assigned by then: the trap places focus after the render.
@@ -806,43 +808,50 @@ export function EventModal(props: EventModalProps): JSX.Element {
 
 							{tabs.length > 1
 								? (
-									<div class="evm-tabs" role="tablist" aria-label="Event views">
-										{tabs.map((t, i) => (
-											// A labelled tab's name shows only while its label is collapsed to the
-											// visually-hidden box (below 640px); the glyph-only History tab always.
-											<Tooltip key={t.key} content={t.label} whenTruncated={!t.iconOnly}>
-												<button
-													type="button"
-													id={tabId(t.key)}
-													role="tab"
-													class="evm-tabs__tab"
-													data-icononly={t.iconOnly ? "true" : undefined}
-													aria-selected={activeTab === t.key ? "true" : "false"}
-													// Only the SELECTED tab points at a panel, because only one panel is ever
-													// rendered — the body re-points as the selection moves. Setting it on every
-													// tab left n−1 `aria-controls` referencing element ids that are not in the
-													// document, which is a worse answer than the attribute being absent: the
-													// tabs pattern only requires it on the tab whose panel exists.
-													aria-controls={activeTab === t.key ? panelId(t.key) : undefined}
-													// Always named, not only when icon-only: below 640px the labels collapse to
-													// their glyphs so every tab fits without a hidden horizontal scroller, and a
-													// tab that loses its visible text must not lose its name with it. The value
-													// is identical to the visible label, so "label in name" (WCAG 2.5.3) holds
-													// in both presentations.
-													aria-label={t.label}
-													tabIndex={activeTab === t.key ? 0 : -1}
-													onKeyDown={(e) => onTabKey(e, i)}
-													onClick={() => (tab.value = t.key)}
-												>
-													<Icon name={t.icon} size="xs" class="evm-tabs__mark" />
-													{t.iconOnly ? null : <span class="evm-tabs__label">{t.label}</span>}
-													{!t.iconOnly && t.count
-														? <span class="evm-tabs__count">{t.count}</span>
-														: null}
-												</button>
-											</Tooltip>
-										))}
-									</div>
+									<TabScroller trackRef={tablistRef} activeKey={activeTab} seam>
+										<div
+											ref={tablistRef}
+											class={`evm-tabs ${TAB_TRACK_CLASS}`}
+											role="tablist"
+											aria-label="Event views"
+										>
+											{tabs.map((t, i) => (
+												// A labelled tab's name shows only while its label is collapsed to the
+												// visually-hidden box (below 640px); the glyph-only History tab always.
+												<Tooltip key={t.key} content={t.label} whenTruncated={!t.iconOnly}>
+													<button
+														type="button"
+														id={tabId(t.key)}
+														role="tab"
+														class="evm-tabs__tab"
+														data-icononly={t.iconOnly ? "true" : undefined}
+														aria-selected={activeTab === t.key ? "true" : "false"}
+														// Only the SELECTED tab points at a panel, because only one panel is ever
+														// rendered — the body re-points as the selection moves. Setting it on every
+														// tab left n−1 `aria-controls` referencing element ids that are not in the
+														// document, which is a worse answer than the attribute being absent: the
+														// tabs pattern only requires it on the tab whose panel exists.
+														aria-controls={activeTab === t.key ? panelId(t.key) : undefined}
+														// Always named, not only when icon-only: below 640px the labels collapse to
+														// their glyphs so every tab fits without a hidden horizontal scroller, and a
+														// tab that loses its visible text must not lose its name with it. The value
+														// is identical to the visible label, so "label in name" (WCAG 2.5.3) holds
+														// in both presentations.
+														aria-label={t.label}
+														tabIndex={activeTab === t.key ? 0 : -1}
+														onKeyDown={(e) => onTabKey(e, i)}
+														onClick={() => (tab.value = t.key)}
+													>
+														<Icon name={t.icon} size="xs" class="evm-tabs__mark" />
+														{t.iconOnly ? null : <span class="evm-tabs__label">{t.label}</span>}
+														{!t.iconOnly && t.count
+															? <span class="evm-tabs__count">{t.count}</span>
+															: null}
+													</button>
+												</Tooltip>
+											))}
+										</div>
+									</TabScroller>
 								)
 								: null}
 						</div>

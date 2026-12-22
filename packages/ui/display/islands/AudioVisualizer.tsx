@@ -1,6 +1,7 @@
 import type { JSX, TargetedKeyboardEvent, TargetedMouseEvent } from "preact";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { useRef } from "preact/hooks";
+import { ButtonContentTransition } from "../../fields/components/ButtonContentTransition.tsx";
 import "../styles/audio-visualizer.css";
 import { cx } from "../../core/cx.ts";
 import { drawWaveform, formatClock } from "../core/audio.ts";
@@ -249,7 +250,9 @@ export function AudioVisualizer(props: AudioVisualizerProps): JSX.Element {
 				aria-pressed={playing.value}
 				onClick={toggle}
 			>
-				{playing.value ? PauseGlyph : PlayGlyph}
+				<ButtonContentTransition glyph>
+					{playing.value ? PauseGlyph : PlayGlyph}
+				</ButtonContentTransition>
 			</button>
 			{wave}
 			<span class="ui-audioviz__time">{timeLabel}</span>

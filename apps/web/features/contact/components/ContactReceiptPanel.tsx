@@ -63,6 +63,7 @@ export function ContactReceiptPanel(props: ContactReceiptPanelProps): JSX.Elemen
 						size="sm"
 						icon={<Icon name={copied.value === "copied" ? "check" : "copy"} />}
 						label={copied.value === "copied" ? "Copied" : "Copy"}
+						reserveLabels={["Copy", "Copied"]}
 						aria-label={copied.value === "copied"
 							? `Copied ${reference}`
 							: `Copy reference ${reference}`}

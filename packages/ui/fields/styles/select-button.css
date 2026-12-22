@@ -193,7 +193,8 @@ a.ui-select-button__option {
 /*
  * Two-line segments — the label, then a meta-register description — on a wrapping grid. A two-line
  * pill reads as a capsule rather than a choice, so this layout steps off `--radius-full` onto the
- * container ramp: the track at `--radius-lg`, each segment at `--radius-md`. The column count is the
+ * container ramp and takes the ChoiceCard tray: a `--track-recessed` ground, segments at
+ * `--radius-lg` concentric with it, and the selected one raised by `--choice-raised`. The column count is the
  * host's: it sets `--sb-described-columns` (typically from its own container query, since only the
  * host knows the width it lays the group out in); unset, segments of at least 9.5rem auto-fit.
  */
@@ -203,18 +204,28 @@ a.ui-select-button__option {
 		--sb-described-columns,
 		repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr))
 	);
+	--sb-status-bg: var(--track-recessed);
 	block-size: auto;
-	border-radius: var(--radius-lg);
+	border-radius: calc(var(--radius-lg) + var(--space-1));
 }
 .ui-select-button--described .ui-select-button__option {
 	justify-content: flex-start;
 	align-items: flex-start;
 	min-block-size: var(--sb-height);
 	padding-block: var(--space-2);
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-lg);
 	text-align: start;
 	white-space: normal;
 	line-height: var(--leading-snug);
+}
+.ui-select-button--described .ui-select-button__option:is([aria-checked="true"], [aria-pressed="true"], [aria-current="true"]) {
+	--text-secondary: var(--choice-ink-secondary);
+
+	background: var(--choice-raised);
+	box-shadow: var(--choice-lift);
+}
+.ui-select-button--described .ui-select-button__option:focus-visible {
+	box-shadow: var(--fld-focus-glow);
 }
 .ui-select-button__text {
 	display: flex;

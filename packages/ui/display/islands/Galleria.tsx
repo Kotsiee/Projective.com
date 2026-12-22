@@ -1,5 +1,6 @@
 import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
+import { ButtonContentTransition } from "../../fields/components/ButtonContentTransition.tsx";
 import "../styles/galleria.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
@@ -272,7 +273,7 @@ export function Galleria(props: GalleriaProps): JSX.Element {
 				aria-pressed={isFullscreen}
 				onClick={() => fullscreenCtrl.set(!isFullscreen)}
 			>
-				{isFullscreen ? "⤡" : "⤢"}
+				<ButtonContentTransition glyph>{isFullscreen ? "⤡" : "⤢"}</ButtonContentTransition>
 			</button>
 
 			{showIndicators && total > 1 && (

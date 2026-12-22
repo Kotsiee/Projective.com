@@ -96,9 +96,9 @@ export function createMenuOptions(context: UserContext): CreateOption[] {
 }
 
 /**
- * Whether the acting context is offered this create at all. The global create host leaves any other
- * link alone and opens nothing for any other arrival, so the page itself answers. A project, a team and
- * a business follow the Create menu; a listing follows the catalogue's own rule for who sells
+ * Whether the acting context is offered this create at all. For any other, the global create host says
+ * why instead of opening the modal (`create-refusal.ts`). A project, a team and a business follow the
+ * Create menu; a listing follows the catalogue's own rule for who sells
  * ({@link isSeller}), which also covers someone acting as a team. A named team's catalogue is offered
  * by its own console, which has already checked that the member may list there.
  */

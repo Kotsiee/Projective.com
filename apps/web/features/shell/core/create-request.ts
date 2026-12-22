@@ -17,9 +17,19 @@ import type { CreateModalSeller } from "@web/features/projects/components/Projec
  * a new tab, works before the page hydrates and survives a sign-in. {@link createRequestOf} reads such
  * an address, which is how the host takes a plain press on one and opens the modal over the page the
  * reader is on, and how it opens the modal for a reader who arrived at the address itself.
+ *
+ * Older addresses still ask for the same thing: `/projects/create` (redirected to the feed's), and
+ * `?create=1` on the teams and businesses rosters. {@link createHref} never writes one.
  */
 
 // #region Requests
+/** A business a project can be billed to, and the currency it holds its money in. */
+export interface CreatePayer {
+	id: string;
+	name: string;
+	currency: string;
+}
+
 /** Open the New project modal. */
 export interface ProjectCreateRequest {
 	entity: "project";
@@ -29,10 +39,8 @@ export interface ProjectCreateRequest {
 	flow?: "single" | "stepped";
 	/** The freelancer it is for: they are invited once the draft exists. */
 	seller?: CreateModalSeller;
-	/** The business it is billed to. */
-	billedTo?: { id: string; name: string };
-	/** The currency it starts in, when that is not the viewer's own. */
-	currency?: string;
+	/** The business it starts out billed to, in that business's currency. The reader can change it. */
+	billedTo?: CreatePayer;
 	/** The ticket it is created from. */
 	linkPreset?: { ticket: string };
 }
@@ -42,7 +50,7 @@ export interface ListingCreateRequest {
 	entity: "listing";
 	kind?: CatalogueKind;
 	model?: ServiceType;
-	/** The team whose catalogue it joins; absent, the viewer's own. */
+	/** The team whose catalogue it starts out joining; absent, the viewer's own. */
 	team?: string;
 }
 
@@ -63,6 +71,22 @@ export const TEAM_CREATE_HREF = "/teams/create";
 /** Where a business is created: the businesses roster, with the modal open. */
 export const BUSINESS_CREATE_HREF = "/businesses/create";
 
+/** The retired project create page, which redirects to {@link PROJECT_CREATE_HREF}. */
+const LEGACY_PROJECT_CREATE_PATH = "/projects/create";
+
+/** The rosters, and what `?create=1` on each opens. */
+const ROSTER_ENTITY: ReadonlyMap<string, WorkspaceCreateRequest["entity"]> = new Map([
+	["/teams", "team"],
+	["/businesses", "business"],
+]);
+
+/** The addresses that are a page with a create modal open, and that page's own address. */
+const PAGE_UNDER_CREATE: ReadonlyMap<string, string> = new Map([
+	[TEAM_CREATE_HREF, "/teams"],
+	[BUSINESS_CREATE_HREF, "/businesses"],
+	[LEGACY_PROJECT_CREATE_PATH, "/projects"],
+]);
+
 const ORIGIN = "https://create.invalid";
 
 /** The create an address opens, or `null` for any other address. */
@@ -76,6 +100,9 @@ export function createRequestOf(href: string): CreateRequest | null {
 	const path = url.pathname.replace(/\/+$/, "");
 	if (path === TEAM_CREATE_HREF) return { entity: "team" };
 	if (path === BUSINESS_CREATE_HREF) return { entity: "business" };
+	if (path === LEGACY_PROJECT_CREATE_PATH) return { entity: "project" };
+	const roster = ROSTER_ENTITY.get(path);
+	if (roster) return url.searchParams.get("create") === "1" ? { entity: roster } : null;
 	if (path === "/projects") {
 		return url.searchParams.get("create") === "1" ? { entity: "project" } : null;
 	}
@@ -110,14 +137,16 @@ export function createHref(request: CreateRequest): string {
 }
 
 /**
- * A path and query without its `?create=`. The parameter is an instruction, not page state: left in
- * the address it would reopen the modal on every reload and every Back.
+ * A create address as the page beneath the modal: without its `?create=`, and `/teams/create` as
+ * `/teams`. Asking for a create is an instruction, not page state: left in the address it would reopen
+ * the modal on every reload and every Back. Everything else on the address is kept as it was.
  */
-export function withoutCreateParam(href: string): string {
+export function pageUnderCreate(href: string): string {
 	const url = new URL(href, ORIGIN);
-	if (!url.searchParams.has("create")) return href;
+	const page = PAGE_UNDER_CREATE.get(url.pathname.replace(/\/+$/, ""));
+	if (page === undefined && !url.searchParams.has("create")) return href;
 	url.searchParams.delete("create");
-	return `${url.pathname}${url.search}${url.hash}`;
+	return `${page ?? url.pathname}${url.search}${url.hash}`;
 }
 // #endregion
 

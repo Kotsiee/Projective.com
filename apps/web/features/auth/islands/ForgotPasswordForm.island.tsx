@@ -1,5 +1,11 @@
 import { useSignal } from "@preact/signals";
-import { Button, FormControl, InputText, Password } from "@projective/ui/fields";
+import {
+	Button,
+	ButtonContentTransition,
+	FormControl,
+	InputText,
+	Password,
+} from "@projective/ui/fields";
 import { AuthHeading } from "../components/AuthShell.tsx";
 import { OtpField } from "../components/OtpField.tsx";
 import { CheckIcon, WarnIcon } from "../components/icons.tsx";
@@ -214,7 +220,9 @@ export default function ForgotPasswordForm(
 							errors.value = {};
 						}}
 					>
-						{held ? "Use a different email" : "Send me a new code"}
+						<ButtonContentTransition>
+							{held ? "Use a different email" : "Send me a new code"}
+						</ButtonContentTransition>
 					</button>
 				</p>
 			</>

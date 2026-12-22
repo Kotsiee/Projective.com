@@ -41,7 +41,12 @@ import {
 	TicketGlyph,
 } from "./submission-glyphs.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
-import { FormControl, Textarea, useFieldValidation } from "@projective/ui/fields";
+import {
+	ButtonContentTransition,
+	FormControl,
+	Textarea,
+	useFieldValidation,
+} from "@projective/ui/fields";
 
 /**
  * SubmissionReviewModal — the full-screen client review workspace (Part 4). A `.ui-splitter` divides a
@@ -406,7 +411,11 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 												aria-label={fullscreen.value ? "Exit fullscreen" : "Fullscreen preview"}
 												onClick={() => (fullscreen.value = !fullscreen.value)}
 											>
-												{fullscreen.value ? <CollapseGlyph size={17} /> : <ExpandGlyph size={17} />}
+												<ButtonContentTransition glyph>
+													{fullscreen.value
+														? <CollapseGlyph size={17} />
+														: <ExpandGlyph size={17} />}
+												</ButtonContentTransition>
 											</button>
 											{selected && onOpenFile
 												? (

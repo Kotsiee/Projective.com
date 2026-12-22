@@ -99,28 +99,18 @@
 	min-inline-size: 0;
 }
 
-/* One row; below --bp-md it scrolls sideways under a trailing fade rather than wrapping. The host
-   scrolls the open tab into view and lifts the fade once the row is scrolled to its end. */
+/* One row that scrolls sideways between the shared chevrons (`TabScroller`) rather than wrapping. */
+.lp-demo__tabbar {
+	--ui-tabscroll-ink: var(--lp-text-2);
+	--ui-tabscroll-ink-hover: var(--lp-text);
+	flex: 0 1 auto;
+}
+
 .lp-demo__tabs {
 	display: flex;
-	flex: 1 1 auto;
 	gap: var(--lp-stack-2xs);
-	min-inline-size: 0;
 	margin: 0;
 	padding: 0;
-	overflow-x: auto;
-	scrollbar-width: none;
-	-webkit-mask-image: linear-gradient(to right, var(--lp-mask-ink) 85%, transparent);
-	mask-image: linear-gradient(to right, var(--lp-mask-ink) 85%, transparent);
-}
-
-.lp-demo__tabs::-webkit-scrollbar {
-	display: none;
-}
-
-.lp-demo__tabs[data-at-end] {
-	-webkit-mask-image: none;
-	mask-image: none;
 }
 
 /* With no JavaScript, a browser that supports it opens the strip on the selected tab (a deep link's
@@ -128,15 +118,6 @@
 @media (max-width: 767px) {
 	.lp-tab[aria-selected="true"] {
 		scroll-initial-target: nearest;
-	}
-}
-
-@media (min-width: 768px) {
-	.lp-demo__tabs {
-		flex: 0 1 auto;
-		overflow-x: visible;
-		-webkit-mask-image: none;
-		mask-image: none;
 	}
 }
 

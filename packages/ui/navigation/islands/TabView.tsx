@@ -14,6 +14,7 @@ import { useListNavigation } from "../../hooks/useListNavigation.ts";
 import { useId } from "../../hooks/useId.ts";
 import type { Bindable, ValueChange } from "../../fields/types/mod.ts";
 import { Icon } from "../../icons/mod.ts";
+import { TAB_TRACK_CLASS, TabScroller } from "../components/TabScroller.tsx";
 
 // #region TabPanel
 /** Props for {@link TabPanel} — a declarative config slot consumed by {@link TabView}. */
@@ -49,8 +50,6 @@ export interface TabViewProps {
 	activeIndex?: Bindable<number>;
 	/** Fired whenever the active tab changes. */
 	onActiveIndexChange?: ValueChange<number>;
-	/** Horizontally scrollable tab strip for overflow (default `false`). */
-	scrollable?: boolean;
 	/** Fired when a closable tab's `×` is activated — the caller owns removing it from `children`. */
 	onTabClose?: (index: number) => void;
 	/** Arrow-key activation model: `"auto"` selects on move (default), `"manual"` requires Enter/Space. */
@@ -93,14 +92,14 @@ function readPanels(children: ComponentChildren): PanelMeta[] {
  * visited, toggled with the `hidden` attribute so state survives switching); set a panel's
  * `cache={false}` to unmount it whenever it is not the active tab. Closable tabs render a `×` that
  * fires `onTabClose` — the caller owns actually removing the panel from `children`. The active tab
- * gets a sliding ink-bar underline that collapses under reduced motion.
+ * gets a sliding ink-bar underline that collapses under reduced motion. Tabs that do not fit scroll
+ * between two chevrons ({@link TabScroller}).
  */
 export function TabView(props: TabViewProps): JSX.Element {
 	const {
 		children,
 		activeIndex,
 		onActiveIndexChange,
-		scrollable = false,
 		onTabClose,
 		activationMode = "auto",
 		"aria-label": ariaLabel = "Tabs",
@@ -124,6 +123,7 @@ export function TabView(props: TabViewProps): JSX.Element {
 
 	const tabRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 	const inkRef = useRef<HTMLSpanElement>(null);
+	const navRef = useRef<HTMLDivElement>(null);
 
 	// #region Ink bar + roving sync
 	useEffect(() => {
@@ -175,64 +175,67 @@ export function TabView(props: TabViewProps): JSX.Element {
 
 	return (
 		<div class={cx("ui-tabview", className)}>
-			<div
-				role="tablist"
-				class={cx("ui-tabview__nav", scrollable && "ui-tabview__nav--scrollable")}
-				aria-label={ariaLabel}
-			>
-				{panels.map((panel, i) => {
-					const isActive = i === active;
-					return (
-						<button
-							key={i}
-							ref={(el: HTMLButtonElement | null) => {
-								if (el) tabRefs.current.set(i, el);
-								else tabRefs.current.delete(i);
-							}}
-							type="button"
-							role="tab"
-							id={`${rootId}-tab-${i}`}
-							class={cx(
-								"ui-tabview__tab",
-								isActive && "ui-tabview__tab--active",
-								panel.disabled && "ui-tabview__tab--disabled",
-							)}
-							aria-selected={isActive}
-							aria-controls={`${rootId}-panel-${i}`}
-							aria-disabled={panel.disabled || undefined}
-							tabIndex={i === nav.active.value ? 0 : -1}
-							disabled={panel.disabled}
-							onClick={() => goTo(i)}
-							onFocus={() => nav.reset(i)}
-							onKeyDown={(e) => onKeyDown(e, i)}
-						>
-							<span class="ui-tabview__tab-label">{panel.header}</span>
-							{panel.closable && (
-								<span
-									role="button"
-									tabIndex={0}
-									class="ui-tabview__tab-close"
-									aria-label="Close tab"
-									onClick={(e: TargetedMouseEvent<HTMLSpanElement>) => {
-										e.stopPropagation();
-										onTabClose?.(i);
-									}}
-									onKeyDown={(e: TargetedKeyboardEvent<HTMLSpanElement>) => {
-										if (e.key === "Enter" || e.key === " ") {
-											e.preventDefault();
+			<TabScroller trackRef={navRef} activeKey={active} class="ui-tabview__bar">
+				<div
+					ref={navRef}
+					role="tablist"
+					class={cx("ui-tabview__nav", TAB_TRACK_CLASS)}
+					aria-label={ariaLabel}
+				>
+					{panels.map((panel, i) => {
+						const isActive = i === active;
+						return (
+							<button
+								key={i}
+								ref={(el: HTMLButtonElement | null) => {
+									if (el) tabRefs.current.set(i, el);
+									else tabRefs.current.delete(i);
+								}}
+								type="button"
+								role="tab"
+								id={`${rootId}-tab-${i}`}
+								class={cx(
+									"ui-tabview__tab",
+									isActive && "ui-tabview__tab--active",
+									panel.disabled && "ui-tabview__tab--disabled",
+								)}
+								aria-selected={isActive}
+								aria-controls={`${rootId}-panel-${i}`}
+								aria-disabled={panel.disabled || undefined}
+								tabIndex={i === nav.active.value ? 0 : -1}
+								disabled={panel.disabled}
+								onClick={() => goTo(i)}
+								onFocus={() => nav.reset(i)}
+								onKeyDown={(e) => onKeyDown(e, i)}
+							>
+								<span class="ui-tabview__tab-label">{panel.header}</span>
+								{panel.closable && (
+									<span
+										role="button"
+										tabIndex={0}
+										class="ui-tabview__tab-close"
+										aria-label="Close tab"
+										onClick={(e: TargetedMouseEvent<HTMLSpanElement>) => {
 											e.stopPropagation();
 											onTabClose?.(i);
-										}
-									}}
-								>
-									<Icon name="close" />
-								</span>
-							)}
-						</button>
-					);
-				})}
-				<span ref={inkRef} class="ui-tabview__ink" aria-hidden="true" />
-			</div>
+										}}
+										onKeyDown={(e: TargetedKeyboardEvent<HTMLSpanElement>) => {
+											if (e.key === "Enter" || e.key === " ") {
+												e.preventDefault();
+												e.stopPropagation();
+												onTabClose?.(i);
+											}
+										}}
+									>
+										<Icon name="close" />
+									</span>
+								)}
+							</button>
+						);
+					})}
+					<span ref={inkRef} class="ui-tabview__ink" aria-hidden="true" />
+				</div>
+			</TabScroller>
 
 			{panels.map((panel, i) => {
 				const isActive = i === active;

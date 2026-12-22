@@ -1,11 +1,12 @@
 import { define } from "@web/utils/state.ts";
+import { PROJECT_CREATE_HREF } from "@web/features/shell/core/create-request.ts";
 
 /**
- * `/projects/create` — retired. Creation is now a two-stage flow: a **Quick-Init modal** on
- * `/projects` collects what can mint a coherent draft (title · description · type — Decision #117),
- * and everything else is configured afterwards on the draft's own workspace at
- * `/projects/[projectSlug]`. There is no standalone create page to land on any more, so a stale link is
- * sent to where the modal lives.
+ * `/projects/create` — retired. Creation is now a two-stage flow: a **Quick-Init modal** collects what
+ * can mint a coherent draft (title · description · type — Decision #117), and everything else is
+ * configured afterwards on the draft's own workspace at `/projects/[projectSlug]`. There is no
+ * standalone create page to land on any more, so a stale link goes to the feed with the modal open:
+ * whoever followed it asked to create a project (Decision #792).
  *
  * **This file must not be deleted.** Removing it does not produce a redirect — it produces a dead
  * end: with no static `create` segment, `/projects/create` falls into the dynamic `[projectSlug]` route,
@@ -24,6 +25,6 @@ import { define } from "@web/utils/state.ts";
  */
 export const handler = define.handlers({
 	GET() {
-		return new Response(null, { status: 308, headers: { Location: "/projects" } });
+		return new Response(null, { status: 308, headers: { Location: PROJECT_CREATE_HREF } });
 	},
 });

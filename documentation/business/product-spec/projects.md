@@ -267,7 +267,7 @@ released after its last.
 
 Creating a project is **two stages, deliberately** — "quick to onboard, slow to set up", the same
 principle §Individual onboarding applies to accounts. There is no create PAGE: `/projects/create` is
-retired to a `308` back to `/projects`.
+retired to a `308` to `/projects?create=1`, which opens the modal.
 
 ### 1. Quick-Init
 
@@ -283,12 +283,13 @@ more:
 
 On submit the backend mints the row as `status = 'draft'`, `visibility = 'unlisted'` and provisions
 **one root stage** (and its rooms) so tickets, submissions and escrow have somewhere to hang — all in
-one transaction, so a draft never exists without its stage — and the client lands on the
-configuration workspace at the project's `prj-` address (Decision #195).
+one transaction, so a draft never exists without its stage (Decision #195). The client stays on the page
+they were on (Decision #792): the lists there show the new draft, and a toast links to its configuration
+workspace at the project's `prj-` address.
 
 **Why a modal and not a page.** A creation form that collects a stage architecture has to be closed
 before the client can look anything up, and a half-filled one loses everything on dismiss. A draft
-row loses nothing. So the modal's only job is to reach a URL, and the URL is where the work happens.
+row loses nothing. So the modal's only job is to mint a URL, and the URL is where the work happens.
 
 **Why three project types, stored as two formats (owner ruling, Decision #275 (c)).** A client
 creates exactly three project types: **Task**, **One-Off** and **Pipeline**. A Task is the

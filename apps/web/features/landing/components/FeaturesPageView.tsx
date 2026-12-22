@@ -24,6 +24,8 @@ export const FEATURES_TITLE_ID = "features-title";
  * composition renders in a unit test (an island's stylesheet cannot load there).
  */
 export interface FeaturesIslands {
+	/** The chapter navigation (`ChapterNav`). */
+	nav: ComponentChildren;
 	/**
 	 * The "Try it" dialog (`FeatureDemoDialog`): it renders nothing until a "Try it" is pressed, and
 	 * carries the page's stylesheets.
@@ -90,7 +92,7 @@ export function FeaturesPageView(
 						<p class="lp-lead lp-features__lead">{FEATURES_COPY.lead}</p>
 					</div>
 				</header>
-				<FeatureIndex target={section} stills={islands.stills} />
+				<FeatureIndex nav={islands.nav} target={section} stills={islands.stills} />
 			</div>
 			{islands.demo}
 			<PaymentProtection termsHref={protectionTermsHref()} fees={fees} />

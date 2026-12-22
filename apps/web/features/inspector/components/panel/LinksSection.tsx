@@ -46,6 +46,7 @@ export function LinksSection({ shell, titleId }: LinksSectionProps): JSX.Element
 			class="ins-links__action"
 			icon={<Icon name={copied.value === target ? "check" : "link"} size="sm" />}
 			label={copied.value === target ? "Copied" : label}
+			reserveLabels={[label, "Copied"]}
 			onClick={() => void copy(target)}
 		/>
 	);

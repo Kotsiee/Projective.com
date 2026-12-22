@@ -37,6 +37,7 @@ import {
 	selectRosterTab,
 } from "../core/workspace-state.ts";
 import { displayZoom, gridColWidth, workspaceZoom } from "../core/view-state.ts";
+import { onCreated } from "@web/features/shell/core/create-bridge.ts";
 import { useCtrlWheelZoom } from "@web/features/shell/hooks/useCtrlWheelZoom.ts";
 import { useSearchTarget } from "@features/shortcuts/hooks/useSearchTarget.ts";
 import {
@@ -297,6 +298,13 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 		readError.value = res.message ?? `We couldn't load your ${copy.plural} just now.`;
 		return false;
 	}
+
+	// One created over this page joins the roster.
+	useSignalEffect(() =>
+		onCreated((record) => {
+			if (record.entity === props.kind) void refresh();
+		})
+	);
 
 	/**
 	 * Try again. The notice and its button leave once the read lands, so focus — if it rode on the

@@ -1,6 +1,6 @@
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import { Button } from "@projective/ui/fields";
+import { Button, ButtonContentTransition } from "@projective/ui/fields";
 import { AuthHeading } from "../components/AuthShell.tsx";
 import { OtpField } from "../components/OtpField.tsx";
 import { EmailConfirmedPanel } from "../components/EmailConfirmedPanel.tsx";
@@ -235,11 +235,13 @@ export default function VerifyForm(
 					disabled={cooldown.value > 0 || resending.value}
 					onClick={() => void resend()}
 				>
-					{cooldown.value > 0
-						? `Resend in ${cooldown.value}s`
-						: resending.value
-						? "Sending…"
-						: "Resend code"}
+					<ButtonContentTransition>
+						{cooldown.value > 0
+							? `Resend in ${cooldown.value}s`
+							: resending.value
+							? "Sending…"
+							: "Resend code"}
+					</ButtonContentTransition>
 				</button>
 			</p>
 			<CaptchaField controller={captcha} siteKey={captchaSiteKey} action="resend" />

@@ -64,6 +64,10 @@ export {
 	type ButtonStructuralTone,
 	type ButtonVariant,
 } from "./components/Button.tsx";
+export {
+	ButtonContentTransition,
+	type ButtonContentTransitionProps,
+} from "./components/ButtonContentTransition.tsx";
 export { type MenuAction, SplitButton, type SplitButtonProps } from "./islands/SplitButton.tsx";
 export {
 	SpeedDial,
@@ -369,5 +373,11 @@ export {
 	ChoiceCardGrid,
 	type ChoiceCardGridProps,
 } from "./components/ChoiceCard.tsx";
+export {
+	ChoiceRow,
+	type ChoiceRowProps,
+	ChoiceRows,
+	type ChoiceRowsProps,
+} from "./components/ChoiceRow.tsx";
 export { statusMark } from "./core/field.ts";
 // #endregion

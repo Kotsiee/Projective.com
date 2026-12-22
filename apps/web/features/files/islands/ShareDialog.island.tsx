@@ -15,7 +15,7 @@ import "../styles/share-drive.css";
 import { Backdrop, useAppModal } from "@projective/ui/overlay";
 import { useId } from "@projective/ui/hooks";
 import { styleVars } from "@ui/core/style.ts";
-import { Button, Checkbox, NumberInput } from "@projective/ui/fields";
+import { Button, Checkbox, ChoiceRow, ChoiceRows, NumberInput } from "@projective/ui/fields";
 import { Message, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 
@@ -458,37 +458,21 @@ export default function ShareDialog(props: ShareDialogProps): JSX.Element | null
 							{subject.canManage
 								? (
 									<div class="fsh-choices">
-										{visibilityChoices(subject.visibility, subject.kind).map((value) => {
-											const noteId = `${rootId}-scope-${value}`;
-											const chosen = scope === value;
-											return (
-												<label
+										<ChoiceRows>
+											{visibilityChoices(subject.visibility, subject.kind).map((value) => (
+												<ChoiceRow
 													key={value}
-													class="fsh-choice"
-													data-chosen={chosen ? "true" : "false"}
-												>
-													<input
-														type="radio"
-														class="fsh-choice__input"
-														name={`${rootId}-scope`}
-														value={value}
-														checked={chosen}
-														disabled={busy.value}
-														aria-describedby={noteId}
-														onChange={() => void applyVisibility(value)}
-													/>
-													<span class="fsh-choice__label">
-														<span class="fsh-choice__glyph">
-															<VisibilityMark visibility={value} />
-														</span>
-														{visibilityLabel(value)}
-													</span>
-													<p class="fsh-choice__note" id={noteId}>
-														{scopeNote(value, subject.kind)}
-													</p>
-												</label>
-											);
-										})}
+													name={`${rootId}-scope`}
+													value={value}
+													checked={scope === value}
+													disabled={busy.value}
+													onSelect={() => void applyVisibility(value)}
+													icon={<VisibilityMark visibility={value} />}
+													label={visibilityLabel(value)}
+													description={scopeNote(value, subject.kind)}
+												/>
+											))}
+										</ChoiceRows>
 										{pendingDrop.value && (
 											<div class="fsh-confirm" role="alert">
 												<Message
@@ -582,6 +566,7 @@ export default function ShareDialog(props: ShareDialogProps): JSX.Element | null
 												size="sm"
 												icon={<Icon name="copy" />}
 												label={copied.value ? "Copied" : "Copy"}
+												reserveLabels={["Copy", "Copied"]}
 												onClick={() => void copyUrl()}
 											/>
 										</div>

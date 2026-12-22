@@ -1,5 +1,6 @@
 import type { ComponentChildren, JSX, RefObject, TargetedPointerEvent, VNode } from "preact";
 import { useRef, useState } from "preact/hooks";
+import { ButtonContentTransition } from "../../fields/components/ButtonContentTransition.tsx";
 import "../styles/dialog.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
@@ -313,7 +314,9 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 											aria-pressed={maximized}
 											onClick={toggleMaximize}
 										>
-											<Icon name={maximized ? "collapse" : "expand"} />
+											<ButtonContentTransition glyph>
+												<Icon name={maximized ? "collapse" : "expand"} />
+											</ButtonContentTransition>
 										</button>
 									)}
 									{closable && (

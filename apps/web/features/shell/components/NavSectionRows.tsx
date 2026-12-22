@@ -6,6 +6,8 @@ import { Skeleton } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { readCache, useCachedQuery } from "@web/utils/query-cache.ts";
+import { onCreated } from "../core/create-bridge.ts";
+import type { CreatedRecord } from "../core/created-record.ts";
 import { NavIcon } from "../core/nav-icons.tsx";
 import { isActive } from "../core/nav-model.ts";
 import {
@@ -25,6 +27,14 @@ const CACHE_KEY: Readonly<Record<NavReadSection, string>> = {
 	catalogue: "catalogue:rail",
 	teams: "workspaces:rail:team",
 	business: "workspaces:rail:business",
+};
+
+/** The section that lists what a create modal made. */
+const SECTION_OF: Readonly<Record<CreatedRecord["entity"], NavReadSection>> = {
+	project: "projects",
+	listing: "catalogue",
+	team: "teams",
+	business: "business",
 };
 
 /** A section on the page: what it lists now, and reading it again. */
@@ -74,6 +84,11 @@ export function NavSectionRows(props: NavSectionRowsProps): ComponentChildren {
 	useEffect(() => {
 		if (shown && reopened && readCache(key)?.stale !== false) void query.refetch();
 	}, [shown]);
+
+	useEffect(() =>
+		onCreated((record) => {
+			if (started.current && SECTION_OF[record.entity] === section) handles.get(section)?.refetch();
+		}), [section, handles]);
 
 	const drawn = list ? linesOf(list) : null;
 	useEffect(() => {

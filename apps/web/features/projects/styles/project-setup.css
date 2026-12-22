@@ -1067,103 +1067,12 @@
 	line-height: var(--leading-normal);
 }
 
-.psu-contract__list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-
-.psu-contract-row {
-	/* The empty column the eye button sits over; zero on a row with nothing to preview. */
-	--psu-contract-aside: 0px;
-	position: relative;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-	background: var(--surface-1);
-	border: var(--hairline);
-	border-radius: var(--radius-md);
-	transition: border-color var(--dur-fast) var(--ease-standard),
-		background var(--dur-fast) var(--ease-standard);
-}
-
-.psu-contract-row[data-previewable] {
-	--psu-contract-aside: var(--icon-xl);
-}
-
-.psu-contract-row:hover:not([data-selected]) {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface-1));
-}
-
-.psu-contract-row[data-selected] {
-	border-color: var(--primary);
-}
-
-.psu-contract-row__choice {
-	grid-column: 1 / -1;
-	grid-row: 1;
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) var(--psu-contract-aside) var(--icon-md);
-	align-items: center;
-	column-gap: var(--space-3);
-	padding: var(--space-3) var(--space-4);
-	cursor: pointer;
-}
-
-.psu-contract-row__glyph {
-	display: inline-flex;
-	color: var(--text-secondary);
-}
-
-.psu-contract-row[data-selected] .psu-contract-row__glyph {
-	color: var(--primary-ink);
-}
-
-.psu-contract-row__text {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	min-inline-size: 0;
-}
-
-.psu-contract-row__title {
-	color: var(--on-surface);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-tight);
-}
-
-.psu-contract-row__body {
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
-}
-
-/* The chosen row's tick, in the slot a radio held; an unchosen row keeps the slot empty. */
-/* The last track, always: on a row without a preview the aside track is empty and must stay so. */
-.psu-contract-row__tick {
-	grid-column: -2;
-	display: inline-grid;
-	place-content: center;
-	inline-size: var(--icon-md);
-	block-size: var(--icon-md);
-	border-radius: var(--radius-full);
-}
-
-.psu-contract-row[data-selected] .psu-contract-row__tick {
-	background: var(--primary);
-	color: var(--on-primary);
-}
-
-/* Over the label's empty aside column: the row's padding, the tick and one gap in from the edge. */
-.psu-contract-row__preview {
-	grid-column: 2;
-	grid-row: 1;
-	z-index: 1;
+/* The standard agreement's eye, in its row's aside. */
+.psu-contract__preview {
 	display: inline-grid;
 	place-content: center;
 	inline-size: var(--icon-xl);
 	block-size: var(--icon-xl);
-	margin-inline-end: calc(var(--space-4) + var(--icon-md) + var(--space-3));
 	padding: 0;
 	background: transparent;
 	border: none;
@@ -1174,7 +1083,7 @@
 		color var(--dur-fast) var(--ease-standard);
 }
 
-.psu-contract-row__preview:hover {
+.psu-contract__preview:hover {
 	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface-1));
 	color: var(--on-surface);
 }
@@ -1254,24 +1163,16 @@
 	cursor: pointer;
 }
 
-.psu-contract-row:active,
-.psu-contract-row__preview:active,
+.psu-contract__preview:active,
 .psu-contract__file-action:active,
 .psu-contract__remove:active {
 	transform: scale(var(--btn-press-scale));
 	transition-duration: var(--dur-press);
 }
 
-/* The row stays still while its eye is pressed: the press belongs to the button alone. */
-.psu-contract-row:has(.psu-contract-row__preview:active) {
-	transform: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-	.psu-contract-row,
-	.psu-contract-row:active,
-	.psu-contract-row__preview,
-	.psu-contract-row__preview:active,
+	.psu-contract__preview,
+	.psu-contract__preview:active,
 	.psu-contract__file-action,
 	.psu-contract__file-action:active,
 	.psu-contract__remove:active {
@@ -1280,10 +1181,8 @@
 	}
 }
 
-:root[data-motion="reduced"] .psu-contract-row,
-:root[data-motion="reduced"] .psu-contract-row:active,
-:root[data-motion="reduced"] .psu-contract-row__preview,
-:root[data-motion="reduced"] .psu-contract-row__preview:active,
+:root[data-motion="reduced"] .psu-contract__preview,
+:root[data-motion="reduced"] .psu-contract__preview:active,
 :root[data-motion="reduced"] .psu-contract__file-action,
 :root[data-motion="reduced"] .psu-contract__file-action:active,
 :root[data-motion="reduced"] .psu-contract__remove:active {

@@ -57,7 +57,6 @@ export function BuyNowInputsSkeleton(props: BuyNowInputsSkeletonProps): JSX.Elem
 					{["8rem", "9rem"].map((width) => (
 						<div key={width} class="cko-route">
 							<div class="cko-route__head">
-								<Skeleton shape="circle" width="var(--cko-route-dot)" animation="shimmer" />
 								<Skeleton
 									width="var(--icon-md)"
 									height="var(--icon-md)"

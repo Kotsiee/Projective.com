@@ -139,8 +139,10 @@ export default function EntityProjectsScreen(props: EntityProjectsScreenProps): 
 	// Publish the SSR detail and the read so the lane, the bands and the peek read ONE projection.
 	useEffect(() => {
 		publishDetail(props.workspace);
-		if (read) liveProjects.value = { handle: props.workspace.handle, read };
 	}, [props.workspace.id]);
+	useEffect(() => {
+		if (read) liveProjects.value = { handle: props.workspace.handle, read };
+	}, [props.workspace.handle, read]);
 
 	// The header band's compact meter follows the allowance this body holds, simulated or not.
 	const team = ws.kind === "team";
@@ -179,8 +181,7 @@ export default function EntityProjectsScreen(props: EntityProjectsScreenProps): 
 		const { id, name, finance } = detail.peek();
 		openCreateModal({
 			entity: "project",
-			billedTo: { id, name },
-			currency: finance.available.currency,
+			billedTo: { id, name, currency: finance.available.currency },
 		});
 	}
 

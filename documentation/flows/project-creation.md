@@ -6,7 +6,7 @@ truth for the `projects` and `finance` schemas.
 
 > **Reconciled with the shipped implementation (2026-10-05).** This pass rewrote §1–§5 against the
 > code. The six-step wizard at `/projects/create` is **retired** — the route only answers `308 →
-> /projects` — and creation is now a Quick-Init modal followed by continuous configuration on the
+> /projects?create=1` — and creation is now a Quick-Init modal followed by continuous configuration on the
 > draft's own workspace (§1; root `CLAUDE.md` §8 Decisions #85, #117, #118). Everything the earlier
 > revision cited from the wizard — `ProjectWizardStep`, `WIZARD_STEP_LABEL`, `WIZARD_STEP_FIELDS`,
 > the `FieldTier` / `FIELD_TIERS` / `fieldTier` / `blocksPosting` / `TierRule` taxonomy,
@@ -30,14 +30,14 @@ truth for the `projects` and `finance` schemas.
 can mint a coherent draft; everything a project eventually needs is configured afterwards on the
 draft itself. The split is not stylistic: a modal that collects a stage list has to be closed before
 the owner can look anything up, and a half-filled one loses everything on dismiss — a draft row
-loses nothing. So the modal's only job is to reach a URL, and the URL is where the work happens.
+loses nothing. So the modal's only job is to mint a URL, and the URL is where the work happens.
 
 ```mermaid
 flowchart TD
     A["1. Quick-Init modal<br/>Title · Type · Currency · Baseline price"] -->|"POST /api/projects/create"| B["projects.create_project — one transaction<br/>draft row · status draft · visibility unlisted<br/>+ root stage + its room + Discussion room"]
     B -->|"opened from a profile"| I["hire path → projects.invite_to_project<br/>staged invitation to the seller"]
-    B -->|"navigate to /projects/[projectSlug]"| C
-    I -->|"navigate to /projects/[projectSlug]"| C["2. Setup configuration<br/>sections registered in setup-sections.ts"]
+    B -->|"toast: Open project"| C
+    I -->|"toast: Open project"| C["2. Setup configuration<br/>sections registered in setup-sections.ts"]
     C -->|"Save · autosave-on-blur<br/>PATCH /api/projects/:slug"| C
     C -->|"Publish — every required ladder row done"| D["projects.set_project_status(…, 'active')"]
 ```
@@ -69,15 +69,20 @@ project, wherever the client starts from (Decision #117). Its fields:
   terms, or the whole project on a Task — so the row goes through `projects.invite_to_project` exactly
   as Add-to-project does. On a draft it is a staged (placeholder) invitation. A refused invitation
   (the seller's required intake, a cooldown, the hire rate limit, an unknown handle) never fails the
-  create: it comes back as `invitation.outcome = "refused"` with the reason, and the modal shows it
-  with an **Open project** action instead of navigating straight away.
+  create: it comes back as `invitation.outcome = "refused"` with the reason, and the modal stays open
+  to show it, with an **Open project** link.
+- **Billed to** — contextual, rendered only when the modal is opened from a business's console: a
+  `Select` of that business and You, starting on the business (Decision #792). It decides
+  `scopeType` / `scopeId` and the currency, unless a linked pipeline has set the currency, and Personal
+  project is offered only on You.
 
 The modal collects no description (Decision #404, PRODUCT_SPEC §Quick-Init's four fields): the
 payload sends `description: ""` and the brief is written in the workspace. Create project is the
 tier-2 `structural` fill.
 
 The modal is mounted once, by the shell's `CreateHost` (`DESIGN_SYSTEM.md` §D.15, Decision #788), and
-opens over whichever page the client is on.
+opens over whichever page the client is on. Creating leaves them there (Decision #792): the lists on
+the page read again and a toast links to the new project.
 
 **Pacing** is a prop, never a second modal (Decision #118): `flow: "single"` everywhere but a profile
 (the `/projects` lane's create menu settles the type first, and the selector can still change it), and
@@ -88,7 +93,7 @@ The payload is `CreateProjectSchema` (`packages/types/projects/create.ts`), its 
 pair produced by `createInputForType(type)`. `ProjectSidebarService.create` posts it to
 `POST /api/projects/create` → `ProjectBackendService.create` → `insertProject`
 (`packages/backend/services/projects/live-writes.ts`) on the live path, or the stub write-store
-otherwise. It returns `CreatedProjectSchema` `{ id, slug, invitation }`, and the modal navigates by
+otherwise. It returns `CreatedProjectSchema` `{ id, slug, invitation }`, and the toast links by
 the minted `prj-` **slug** — immutable through every rename, while the uuid does not route
 (Decision #88, `ROUTING.md`).
 
@@ -753,7 +758,7 @@ Creation happens in the Quick-Init modal (§1.1), which opens over any page: fro
 menu, the `/projects` lane, a board ticket, a business's Projects or a seller's `/[handle]` profile
 (Decision #788). The only other way a project is born is from a Pipeline listing's "Add
 to Projects" (§2.5). `/projects/create` under `routes/(dashboard)/` is a retired `308 →
-/projects` shim with no page; it must stay a **static** sibling of `[projectSlug]` so `create` is
+/projects?create=1` shim with no page; it must stay a **static** sibling of `[projectSlug]` so `create` is
 never captured as a project slug. See [`../architecture/ROUTING.md`](../architecture/ROUTING.md).
 
 The write is `POST /api/projects/create` → `ProjectBackendService.create` → `insertProject` (§2.4):

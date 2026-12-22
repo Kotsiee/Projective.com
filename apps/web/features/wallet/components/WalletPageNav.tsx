@@ -1,4 +1,6 @@
 import type { JSX } from "preact";
+import { useRef } from "preact/hooks";
+import { TAB_TRACK_CLASS, TabScroller } from "@projective/ui/navigation";
 import type { IconName } from "@projective/ui/icons";
 import {
 	type FlowPeriod,
@@ -38,29 +40,32 @@ export const VIEW_ICON: Readonly<Record<WalletView, IconName>> = {
  * (Decision #704).
  */
 export function WalletPageNav(props: WalletPageNavProps): JSX.Element {
+	const list = useRef<HTMLUListElement>(null);
 	return (
 		// Every link stays on the wallet, so the list opts into client navigation (Decision #704): a move
 		// swaps the sheet in place; the swap host refuses one that would leave this wallet.
 		<nav class="wlt-pagestrip" aria-label="Wallet pages" f-client-nav>
-			<ul class="wlt-pagestrip__list">
-				{WALLET_VIEWS.map((view) => (
-					<li key={view}>
-						<a
-							class="wlt-pagestrip__link"
-							href={walletPageHref(
-								view,
-								props.wallet,
-								props.display,
-								props.flow,
-								props.currency,
-							)}
-							aria-current={view === props.view ? "page" : undefined}
-						>
-							{viewLabel(view).replace(" & statements", "")}
-						</a>
-					</li>
-				))}
-			</ul>
+			<TabScroller trackRef={list} activeKey={props.view}>
+				<ul ref={list} class={`wlt-pagestrip__list ${TAB_TRACK_CLASS}`}>
+					{WALLET_VIEWS.map((view) => (
+						<li key={view}>
+							<a
+								class="wlt-pagestrip__link"
+								href={walletPageHref(
+									view,
+									props.wallet,
+									props.display,
+									props.flow,
+									props.currency,
+								)}
+								aria-current={view === props.view ? "page" : undefined}
+							>
+								{viewLabel(view).replace(" & statements", "")}
+							</a>
+						</li>
+					))}
+				</ul>
+			</TabScroller>
 		</nav>
 	);
 }

@@ -268,6 +268,12 @@ export const LANDING_PAGES: readonly BudgetPage[] = [
 				ownMax: LANDING_JS_BUDGET.heroIsland,
 			},
 			{
+				// The chapter navigation's sideways scroll (`TabScroller`), the scroller DemoHost also loads.
+				path: "apps/web/features/landing/islands/ChapterNav.island.tsx",
+				audience: "everyone",
+				ownMax: 8 * KB,
+			},
+			{
 				// "Try it": the delegated triggers, the app's Dialog, the `?section=` landing and the
 				// chapter marker. Own weight counts its closure beyond the client entry, so 16 kB of it is
 				// the Dialog's family (portal, scrim, focus trap, icons), which the app baseline already

@@ -205,6 +205,16 @@
 	margin-block-start: 0.125rem;
 	color: var(--on-surface-variant);
 }
+/* The toast's one link, on its own line so it is a target and not a word in the sentence. */
+.ui-toast__action {
+	display: inline-block;
+	margin-block-start: var(--space-1);
+	padding-block: var(--space-1);
+	font-weight: var(--fw-medium);
+	color: var(--primary-ink);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
 .ui-toast__close {
 	flex: none;
 	display: inline-flex;

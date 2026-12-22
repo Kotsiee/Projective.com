@@ -1,5 +1,6 @@
 import type { CSSProperties, JSX, KeyboardEventHandler, TargetedEvent } from "preact";
 import { useState } from "preact/hooks";
+import { ButtonContentTransition } from "../components/ButtonContentTransition.tsx";
 import "../styles/field.css";
 import "../styles/password.css";
 import { cx } from "../../core/cx.ts";
@@ -147,7 +148,9 @@ export function Password(props: PasswordProps): JSX.Element {
 						onClick={() => setVisible((v) => !v)}
 					>
 						<span class="ui-password__toggle-icon">
-							<Icon name={visible ? "eye-off" : "eye"} />
+							<ButtonContentTransition glyph>
+								<Icon name={visible ? "eye-off" : "eye"} />
+							</ButtonContentTransition>
 						</span>
 					</button>
 				)}

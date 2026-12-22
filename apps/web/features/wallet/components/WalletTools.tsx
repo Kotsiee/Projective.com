@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { Tooltip } from "@projective/ui/feedback";
-import { CurrencySelect, SelectButton } from "@projective/ui/fields";
+import { ButtonContentTransition, CurrencySelect, SelectButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { DISPLAY_CURRENCIES } from "@projective/types/finance";
 import { commitDisplayCurrency } from "@web/features/shell/core/currency-state.ts";
@@ -73,7 +73,9 @@ export function DownloadButton(
 				disabled={disabled || busy.value}
 				onClick={() => void run()}
 			>
-				<Icon name={busy.value ? "refresh" : "download"} size="sm" />
+				<ButtonContentTransition glyph>
+					<Icon name={busy.value ? "refresh" : "download"} size="sm" />
+				</ButtonContentTransition>
 			</button>
 		</Tooltip>
 	);

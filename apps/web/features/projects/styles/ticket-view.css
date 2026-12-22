@@ -360,12 +360,6 @@
 	display: flex;
 	align-items: stretch;
 	gap: var(--space-1);
-	overflow-x: auto;
-	scrollbar-width: none;
-}
-
-.tkv-tabs::-webkit-scrollbar {
-	display: none;
 }
 
 /* An underline, not a pill: the strip sits directly on the region hairline, so the active mark
@@ -1181,7 +1175,7 @@
 	box-shadow:
 		0 0 0 var(--focus-ring-offset) var(--surface),
 		0 0 0 calc(var(--focus-ring-offset) + var(--focus-ring-w))
-			color-mix(in srgb, var(--primary) var(--tint-heavy), transparent);
+		color-mix(in srgb, var(--primary) var(--tint-heavy), transparent);
 }
 
 .tkv-log__body {

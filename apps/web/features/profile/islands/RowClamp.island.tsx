@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "@projective/ui/icons";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import "../styles/profile.css";
 
 /**
@@ -85,7 +86,9 @@ export default function RowClamp({ count, id, selector, children }: RowClampProp
 						}}
 					>
 						<span class="pf-rowclamp__toggle-label">
-							{isOpen ? "Show less" : `Show all ${count}`}
+							<ButtonContentTransition>
+								{isOpen ? "Show less" : `Show all ${count}`}
+							</ButtonContentTransition>
 						</span>
 						<Icon name="chevron-down" size="sm" class="pf-rowclamp__toggle-icon" />
 					</button>

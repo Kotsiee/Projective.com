@@ -189,6 +189,7 @@ export function RegistryAccess(props: RegistryAccessProps): JSX.Element {
 					<div class="fh-registry__actions">
 						<Button
 							label={copied.value === "copied" ? "Copied" : "Copy the lines"}
+							reserveLabels={["Copy the lines"]}
 							severity="neutral"
 							variant="outlined"
 							size="sm"

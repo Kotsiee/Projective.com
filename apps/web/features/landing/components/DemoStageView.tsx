@@ -1,4 +1,6 @@
 import type { ComponentChildren, JSX, Ref } from "preact";
+import { useRef } from "preact/hooks";
+import { TAB_TRACK_CLASS, TabScroller } from "@ui/navigation/components/TabScroller.tsx";
 import type { DemoId } from "@features/landing/core/demos/demo-contract.ts";
 import {
 	DEMO_IDS,
@@ -84,34 +86,42 @@ export interface DemoStageViewProps {
  */
 export function DemoStageView(props: DemoStageViewProps): JSX.Element {
 	const { active, live } = props;
+	const strip = useRef<HTMLDivElement>(null);
 	return (
 		<div class="lp-demo__stage" ref={props.rootRef}>
 			<div class="lp-demo__bar">
-				<div class="lp-demo__tabs" role="tablist" aria-label={DEMO_STAGE_COPY.tablist}>
-					{DEMO_IDS.map((id, index) => {
-						const ids = demoDomIds(id);
-						const selected = id === active;
-						return (
-							<a
-								key={id}
-								ref={(element) => props.tabRef?.(index, element)}
-								class="lp-tab"
-								role="tab"
-								id={ids.tab}
-								href={demoHref(id)}
-								aria-controls={ids.panel}
-								aria-selected={selected ? "true" : "false"}
-								tabIndex={props.roving ? (selected ? 0 : -1) : undefined}
-								onClick={props.onTabClick ? (event) => props.onTabClick?.(id, event) : undefined}
-								onKeyDown={props.onTabKeyDown
-									? (event) => props.onTabKeyDown?.(index, event)
-									: undefined}
-							>
-								{DEMO_TABS[id].label}
-							</a>
-						);
-					})}
-				</div>
+				<TabScroller trackRef={strip} activeKey={active} class="lp-demo__tabbar">
+					<div
+						ref={strip}
+						class={`lp-demo__tabs ${TAB_TRACK_CLASS}`}
+						role="tablist"
+						aria-label={DEMO_STAGE_COPY.tablist}
+					>
+						{DEMO_IDS.map((id, index) => {
+							const ids = demoDomIds(id);
+							const selected = id === active;
+							return (
+								<a
+									key={id}
+									ref={(element) => props.tabRef?.(index, element)}
+									class="lp-tab"
+									role="tab"
+									id={ids.tab}
+									href={demoHref(id)}
+									aria-controls={ids.panel}
+									aria-selected={selected ? "true" : "false"}
+									tabIndex={props.roving ? (selected ? 0 : -1) : undefined}
+									onClick={props.onTabClick ? (event) => props.onTabClick?.(id, event) : undefined}
+									onKeyDown={props.onTabKeyDown
+										? (event) => props.onTabKeyDown?.(index, event)
+										: undefined}
+								>
+									{DEMO_TABS[id].label}
+								</a>
+							);
+						})}
+					</div>
+				</TabScroller>
 			</div>
 			{DEMO_IDS.map((id) => {
 				const ids = demoDomIds(id);

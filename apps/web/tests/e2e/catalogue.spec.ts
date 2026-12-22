@@ -147,8 +147,8 @@ async function saved(page: Page): Promise<void> {
 
 /**
  * `/catalogue` → the lane's New listing menu ▸ New service → the create modal's Session delivery
- * model (or, with `viaMenu` off, the same modal seeded by URL) → Create draft → the new listing's
- * Basics section.
+ * model (or, with `viaMenu` off, the same modal seeded by URL) → Create draft → the toast's Open
+ * service link → the new listing's Basics section.
  */
 async function createSession(page: Page, title: string, viaMenu = true): Promise<string> {
 	const dialog = page.getByRole("dialog", { name: "Create a listing" });
@@ -171,12 +171,17 @@ async function createSession(page: Page, title: string, viaMenu = true): Promise
 	assertEquals(new URL(page.url()).searchParams.get("create"), null);
 	assertMatch(await model.getByRole("radio", { checked: true }).textContent() ?? "", /^Session/);
 	await dialog.getByLabel("Title").fill(title);
+	await dialog.getByRole("button", { name: "Create draft" }).click();
+	// Creating leaves the reader on the console; the toast is the way in (Decision #792).
+	const open = page.locator(".ui-toast__item").getByRole("link", { name: "Open service" });
+	await open.waitFor();
+	assertEquals(new URL(page.url()).pathname, "/catalogue");
 	await Promise.all([
 		page.waitForURL((url) => SLUG_PATH.test(url.pathname), {
 			timeout: 60_000,
 			waitUntil: "commit",
 		}),
-		dialog.getByRole("button", { name: "Create draft" }).click(),
+		open.click(),
 	]);
 	await settle(page);
 	return new URL(page.url()).pathname.split("/").pop()!;

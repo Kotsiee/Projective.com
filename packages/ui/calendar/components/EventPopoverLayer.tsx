@@ -38,6 +38,7 @@ import type { JSX, VNode } from "preact";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Signal } from "@preact/signals";
 import { cx } from "../../core/cx.ts";
+import { ChoiceRow, ChoiceRows } from "../../fields/components/ChoiceRow.tsx";
 import { styleVars } from "../../core/style.ts";
 import { createSpring, prefersJumpToFinal, SPRING_SNAPPY } from "../../core/motion.ts";
 import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
@@ -895,36 +896,24 @@ export function EventPopoverLayer(props: EventPopoverLayerProps): JSX.Element | 
 											? (
 												<fieldset class="cal-pop__spread">
 													<legend class="cal-pop__label">Create as</legend>
-													<label class="cal-pop__spreadopt">
-														<input
-															type="radio"
-															class="cal-pop__radio"
+													<ChoiceRows pair>
+														<ChoiceRow
 															name={`${panelId}-spread`}
 															value="span"
 															checked={spread === "span"}
-															onChange={() => setSpread("span")}
+															onSelect={() => setSpread("span")}
+															label="Multi-day event"
+															description={`Spans all ${days.length} days`}
 														/>
-														<span class="cal-pop__spreadtext">
-															<span class="cal-pop__spreadname">Multi-day event</span>
-															<span class="cal-pop__spreadmeta">Spans all {days.length} days</span>
-														</span>
-													</label>
-													<label class="cal-pop__spreadopt">
-														<input
-															type="radio"
-															class="cal-pop__radio"
+														<ChoiceRow
 															name={`${panelId}-spread`}
 															value="daily"
 															checked={spread === "daily"}
-															onChange={() => setSpread("daily")}
+															onSelect={() => setSpread("daily")}
+															label="Daily event"
+															description="Repeats each day at a set time"
 														/>
-														<span class="cal-pop__spreadtext">
-															<span class="cal-pop__spreadname">Daily event</span>
-															<span class="cal-pop__spreadmeta">
-																Repeats each day at a set time
-															</span>
-														</span>
-													</label>
+													</ChoiceRows>
 												</fieldset>
 											)
 											: null}

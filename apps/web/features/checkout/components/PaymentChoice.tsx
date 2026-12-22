@@ -224,7 +224,6 @@ function RouteRow(props: {
 			tabIndex={props.tabStop ? 0 : -1}
 			onClick={props.onChoose}
 		>
-			<span class="cko-route__dot" aria-hidden="true" />
 			<span class="cko-route__glyph" aria-hidden="true">
 				<Icon name={ROUTE_ICON[route]} />
 			</span>

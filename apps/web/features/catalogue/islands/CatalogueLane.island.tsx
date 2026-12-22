@@ -33,6 +33,7 @@ import { ListingLaneRow } from "../components/ListingLaneRow.tsx";
 import { listingHref } from "../core/catalogue-model.ts";
 import { listingLinkMenu, listingMenu, listingsMenu } from "../core/listing-menu.ts";
 import { useListingActions } from "../hooks/useListingActions.tsx";
+import { onCreated } from "@web/features/shell/core/create-bridge.ts";
 import { CatalogueService } from "../core/CatalogueService.ts";
 import { reloadListings } from "../core/console-actions.ts";
 import {
@@ -228,6 +229,13 @@ export default function CatalogueLane(props: CatalogueLaneProps): JSX.Element {
 		chosen.value;
 		refresh(filter.peek());
 	});
+
+	// A listing created over this page joins whichever of the lane's lists it belongs to.
+	useSignalEffect(() =>
+		onCreated((record) => {
+			if (record.entity === "listing") refresh(filter.peek(), true);
+		})
+	);
 
 	useSignalEffect(() => {
 		writeLaneMemory({ filter: filter.value, teams: chosen.value, open: open.value });

@@ -1,0 +1,164 @@
+/*
+ * ChoiceRow — one option of a choice whose options need a sentence each (who can open a file, which
+ * contract applies): the ChoiceCard treatment laid out as rows. The tray is recessed, an unselected row
+ * is muted ink on it, and the selected row rises out of it; see choice-card.css for the channels that
+ * carry the state without hue. The radio is native and invisible over its label.
+ */
+
+/* #region Group */
+.ui-choice-rows {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-1);
+	min-inline-size: 0;
+	padding: var(--space-1);
+	border-radius: calc(var(--radius-lg) + var(--space-1));
+	background: var(--track-recessed);
+}
+
+.ui-choice-rows--pair {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* #endregion */
+
+/* #region Row */
+.ui-choice-row {
+	--choice-row-lift: 0 0 0 0 transparent;
+
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	box-shadow: var(--choice-row-lift);
+	color: var(--text-secondary);
+	transform: scale(1);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard),
+		box-shadow var(--dur-medium) var(--spring-standard),
+		transform var(--dur-medium) var(--spring-standard);
+}
+
+.ui-choice-row__press {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--space-3);
+	min-inline-size: 0;
+	padding: var(--space-3);
+	line-height: var(--leading-snug);
+	cursor: pointer;
+	user-select: none;
+}
+
+/* Invisible but in place, so it is the real target for touch exploration as well as for the keyboard. */
+.ui-choice-row__input {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: inherit;
+}
+
+.ui-choice-row__icon {
+	display: inline-flex;
+	flex: none;
+	font-size: var(--icon-md);
+	line-height: 0;
+}
+
+.ui-choice-row__text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-px);
+	min-inline-size: 0;
+}
+
+.ui-choice-row__label {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+}
+
+.ui-choice-row__description {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+}
+
+.ui-choice-row__aside {
+	display: inline-flex;
+	flex: none;
+	padding-inline-end: var(--space-3);
+}
+
+.ui-choice-row:hover:not(:has(.ui-choice-row__input:disabled)) {
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--track-recessed));
+}
+
+/* The press is the label's: a control in the aside presses on its own and the row stays still. */
+.ui-choice-row:has(.ui-choice-row__press:active):not(:has(.ui-choice-row__input:disabled)) {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.ui-choice-row:has(.ui-choice-row__input:checked),
+.ui-choice-row:has(.ui-choice-row__input:checked):hover:not(:has(.ui-choice-row__input:disabled)) {
+	--choice-row-lift: var(--choice-lift);
+	--text-secondary: var(--choice-ink-secondary);
+
+	background: var(--choice-raised);
+	color: var(--on-surface);
+}
+
+.ui-choice-row:has(.ui-choice-row__input:checked) .ui-choice-row__icon {
+	color: var(--primary-ink);
+}
+
+.ui-choice-row:has(.ui-choice-row__input:checked) .ui-choice-row__label {
+	font-weight: var(--fw-semibold);
+}
+
+.ui-choice-row:has(.ui-choice-row__input:focus-visible) {
+	box-shadow: var(--fld-focus-glow), var(--choice-row-lift);
+}
+/* #endregion */
+
+/* #region Disabled */
+.ui-choice-row__press:has(.ui-choice-row__input:disabled) {
+	cursor: not-allowed;
+}
+
+.ui-choice-row:has(.ui-choice-row__input:disabled:not(:checked)) :is(.ui-choice-row__icon, .ui-choice-row__label, .ui-choice-row__description) {
+	color: color-mix(in srgb, var(--text-secondary) var(--fld-disabled-mix), var(--track-recessed));
+}
+/* #endregion */
+
+/* #region Forced colours */
+@media (forced-colors: active) {
+	.ui-choice-rows {
+		border: var(--fld-bw) solid CanvasText;
+	}
+
+	.ui-choice-row:has(.ui-choice-row__input:checked) {
+		outline: var(--space-px) solid Highlight;
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+	.ui-choice-row,
+	.ui-choice-row:has(.ui-choice-row__press:active):not(:has(.ui-choice-row__input:disabled)) {
+		transition: none;
+		transform: none;
+	}
+}
+:root[data-motion="reduced"] .ui-choice-row,
+:root[data-motion="reduced"] .ui-choice-row:has(.ui-choice-row__press:active):not(:has(.ui-choice-row__input:disabled)) {
+	transition: none;
+	transform: none;
+}
+/* #endregion */

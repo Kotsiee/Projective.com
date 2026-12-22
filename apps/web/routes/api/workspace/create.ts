@@ -16,17 +16,17 @@ import { WorkspaceBackendService } from "@server/services/workspace/WorkspaceBac
 /**
  * `POST /api/workspace/create` — thin route: refuse a guest, Zod-validate the Draft-First payload (kind +
  * name + handle), then delegate to the fat {@link WorkspaceBackendService.create}, which creates the
- * entity with the caller as its owner. A `201` with `{ id, kind, handle }` — the caller navigates into
- * the new console, which is addressed by its handle and resolves its own detail.
+ * entity with the caller as its owner. A `201` with `{ id, kind, handle }`: the handle is the new
+ * console's address, which the create modal's toast links to.
  *
  * The handle is re-validated server-side even though the form probes `/api/workspace/handle` first — the
  * probe is an affordance, not a lock, and two people can pass it for the same handle in the same second.
  * The plan's creation cap is the database's decision, refused with a human reason.
  *
- * A created business re-issues the session ({@link respondWithReissuedSession}): the token carries the
- * account facts the shell gates Businesses and Create Business on (`belongsToBusiness`,
- * `businessHeadroom`), and the owner's new seat and spent allowance must reach the chrome now rather
- * than at the next hourly refresh.
+ * A created team or business re-issues the session ({@link respondWithReissuedSession}): the token
+ * carries the account facts the shell draws on (`belongsToTeam`, `belongsToBusiness`,
+ * `businessHeadroom`), and the owner's new seat and spent allowance must reach the next page's chrome
+ * rather than wait for the hourly refresh.
  */
 export const handler = define.handlers({
 	async POST(ctx) {
@@ -41,7 +41,7 @@ export const handler = define.handlers({
 			if (unpayable) return unpayable;
 		}
 		const result = await WorkspaceBackendService.create(parsed.data, actor);
-		if (!result.ok || parsed.data.kind !== "business") return toWorkspaceResponse(result);
+		if (!result.ok) return toWorkspaceResponse(result);
 		return respondWithReissuedSession(ctx.req, toWorkspaceBody(result), result.status);
 	},
 });

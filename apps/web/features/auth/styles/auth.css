@@ -542,10 +542,14 @@ body:has(.auth) {
 /* #endregion */
 
 /* #region Choice cards (account type / intent) */
+/* The ChoiceCard treatment (packages/ui choice-card.css) at illustration size: a tray, one raised card. */
 .auth-choices {
 	display: grid;
-	gap: var(--space-3);
+	gap: var(--space-1);
 	margin-bottom: var(--space-2);
+	padding: var(--space-1);
+	border-radius: calc(var(--radius-xl) + var(--space-1));
+	background: var(--track-recessed);
 }
 
 .auth-choices--2 {
@@ -567,7 +571,8 @@ body:has(.auth) {
 	gap: var(--space-1);
 	padding: var(--space-4) var(--space-4) var(--space-5);
 	border-radius: var(--radius-xl);
-	background: var(--surface-1);
+	background: transparent;
+	color: var(--text-secondary);
 	cursor: pointer;
 	transition:
 		background-color var(--dur-medium) var(--ease-standard),
@@ -577,26 +582,35 @@ body:has(.auth) {
 
 /* Hover is a tonal step, never movement (§3.12); press feedback is the scale below. */
 .auth-choice:hover {
-	background: var(--surface-2);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--track-recessed));
 }
 
 .auth-choice:active {
 	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
 }
 
-/* Neutral (un-chosen) — nothing is highlighted until the user makes a conscious pick. */
-.auth-choice.is-neutral {
-	background: var(--surface-1);
-	box-shadow: none;
-}
+.auth-choice.is-active,
+.auth-choice.is-active:hover {
+	--text-secondary: var(--choice-ink-secondary);
 
-.auth-choice.is-active {
-	background: color-mix(in srgb, var(--primary) var(--tint-soft), var(--surface));
-	box-shadow: 0 0 0 var(--space-px) var(--primary), var(--elevation-medium);
+	background: var(--choice-raised);
+	box-shadow: var(--choice-lift);
+	color: var(--on-surface);
 }
 
 .auth-choice:has(.auth-choice__native:focus-visible) {
-	box-shadow: none;
+	box-shadow: var(--fld-focus-glow);
+}
+
+.auth-choice.is-active:has(.auth-choice__native:focus-visible) {
+	box-shadow: var(--fld-focus-glow), var(--choice-lift);
+}
+
+@media (forced-colors: active) {
+	.auth-choice.is-active {
+		outline: var(--space-px) solid Highlight;
+	}
 }
 
 .auth-choice__native {

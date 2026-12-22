@@ -90,29 +90,19 @@
 	background-color: var(--lp-bg);
 }
 
+.lp-features__nav-bar {
+	--ui-tabscroll-ink: var(--lp-text-2);
+	--ui-tabscroll-ink-hover: var(--lp-text);
+	max-inline-size: var(--lp-maxw);
+	margin-inline: auto;
+}
+
 .lp-features__nav-list {
 	display: flex;
 	gap: var(--lp-stack-xl);
-	max-inline-size: var(--lp-maxw);
-	margin-inline: auto;
+	margin: 0;
 	padding: 0;
-	overflow-x: auto;
 	list-style: none;
-	scrollbar-width: none;
-	overscroll-behavior-x: contain;
-}
-
-/* Below --bp-md the row scrolls edge to edge, its first link still on the gutter. */
-@media (max-width: 767px) {
-	.lp-features__nav-list {
-		margin-inline: calc(-1 * var(--lp-gutter));
-		padding-inline: var(--lp-gutter);
-		scroll-padding-inline: var(--lp-gutter);
-	}
-}
-
-.lp-features__nav-list::-webkit-scrollbar {
-	display: none;
 }
 
 .lp-features__nav-item {

@@ -72,3 +72,22 @@ test("ToastBody — a missing line renders no element", () => {
 		setScreenShareActive(false);
 	}
 });
+
+test("ToastBody — an action is a link under the text, masked like the rest", () => {
+	const action = { label: "Open US$1,200.00 invoice", href: "/wallet/invoices" };
+	const drawn = (active: boolean): string => {
+		setScreenShareActive(active);
+		try {
+			return renderToString(<ToastBody summary="Saved" action={action} />);
+		} finally {
+			setScreenShareActive(false);
+		}
+	};
+	assert(
+		drawn(false).endsWith(
+			'<a class="ui-toast__action" href="/wallet/invoices">Open US$1,200.00 invoice</a></span>',
+		),
+	);
+	assertFalse(drawn(true).includes("1,200.00"));
+	assert(drawn(true).includes('href="/wallet/invoices"'));
+});

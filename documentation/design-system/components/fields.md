@@ -50,6 +50,24 @@ Also here, with no contract beyond their types: `SplitButton` · `InputMask` · 
   (`.ui-button--text[aria-pressed="true"]`);
 - the workspace footer rig's Org chart toggle and the team Payouts module's per-member hold toggles
   use it, so no feature paints a pressed Button itself, Teams L2 review.
+- A label or icon that changes blurs across to the new one through `ButtonContentTransition` (below).
+  `loading` swaps the icon for the spinner; with no icon and an unchanged label the spinner stands over
+  the label in the label's own box, so the button keeps its width and its accessible name.
+  `reserveLabels` holds the width of the longest label for a pair close in length ("Copy" · "Copied").
+
+### `ButtonContentTransition`
+
+The one swap for a button's changing label or icon (idle → saving → saved, copy → copied, play →
+pause). `Button` and `ToggleButton` contain it; a hand-written `<button>` wraps its changing part in it,
+with `glyph` for a lone icon and `reserve` for a fixed width. Never write a second blur for a button.
+
+- The filter, fade and scale sit on inner layers, never on the button, so its fill, border and shadow
+  stay sharp. At rest there is no box, filter, animation or `will-change`.
+- It detects the swap itself (`fields/core/content-swap.ts`): a change of wording or glyph plays it, and
+  a figure inside the same wording ("Resend in 42s") updates in place. The first render never plays.
+- A swap that interrupts another drops the content already leaving, so there are never more than two
+  layers. The leaving layer is `aria-hidden`; the wrapper adds no live region.
+- Both reduced-motion channels make the swap instant. Timing: `--dur-swap` (§B.5).
 
 ### `SpeedDial`
 
@@ -208,8 +226,8 @@ reset exempts — Decision #776.
 ### `SelectButton`
 
 - An option's `description` switches the group to the **described layout** — two-line segments,
-  label then a `--text-xs` `--text-secondary` line, on a wrapping grid at `--radius-lg` /
-  `--radius-md` rather than a one-line pill, its column count the HOST's `--sb-described-columns`
+  label then a `--text-xs` `--text-secondary` line, on a wrapping grid that takes the `ChoiceCard` tray
+  and raised selection (Decision #790) rather than a one-line pill, its column count the HOST's `--sb-described-columns`
   (unset, ≥ 9.5rem segments auto-fit);
 - **`hrefFor(value)`** (single mode) renders the segments as links, so the choice works without
   JavaScript — server-rendered a plain `role="group"` of links with `aria-current` on the selected
@@ -235,15 +253,31 @@ reset exempts — Decision #776.
 
 ### `ChoiceCard` (`ChoiceCardGrid`, `ChoiceCardBody`)
 
-- Decision #788: a choice prominent enough to be a card. A large centred glyph, the name at
-  `--fw-semibold`, one short line, and a `SelectionCheck` in the corner. Selected is a `--primary`
-  edge, a `--primary` tint mixed into the solid `--surface` and the filled check, so the state never
-  rests on colour alone;
+- Decisions #788, #790: a choice prominent enough to be a card. A large glyph, the name and one short
+  line, on a recessed tray (`--track-recessed`, `--space-1` gaps) shared by the group. No outline, no
+  radio circle, no check. Unselected is transparent with `--text-secondary` ink. Selected is raised:
+  `--choice-raised` under `--choice-lift`, `--on-surface` ink, `--primary-ink` glyph, the name at
+  `--fw-semibold`. Lift, ink strength and weight carry the state, so it never rests on hue; high
+  contrast adds an inner contour and forced colours an outline;
+- press is `scale(var(--btn-press-scale))` in `--dur-press`, released on `--spring-standard`. Focus is
+  `--fld-focus-glow` joined to the lift. A status paints the tray's reserved border;
 - `ChoiceCardGrid` takes the `count` and splits it into even columns by container width, down to one
-  column on a phone. Geometry comes from `--card-pad*` and `--card-radius`;
+  column on a phone, where each card becomes a row with the glyph leading. Geometry comes from `--card-pad*` and `--card-radius`;
 - the control around the body owns the role and the state. Use `SelectButton layout="cards"` for a
   choice; wrap the body in plain buttons only where a press moves on to the next screen, as the
   profile's stepped New project does.
+
+### `ChoiceRow` (`ChoiceRows`)
+
+- Decision #790: the `ChoiceCard` treatment for options that need a sentence. A native radio laid
+  invisibly over its whole row, named by the label and described by the sentence; the browser owns the
+  arrow keys. `checked` is written on every render, so a refused write that is reverted shows;
+- `aside` holds a control of the row's own beside the label, never inside it; `pair` sets two short
+  options side by side. `ChoiceRows` is a `radiogroup` when given `aria-label`, and plain inside a
+  `<fieldset>`;
+- used by the project Contract section, the file sharing dialog, the file inspector's access tiers, the
+  Drive import modes and the calendar's "Create as". The illustrated `/join` cards and the checkout's
+  payment routes keep their own markup on the same three tokens.
 
 ### `SwatchPicker`
 

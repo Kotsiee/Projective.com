@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { Icon } from "@projective/ui/icons";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import { ViewIcon } from "./view-glyphs.tsx";
 import { applyToProject, projectApplied } from "../core/view-state.ts";
 import type { ExploreItem } from "@projective/types/explore";
@@ -37,10 +38,16 @@ export function ProjectActions(
 				aria-haspopup={authed ? "dialog" : undefined}
 				onClick={() => applyToProject(item, authed, ctx)}
 			>
-				{applied
-					? <Icon name="check" size="sm" class="pf-btn__icon" />
-					: <ViewIcon name="apply" size="sm" class="pf-btn__icon" />}
-				<span class="pf-btn__label">{applied ? "Applied" : "Apply to project"}</span>
+				<ButtonContentTransition glyph>
+					{applied
+						? <Icon name="check" size="sm" class="pf-btn__icon" />
+						: <ViewIcon name="apply" size="sm" class="pf-btn__icon" />}
+				</ButtonContentTransition>
+				<span class="pf-btn__label">
+					<ButtonContentTransition>
+						{applied ? "Applied" : "Apply to project"}
+					</ButtonContentTransition>
+				</span>
 			</button>
 		</div>
 	);

@@ -49,6 +49,7 @@ export function CopyButton(
 					size="sm"
 					icon={<Icon name={state.value === "copied" ? "check" : props.icon} size="sm" />}
 					label={state.value === "copied" ? "Copied" : props.label}
+					reserveLabels={[props.label, "Copied"]}
 					onClick={() => void copy()}
 				/>
 				<span class="ui-visually-hidden" role="status">{state.value === "idle" ? "" : said}</span>

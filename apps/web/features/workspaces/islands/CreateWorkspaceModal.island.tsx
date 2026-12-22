@@ -41,9 +41,9 @@ import { useHandleCheck } from "../hooks/useHandleCheck.ts";
 /**
  * CreateWorkspaceModal — the Draft-First creation dialog for a team or a business.
  *
- * **Name plus `@handle` is the whole form.** The entity is created at once as a draft and the reader
- * lands INSIDE it, where a checklist invites the rest (logo, bio, members, payouts, verification) —
- * reachable, never blocking. A wizard in front of a first team is how people decide not to have one.
+ * **Name plus `@handle` is the whole form.** The entity is created at once as a draft, and its own
+ * console holds a checklist for the rest (logo, bio, members, payouts, verification) — reachable,
+ * never blocking. A wizard in front of a first team is how people decide not to have one.
  *
  * **The handle check is live and server-authoritative** (`hooks/useHandleCheck.ts`): the claim rule
  * the database applies (length, charset, reserved words) is settled locally from the SSOT, and only
@@ -78,8 +78,8 @@ export interface CreateWorkspaceModalProps {
 	/** Whether it is open. A `Signal`, because `Dialog` writes its own dismissal into it. */
 	open: Signal<boolean>;
 	onClose: () => void;
-	/** The new draft's kind and handle: its address. */
-	onCreated: (created: { kind: WorkspaceKind; handle: string }) => void;
+	/** The new draft: its kind and handle are its address. */
+	onCreated: (created: { kind: WorkspaceKind; handle: string; name: string }) => void;
 }
 
 export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps): JSX.Element {
@@ -222,9 +222,8 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps): 
 		}
 
 		reset();
-		// The host lands the reader INSIDE the new draft, at its handle. Deliberately no context switch:
-		// creating a team is not the same act as beginning to work as it.
-		props.onCreated({ kind: res.data.kind, handle: res.data.handle });
+		// Deliberately no context switch: creating a team is not the same act as beginning to work as it.
+		props.onCreated({ kind: res.data.kind, handle: res.data.handle, name: parsed.data.name });
 	}
 	// #endregion
 

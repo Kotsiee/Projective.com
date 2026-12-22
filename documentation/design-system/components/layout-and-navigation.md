@@ -185,6 +185,24 @@ as `--shell-panel-w`, `data-open` docking, own scroll body — §D.2.
 
 Overlay body-portalled at its `modal` stack slot.
 
+### `TabScroller`
+
+- The one overflow behaviour of every tab row, Decision #791. It wraps a row the caller keeps (its
+  `role`, its keys, its underline) and adds two chevrons beside it, outside the `tablist`. Used by
+  `DockTabs`, `TabMenu`, `TabView`, the ticket and event modals, the wallet strip, the add-payment
+  picker, the landing demo stage and the `/features` chapter navigation. A new row of tabs uses it too;
+  `TabStrip` does not, since it collapses to a dropdown and never overflows;
+- **both chevrons show whenever the tabs do not fit**, and neither shows when they do. The side that has
+  reached its end is dimmed and `aria-disabled`, not removed, so the row never shifts under the pointer.
+  A press moves 75% of the visible width. They are 2rem wide, 44px on a coarse pointer, and out of the
+  tab order: the tabs themselves are the keyboard's way through;
+- **the row never scrolls vertically** (`overflow-y: hidden`, `touch-action: pan-x pan-y`). `seam`
+  absorbs the pixel an underline hangs over its hairline, which was what made a row scrollable;
+- a vertical wheel moves the row sideways only while it overflows and has somewhere to go, then the
+  page scrolls again; a sideways trackpad gesture is left to the browser;
+- `activeKey` brings a clipped active tab into view. Overflow is measured again on resize, on a font
+  load that changes a tab's width, and when the tabs change.
+
 ### `DockTabs`
 
 - Decision #680 — the docking page-tab bar the `/[handle]` profile and `/home` share: link tabs with
@@ -212,6 +230,7 @@ Overlay body-portalled at its `modal` stack slot.
   `--warning` dot on the corner of its glyph, or after its label when it has none, plus the given words
   for a screen reader ("Basics, not finished"). It is placed absolutely, so it appears and goes with no
   shift;
+- a strip that does not fit scrolls between chevrons (`TabScroller`); the wide `rail` has none;
 - `DockTabsPlaceholder` draws the same bar in a loading skeleton — same geometry, `aria-hidden`, no
   links, nothing active — and carries the stylesheet with the island that draws it.
 
@@ -463,7 +482,8 @@ its `global` binding yields to a card surface that took the event — Decision #
 
 ### `TabView`
 
-+TabPanel.
++TabPanel. A bar that does not fit scrolls between chevrons (`TabScroller`), as `TabMenu`'s does; the
+`scrollable` prop is gone.
 
 ### `Paginator`
 

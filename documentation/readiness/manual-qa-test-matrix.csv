@@ -330,7 +330,7 @@ Ref: ID-12","","","",""
 "PROJ-01","Projects & Ticketing","Quick-Init project -> draft","Built","Client (e.g. noor)","/projects > New project modal (also /projects/create), /api/projects/create","1. Open New project
 2. Enter a title; pick Task, One-Off or Pipeline
 3. Create","* Draft created with an opaque prj- slug (no uuid in any URL)
-* Lands on /projects/prj-.../details for continuous config
+* The page stays where it is and lists the draft; the toast's Open project leads to /projects/prj-... for continuous config
 Ref: PJ-01","","","",""
 "PROJ-02","Projects & Ticketing","Structure: Task vs One-Off vs Pipeline","Built","Client","Quick-Init; /details","1. Create one of each
 2. Try a second ticket on the Task and the One-Off","* Task: one ticket, one stage
@@ -563,7 +563,7 @@ Ref: MK-62","","","",""
 * A direct unassign over held escrow is refused
 Ref: PJ-21 (#605)","","","",""
 "TEAM-01","Teams & Micro-Agencies","Create a team (draft-first)","Built","Payout-ready freelancer (e.g. marisdelacroix)","/teams/create, /api/workspace/{create,handle}","1. Enter a name (2-80 chars) and an @handle
-2. Create","* Created instantly as Draft / Unverified; lands on its console
+2. Create","* Created instantly as Draft / Unverified; the page stays, the roster lists it, the toast's Open team leads to its console
 * A non-payout-ready owner is refused with a Verify route (#196)
 Ref: MW-31","","","",""
 "TEAM-02","Teams & Micro-Agencies","Team handle rules","Built","Freelancer","/teams/create","1. Try 'ab', 'Bad_Handle', '-x-', a reserved route word, a taken handle","* Only 3-40 lowercase letters, numbers and inner hyphens; reserved and taken handles refused live
@@ -636,7 +636,7 @@ Ref: MW-40","","","",""
 Ref: PRODUCT_MANAGEMENT workspace lifecycle (#250 (c))","","","",""
 "TEAM-21","Teams & Micro-Agencies","Team verification, analytics & Standing modules","Not Built / Planned","Team admin","/teams/:h/{verification,analytics,standing}","1. Open each module","* Placeholder 'Not built yet' (PRD-A3)
 Ref: MW-41","","","",""
-"BIZ-01","Businesses & Enterprise","Create a business","Built","Adult persona","/businesses/create, /api/workspace/create","1. Enter a name and @handle; create","* Draft business created; owner lands on its console
+"BIZ-01","Businesses & Enterprise","Create a business","Built","Adult persona","/businesses/create, /api/workspace/create","1. Enter a name and @handle; create","* Draft business created; the page stays, the roster lists it, the toast's Open business leads to its console
 Ref: MW-42","","","",""
 "BIZ-02","Businesses & Enterprise","Business setup band & publish","Built","Business owner","/businesses/:h","1. Walk the setup steps; publish","* Each step offered only to members who may act on it
 * A Business Free entity never stalls at a step it cannot finish
@@ -853,7 +853,7 @@ Ref: PRODUCT_SPEC 24-Hour Rule","","","",""
 Ref: MK-40 (#498)","","","",""
 "SESS-38","Sessions & Calendar","A group cohort completes after its last sitting","Not Built / Planned","System","Cohort status","1. Hold the last sitting; read the cohort's status","* No writer moves active -> completed; the seats still settle
 Ref: MK-58","","","",""
-"MKT-01","Digital Marketplace & Checkout","Create a listing (Quick-Init)","Built","Payout-ready seller (e.g. marisdelacroix)","/catalogue?create=..., /api/catalogue/create","1. Pick a type (a service model or a product); name it; create","* Draft created; lands in the item workspace
+"MKT-01","Digital Marketplace & Checkout","Create a listing (Quick-Init)","Built","Payout-ready seller (e.g. marisdelacroix)","/catalogue?create=..., /api/catalogue/create","1. Pick a type (a service model or a product); name it; create","* Draft created; the page stays and lists it, the toast's Open service or Open product leads to the item workspace
 Ref: MK-35","","","",""
 "MKT-02","Digital Marketplace & Checkout","Item workspace sections","Built","Seller","/catalogue/:slug","1. Walk Basics, Offer, Pricing, Availability, Media, Buyer questions, SEO","* Each section saves; the publish checklist updates live
 * An extra revision round costs at most half the price

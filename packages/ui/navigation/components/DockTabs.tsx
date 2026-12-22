@@ -3,6 +3,7 @@ import { type ReadonlySignal, useSignal, useSignalEffect } from "@preact/signals
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/dock-tabs.css";
 import { cx } from "../../core/cx.ts";
+import { TAB_TRACK_CLASS, TabScroller } from "./TabScroller.tsx";
 
 // #region Types
 /** One tab of a {@link DockTabs} bar: a real address, so deep links and refresh land on it. */
@@ -74,6 +75,8 @@ const RESETTLE_MS = 320;
  * nor scroll events are guaranteed in a backgrounded preview, and the listener re-measures on the next
  * real scroll regardless. The flag toggles `data-stuck`; the stylesheet does the rest.
  *
+ * Tabs that do not fit scroll inside the pill between two chevrons ({@link TabScroller}).
+ *
  * A {@link DockTabsProps.rail} renders no sentinel: it is a grid item beside the content, where a
  * sentinel would take a grid cell of its own. It measures itself instead — stuck exactly when the
  * page has scrolled and the bar sits ON its pinned line (below it, it is still in flow; above it, its
@@ -84,6 +87,7 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 	const ownBar = useRef<HTMLElement>(null);
 	const sentinel = props.sentinelRef ?? ownSentinel;
 	const bar = props.barRef ?? ownBar;
+	const list = useRef<HTMLUListElement>(null);
 	const stuck = useSignal(false);
 	const withEnd = props.end !== undefined && props.end !== null && props.end !== false;
 	const rail = props.rail === true;
@@ -134,43 +138,45 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 				aria-label={props["aria-label"]}
 			>
 				<div class="ui-docktabs__pill">
-					<ul class="ui-docktabs__list" role="list">
-						{props.items.map((item) => {
-							const active = props.activeKey === item.key;
-							return (
-								<li class="ui-docktabs__item" key={item.key}>
-									<a
-										class="ui-docktab"
-										href={item.href}
-										data-active={active ? "true" : undefined}
-										aria-current={active ? (rail ? "location" : "page") : undefined}
-										onClick={props.onNavigate ? (e) => props.onNavigate!(e, item.key) : undefined}
-									>
-										{item.icon
-											? (
-												<span
-													class="ui-docktab__icon"
-													data-pending={item.pending ? "true" : undefined}
-													aria-hidden="true"
-												>
-													{item.icon}
-												</span>
-											)
-											: null}
-										{item.label}
-										{item.pending
-											? (
-												<>
-													{item.icon ? null : <span class="ui-docktab__dot" aria-hidden="true" />}
-													<span class="ui-visually-hidden">, {item.pending}</span>
-												</>
-											)
-											: null}
-									</a>
-								</li>
-							);
-						})}
-					</ul>
+					<TabScroller trackRef={list} activeKey={props.activeKey} seam>
+						<ul ref={list} class={cx("ui-docktabs__list", TAB_TRACK_CLASS)} role="list">
+							{props.items.map((item) => {
+								const active = props.activeKey === item.key;
+								return (
+									<li class="ui-docktabs__item" key={item.key}>
+										<a
+											class="ui-docktab"
+											href={item.href}
+											data-active={active ? "true" : undefined}
+											aria-current={active ? (rail ? "location" : "page") : undefined}
+											onClick={props.onNavigate ? (e) => props.onNavigate!(e, item.key) : undefined}
+										>
+											{item.icon
+												? (
+													<span
+														class="ui-docktab__icon"
+														data-pending={item.pending ? "true" : undefined}
+														aria-hidden="true"
+													>
+														{item.icon}
+													</span>
+												)
+												: null}
+											{item.label}
+											{item.pending
+												? (
+													<>
+														{item.icon ? null : <span class="ui-docktab__dot" aria-hidden="true" />}
+														<span class="ui-visually-hidden">, {item.pending}</span>
+													</>
+												)
+												: null}
+										</a>
+									</li>
+								);
+							})}
+						</ul>
+					</TabScroller>
 				</div>
 				{withEnd ? <div class="ui-docktabs__end">{props.end}</div> : null}
 			</nav>

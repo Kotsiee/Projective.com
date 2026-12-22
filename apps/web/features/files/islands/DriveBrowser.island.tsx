@@ -15,7 +15,7 @@ import "../styles/share-drive.css";
 import { Backdrop, useAppModal } from "@projective/ui/overlay";
 import { useId } from "@projective/ui/hooks";
 import { styleVars } from "@ui/core/style.ts";
-import { Button } from "@projective/ui/fields";
+import { Button, ChoiceRow, ChoiceRows } from "@projective/ui/fields";
 import { Message, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import {
@@ -780,56 +780,49 @@ export default function DriveBrowser(props: DriveBrowserProps): JSX.Element | nu
 								<fieldset class="drv-modes">
 									<legend class="drv-modes__legend">How to add it</legend>
 
-									<label class="drv-mode" data-chosen={mode.value === "attach" ? "true" : "false"}>
-										<input
-											type="radio"
-											class="drv-mode__input"
+									<ChoiceRows>
+										<ChoiceRow
 											name={`${rootId}-mode`}
 											value="attach"
 											checked={mode.value === "attach"}
 											disabled={adding.value}
-											aria-describedby={`${rootId}-mode-attach`}
-											onChange={() => {
+											onSelect={() => {
 												mode.value = "attach";
 												outcome.value = null;
 											}}
+											label="Attach Directly"
+											description={
+												<>
+													The file stays where it is and your files link to it.{" "}
+													<span class="drv-mode__cost">Uses none of your storage allowance</span>
+													{" "}
+													— it keeps counting against{" "}
+													{active.providerLabel}. It stays read-only here, and changes made there
+													show up here.
+												</>
+											}
 										/>
-										<span class="drv-mode__label">Attach Directly</span>
-										<p class="drv-mode__note" id={`${rootId}-mode-attach`}>
-											The file stays where it is and your files link to it.{" "}
-											<span class="drv-mode__cost">Uses none of your storage allowance</span>{" "}
-											— it keeps counting against{" "}
-											{active.providerLabel}. It stays read-only here, and changes made there show
-											up here.
-										</p>
-									</label>
-
-									<label
-										class={IMPORT_COPY_AVAILABLE ? "drv-mode" : "drv-mode drv-mode--blocked"}
-										data-chosen={mode.value === "import" ? "true" : "false"}
-									>
-										<input
-											type="radio"
-											class="drv-mode__input"
+										<ChoiceRow
 											name={`${rootId}-mode`}
 											value="import"
 											checked={mode.value === "import"}
 											disabled={adding.value}
-											aria-describedby={`${rootId}-mode-import`}
-											onChange={() => {
+											onSelect={() => {
 												mode.value = "import";
 												outcome.value = null;
 											}}
+											label="Import to Library"
+											description={
+												<>
+													A copy is taken into your own library and stops depending on{" "}
+													{active.providerLabel}.{" "}
+													<span class="drv-mode__cost">Uses your storage allowance</span>, and the
+													two copies stop matching the first time either is edited.
+													{IMPORT_COPY_AVAILABLE ? "" : " Not available yet."}
+												</>
+											}
 										/>
-										<span class="drv-mode__label">Import to Library</span>
-										<p class="drv-mode__note" id={`${rootId}-mode-import`}>
-											A copy is taken into your own library and stops depending on{" "}
-											{active.providerLabel}.{" "}
-											<span class="drv-mode__cost">Uses your storage allowance</span>, and the two
-											copies stop matching the first time either is edited.
-											{IMPORT_COPY_AVAILABLE ? "" : " Not available yet."}
-										</p>
-									</label>
+									</ChoiceRows>
 								</fieldset>
 							)
 							: null}

@@ -2,6 +2,7 @@ import { cloneElement, type JSX, type RefObject } from "preact";
 import type { ReadonlySignal, Signal } from "@preact/signals";
 import { Tooltip } from "@projective/ui/feedback";
 import { ActionMenu } from "@projective/ui/navigation";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import { shortcutOn } from "@features/shortcuts/core/shortcut-registry.ts";
 import { PlusIcon, TrashIcon } from "../glyphs.tsx";
 import {
@@ -164,7 +165,9 @@ export function ComposerTrailingAction(
 						aria-label={phase === "paused" ? "Resume recording" : "Pause recording"}
 						onClick={() => (phase === "paused" ? rec.resume() : rec.pause())}
 					>
-						{phase === "paused" ? ResumeIcon : PauseIcon}
+						<ButtonContentTransition glyph>
+							{phase === "paused" ? ResumeIcon : PauseIcon}
+						</ButtonContentTransition>
 					</button>
 				</Tooltip>
 				<Tooltip content="Stop recording" placement="top">
@@ -218,7 +221,9 @@ export function ComposerTrailingAction(
 					onPointerCancel={gestures.onMicPointerCancel}
 					onPointerLeave={gestures.onMicPointerUp}
 				>
-					{micBlocked ? MicOffIcon : MicIcon}
+					<ButtonContentTransition glyph>
+						{micBlocked ? MicOffIcon : MicIcon}
+					</ButtonContentTransition>
 				</button>
 			</Tooltip>
 		);

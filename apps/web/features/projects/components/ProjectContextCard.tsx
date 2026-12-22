@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useId, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Icon } from "@projective/ui/icons";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import {
 	type EngagementArchetype,
 	engagementArchetype,
@@ -145,7 +146,9 @@ export function ProjectContextCard({ detail }: ProjectContextCardProps): JSX.Ele
 							aria-controls={textId}
 							onClick={() => (expanded.value = !expanded.value)}
 						>
-							{expanded.value ? "Show less" : "Show details"}
+							<ButtonContentTransition>
+								{expanded.value ? "Show less" : "Show details"}
+							</ButtonContentTransition>
 						</button>
 					)}
 				</div>

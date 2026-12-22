@@ -1,0 +1,98 @@
+/*
+ * ButtonContentTransition — the blur swap of a button's label or icon.
+ *
+ * Every filter sits on a layer INSIDE the button, so the fill, border and shadow stay sharp, and it is
+ * declared only under `[data-swapping]`: a settled button has no filter, no animation and, because its
+ * layer is `display: contents`, no extra box (so a label's ellipsis and a slot's flex layout still work).
+ */
+.ui-swap__layer {
+	display: contents;
+}
+.ui-swap[data-swapping] {
+	position: relative;
+}
+.ui-swap[data-swapping] > .ui-swap__layer {
+	display: inline-block;
+	white-space: nowrap;
+}
+/* A lone icon: no line box at rest or in flight, so it holds the same pixel throughout. */
+.ui-swap--glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+.ui-swap--glyph[data-swapping] > .ui-swap__layer {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+.ui-swap[data-swapping] > .ui-swap__layer[data-phase="in"] {
+	animation: ui-swap-in var(--dur-swap) var(--spring-snappy) both;
+}
+/* Out of flow, centred on the slot: the button takes its new width at once, never both widths. */
+.ui-swap[data-swapping] > .ui-swap__layer[data-phase="out"] {
+	position: absolute;
+	inset-block: 0;
+	left: 50%;
+	translate: -50% 0;
+	pointer-events: none;
+	animation: ui-swap-out var(--dur-fast) var(--ease-standard) both;
+}
+
+/* #region Reserved width — one grid cell, as wide as the longest label the slot can show */
+.ui-swap--reserved {
+	display: inline-grid;
+	place-items: center;
+}
+.ui-swap--reserved > .ui-swap__layer {
+	display: inline-block;
+	grid-area: 1 / 1;
+	white-space: nowrap;
+}
+.ui-swap__reserve {
+	grid-area: 1 / 1;
+	block-size: 0;
+	overflow: hidden;
+	visibility: hidden;
+	white-space: nowrap;
+}
+.ui-swap__reserve::before {
+	content: attr(data-text);
+}
+/* #endregion */
+
+@keyframes ui-swap-in {
+	from {
+		opacity: 0;
+		filter: blur(var(--swap-blur));
+		scale: var(--swap-scale);
+	}
+	to {
+		opacity: 1;
+		filter: blur(0);
+		scale: 1;
+	}
+}
+@keyframes ui-swap-out {
+	from {
+		opacity: 1;
+		filter: blur(0);
+		scale: 1;
+	}
+	to {
+		opacity: 0;
+		filter: blur(var(--swap-blur));
+		scale: var(--swap-scale);
+	}
+}
+
+/* Reduced motion, both channels (§A.5): the new content is simply there. The token layer already
+   removes the animations; without them the leaving copy would sit on top of the new one. */
+@media (prefers-reduced-motion: reduce) {
+	.ui-swap[data-swapping] > .ui-swap__layer[data-phase="out"] {
+		display: none;
+	}
+}
+:root[data-motion="reduced"] .ui-swap[data-swapping] > .ui-swap__layer[data-phase="out"] {
+	display: none;
+}

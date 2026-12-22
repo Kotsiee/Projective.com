@@ -9,15 +9,20 @@ import { minorUnit, MONEY_FIELD } from "./setup/setup-format.ts";
 
 /**
  * Where the create modal's currency came from, which the meta line names (Decision #778): the
- * viewer's account currency, or the pipeline a ticket-linked project starts in.
+ * viewer's account currency, the business the project is billed to, or the pipeline a ticket-linked
+ * project starts in.
  */
-export type CreateCurrencySource = "account" | "pipeline";
+export type CreateCurrencySource = "account" | "business" | "pipeline";
+
+const CURRENCY_OWNER: Readonly<Record<CreateCurrencySource, string>> = {
+	account: "your account currency",
+	business: "the business's currency",
+	pipeline: "the linked pipeline's currency",
+};
 
 /** The quiet line under the price that says what it is priced in. */
 export function createCurrencyLine(currency: string, source: CreateCurrencySource): string {
-	return source === "pipeline"
-		? `Priced in ${currency}, the linked pipeline's currency.`
-		: `Priced in ${currency}, your account currency.`;
+	return `Priced in ${currency}, ${CURRENCY_OWNER[source]}.`;
 }
 
 /** The create modal's money control, keyed as its refusal arrives from the server. */

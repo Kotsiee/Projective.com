@@ -3,6 +3,7 @@ import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { MetaLine } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import type { WorkPiece } from "@projective/types/profile";
 import { tileLabel, type WorkAuthor, type WorkGridMode } from "../../core/work-grid.ts";
 import { useStillMedia } from "../../hooks/useStillMedia.ts";
@@ -137,7 +138,9 @@ export function WorkGrid(props: WorkGridProps): JSX.Element | null {
 									aria-pressed={playing}
 									onClick={() => togglePlay(piece.id)}
 								>
-									<Icon name={playing ? "pause" : "play"} size="sm" />
+									<ButtonContentTransition glyph>
+										<Icon name={playing ? "pause" : "play"} size="sm" />
+									</ButtonContentTransition>
 								</button>
 							)}
 							{props.ownerChrome?.(piece)}

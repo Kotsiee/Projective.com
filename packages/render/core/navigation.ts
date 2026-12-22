@@ -30,6 +30,8 @@
  *   exception: a redirect to a page without those partials is followed as a new entry.
  * - **Superseded.** A navigation that starts while another is in flight wins; the earlier answer is
  *   dropped.
+ * - **Refresh.** {@link refreshPartials} reads the page shown again and swaps the partials it is asked
+ *   for, for a change made over the page: no history entry, no scroll and never a full load.
  * - **Links.** No `aria-current` is stamped after a swap, as none is on the server (Decision #760
  *   (b)): a component that marks its current link does so itself.
  *
@@ -338,8 +340,11 @@ async function importIslands(state: PartialState | null): Promise<void> {
 	);
 }
 
-/** Applies a parsed answer; returns how many partials on screen it swapped. */
-function apply(doc: Document, state: PartialState | null): number {
+/**
+ * Applies a parsed answer; returns how many partials on screen it swapped. `only` leaves every other
+ * partial as it is.
+ */
+function apply(doc: Document, state: PartialState | null, only?: ReadonlySet<string>): number {
 	if (doc.title) document.title = doc.title;
 	mergeHead(document, doc);
 	const found = discover(doc.body);
@@ -352,6 +357,7 @@ function apply(doc: Document, state: PartialState | null): number {
 	let applied = 0;
 	for (const partial of found.partials) {
 		if (partial.end === null) continue;
+		if (only !== undefined && !only.has(partial.name)) continue;
 		const host = partialHost(partial.name);
 		if (host === undefined) {
 			console.warn(`Partial "${partial.name}" not found. Skipping...`);
@@ -363,6 +369,39 @@ function apply(doc: Document, state: PartialState | null): number {
 	return applied;
 }
 
+/** A partial request's answer, read and checked. */
+interface PartialAnswer {
+	doc: Document;
+	state: PartialState | null;
+	/** Where it came from: the address asked for, or the same-origin one a redirect named. */
+	address: URL;
+	redirected: boolean;
+}
+
+/** Fetches `target` as a partial request. Throws unless the answer is this build's HTML. */
+async function fetchPartials(target: URL, init?: RequestInit): Promise<PartialAnswer> {
+	let address = target;
+	const request = new URL(target);
+	request.searchParams.set(PARTIAL_SEARCH_PARAM, "true");
+	const res = await fetch(request, { redirect: "follow", ...init });
+	if (res.redirected) {
+		const moved = new URL(res.url);
+		if (moved.origin === target.origin) {
+			moved.searchParams.delete(PARTIAL_SEARCH_PARAM);
+			address = moved;
+		}
+	}
+	if (res.headers.get("Content-Type") !== HTML) {
+		throw new Error(`Unable to process partial response from ${res.url}.`);
+	}
+	const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+	const state = partialStateOf(doc, res.headers.get(PARTIAL_ID_HEADER));
+	if (state !== null && state.build !== BUILD_ID) {
+		throw new Error("The partial response comes from another build.");
+	}
+	return { doc, state, address, redirected: res.redirected };
+}
+
 /**
  * Fetches `target` as a partial request and applies the answer, then scrolls to `(x, y)`. Anything
  * that goes wrong reloads the page, and a redirect to a page without the partials is followed; a
@@ -370,30 +409,12 @@ function apply(doc: Document, state: PartialState | null): number {
  */
 async function navigate(target: URL, x: number, y: number): Promise<void> {
 	const run = ++latest;
-	let address = target;
 	try {
-		const request = new URL(target);
-		request.searchParams.set(PARTIAL_SEARCH_PARAM, "true");
-		const res = await fetch(request, { redirect: "follow" });
-		if (res.redirected) {
-			const moved = new URL(res.url);
-			if (moved.origin === target.origin) {
-				moved.searchParams.delete(PARTIAL_SEARCH_PARAM);
-				address = moved;
-			}
-		}
-		if (res.headers.get("Content-Type") !== HTML) {
-			throw new Error(`Unable to process partial response from ${res.url}.`);
-		}
-		const doc = new DOMParser().parseFromString(await res.text(), "text/html");
-		const state = partialStateOf(doc, res.headers.get(PARTIAL_ID_HEADER));
-		if (state !== null && state.build !== BUILD_ID) {
-			throw new Error("The partial response comes from another build.");
-		}
+		const { doc, state, address, redirected } = await fetchPartials(target);
 		await importIslands(state);
 		if (run !== latest) return;
 		if (apply(doc, state) === 0) {
-			fullLoad(res.redirected ? address : null);
+			fullLoad(redirected ? address : null);
 			return;
 		}
 		if (address.href !== location.href) history.replaceState(history.state, "", address.href);
@@ -402,6 +423,37 @@ async function navigate(target: URL, x: number, y: number): Promise<void> {
 		if (run !== latest) return;
 		console.error(error);
 		fullLoad(null);
+	}
+}
+
+/** The number of the latest refresh; an earlier one drops its answer. */
+let latestRefresh = 0;
+
+/**
+ * Reads the page shown again and swaps the partials named, for a change made over the page: a modal
+ * that created something the page lists. The address, the history and the scroll stay as they are, and
+ * islands whose key did not change keep their instance and take the new props.
+ *
+ * Resolves `false`, with the page untouched, when none of them is on screen, when the read fails, when
+ * it lands somewhere else, or when a navigation or a newer refresh has replaced it. It never loads the
+ * page in full: what is on screen is behind, not broken.
+ */
+export async function refreshPartials(names: readonly string[]): Promise<boolean> {
+	const wanted = new Set(names.filter((name) => partialHost(name) !== undefined));
+	if (wanted.size === 0) return false;
+	const run = ++latestRefresh;
+	const navigation = latest;
+	const shown = location.href;
+	const stale = () =>
+		run !== latestRefresh || navigation !== latest || location.pathname !== new URL(shown).pathname;
+	try {
+		const { doc, state, address } = await fetchPartials(new URL(shown), { cache: "no-store" });
+		if (stale() || address.pathname !== new URL(shown).pathname) return false;
+		await importIslands(state);
+		if (stale()) return false;
+		return apply(doc, state, wanted) > 0;
+	} catch {
+		return false;
 	}
 }
 

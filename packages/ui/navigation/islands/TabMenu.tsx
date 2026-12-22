@@ -1,5 +1,5 @@
 import type { JSX, TargetedKeyboardEvent, VNode } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import "../styles/tabmenu.css";
 import { cx } from "../../core/cx.ts";
 import { useControllable } from "../../hooks/useControllable.ts";
@@ -7,7 +7,7 @@ import { useListNavigation } from "../../hooks/useListNavigation.ts";
 import { useId } from "../../hooks/useId.ts";
 import type { Bindable, ValueChange } from "../../fields/types/mod.ts";
 import type { MenuItem } from "../../types/mod.ts";
-import { Icon } from "../../icons/mod.ts";
+import { TAB_TRACK_CLASS, TabScroller } from "../components/TabScroller.tsx";
 
 // #region Props
 /** Props for {@link TabMenu}. */
@@ -18,8 +18,6 @@ export interface TabMenuProps {
 	activeIndex: Bindable<number>;
 	/** Fired when the highlighted tab changes. */
 	onActiveIndexChange?: ValueChange<number>;
-	/** Scrollable overflow strip with chevron buttons when the tabs exceed the available width (default `true`). */
-	scrollable?: boolean;
 	/** Custom renderer for a tab's inner content (icon/label/badge). */
 	itemTemplate?: (item: MenuItem, index: number) => VNode;
 	/** Accessible label for the tab strip (default `"Tabs"`). */
@@ -38,18 +36,13 @@ export interface TabMenuProps {
 }
 // #endregion
 
-function prefersReducedMotion(): boolean {
-	return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 /**
  * TabMenu — top-bar anchor-style tab navigation over a {@link MenuItem} `model`. When any item
  * carries a `url` it renders as a `role="menubar"` of native anchors (browser-navigated tabs, e.g.
  * a top-level app section switcher); otherwise it renders a `role="tablist"` of buttons that only
  * move `activeIndex` (in-page section switch with no owned content — pair with your own panels).
- * A sliding ink-bar underline tracks the active tab (collapses under reduced motion); on narrow
- * widths the strip becomes horizontally scrollable with chevron buttons that appear once the tabs
- * overflow. Keyboard: roving tabindex, Left/Right move (auto-activating in tablist mode), Home/End
+ * A sliding ink-bar underline tracks the active tab (collapses under reduced motion); tabs that do not
+ * fit scroll between two chevrons ({@link TabScroller}). Keyboard: roving tabindex, Left/Right move (auto-activating in tablist mode), Home/End
  * jump to the ends, Enter/Space activate in tablist mode.
  */
 export function TabMenu(props: TabMenuProps): JSX.Element {
@@ -57,7 +50,6 @@ export function TabMenu(props: TabMenuProps): JSX.Element {
 		model,
 		activeIndex,
 		onActiveIndexChange,
-		scrollable = true,
 		itemTemplate,
 		"aria-label": ariaLabel = "Tabs",
 		panelId,
@@ -76,8 +68,6 @@ export function TabMenu(props: TabMenuProps): JSX.Element {
 	const listRef = useRef<HTMLUListElement>(null);
 	const itemRefs = useRef<Map<number, HTMLElement>>(new Map());
 	const inkRef = useRef<HTMLSpanElement>(null);
-
-	const [overflowing, setOverflowing] = useState(false);
 
 	// #region Ink bar
 	const positionInk = () => {
@@ -98,22 +88,6 @@ export function TabMenu(props: TabMenuProps): JSX.Element {
 		globalThis.addEventListener("resize", onResize);
 		return () => globalThis.removeEventListener("resize", onResize);
 	}, [active]);
-	// #endregion
-
-	// #region Overflow detection
-	useEffect(() => {
-		const check = () => {
-			const el = scrollRef.current;
-			setOverflowing(!!el && el.scrollWidth > el.clientWidth + 1);
-		};
-		check();
-		globalThis.addEventListener("resize", check);
-		return () => globalThis.removeEventListener("resize", check);
-	}, [model.length]);
-
-	const scrollByPx = (dx: number) => {
-		scrollRef.current?.scrollBy({ left: dx, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-	};
 	// #endregion
 
 	// #region Activation + keyboard
@@ -147,18 +121,8 @@ export function TabMenu(props: TabMenuProps): JSX.Element {
 	// #endregion
 
 	return (
-		<div class={cx("ui-tabmenu", scrollable && "ui-tabmenu--scrollable", className)}>
-			{scrollable && overflowing && (
-				<button
-					type="button"
-					class="ui-tabmenu__chevron ui-tabmenu__chevron--prev"
-					aria-label="Scroll tabs backward"
-					onClick={() => scrollByPx(-160)}
-				>
-					<Icon name="chevron-left" />
-				</button>
-			)}
-			<div ref={scrollRef} class="ui-tabmenu__scroll">
+		<TabScroller trackRef={scrollRef} activeKey={active} class={cx("ui-tabmenu", className)}>
+			<div ref={scrollRef} class={cx("ui-tabmenu__scroll", TAB_TRACK_CLASS)}>
 				<ul
 					ref={listRef}
 					id={rootId}
@@ -228,16 +192,6 @@ export function TabMenu(props: TabMenuProps): JSX.Element {
 					<span ref={inkRef} class="ui-tabmenu__ink" aria-hidden="true" />
 				</ul>
 			</div>
-			{scrollable && overflowing && (
-				<button
-					type="button"
-					class="ui-tabmenu__chevron ui-tabmenu__chevron--next"
-					aria-label="Scroll tabs forward"
-					onClick={() => scrollByPx(160)}
-				>
-					<Icon name="chevron-right" />
-				</button>
-			)}
-		</div>
+		</TabScroller>
 	);
 }

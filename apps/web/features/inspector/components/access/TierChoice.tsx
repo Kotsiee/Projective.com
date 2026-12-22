@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { ChoiceRow, ChoiceRows } from "@projective/ui/fields";
 import { useId } from "@projective/ui/hooks";
 import { ACCESS_TIERS, type AccessContainer, type AssetVisibility } from "@projective/types/files";
 import { VisibilityMark } from "@features/files/components/file-hub-glyphs.tsx";
@@ -43,32 +44,21 @@ export function TierChoice(
 	return (
 		<fieldset class="ins-access__group ins-access__tiers" disabled={disabled}>
 			<legend class="ins-access__subtitle">Who can open it</legend>
-			{ACCESS_TIERS.map((tier) => {
-				const chosen = tier === value;
-				const noteId = `${name}-${tier}`;
-				return (
-					<label key={tier} class="ins-access__tier" data-chosen={chosen ? "true" : undefined}>
-						<input
-							type="radio"
-							class="ins-access__tier-input"
-							name={name}
-							value={tier}
-							checked={chosen}
-							aria-describedby={noteId}
-							onChange={() => onChange(tier)}
-						/>
-						<span class="ins-access__tier-label">
-							<span class="ins-access__glyph" aria-hidden="true">
-								<VisibilityMark visibility={tier} />
-							</span>
-							{tierLabel(tier, container, true)}
-						</span>
-						<span class="ins-access__tier-note" id={noteId}>
-							{tierNote(tier, container, true)}
-						</span>
-					</label>
-				);
-			})}
+			<ChoiceRows>
+				{ACCESS_TIERS.map((tier) => (
+					<ChoiceRow
+						key={tier}
+						name={name}
+						value={tier}
+						checked={tier === value}
+						disabled={disabled}
+						onSelect={() => onChange(tier)}
+						icon={<VisibilityMark visibility={tier} />}
+						label={tierLabel(tier, container, true)}
+						description={tierNote(tier, container, true)}
+					/>
+				))}
+			</ChoiceRows>
 		</fieldset>
 	);
 }

@@ -107,7 +107,8 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
   (§2.7).
 - **`FeatureIndex`** (`features/landing/components/`) is the editorial chapter index that replaced
   the work order's bento grid (#288: static content is never boxed). **`ChapterNav`** — numbered
-  in-page links, one sideways row below `--bp-md`, pinned under the bar from it on the canvas's
+  in-page links, one sideways row below `--bp-md` that scrolls between two chevrons while it does not
+  fit (an island for that reason, Decision #791), pinned under the bar from it on the canvas's
   solid tone with one hairline; `aria-current="location"` marks the chapter `?section=` names, then
   follows the chapter the reader is in (the island's `chapterAt`) — then five
   **`FeatureChapterSection`**s (`#find-and-hire`, `#run-the-work`, `#money`, `#trust`,

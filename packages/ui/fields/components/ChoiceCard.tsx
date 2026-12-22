@@ -1,6 +1,5 @@
 import type { ComponentChildren, JSX } from "preact";
 import "../styles/choice-card.css";
-import { SelectionCheck } from "./SelectionCheck.tsx";
 
 /** Props for {@link ChoiceCardBody}. */
 export interface ChoiceCardBodyProps {
@@ -9,19 +8,17 @@ export interface ChoiceCardBodyProps {
 	label: ComponentChildren;
 	/** One short line: what picking this means. */
 	description?: ComponentChildren;
-	selected: boolean;
 }
 
 /**
- * ChoiceCardBody — what a `.ui-choice-card` control holds: the centred glyph, the name, one short line
- * and the {@link SelectionCheck} in its corner. The control around it owns the role, the state and the
+ * ChoiceCardBody — what a `.ui-choice-card` control holds: the centred glyph, the name and one short
+ * line. It draws no selection mark; the control's own state raises the card. The control around it owns the role, the state and the
  * press. `SelectButton layout="cards"` is the radio group; a step whose press moves on to the next
  * screen wraps this in plain buttons (`class="ui-choice-card"`, `aria-current` on the chosen one).
  */
 export function ChoiceCardBody(props: ChoiceCardBodyProps): JSX.Element {
 	return (
 		<>
-			<SelectionCheck checked={props.selected} size="sm" class="ui-choice-card__check" />
 			{props.icon && <span class="ui-choice-card__icon" aria-hidden="true">{props.icon}</span>}
 			<span class="ui-choice-card__label">{props.label}</span>
 			{props.description && <span class="ui-choice-card__description">{props.description}</span>}
@@ -36,7 +33,7 @@ export interface ChoiceCardGridProps {
 	children: ComponentChildren;
 }
 
-/** The responsive grid the cards sit in. Its parent is the `.ui-choice-cards` query container. */
+/** The recessed tray the cards sit in, split into even columns by its own width. Its parent is the `.ui-choice-cards` query container. */
 export function ChoiceCardGrid({ count, children }: ChoiceCardGridProps): JSX.Element {
 	return <div class="ui-choice-cards__grid" data-count={count}>{children}</div>;
 }

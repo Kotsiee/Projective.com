@@ -66,14 +66,8 @@
 	padding: var(--space-1);
 	display: flex;
 	gap: var(--space-1);
-	overflow-x: auto;
 	border-radius: var(--radius-full);
 	background: var(--surface-1);
-	scrollbar-width: none;
-}
-
-.wlt-pagestrip__list::-webkit-scrollbar {
-	display: none;
 }
 
 .wlt-pagestrip__list > li {

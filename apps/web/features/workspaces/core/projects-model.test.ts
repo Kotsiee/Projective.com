@@ -476,7 +476,11 @@ test("projects module (#724): both kinds render EntityProjectsScreen, never Modu
 	const at = DISPATCH.indexOf('case "projects":');
 	assert(at >= 0, "the dispatcher has no projects case");
 	const block = DISPATCH.slice(at, DISPATCH.indexOf("case ", at + 10));
-	assert(/return \(\s*<EntityProjectsScreen\b/.test(block), block);
+	// In its own partial, so a project created over the page is drawn by a swap (Decision #792).
+	assert(
+		/return \(\s*<Partial name=\{CONSOLE_PROJECTS_PARTIAL\}>\s*<EntityProjectsScreen\b/.test(block),
+		block,
+	);
 	assert(!/ModulePlaceholder|ws\.kind === "team"/.test(block), "the case still splits on the kind");
 	assert(!/TeamProjectsScreen/.test(DISPATCH), "the retired screen is still imported");
 });

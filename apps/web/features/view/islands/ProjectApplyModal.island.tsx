@@ -2,7 +2,14 @@ import type { JSX } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { InlineNotice } from "@projective/ui/feedback";
-import { Button, FormControl, Select, SelectButton, Textarea } from "@projective/ui/fields";
+import {
+	Button,
+	ButtonContentTransition,
+	FormControl,
+	Select,
+	SelectButton,
+	Textarea,
+} from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import "@features/profile/styles/profile-hire.css";
 import "../styles/service-booking.css";
@@ -335,7 +342,11 @@ export default function ProjectApplyModal(
 						{pending.map((row) => (
 							<li key={row.id} class="pam__pendingrow">
 								<span class="pam__pendingname">
-									{[row.stageName ?? row.stageSlug, row.roleTitle, row.teamName && `as ${row.teamName}`]
+									{[
+										row.stageName ?? row.stageSlug,
+										row.roleTitle,
+										row.teamName && `as ${row.teamName}`,
+									]
 										.filter(Boolean).join(" · ")}
 								</span>
 								<span class="prop-list__status" data-status="pending">
@@ -352,7 +363,9 @@ export default function ProjectApplyModal(
 													disabled={withdrawing.value === row.id}
 													onClick={() => void withdraw(row)}
 												>
-													{withdrawing.value === row.id ? "Withdrawing…" : "Confirm withdraw"}
+													<ButtonContentTransition>
+														{withdrawing.value === row.id ? "Withdrawing…" : "Confirm withdraw"}
+													</ButtonContentTransition>
 												</button>
 												<button
 													type="button"
@@ -458,7 +471,11 @@ export default function ProjectApplyModal(
 							</section>
 						)}
 
-						<FormControl label="Cover note" hint="Optional. It opens your conversation with the client." collapseHint>
+						<FormControl
+							label="Cover note"
+							hint="Optional. It opens your conversation with the client."
+							collapseHint
+						>
 							{(a) => (
 								<Textarea
 									id={a.id}
@@ -534,7 +551,12 @@ export default function ProjectApplyModal(
 				}
 				actions={
 					<>
-						<Button variant="text" severity="secondary" label="Cancel" onClick={() => (open.value = false)} />
+						<Button
+							variant="text"
+							severity="secondary"
+							label="Cancel"
+							onClick={() => (open.value = false)}
+						/>
 						<CtaButton
 							label="Send proposal"
 							settledLabel="Sent"

@@ -22,7 +22,7 @@ import { styleVars } from "@ui/core/style.ts";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { Button, InlineEdit, InputText } from "@projective/ui/fields";
 import { ConfirmDialog, Tooltip } from "@projective/ui/feedback";
-import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
+import { ActionMenu, type MenuItem, TAB_TRACK_CLASS, TabScroller } from "@projective/ui/navigation";
 import { Icon } from "@projective/ui/icons";
 import type { ContextType } from "@projective/types/auth";
 import type {
@@ -966,45 +966,54 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 							)
 							: null}
 
-						<div ref={tablistRef} class="tkv-tabs" role="tablist" aria-label="Ticket views">
-							{tabs.map((t, i) => {
-								const tabButton = (
-									<button
-										key={t.key}
-										type="button"
-										id={tabId(t.key)}
-										role="tab"
-										class="tkv-tabs__tab"
-										data-icononly={t.iconOnly ? "true" : undefined}
-										aria-selected={current === t.key}
-										aria-controls={panelId(t.key)}
-										// Always named, not only when icon-only: below 640px the labels collapse to
-										// their glyphs so every tab fits without a hidden horizontal scroller, and a tab
-										// that loses its visible text must not lose its name with it. The value is
-										// identical to the visible label, so "label in name" (WCAG 2.5.3) holds in
-										// both presentations.
-										aria-label={t.label}
-										tabIndex={current === t.key ? 0 : -1}
-										onKeyDown={(e) => onTabKey(e, i)}
-										onClick={() => (tab.value = t.key)}
-									>
-										<Icon name={t.icon} size="xs" class="tkv-tabs__mark" />
-										{t.iconOnly ? null : <span class="tkv-tabs__label">{t.label}</span>}
-										{!t.iconOnly && t.count ? <span class="tkv-tabs__count">{t.count}</span> : null}
-										{t.key === "history" && card.unreadCount > 0
-											? <span class="tkv-tabs__dot" aria-hidden="true" />
-											: null}
-									</button>
-								);
-								// A labelled tab's name shows only while its label is collapsed to the
-								// visually-hidden box (below 640px); the glyph-only History tab always.
-								return (
-									<Tooltip key={t.key} content={t.label} whenTruncated={!t.iconOnly}>
-										{tabButton}
-									</Tooltip>
-								);
-							})}
-						</div>
+						<TabScroller trackRef={tablistRef} activeKey={current} seam>
+							<div
+								ref={tablistRef}
+								class={`tkv-tabs ${TAB_TRACK_CLASS}`}
+								role="tablist"
+								aria-label="Ticket views"
+							>
+								{tabs.map((t, i) => {
+									const tabButton = (
+										<button
+											key={t.key}
+											type="button"
+											id={tabId(t.key)}
+											role="tab"
+											class="tkv-tabs__tab"
+											data-icononly={t.iconOnly ? "true" : undefined}
+											aria-selected={current === t.key}
+											aria-controls={panelId(t.key)}
+											// Always named, not only when icon-only: below 640px the labels collapse to
+											// their glyphs so every tab fits without a hidden horizontal scroller, and a tab
+											// that loses its visible text must not lose its name with it. The value is
+											// identical to the visible label, so "label in name" (WCAG 2.5.3) holds in
+											// both presentations.
+											aria-label={t.label}
+											tabIndex={current === t.key ? 0 : -1}
+											onKeyDown={(e) => onTabKey(e, i)}
+											onClick={() => (tab.value = t.key)}
+										>
+											<Icon name={t.icon} size="xs" class="tkv-tabs__mark" />
+											{t.iconOnly ? null : <span class="tkv-tabs__label">{t.label}</span>}
+											{!t.iconOnly && t.count
+												? <span class="tkv-tabs__count">{t.count}</span>
+												: null}
+											{t.key === "history" && card.unreadCount > 0
+												? <span class="tkv-tabs__dot" aria-hidden="true" />
+												: null}
+										</button>
+									);
+									// A labelled tab's name shows only while its label is collapsed to the
+									// visually-hidden box (below 640px); the glyph-only History tab always.
+									return (
+										<Tooltip key={t.key} content={t.label} whenTruncated={!t.iconOnly}>
+											{tabButton}
+										</Tooltip>
+									);
+								})}
+							</div>
+						</TabScroller>
 					</div>
 					{/* #endregion */}
 

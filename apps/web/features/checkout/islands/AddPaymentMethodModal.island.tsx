@@ -1,12 +1,13 @@
 import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useSignal } from "@preact/signals";
 import type { ReadonlySignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import "../styles/checkout.css";
 import "../styles/checkout-payment.css";
 import { Alert, Dialog } from "@projective/ui/feedback";
 import { Button, Checkbox, InputText } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { TAB_TRACK_CLASS, TabScroller } from "@projective/ui/navigation";
 import type { CardOwnerScope, CheckoutOwner } from "@projective/types/finance";
 import { StripeElementMount } from "@features/payments/components/StripeElementMount.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
@@ -93,6 +94,7 @@ export default function AddPaymentMethodModal(props: AddPaymentMethodModalProps)
 	const { open } = props;
 
 	const tab = useSignal<MethodTab>("card");
+	const tablist = useRef<HTMLDivElement>(null);
 	const makeDefault = useSignal<boolean>(true);
 	const reference = useSignal<string>("");
 	/** `saving` — Stripe confirmed the card and the server is recording it. */
@@ -260,32 +262,35 @@ export default function AddPaymentMethodModal(props: AddPaymentMethodModalProps)
 			footer={footer}
 			width="34rem"
 		>
-			<div
-				class="cko-addpm__tabs"
-				role="tablist"
-				aria-label="Payment method type"
-				onKeyDown={onTabKey}
-			>
-				{TABS.map((entry) => (
-					<button
-						key={entry.id}
-						type="button"
-						id={tabId(entry.id)}
-						class="cko-addpm__tab"
-						role="tab"
-						aria-selected={tab.value === entry.id ? "true" : "false"}
-						aria-controls={panelId(entry.id)}
-						tabIndex={tab.value === entry.id ? 0 : -1}
-						disabled={entry.id !== tab.value && busy}
-						onClick={() => {
-							tab.value = entry.id;
-						}}
-					>
-						<Icon name={entry.icon} />
-						<span class="cko-addpm__tab-label">{entry.label}</span>
-					</button>
-				))}
-			</div>
+			<TabScroller trackRef={tablist} activeKey={tab.value} seam class="cko-addpm__tabbar">
+				<div
+					ref={tablist}
+					class={`cko-addpm__tabs ${TAB_TRACK_CLASS}`}
+					role="tablist"
+					aria-label="Payment method type"
+					onKeyDown={onTabKey}
+				>
+					{TABS.map((entry) => (
+						<button
+							key={entry.id}
+							type="button"
+							id={tabId(entry.id)}
+							class="cko-addpm__tab"
+							role="tab"
+							aria-selected={tab.value === entry.id ? "true" : "false"}
+							aria-controls={panelId(entry.id)}
+							tabIndex={tab.value === entry.id ? 0 : -1}
+							disabled={entry.id !== tab.value && busy}
+							onClick={() => {
+								tab.value = entry.id;
+							}}
+						>
+							<Icon name={entry.icon} />
+							<span class="cko-addpm__tab-label">{entry.label}</span>
+						</button>
+					))}
+				</div>
+			</TabScroller>
 
 			{tab.value === "card"
 				? (

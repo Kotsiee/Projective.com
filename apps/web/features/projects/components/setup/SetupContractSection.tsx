@@ -1,6 +1,6 @@
 import type { JSX, TargetedEvent } from "preact";
 import { useSignal } from "@preact/signals";
-import { Textarea } from "@projective/ui/fields";
+import { ChoiceRow, ChoiceRows, Textarea } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { MEDIA_PROXY_ROUTE } from "@projective/types/files";
 import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
@@ -19,7 +19,6 @@ import {
 	CONTRACT_MAX_BYTES,
 	CONTRACT_OPTIONS,
 	contractFileOf,
-	type ContractOption,
 	ESCROW_GOVERNS_NOTE,
 	fileSizeLabel,
 	rememberContractFile,
@@ -38,10 +37,9 @@ import { SetupProtections } from "./SetupProtections.tsx";
  * the publicly readable project row.
  *
  * The agreements are one full-width list drawn from `CONTRACT_OPTIONS` (Decision #778): each row is a
- * real radio inside its label, so the whole row is the hit area and the list is one keyboard group
- * with the browser's own arrow keys, and the chosen row carries a tick rather than a radio dot. The
- * standard row's preview is an eye button beside the label, never inside it. The rows are controls
- * and carry the section's only borders (§B.4).
+ * package `ChoiceRow`, a real radio whose whole row is the hit area, and the chosen one is raised out
+ * of the list's tray (Decision #790). The standard row's preview is an eye button beside the label,
+ * never inside it.
  *
  * A custom contract is a PDF of at most 10 MB, uploaded or picked from the library. Before one is
  * attached, the custom-terms statement says what the contract cannot override; confirming it attaches
@@ -59,60 +57,6 @@ import { SetupProtections } from "./SetupProtections.tsx";
 export const CONTRACT_PICKER = "psu-contract";
 
 const LEDE_ID = "psu-contract-lede";
-// #endregion
-
-// #region Option row
-function OptionRow(
-	props: {
-		option: ContractOption;
-		selected: boolean;
-		onSelect: () => void;
-		onPreview: () => void;
-	},
-): JSX.Element {
-	const { option } = props;
-	const id = `psu-contract-${option.source}`;
-	return (
-		<div
-			class="psu-contract-row"
-			data-selected={props.selected || undefined}
-			data-previewable={option.previewable || undefined}
-		>
-			<label class="psu-contract-row__choice" for={id}>
-				<input
-					id={id}
-					type="radio"
-					name="psu-contract-source"
-					class="psu-contract-row__input psu-visually-hidden"
-					value={option.source}
-					checked={props.selected}
-					onChange={props.onSelect}
-				/>
-				<span class="psu-contract-row__glyph" aria-hidden="true">
-					<Icon name={option.icon} />
-				</span>
-				<span class="psu-contract-row__text">
-					<span class="psu-contract-row__title">{option.title}</span>
-					<span class="psu-contract-row__body">{option.body}</span>
-				</span>
-				<span class="psu-contract-row__tick" aria-hidden="true">
-					{props.selected && <Icon name="check" size="sm" />}
-				</span>
-			</label>
-			{option.previewable && (
-				<button
-					type="button"
-					class="psu-contract-row__preview"
-					aria-label={`Preview the ${option.title}`}
-					title="Preview"
-					onClick={props.onPreview}
-				>
-					<Icon name="eye" />
-				</button>
-			)}
-		</div>
-	);
-}
 // #endregion
 
 // #region Section
@@ -204,22 +148,31 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 		<Section sectionKey="contract" title="Contract">
 			<p class="psu-contract__lede" id={LEDE_ID}>{CONTRACT_LEDE}</p>
 
-			<div
-				class="psu-contract__list"
-				role="radiogroup"
-				aria-label="Agreement"
-				aria-describedby={LEDE_ID}
-			>
+			<ChoiceRows aria-label="Agreement" aria-describedby={LEDE_ID}>
 				{CONTRACT_OPTIONS.map((option) => (
-					<OptionRow
+					<ChoiceRow
 						key={option.source}
-						option={option}
-						selected={(custom ? "custom" : "platform") === option.source}
+						name="psu-contract-source"
+						value={option.source}
+						checked={(custom ? "custom" : "platform") === option.source}
 						onSelect={() => choose(option.source)}
-						onPreview={() => (previewOpen.value = true)}
+						icon={<Icon name={option.icon} />}
+						label={option.title}
+						description={option.body}
+						aside={option.previewable && (
+							<button
+								type="button"
+								class="psu-contract__preview"
+								aria-label={`Preview the ${option.title}`}
+								title="Preview"
+								onClick={() => (previewOpen.value = true)}
+							>
+								<Icon name="eye" />
+							</button>
+						)}
 					/>
 				))}
-			</div>
+			</ChoiceRows>
 
 			{custom && (
 				<Field label="Contract PDF" hint="PDF only, up to 10 MB.">

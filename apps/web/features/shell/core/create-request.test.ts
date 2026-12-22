@@ -6,7 +6,7 @@ import {
 	createHref,
 	type CreateRequest,
 	createRequestOf,
-	withoutCreateParam,
+	pageUnderCreate,
 } from "./create-request.ts";
 
 const ORIGIN = "https://projective.test";
@@ -23,6 +23,10 @@ test("every create address opens its own modal", () => {
 		["/catalogue?create=product", { entity: "listing", kind: "product" }],
 		["/catalogue?create=service:session", { entity: "listing", kind: "service", model: "Session" }],
 		["/teams/lunar-studio/catalogue?create=1", { entity: "listing", team: "lunar-studio" }],
+		// Older addresses, still in bookmarks and shared links.
+		["/projects/create", { entity: "project" }],
+		["/teams?create=1", { entity: "team" }],
+		["/businesses?create=1", { entity: "business" }],
 	];
 	for (const [href, request] of cases) {
 		assertEquals(createRequestOf(href), request, href);
@@ -39,7 +43,9 @@ test("a page that is not a create address opens nothing", () => {
 			"/catalogue",
 			"/catalogue/lst-a1b2?create=1",
 			"/teams",
+			"/teams?create=0",
 			"/teams/lunar-studio",
+			"/teams/lunar-studio?create=1",
 			"/businesses",
 			"/home?create=1",
 			"http://[",
@@ -63,11 +69,24 @@ test("a request's fallback address asks for the same thing", () => {
 	}
 });
 
-test("only the create parameter is stripped from the address", () => {
-	assertEquals(withoutCreateParam("/projects?create=1"), "/projects");
-	assertEquals(withoutCreateParam("/projects?q=logo&create=1#top"), "/projects?q=logo#top");
-	assertEquals(withoutCreateParam("/teams/create"), "/teams/create");
-	assertEquals(withoutCreateParam("/projects?q=a%20b"), "/projects?q=a%20b");
+test("a create address becomes the page beneath the modal, with everything else it said", () => {
+	const cases: Array<[string, string]> = [
+		["/projects?create=1", "/projects"],
+		["/projects?q=logo&create=1#top", "/projects?q=logo#top"],
+		["/catalogue?create=service&status=draft", "/catalogue?status=draft"],
+		["/teams/create", "/teams"],
+		["/teams/create/?tab=owned", "/teams?tab=owned"],
+		["/teams?create=1", "/teams"],
+		["/businesses/create", "/businesses"],
+		["/projects/create", "/projects"],
+		// Not a create address: left exactly as it was written.
+		["/projects?q=a%20b", "/projects?q=a%20b"],
+		["/teams/lunar-studio", "/teams/lunar-studio"],
+	];
+	for (const [href, page] of cases) {
+		assertEquals(pageUnderCreate(href), page, href);
+		assertEquals(createRequestOf(page), null, `${href}: a reload must not reopen the modal`);
+	}
 });
 // #endregion
 

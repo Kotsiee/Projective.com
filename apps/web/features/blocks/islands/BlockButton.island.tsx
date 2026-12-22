@@ -33,6 +33,7 @@ export default function BlockButton(props: BlockButtonProps): JSX.Element {
 		<span class="blk-entry">
 			<Button
 				label={blocked ? "Unblock" : "Block"}
+				reserveLabels={["Block", "Unblock"]}
 				severity="secondary"
 				variant="text"
 				size="sm"

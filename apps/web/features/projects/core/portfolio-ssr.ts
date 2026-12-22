@@ -1,6 +1,7 @@
 import type { UserContext } from "@projective/types/auth";
 import { feedViewOf, type ProjectSummary } from "@projective/types/projects";
 import type { ReadActor } from "@server/services/read-actor.ts";
+import { PARTIAL_SEARCH_PARAM } from "@web/utils/client-nav.ts";
 import { resolveProjectsFeed } from "./feed-ssr.ts";
 import {
 	parsePortfolioFilter,
@@ -64,6 +65,8 @@ export async function resolvePortfolio(
 	// The portfolio is the work the viewer commissioned, a service they bought included (#427).
 	const items = feed.payload.items.filter((it) => feedViewOf(it) === "projects");
 	const workspaces = new Set(items.map((it) => it.scopeId));
+	const shown = new URL(url);
+	shown.searchParams.delete(PARTIAL_SEARCH_PARAM);
 	return {
 		items,
 		filter: parsePortfolioFilter(url.searchParams.get(PORTFOLIO_PARAM)),
@@ -71,6 +74,6 @@ export async function resolvePortfolio(
 		canOfferServices: feed.canOfferServices,
 		contextLabel: workspaces.size === 1 ? items[0].scopeLabel : `${workspaces.size} workspaces`,
 		loadError: feed.loadError,
-		retryHref: `${url.pathname}${url.search}`,
+		retryHref: `${shown.pathname}${shown.search}`,
 	};
 }

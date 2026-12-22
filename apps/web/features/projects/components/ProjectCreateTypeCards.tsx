@@ -61,7 +61,6 @@ export function TypeStepCards(
 								icon={<Icon name={model.icon} />}
 								label={model.label}
 								description={model.commitment}
-								selected={model.value === picked}
 							/>
 						</button>
 					))}

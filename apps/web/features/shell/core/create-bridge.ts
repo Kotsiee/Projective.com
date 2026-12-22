@@ -1,9 +1,15 @@
 import { createHref, type CreateRequest } from "./create-request.ts";
+import type { CreatedRecord } from "./created-record.ts";
 
 /**
- * create-bridge — how a control that is not a link opens a create modal: `openCreateModal({ entity:
+ * create-bridge — the global create host's two window events.
+ *
+ * **Open.** How a control that is not a link opens a create modal: `openCreateModal({ entity:
  * "project", type: "task" })`. A link needs no call, because the global host takes a press on any
  * create address itself (`create-request.ts`).
+ *
+ * **Created.** How a list on the page learns that something it shows now exists: `onCreated()`. The
+ * reader stays on the page after a create, so the page has to catch up instead of being reloaded.
  *
  * A window event rather than an import of the modals, so a control never pulls a form into its
  * island's bundle. The event is cancelable: the mounted `CreateHost` claims it with
@@ -11,6 +17,7 @@ import { createHref, type CreateRequest } from "./create-request.ts";
  * the control always does something.
  */
 
+// #region Open
 /** The event name. */
 export const CREATE_OPEN_EVENT = "pj:create-open";
 
@@ -49,3 +56,27 @@ export function onOpenCreateModal(listener: (detail: CreateOpenDetail) => boolea
 	globalThis.addEventListener(CREATE_OPEN_EVENT, handle);
 	return () => globalThis.removeEventListener(CREATE_OPEN_EVENT, handle);
 }
+// #endregion
+
+// #region Created
+/** Fired once something has been created. */
+export const CREATED_EVENT = "pj:created";
+
+/** Tell the page something was created. Called by the create host alone. */
+export function announceCreated(record: CreatedRecord): void {
+	globalThis.dispatchEvent(new CustomEvent<CreatedRecord>(CREATED_EVENT, { detail: record }));
+}
+
+/**
+ * Hear about everything created over this page. The write has already dropped its feature's cached
+ * reads, so a listener only has to read again. Returns an unsubscribe.
+ */
+export function onCreated(listener: (record: CreatedRecord) => void): () => void {
+	const handle = (event: Event) => {
+		const record = (event as CustomEvent<CreatedRecord>).detail;
+		if (record) listener(record);
+	};
+	globalThis.addEventListener(CREATED_EVENT, handle);
+	return () => globalThis.removeEventListener(CREATED_EVENT, handle);
+}
+// #endregion

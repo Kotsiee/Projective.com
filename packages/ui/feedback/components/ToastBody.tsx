@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { maskSensitiveText, useScreenShareActive } from "../../utils/core/screen-share.ts";
+import type { ToastAction } from "../types/mod.ts";
 
 // #region Props
 /** Props for {@link ToastBody}. */
@@ -8,6 +9,8 @@ export interface ToastBodyProps {
 	summary?: string;
 	/** The toast's second line. */
 	detail?: string;
+	/** The link under the text. */
+	action?: ToastAction;
 }
 // #endregion
 
@@ -20,12 +23,13 @@ const identity = (text: string): string => text;
  * Decision #297 flag (f)). The mode is read from the store, so a live toggle redraws an open toast.
  * Kept free of the stylesheet import so the contract is unit-testable.
  */
-export function ToastBody({ summary, detail }: ToastBodyProps): JSX.Element {
+export function ToastBody({ summary, detail, action }: ToastBodyProps): JSX.Element {
 	const mask = useScreenShareActive() ? maskSensitiveText : identity;
 	return (
 		<span class="ui-toast__body">
 			{summary && <span class="ui-toast__summary">{mask(summary)}</span>}
 			{detail && <span class="ui-toast__detail">{mask(detail)}</span>}
+			{action && <a class="ui-toast__action" href={action.href}>{mask(action.label)}</a>}
 		</span>
 	);
 }

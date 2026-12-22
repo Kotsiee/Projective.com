@@ -153,65 +153,78 @@
 	font-size: var(--text-sm);
 }
 
+/*
+ * The ChoiceCard treatment (packages/ui choice-card.css) for routes that open: a recessed tray, muted
+ * routes on it, and the chosen one raised with its details inside the same surface.
+ */
 .cko-routes {
-	--cko-route-dot: 1.125rem;
-	--cko-route-indent: calc(var(--space-4) + var(--cko-route-dot) + var(--space-3));
+	--cko-route-indent: calc(var(--space-4) + var(--icon-md) + var(--space-3));
 	container-type: inline-size;
 	container-name: cko-routes;
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-1);
 	min-inline-size: 0;
-	border: var(--hairline);
-	border-radius: var(--radius-lg);
-	background: var(--surface-1);
+	padding: var(--space-1);
+	border-radius: calc(var(--radius-lg) + var(--space-1));
+	background: var(--track-recessed);
 }
 
 .cko-route {
 	min-inline-size: 0;
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-
-.cko-route + .cko-route {
-	border-block-start: var(--hairline);
-}
-
-.cko-route:first-child {
-	border-start-start-radius: var(--radius-lg);
-	border-start-end-radius: var(--radius-lg);
-}
-
-.cko-route:last-child {
-	border-end-start-radius: var(--radius-lg);
-	border-end-end-radius: var(--radius-lg);
+	border-radius: var(--radius-lg);
+	color: var(--text-secondary);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		box-shadow var(--dur-medium) var(--spring-standard);
 }
 
 .cko-route[data-checked="false"]:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--surface-1));
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--track-recessed));
 }
 
 .cko-route[data-checked="true"] {
-	background: var(--surface-2);
+	--text-secondary: var(--choice-ink-secondary);
+
+	background: var(--choice-raised);
+	box-shadow: var(--choice-lift);
+	color: var(--on-surface);
+}
+
+.cko-route:has(.cko-route__head:focus-visible) {
+	box-shadow: var(--fld-focus-glow);
+}
+
+.cko-route[data-checked="true"]:has(.cko-route__head:focus-visible) {
+	box-shadow: var(--fld-focus-glow), var(--choice-lift);
+}
+
+@media (forced-colors: active) {
+	.cko-route[data-checked="true"] {
+		outline: var(--space-px) solid Highlight;
+	}
 }
 
 .cko-route__head {
 	appearance: none;
 	display: grid;
-	grid-template-columns: var(--cko-route-dot) auto minmax(0, 1fr) auto;
+	grid-template-columns: auto minmax(0, 1fr) auto;
 	gap: var(--space-3);
 	align-items: center;
 	inline-size: 100%;
 	padding: var(--space-3) var(--space-4);
 	border: 0;
 	background: none;
-	color: var(--on-surface);
+	color: inherit;
 	font: inherit;
 	text-align: start;
 	cursor: pointer;
-	transition: transform var(--dur-press) var(--ease-standard);
+	transition: transform var(--dur-medium) var(--spring-standard);
 }
 
 .cko-route__head:active {
 	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
 }
 
 .cko-route__head:focus-visible {
@@ -219,28 +232,17 @@
 	box-shadow: none;
 }
 
-.cko-route__dot {
-	box-sizing: border-box;
-	inline-size: var(--cko-route-dot);
-	block-size: var(--cko-route-dot);
-	border: 2px solid var(--on-surface-variant);
-	border-radius: var(--radius-full);
-	background: var(--surface);
-	transition:
-		border-color var(--dur-fast) var(--ease-standard),
-		background-color var(--dur-fast) var(--ease-standard);
-}
-
-.cko-route[data-checked="true"] .cko-route__dot {
-	border-color: var(--primary);
-	background: var(--primary);
-	box-shadow: inset 0 0 0 3px var(--surface);
-}
-
 .cko-route__glyph {
 	display: inline-flex;
-	color: var(--text-secondary);
 	font-size: var(--icon-md);
+}
+
+.cko-route[data-checked="true"] .cko-route__glyph {
+	color: var(--primary-ink);
+}
+
+.cko-route[data-checked="true"] .cko-route__name {
+	font-weight: var(--fw-semibold);
 }
 
 .cko-route__text {
@@ -354,11 +356,11 @@
 
 @container cko-routes (max-width: 30rem) {
 	.cko-route__head {
-		grid-template-columns: var(--cko-route-dot) auto minmax(0, 1fr);
+		grid-template-columns: auto minmax(0, 1fr);
 	}
 
 	.cko-route__meta {
-		grid-column: 3;
+		grid-column: 2;
 		justify-self: start;
 		white-space: normal;
 	}
@@ -369,8 +371,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.cko-route,
-	.cko-route__dot {
+	.cko-route {
 		transition: none;
 	}
 
@@ -381,8 +382,7 @@
 	}
 }
 
-:root[data-motion="reduced"] .cko-route,
-:root[data-motion="reduced"] .cko-route__dot {
+:root[data-motion="reduced"] .cko-route {
 	transition: none;
 }
 
@@ -1229,15 +1229,19 @@
 /* #endregion */
 
 /* #region Add a payment method */
+/* One hairline under the strip; the selected tab's underline lands ON it, spending one device. */
+.cko-addpm__tabbar {
+	border-block-end: var(--hairline);
+}
+
 .cko-addpm__tabs {
 	display: flex;
 	gap: var(--space-2);
-	/* One hairline under the strip; the selected tab's underline lands ON it, spending one device. */
-	border-block-end: var(--hairline);
 }
 
 .cko-addpm__tab {
 	position: relative;
+	flex: none;
 	display: inline-flex;
 	gap: var(--space-2);
 	align-items: center;
@@ -1247,6 +1251,7 @@
 	color: var(--text-secondary);
 	font: inherit;
 	font-size: var(--text-sm);
+	white-space: nowrap;
 	cursor: pointer;
 }
 

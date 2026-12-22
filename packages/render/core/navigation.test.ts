@@ -7,7 +7,12 @@
 
 import { assertEquals } from "@std/assert";
 import { test } from "@projective/testing";
-import { type NavClickFacts, navigationTarget, partialStateOf } from "./navigation.ts";
+import {
+	type NavClickFacts,
+	navigationTarget,
+	partialStateOf,
+	refreshPartials,
+} from "./navigation.ts";
 
 const HERE = "https://projective.test/wallet";
 
@@ -62,4 +67,20 @@ test("navigation: a partial answer's state is read from the script its id names"
 	assertEquals(partialStateOf(doc, "abc"), state);
 	assertEquals(partialStateOf(doc, "other"), null);
 	assertEquals(partialStateOf(doc, null), null);
+});
+
+test("refreshPartials: a page that shows none of the partials is never read again", async () => {
+	const real = globalThis.fetch;
+	let reads = 0;
+	globalThis.fetch = () => {
+		reads++;
+		return Promise.reject(new Error("no read expected"));
+	};
+	try {
+		assertEquals(await refreshPartials(["home-body", "projects-index"]), false);
+		assertEquals(await refreshPartials([]), false);
+		assertEquals(reads, 0);
+	} finally {
+		globalThis.fetch = real;
+	}
 });

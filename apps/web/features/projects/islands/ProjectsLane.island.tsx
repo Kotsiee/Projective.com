@@ -59,7 +59,7 @@ import type {
 	ScopeOption,
 } from "../types/projects-types.ts";
 import { IS_DEV } from "@web/utils/dev.ts";
-import { openCreateModal } from "@web/features/shell/core/create-bridge.ts";
+import { onCreated, openCreateModal } from "@web/features/shell/core/create-bridge.ts";
 import { logger } from "@web/utils/logger.ts";
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import {
@@ -311,6 +311,12 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
+
+	// A project created over this page joins the feed as it is filtered now.
+	useEffect(() =>
+		onCreated((record) => {
+			if (record.entity === "project") void run(params.peek(), false, true);
+		}), []);
 
 	function onSearch(value: string): void {
 		queryText.value = value;

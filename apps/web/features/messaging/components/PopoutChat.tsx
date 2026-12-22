@@ -5,6 +5,7 @@ import { useEffect, useRef } from "preact/hooks";
 import "@web/features/projects/styles/chat-feed.css";
 import "../styles/chat-popout.css";
 import { useIsMobile } from "@projective/ui/hooks";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import { buildRows, type FeedRow } from "@web/features/projects/core/message-model.ts";
 import { MessageBubble } from "@web/features/projects/components/MessageBubble.tsx";
 import {
@@ -256,7 +257,12 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 		const m = messages.value.find((x) => x.id === id);
 		done();
 		if (!m) return;
-		const out = await toggleSaved("message", id, !m.favorited, (v) => updateMessage(id, (x) => ({ ...x, favorited: v })));
+		const out = await toggleSaved(
+			"message",
+			id,
+			!m.favorited,
+			(v) => updateMessage(id, (x) => ({ ...x, favorited: v })),
+		);
 		if (out.message) sel.status.value = out.message;
 	}
 	/** Pin or unpin for the whole room (`/api/messages/[id]/pin`), optimistic with rollback. */
@@ -264,7 +270,11 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 		const m = messages.value.find((x) => x.id === id);
 		done();
 		if (!m) return;
-		const out = await toggleMessagePin(id, !m.pinned, (v) => updateMessage(id, (x) => ({ ...x, pinned: v })));
+		const out = await toggleMessagePin(
+			id,
+			!m.pinned,
+			(v) => updateMessage(id, (x) => ({ ...x, pinned: v })),
+		);
 		if (out.message) sel.status.value = out.message;
 	}
 	/** Add or take back the viewer's reaction (`/api/messages/[id]/reactions`), optimistic with rollback. */
@@ -437,7 +447,9 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 									aria-busy={loadingOlder.value ? "true" : undefined}
 									onClick={() => void loadOlder()}
 								>
-									{loadingOlder.value ? "Loading…" : "Load earlier"}
+									<ButtonContentTransition>
+										{loadingOlder.value ? "Loading…" : "Load earlier"}
+									</ButtonContentTransition>
 								</button>
 							)}
 							{rows.map((row) => <Fragment key={row.key}>{renderRow(row)}</Fragment>)}

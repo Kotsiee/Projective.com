@@ -3,6 +3,7 @@ import { useSignal } from "@preact/signals";
 import { BodyPortal } from "@projective/ui/overlay";
 import { Dialog } from "@projective/ui/feedback";
 import { useId } from "@projective/ui/hooks";
+import { ButtonContentTransition } from "@projective/ui/fields";
 import type { MessageDelta } from "@projective/types/projects";
 import { MessageRichText } from "./MessageRichText.tsx";
 import { FileTypeGlyph } from "./composer-glyphs.tsx";
@@ -42,7 +43,9 @@ function count(n: number): string {
 	return n.toLocaleString("en-US");
 }
 
-export function MessageBody({ text, delta, author, own, timeLabel }: MessageBodyProps): JSX.Element {
+export function MessageBody(
+	{ text, delta, author, own, timeLabel }: MessageBodyProps,
+): JSX.Element {
 	const length = messageLengthOf(text);
 	const expanded = useSignal(false);
 	const open = useSignal(false);
@@ -73,7 +76,9 @@ export function MessageBody({ text, delta, author, own, timeLabel }: MessageBody
 					aria-controls={bodyId}
 					onClick={() => (expanded.value = !expanded.value)}
 				>
-					{expanded.value ? "Show less" : "Show more"}
+					<ButtonContentTransition reserve={["Show less", "Show more"]}>
+						{expanded.value ? "Show less" : "Show more"}
+					</ButtonContentTransition>
 				</button>
 			</>
 		);
@@ -86,7 +91,9 @@ export function MessageBody({ text, delta, author, own, timeLabel }: MessageBody
 				type="button"
 				class="msg-longcard"
 				aria-haspopup="dialog"
-				aria-label={`Long message from ${own ? "you" : author}, ${count(summary.words)} words. Open to read it.`}
+				aria-label={`Long message from ${own ? "you" : author}, ${
+					count(summary.words)
+				} words. Open to read it.`}
 				onClick={() => (open.value = true)}
 			>
 				<span class="msg-longcard__glyph" aria-hidden="true">
