@@ -139,7 +139,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 		if (my !== request.current) return;
 		loading.value = false;
 		if (!res.ok || !res.data) {
-			loadError.value = res.message ?? "This case couldn't be read — please try again.";
+			loadError.value = res.message ?? "This case couldn't be read. Try again.";
 			return;
 		}
 		dispute.value = res.data.dispute;
@@ -202,7 +202,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 		});
 		busy.value = false;
 		if (!res.ok) {
-			submitError.value = res.message ?? "Your statement couldn't be filed — please try again.";
+			submitError.value = res.message ?? "Your statement couldn't be filed. Try again.";
 			return;
 		}
 		statement.value = "";
@@ -227,7 +227,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 		});
 		busy.value = false;
 		if (!res.ok || !res.data) {
-			submitError.value = res.message ?? "The dispute couldn't be raised — please try again.";
+			submitError.value = res.message ?? "The dispute couldn't be raised. Try again.";
 			return;
 		}
 		raisedId.value = res.data.disputeId;
@@ -249,7 +249,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 		});
 		busy.value = false;
 		if (!res.ok) {
-			submitError.value = res.message ?? "The offer couldn't be sent — please try again.";
+			submitError.value = res.message ?? "The offer couldn't be sent. Try again.";
 			return;
 		}
 		offerNote.value = "";
@@ -265,7 +265,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 		const res = await DisputeService.accept(current.id, offerId);
 		busy.value = false;
 		if (!res.ok) {
-			submitError.value = res.message ?? "The offer couldn't be accepted — please try again.";
+			submitError.value = res.message ?? "The offer couldn't be accepted. Try again.";
 			return;
 		}
 		onChanged(res.message ?? null);
@@ -280,7 +280,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 		const res = await DisputeService.escalate(current.id);
 		busy.value = false;
 		if (!res.ok) {
-			submitError.value = res.message ?? "The case couldn't be escalated — please try again.";
+			submitError.value = res.message ?? "The case couldn't be escalated. Try again.";
 			return;
 		}
 		onChanged(res.message ?? null);
@@ -343,13 +343,12 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 						<section class="dispute-dlg__section" aria-label="Raise a dispute">
 							<p class="dispute-dlg__lede">
 								{props.raise.window === "pending"
-									? `"${props.raise.ticketTitle}" was approved and its payment is still clearing. Raising a dispute freezes those earnings until it settles.`
-									: `"${props.raise.ticketTitle}" is in review. Raising a dispute keeps its payment held until it settles.`}
+									? `"${props.raise.ticketTitle}" was approved and its payment is clearing. A dispute freezes that payment until the case settles.`
+									: `"${props.raise.ticketTitle}" is in review. A dispute keeps its payment held until the case settles.`}
 							</p>
 							<p class="dispute-dlg__meta">
-								The other side has 48 hours to respond. Either of you can offer a split at any
-								point, and the other accepting it settles the case; otherwise a Projective auditor
-								rules.
+								The other side has 48 hours to respond. Either of you can offer a split, which
+								settles the case if the other accepts. Otherwise a Projective auditor rules.
 							</p>
 							<InputText
 								value={reason}

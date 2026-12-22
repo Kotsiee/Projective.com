@@ -300,8 +300,10 @@ to pay more ends the ticket under its own Fair Exit first.
   voluntarily, in full (Decision #337, ruling M8; FBP DB21): the attendee gets back everything they
   paid, the commission and their service fee included, taken from the provider's money still clearing
   first and then their wallet (`finance.refund_session_forfeit`, offered on the session's sidebar). The
-  pair's released total comes down by it, so a payment given back buys nobody a lower commission.
-- **Freelancer cancels:** client is issued a 100% refund for all remaining sessions.
+  pair's released total comes down by it, so a payment given back buys nobody a lower commission. A seat
+  split by the dissent or provider exit is not a forfeit: its payer already has the rest back.
+- **Freelancer cancels:** client is issued a 100% refund for all remaining sessions. A group seat is one
+  escrow, so once its cohort has started it splits (the provider exit, below).
 - **Completed sessions:** paid in full to the freelancer, less the stage commission, once logged with
   presence, after a **24 h review window** (`session_payout_hours`, in which a no-show can be claimed)
   and then the standard 7-day **pending** window (§7), at every Standing rung, because a timer releases
@@ -328,6 +330,10 @@ to pay more ends the ticket under its own Fair Exit first.
   already held (`projects.fn_dissent_exit_bp`: held ÷ all, in basis points, floored): the provider is
   paid that share net of the stage commission on it, and the payer is refunded the rest with the same
   proportion of their service fee.
+- **The provider exit** (Decision #795 (c)): a provider who cancels one seat in a started cohort splits
+  its escrow by the same arithmetic. It is refused while a sitting so far is running, inside its 24-hour
+  review, or unconfirmed by an attendance record, the attendee or a ruling, and while a claim on the
+  seat is open. A sitting the provider missed refunds the whole seat.
 - **Paid discovery calls** (Decision #343, ruling C1, Option C). A paid call is a checkout line
   (`discovery_call`) priced at the rule its start falls in (Decision #408), in the host's fee
   currency; a buyer paying from another currency converts at the order, as for any line. Paying holds

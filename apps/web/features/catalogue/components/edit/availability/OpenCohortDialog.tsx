@@ -211,7 +211,7 @@ export function OpenCohortDialog(props: { listing: string; data: ListingCohorts 
 				<FormControl
 					label="Minimum to run"
 					error={errors.value.minSeats}
-					hint="Optional. If fewer seats are booked by the time enrolment closes, you can cancel the cohort and every seat is refunded in full."
+					hint="Optional. If fewer seats are booked when enrolment closes, you can cancel and refund every seat in full."
 				>
 					{({ id, describedBy }) => (
 						<div class="cat-coh__min">
@@ -267,9 +267,8 @@ export function OpenCohortDialog(props: { listing: string; data: ListingCohorts 
 				</FormControl>
 
 				<p class="cat-coh__disclosure">
-					Buyers see when it starts, how it repeats, the minimum and when enrolment closes before
-					they pay. People on the waitlist are invited first, in order, each with a seat held for
-					them.
+					Before paying, buyers see the start, how it repeats, the minimum and when enrolment
+					closes. The waitlist is invited first, in order, each with a seat held.
 				</p>
 			</div>
 		</Dialog>

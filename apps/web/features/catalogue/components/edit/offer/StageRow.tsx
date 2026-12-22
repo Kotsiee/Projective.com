@@ -156,7 +156,7 @@ export function StageRow(props: StageRowProps): JSX.Element {
 						aria-describedby={`${base}-turnaround-hint`}
 					/>
 					<p class="cat-sec__hint" id={`${base}-turnaround-hint`}>
-						How long one ticket takes. It helps clients who need work by a date find you.
+						How long one ticket takes. Helps clients with a deadline find you.
 					</p>
 				</div>
 			</div>
@@ -207,7 +207,7 @@ export function StageRow(props: StageRowProps): JSX.Element {
 				<div class="cat-sec__field">
 					<ToggleHint
 						label="Fund on arrival"
-						hint="When the previous stage is approved, the buyer's escrow for this stage is held straight away so work carries on. Off, the ticket waits here until the buyer funds it."
+						hint="On: the buyer's escrow for this stage is held as soon as the previous one is approved. Off: the ticket waits here until the buyer funds it."
 						hintId={`${base}-chain-hint`}
 					>
 						<ToggleSwitch

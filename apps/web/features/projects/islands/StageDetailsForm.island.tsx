@@ -179,7 +179,7 @@ export default function StageDetailsForm({ setup, stageId }: StageDetailsFormPro
 				<div class="psu__archived">
 					<Message
 						severity="warning"
-						text="This project is archived. This configuration can be read, but changes to it can no longer be saved."
+						text="This project is archived, so its configuration is read-only."
 					/>
 				</div>
 			)}

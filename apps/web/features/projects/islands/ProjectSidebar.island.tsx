@@ -477,7 +477,7 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 		const res = await ProjectSidebarService.duplicate(detail.slug);
 		duplicating.value = false;
 		if (!res.ok || !res.data) {
-			notify("danger", res.message ?? "That did not duplicate. Please try again.");
+			notify("danger", res.message ?? "That didn't duplicate. Try again.");
 			return;
 		}
 		if (res.data.slug === detail.slug) {
@@ -495,7 +495,7 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 		reopening.value = false;
 		if (!res.ok) {
 			logger.error("Project reopen failed", { slug: detail.slug, message: res.message });
-			notify("danger", res.message ?? "That did not reopen — please try again.");
+			notify("danger", res.message ?? "That didn't reopen. Try again.");
 			return;
 		}
 		globalThis.location.reload();
@@ -528,7 +528,7 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 				return;
 			}
 			logger.error("Project archive failed", { slug: detail.slug, message: res.message });
-			notify("danger", res.message ?? "That did not archive — please try again.");
+			notify("danger", res.message ?? "That didn't archive. Try again.");
 			return;
 		}
 		globalThis.location.href = "/projects";

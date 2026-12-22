@@ -125,12 +125,12 @@ export const NOT_ENOUGH_DATA = "Not enough data yet";
 /** Why a tile has no figure, said as the threshold it has not reached. */
 const THRESHOLD_NOTE: Partial<Record<MetricKey, string>> = {
 	conversion:
-		`Conversion is shown once the window has at least ${RATE_MIN_DENOMINATOR} views, so a handful of visits cannot read as 0% or 100%.`,
+		`Conversion shows from ${RATE_MIN_DENOMINATOR} views, so a few visits can't read as 0% or 100%.`,
 	churn:
-		`Churn is shown once the window has at least ${RATE_MIN_DENOMINATOR} orders, so one cancellation cannot read as a trend.`,
-	ctr: `Click-through is shown once a query has at least ${RATE_MIN_DENOMINATOR} impressions.`,
+		`Churn shows from ${RATE_MIN_DENOMINATOR} orders, so one cancellation can't read as a trend.`,
+	ctr: `Click-through shows from ${RATE_MIN_DENOMINATOR} impressions of a query.`,
 	standing_impact:
-		"Standing impact counts reviews and completed stages on listings with a CREATE category. None of these listings has one yet.",
+		"Counts reviews and completed stages on listings with a CREATE category. None of these has one yet.",
 };
 
 /** One stat tile as the row renders it. */
@@ -282,7 +282,7 @@ export function toFunnel(funnel: readonly FunnelStep[]): FunnelView {
 
 /** Why a thin funnel is printed as counts rather than drawn. */
 export const RATE_MIN_FUNNEL_NOTE =
-	`The funnel is drawn once the window has at least ${RATE_MIN_DENOMINATOR} impressions; below that, step-to-step percentages would mostly be noise.`;
+	`The funnel shows from ${RATE_MIN_DENOMINATOR} impressions. Below that, its percentages are mostly noise.`;
 
 /** The funnel's counts as one middot sentence, for a funnel too thin to chart. */
 export function funnelSentence(view: FunnelView): string {
@@ -365,7 +365,7 @@ export function toKeywords(rows: readonly KeywordRow[]): KeywordView[] {
 
 /** Why a search could be missing from the keyword table. */
 export const KEYWORD_NOTE =
-	`A search is listed once at least ${KEYWORD_MIN_SESSIONS} different visitors made it, so no single buyer's searches can be picked out.`;
+	`A search is listed once ${KEYWORD_MIN_SESSIONS} different visitors make it, so no buyer can be picked out.`;
 
 /** One top-listing row as the table prints it. */
 export interface TopListingView {

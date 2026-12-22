@@ -47,7 +47,7 @@ export default function InviteLinkLanding(props: InviteLinkLandingProps): JSX.El
 			view.value = { ...view.value, state: "requested" };
 			return;
 		}
-		error.value = res.message ?? "Your request could not be sent — please try again.";
+		error.value = res.message ?? "Your request couldn't be sent. Try again.";
 		errorDetails.value = res.details ?? null;
 	}
 

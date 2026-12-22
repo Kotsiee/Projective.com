@@ -356,7 +356,7 @@ export function fundingNote(item: BasketItem): string | null {
 		const payee = typeof item.metadata.payeeName === "string"
 			? item.metadata.payeeName
 			: "the assignee";
-		return `Funds ${payee} to start ${item.title}. Held in escrow until you approve the work.`;
+		return `Funds ${payee} to start ${item.title}. Held in escrow, released when you approve the work.`;
 	}
 	return itemKindMeta(item.itemType).needsSchedule
 		? "Held in escrow until after the session."

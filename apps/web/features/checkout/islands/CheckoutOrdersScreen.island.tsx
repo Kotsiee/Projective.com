@@ -334,7 +334,7 @@ function NoOrders({ owner, name }: { owner: string; name: string }): JSX.Element
 		<section class="cko-orders__empty" aria-labelledby="cko-orders-empty-head">
 			<h3 class="cko-orders__emptyhead" id="cko-orders-empty-head">No orders yet</h3>
 			<p class="cko-orders__prose">
-				{`Nothing has been bought as ${name} yet. Every order placed from this account appears here, newest first.`}
+				{`Orders placed as ${name} appear here, newest first.`}
 			</p>
 			<a class="cko-order__act" href={basketHref(null, owner)}>
 				<Icon name="basket" />
@@ -353,8 +353,8 @@ function Unreachable(): JSX.Element {
 					We couldn't load your orders
 				</h3>
 				<p class="cko-orders__prose">
-					Nothing about your orders has changed. Reload the page in a moment, or open a receipt from
-					its confirmation email.
+					Your orders haven't changed. Reload in a moment, or open a receipt from its confirmation
+					email.
 				</p>
 			</section>
 		</div>

@@ -18,7 +18,7 @@ export function DeleteMessageDialog(props: DeleteMessageDialogProps): JSX.Elemen
 		<ConfirmDialog
 			visible={props.visible}
 			header="Delete this message for everyone?"
-			message="Everyone in this conversation will see “Message deleted” where it was. This can't be undone. A copy is kept for dispute reviews and is never shown in the chat."
+			message="Everyone will see “Message deleted” in its place. This can't be undone. A copy is kept for dispute reviews, never shown in the chat."
 			acceptLabel="Delete for everyone"
 			rejectLabel="Keep it"
 			acceptSeverity="danger"

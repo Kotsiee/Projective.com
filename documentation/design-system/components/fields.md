@@ -55,6 +55,21 @@ Also here, with no contract beyond their types: `SplitButton` · `InputMask` · 
   the label in the label's own box, so the button keeps its width and its accessible name.
   `reserveLabels` holds the width of the longest label for a pair close in length ("Copy" · "Copied").
 
+### `ActionButton` · `FilePickButton`
+
+The one button that adds, attaches or uploads inside a form ("Add stage", "Add from your files",
+"Upload"), Decision #793.
+
+- `ActionButton` is `Button` at `neutral` `outlined` `rounded` with its shape fixed by
+  `.ui-button--action`: 44px high, `--space-5` inline padding, `--text-sm` at `--fw-medium`, an `xs`
+  glyph. It takes a `label` and an `icon` name, and no `size`, `severity` or `variant`. It keeps its
+  own width in a column.
+- `FilePickButton` is the same button over a hidden file input (`accept`, `multiple`, `onFiles`). It is
+  a real button, so Enter and Space open the chooser.
+- Not for a dialog's footer, a retry, a removal or a commit: those keep §B.8's tiers.
+- `apps/web/utils/control-gates.test.ts` fails an add, attach or upload in the project and listing
+  editors that is not one of these.
+
 ### `ButtonContentTransition`
 
 The one swap for a button's changing label or icon (idle → saving → saved, copy → copied, play →

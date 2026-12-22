@@ -17,7 +17,7 @@
 export const ABOUT_META = {
 	title: "About",
 	description:
-		"Projective splits a project into stages, staffs each one with a Freelancer or a Team, and holds every stage's payment in escrow until the Client approves the work. Live figures, how delivery works, and how it's built.",
+		"Projective splits a project into stages, staffs each one with a Freelancer or a Team, and holds every stage's payment in escrow until the work is approved. Live figures, how delivery works, and how it's built.",
 } as const;
 
 /** The canonical path. */
@@ -29,7 +29,7 @@ export const ABOUT_HERO = {
 	eyebrow: "About Projective",
 	title: "From working alone to working as a team — with the money protected at every step.",
 	standfirst:
-		"Projective splits a project into stages, staffs each one with a Freelancer or a ready-made Team, and holds every stage's payment in escrow until the Client approves the work. Nobody starts unpaid, and nobody pays for work they haven't seen.",
+		"Projective splits a project into stages, staffs each one with a Freelancer or a ready-made Team, and holds every stage's payment in escrow until the work is approved. Nobody starts unpaid, and nobody pays for work they haven't seen.",
 } as const;
 // #endregion
 
@@ -176,7 +176,7 @@ export const ABOUT_CREDENTIALS: readonly Credential[] = [
 export const ABOUT_CTA = {
 	title: "Start with one stage.",
 	body:
-		"Describe the work, fund the first stage, and release the money only once you've approved what you asked for.",
+		"Describe the work, fund the first stage, and release the money when you approve the work.",
 	primary: { label: "Start a project", guestHref: "/join", memberHref: "/projects?create=1" },
 	secondary: { label: "Talk to sales", href: "/contact?intent=sales" },
 } as const;

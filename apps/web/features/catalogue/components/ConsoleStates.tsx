@@ -99,8 +99,8 @@ export function ConsoleError({ message, stale, onRetry }: ConsoleErrorProps): JS
 			icon={<Icon name="refresh" size="xl" />}
 			title={message}
 			description={stale
-				? "The listings below are from the last load that worked, so they may not match your filters."
-				: "Nothing was lost. Your listings are safe; this view just couldn't reach them."}
+				? "These listings are from the last successful load and may not match your filters."
+				: "Your listings are safe. We just couldn't reach them."}
 			actions={
 				<Button
 					severity="neutral"

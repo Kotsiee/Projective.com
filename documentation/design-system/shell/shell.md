@@ -410,7 +410,7 @@ engine hides the bar and the other does not.
     `ProgressiveImage` thumbnail (the line kind's glyph on the solid `--surface-2` ground when the
     picture is missing or fails), and Save for later · Move · Remove as icon-only text `Button`s behind
     a `Tooltip` with an `aria-label` (§B.8.5) — and a ticket or session line states what paying does in meta text
-    ("Funds {freelancer} to start {ticket}. Held in escrow until you approve the work." / "Held in
+    ("Funds {freelancer} to start {ticket}. Held in escrow, released when you approve the work." / "Held in
     escrow until after the session."); its **footer** is Subtotal · Creator discounts · Service fee
     (when there is one) · **Total** in `tabular-nums`, the total being what the buyer pays before tax
     (Decision #764; a valid promo is a note below, never a third deduction — `total`

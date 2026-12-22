@@ -33,14 +33,12 @@ export interface QuestionsPreviewProps {
 const COPY: Readonly<Record<QuestionAudience, { header: string; lede: string; submit: string }>> = {
 	buyer: {
 		header: "Buyer checkout preview",
-		lede:
-			"What a buyer answers on the way to paying. Follow-ups open as their answers call for them.",
+		lede: "What a buyer answers on the way to paying. Follow-ups open as they answer.",
 		submit: "Continue to payment",
 	},
 	freelancer: {
 		header: "Freelancer apply preview",
-		lede:
-			"What a freelancer answers when they apply. Follow-ups open as their answers call for them.",
+		lede: "What a freelancer answers when they apply. Follow-ups open as they answer.",
 		submit: "Send application",
 	},
 };

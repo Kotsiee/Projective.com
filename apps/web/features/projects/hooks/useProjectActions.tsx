@@ -85,7 +85,7 @@ export function useProjectActions(options: ProjectActionsOptions): ProjectAction
 		const res = await ProjectSidebarService.duplicate(project.slug);
 		writing.current = false;
 		if (!res.ok || !res.data) {
-			notify("danger", res.message ?? "That did not duplicate. Please try again.");
+			notify("danger", res.message ?? "That didn't duplicate. Try again.");
 			return;
 		}
 		invalidateCache(PROJECTS_CACHE_PREFIX);
@@ -115,7 +115,7 @@ export function useProjectActions(options: ProjectActionsOptions): ProjectAction
 			return;
 		}
 		logger.error("Project archive failed", { slug: project.slug, message: res.message });
-		notify("danger", res.message ?? "That did not archive. Please try again.");
+		notify("danger", res.message ?? "That didn't archive. Try again.");
 	}
 
 	const project = target.value;

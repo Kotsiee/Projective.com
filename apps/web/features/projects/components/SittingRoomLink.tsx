@@ -52,8 +52,8 @@ export function SittingRoomLink({ workspace, onNotice }: SittingRoomLinkProps): 
 					to have one created, or add your own link.
 				</p>
 				<p class="sess-dispute__meta">
-					Anyone holding a link you add can join, paid or not. It also can't record attendance, so
-					this session's payout is held until your attendee confirms it happened.
+					Anyone with your link can join, paid or not. It can't record attendance, so this
+					session's payout is held until your attendee confirms it happened.
 				</p>
 				<InputText
 					size="sm"

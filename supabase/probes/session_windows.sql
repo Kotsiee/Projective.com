@@ -18,6 +18,12 @@
 --      started, a seat-holder who did not back the carried move takes the dissent exit — the sittings
 --      not yet held refunded, the held one paid — while a supporter forfeits (Decision #344 (f),
 --      Option A).
+--   5. The provider cancels a group seat (Decision #795 (c)): before the first sitting it is refunded
+--      whole; once the cohort has started, the sittings not yet held are refunded and the held ones
+--      paid, to the penny. Refused while a held sitting is running, inside its review window, without
+--      an attendance record or under a claim, and once every sitting has started; a sitting the
+--      provider missed refunds the whole seat. A split seat is never offered, or taken, as a forfeit
+--      to give back.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -491,6 +497,200 @@ BEGIN
         RAISE EXCEPTION 'FAIL 4: a supporter of the carried move escaped the forfeit: %', rb;
     END IF;
     RAISE NOTICE 'PASS 4: a supporter of the carried move forfeits as before';
+END $$;
+-- #endregion
+
+-- #region 5. The provider cancels a group seat (Decision #795 (c))
+-- A cohort of three sittings and one funded seat (50.00 USD, 1.75 service fee). `p_evidence`: `both`, the
+-- held sittings are on record; `none`, nothing is; `no_show`, the room shows the attendee and no host.
+-- Returns the seat.
+CREATE FUNCTION pg_temp.run_with(p_starts timestamptz[], p_evidence text)
+RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v_cohort uuid := pg_temp.engagement('group', 10, 'active'); v_seat uuid; v_start timestamptz; v_event uuid;
+BEGIN
+    FOREACH v_start IN ARRAY p_starts LOOP
+        PERFORM pg_temp.sitting(v_cohort, v_start);
+    END LOOP;
+    v_seat := pg_temp.seat(v_cohort, current_setting('probe.a')::uuid, now() - interval '30 days');
+    UPDATE finance.escrows SET client_fee_cents = 175 WHERE cohort_membership_id = v_seat;
+    FOR v_event IN SELECT se.id FROM projects.session_events se WHERE se.cohort_id = v_cohort AND se.start_time <= now() LOOP
+        IF p_evidence = 'both' THEN
+            INSERT INTO projects.session_attendance (session_event_id, user_id, joined_at, source)
+            SELECT v_event, current_setting('probe.a')::uuid, se.start_time, 'confirmed'
+              FROM projects.session_events se WHERE se.id = v_event;
+        ELSIF p_evidence = 'no_show' THEN
+            UPDATE projects.session_events SET meeting_provider = 'zoom', provider_meeting_id = 'probe-' || v_event::text WHERE id = v_event;
+            INSERT INTO projects.session_attendance (session_event_id, user_id, joined_at, source)
+            SELECT v_event, current_setting('probe.a')::uuid, se.start_time, 'webhook'
+              FROM projects.session_events se WHERE se.id = v_event;
+        END IF;
+    END LOOP;
+    RETURN v_seat;
+END $$;
+
+-- The provider cancels a seat: the door's answer, or `{refused, message}`.
+CREATE FUNCTION pg_temp.host_cancels(p_seat uuid)
+RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE v jsonb;
+BEGIN
+    PERFORM set_config('request.jwt.claims',
+        json_build_object('sub', current_setting('probe.host'), 'role', 'authenticated')::text, true);
+    SET LOCAL ROLE authenticated;
+    v := projects.cancel_cohort_membership(p_seat);
+    RESET ROLE;
+    RETURN v;
+EXCEPTION WHEN OTHERS THEN
+    RESET ROLE;
+    RETURN jsonb_build_object('refused', SQLSTATE, 'message', SQLERRM);
+END $$;
+
+CREATE FUNCTION pg_temp.untouched(p_seat uuid)
+RETURNS boolean LANGUAGE sql AS $$
+    SELECT cm.status = 'active' AND e.status = 'held'
+       AND NOT EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_table = 'escrows' AND t.ref_id = e.id)
+      FROM projects.cohort_memberships cm JOIN finance.escrows e ON e.cohort_membership_id = cm.id
+     WHERE cm.id = p_seat;
+$$;
+
+CREATE FUNCTION pg_temp.ok5(p_ok boolean, p_what text, p_got jsonb DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    IF p_ok IS NOT TRUE THEN
+        RAISE EXCEPTION 'FAIL 5: % [%]', p_what, p_got;
+    END IF;
+    RAISE NOTICE 'PASS 5: %', p_what;
+END $$;
+
+DO $$
+DECLARE
+    v_past constant timestamptz := date_trunc('hour', now()) - interval '2 days';
+    v_next constant timestamptz := date_trunc('hour', now()) + interval '5 days';
+    v_last constant timestamptz := date_trunc('hour', now()) + interval '12 days';
+    v_seat uuid;
+    v_sitting uuid;
+    v_escrow finance.escrows;
+    v_paid bigint;
+    v_back bigint;
+    v jsonb;
+BEGIN
+    -- Before the first sitting: everything comes back, as it did.
+    v_seat := pg_temp.run_with(ARRAY[v_next, v_last], 'none');
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'outcome' = 'refunded' AND (v ->> 'refunded_minor')::bigint = 5175,
+        'before the first sitting the provider''s cancel refunds the whole seat and its service fee', v);
+
+    -- One of three held and settled: a third is paid, the rest comes back with its share of the fee.
+    v_seat := pg_temp.run_with(ARRAY[v_past, v_next, v_last], 'both');
+    PERFORM pg_temp.ok5(projects.fn_cancel_preview(v_seat, true) ->> 'terms' = 'provider_exit'
+        AND projects.fn_cancel_preview(v_seat, false) ->> 'terms' = 'forfeit',
+        'the preview tells the provider''s cancel of a started seat from the attendee''s',
+        projects.fn_cancel_preview(v_seat, true));
+    v := pg_temp.host_cancels(v_seat);
+    SELECT * INTO v_escrow FROM finance.escrows WHERE cohort_membership_id = v_seat;
+    PERFORM pg_temp.ok5(v ->> 'outcome' = 'partial' AND (v ->> 'refunded_minor')::bigint = 3334 + 175 - 58
+        AND v_escrow.status = 'released' AND v_escrow.released_cents = 1666,
+        'a started seat refunds only the sittings not yet held, with their share of the service fee', v);
+    SELECT COALESCE(sum(r.amount_cents), 0) INTO v_paid FROM finance.pending_releases r
+     WHERE r.escrow_id = v_escrow.id AND r.state = 'pending';
+    SELECT COALESCE(sum(t.amount_cents), 0) INTO v_back FROM finance.transactions t
+     WHERE t.ref_table = 'escrows' AND t.ref_id = v_escrow.id AND t.direction = 'credit'
+       AND t.reason IN ('escrow_refund', 'service_fee_refund');
+    PERFORM pg_temp.ok5(v_paid = 1666 - v_escrow.platform_fee_cents AND v_back = (v ->> 'refunded_minor')::bigint
+        AND v_paid + v_escrow.platform_fee_cents + v_back + v_escrow.client_fee_earned_cents = 5175,
+        'the provider is paid the held share less commission (pending), and every penny held is accounted for',
+        jsonb_build_object('paid', v_paid, 'back', v_back, 'commission', v_escrow.platform_fee_cents));
+    PERFORM pg_temp.ok5((SELECT n.body LIKE '%still to come%' AND n.body NOT LIKE '%did not agree%'
+                           FROM comms.notifications n
+                          WHERE n.user_id = current_setting('probe.a')::uuid AND n.entity_id = v_seat),
+        'the client is told which sittings were refunded, and that the provider cancelled');
+
+    -- A payment that was split is not a kept one: giving it back would refund the client twice.
+    PERFORM set_config('request.jwt.claims',
+        json_build_object('sub', current_setting('probe.host'), 'role', 'authenticated')::text, true);
+    PERFORM pg_temp.ok5(NOT finance.session_forfeits((SELECT ps.project_id FROM projects.project_stages ps
+                                WHERE ps.id = v_escrow.project_stage_id)) @> jsonb_build_array(jsonb_build_object('escrow_id', v_escrow.id)),
+        'a split seat is not offered as a forfeit to give back');
+    BEGIN
+        v := finance.refund_session_forfeit(v_escrow.id);
+        RAISE EXCEPTION 'FAIL 5: a split seat was refunded a second time [%]', v;
+    EXCEPTION WHEN SQLSTATE 'PO409' THEN
+        RAISE NOTICE 'PASS 5: a split seat can''t be given back on top of its refund';
+    END;
+
+    -- Nothing moves while a held sitting is unsettled.
+    v_seat := pg_temp.run_with(ARRAY[now() - interval '3 hours', v_next, v_last], 'both');
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'refused' = 'PS409' AND pg_temp.untouched(v_seat)
+        AND projects.fn_cancel_preview(v_seat, true) ->> 'terms' = 'nothing',
+        'a sitting inside its 24-hour review holds the cancel, so the client''s time to claim is kept', v);
+    v_seat := pg_temp.run_with(ARRAY[now() - interval '10 minutes', v_next, v_last], 'both');
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'refused' = 'PS409' AND pg_temp.untouched(v_seat), 'so does a sitting still running', v);
+
+    v_seat := pg_temp.run_with(ARRAY[v_past, v_next, v_last], 'none');
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'refused' = 'PS409' AND pg_temp.untouched(v_seat),
+        'a sitting with no attendance record is never paid on the provider''s own cancel', v);
+    SELECT se.id INTO v_sitting FROM projects.session_events se JOIN projects.cohort_memberships cm ON cm.cohort_id = se.cohort_id
+     WHERE cm.id = v_seat AND se.start_time = v_past;
+    INSERT INTO finance.disputes (escrow_id, session_event_id, opened_by_profile, reason)
+    SELECT e.id, v_sitting, e.payer_user_id, 'Probe claim' FROM finance.escrows e WHERE e.cohort_membership_id = v_seat;
+    PERFORM finance.fn_settle_dispute((SELECT d.id FROM finance.disputes d WHERE d.session_event_id = v_sitting), 'release', NULL, NULL, 'Probe');
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'outcome' = 'partial', 'unless a ruling already said it was held', v);
+
+    v_seat := pg_temp.run_with(ARRAY[v_past, v_next, v_last], 'both');
+    INSERT INTO finance.disputes (escrow_id, session_event_id, opened_by_profile, reason)
+    SELECT e.id, se.id, e.payer_user_id, 'Probe claim'
+      FROM finance.escrows e JOIN projects.cohort_memberships cm ON cm.id = e.cohort_membership_id
+      JOIN projects.session_events se ON se.cohort_id = cm.cohort_id AND se.start_time = v_past
+     WHERE cm.id = v_seat;
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'refused' = 'PD409' AND pg_temp.untouched(v_seat), 'an open claim is left to its ruling', v);
+
+    -- A sitting the provider missed: the whole seat comes back, as the sweep would refund it.
+    v_seat := pg_temp.run_with(ARRAY[now() - interval '3 hours', v_next, v_last], 'no_show');
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'outcome' = 'refunded' AND (v ->> 'refunded_minor')::bigint = 5175,
+        'a provider who missed a sitting cannot cancel their way into being paid for it', v);
+
+    v_seat := pg_temp.run_with(ARRAY[v_past - interval '7 days', v_past], 'both');
+    v := pg_temp.host_cancels(v_seat);
+    PERFORM pg_temp.ok5(v ->> 'refused' = 'PS409' AND pg_temp.untouched(v_seat), 'with every sitting held there is nothing left to cancel', v);
+
+    -- A 1-1 block keeps its own rule: each sitting is its own escrow, and a started one is left to settle.
+    DECLARE
+        v_cohort uuid := pg_temp.engagement('normal', 1, 'active');
+        v_done uuid; v_ahead uuid;
+    BEGIN
+        PERFORM pg_temp.sitting(v_cohort, now() - interval '3 hours');
+        PERFORM pg_temp.sitting(v_cohort, v_next);
+        SELECT se.id INTO v_done FROM projects.session_events se WHERE se.cohort_id = v_cohort ORDER BY se.start_time LIMIT 1;
+        SELECT se.id INTO v_ahead FROM projects.session_events se WHERE se.cohort_id = v_cohort ORDER BY se.start_time DESC LIMIT 1;
+        v_seat := pg_temp.seat(v_cohort, current_setting('probe.a')::uuid, now() - interval '30 days', v_ahead);
+        INSERT INTO finance.escrows (project_stage_id, cohort_membership_id, session_event_id, payer_user_id,
+                                     payee_type, payee_id, amount_cents, currency, status)
+        SELECT e.project_stage_id, e.cohort_membership_id, v_done, e.payer_user_id, e.payee_type, e.payee_id, 5000, 'USD', 'held'
+          FROM finance.escrows e WHERE e.cohort_membership_id = v_seat;
+        v := pg_temp.host_cancels(v_seat);
+        PERFORM pg_temp.ok5(v ->> 'outcome' = 'refunded' AND (v ->> 'refunded_minor')::bigint = 5000
+            AND (SELECT e.status FROM finance.escrows e WHERE e.session_event_id = v_done) = 'held',
+            'a 1-1 block refunds the sitting ahead whole and leaves the started one to settle', v);
+    END;
+END $$;
+
+-- The dissent exit's split is no forfeit either.
+DO $$
+DECLARE v_escrow uuid := (SELECT id FROM finance.escrows WHERE cohort_membership_id = current_setting('probe.exit_a')::uuid);
+BEGIN
+    PERFORM set_config('request.jwt.claims',
+        json_build_object('sub', current_setting('probe.host'), 'role', 'authenticated')::text, true);
+    BEGIN
+        PERFORM finance.refund_session_forfeit(v_escrow);
+        RAISE EXCEPTION 'FAIL 5: a dissent exit''s split was refunded a second time';
+    EXCEPTION WHEN SQLSTATE 'PO409' THEN
+        RAISE NOTICE 'PASS 5: a dissent exit''s split can''t be given back on top of its refund';
+    END;
 END $$;
 -- #endregion
 

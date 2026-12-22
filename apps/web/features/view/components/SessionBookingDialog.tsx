@@ -28,6 +28,7 @@ import {
 	seatLedger,
 	sessionLedger,
 } from "../core/conversion-ledger.ts";
+import { protectionFor } from "../core/lane-terms.ts";
 import type { OfferSummary } from "../core/offer-summary.ts";
 import {
 	clearSimulationOutcome,
@@ -731,7 +732,15 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 			subtitle={isCall.value ? "Discovery call" : isCohort.value ? "Group session" : "Session"}
 			left={left}
 			right={o && summary && ledger
-				? <OfferLedger summary={summary} ledger={ledger} escrows={!isCall.value && o.escrows} />
+				? (
+					<OfferLedger
+						summary={summary}
+						ledger={ledger}
+						protection={isCall.value || !o.escrows
+							? null
+							: protectionFor(isCohort.value ? "cohort" : "session")?.sentence ?? null}
+					/>
+				)
 				: null}
 			asideLabel="Your booking"
 			notice={props.notice}

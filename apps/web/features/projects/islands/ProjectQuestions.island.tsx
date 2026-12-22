@@ -49,7 +49,7 @@ export default function ProjectQuestions(props: ProjectQuestionsProps): JSX.Elem
 			return {
 				error: res.errors?.form === STALE_SETUP_WRITE
 					? `${STALE_SETUP_MESSAGE} Reload the page to see the latest questions.`
-					: res.message ?? "Your questions did not save. Please try again.",
+					: res.message ?? "Your questions didn't save. Try again.",
 			};
 		}
 		version.value = res.data.setup.updatedAt;
@@ -66,7 +66,7 @@ export default function ProjectQuestions(props: ProjectQuestionsProps): JSX.Elem
 					answered={props.answered}
 					onSave={save}
 					title="Screening questions"
-					intro="What you need to know before you hire. Freelancers answer these when they apply, and a follow-up is asked only when an earlier answer calls for it. Changes wait for Save."
+					intro="Freelancers answer these when they apply. Follow-ups appear only when an earlier answer calls for them. Changes wait for Save."
 					backHref={props.backHref}
 					backLabel="Back to the project"
 				/>

@@ -102,8 +102,8 @@ export function OrderInvoicePanel(props: OrderInvoicePanelProps): JSX.Element {
 						/>
 						<p class="cko-order__actmeta" id="cko-order-pdf-why">
 							<span>
-								The PDF is still being generated. It appears here once it is ready — your order and
-								your payment are unaffected.
+								Your PDF is being generated and will appear here. Your order and payment are
+								unaffected.
 							</span>
 						</p>
 					</div>

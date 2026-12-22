@@ -113,7 +113,7 @@ export function cancelConsequence(cohort: ListingCohort): string {
 		: `${seats} ${seats === 1 ? "seat is" : "seats are"} refunded in full to ${
 			seats === 1 ? "its buyer" : "their buyers"
 		}.`;
-	return `${refund} Its sessions come off your calendar, and the people on the waitlist keep their places.`;
+	return `${refund} Its sessions leave your calendar, and the waitlist keeps its places.`;
 }
 // #endregion
 

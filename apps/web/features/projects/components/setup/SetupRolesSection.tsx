@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { Chips, InputText, NumberInput, Textarea } from "@projective/ui/fields";
+import { ActionButton, Chips, InputText, NumberInput, Textarea } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import {
@@ -158,16 +158,13 @@ export function RoleListSection(
 				{setup.roles.length === 0 && (
 					<li class="psu-list__empty">
 						{optional
-							? "No roles yet — and none are needed to publish. Add one only if this deliverable calls for specific seats."
-							: "No roles yet. A direct deliverable is staffed by roles rather than by stages."}
+							? "No roles yet. They are optional here."
+							: "No roles yet. Add one to start hiring."}
 					</li>
 				)}
 			</ul>
 
-			<button type="button" class="psu-add" onClick={add}>
-				<Icon name="plus" />
-				Add role
-			</button>
+			<ActionButton class="psu-list-add" label="Add role" icon="plus" onClick={add} />
 		</Section>
 	);
 }

@@ -3,7 +3,7 @@ import { test } from "@projective/testing";
 import { readdir, readFile } from "node:fs/promises";
 
 /**
- * Two control contracts held across every `.tsx` file of the app and the UI package (Decision #776).
+ * Three control contracts held across every `.tsx` file of the app and the UI package (Decision #776).
  *
  * 1. A numeric field's placeholder is a FIGURE. `NumberInput`, `MoneyInput` and `NumberStepper` default
  *    to their own zero; an override may be another figure (a bound, a baseline) but never a word —
@@ -13,6 +13,9 @@ import { readdir, readFile } from "node:fs/promises";
  *    translucent brand wash on hover, which reads as mud on a dark surface; an "Add …" button and any
  *    `plus`-glyph button is the tier-4 neutral outlined control (DESIGN_SYSTEM §B.8.1), which stands
  *    on the explicit `--control-plate` surface.
+ * 3. In the project and listing editors that control is `ActionButton` (Decision #793), which fixes its
+ *    height, padding, glyph and weight. A hand-sized `Button` or a bespoke `<button>` there is how
+ *    "Add role", "Add stage" and "Upload" came to be three heights.
  */
 
 const repo = new URL("../../../", import.meta.url);
@@ -106,6 +109,30 @@ test("a numeric field's placeholder is a figure, never a word", async () => {
 		}
 	}
 	assert(offences.length === 0, `word placeholders on numeric fields:\n${offences.join("\n")}`);
+});
+
+test("an add, attach or upload action in the project and listing editors is ActionButton", async () => {
+	const editors = [
+		"apps/web/features/projects/components/setup/",
+		"apps/web/features/catalogue/components/edit/",
+		"apps/web/features/catalogue/components/plan/",
+		"apps/web/features/catalogue/components/questions/",
+	];
+	const offences: string[] = [];
+	for (const [path, source] of await sources()) {
+		if (!editors.some((root) => path.startsWith(root))) continue;
+		for (const { tag, line } of tags(source, "Button")) {
+			if (/\biconOnly\b/.test(tag)) continue;
+			const verb = /\blabel=\{?["`](Add|Attach|Upload|Choose a) ?/.test(tag);
+			if (verb || /\bname="(plus|upload|attachment)"/.test(tag)) offences.push(`${path}:${line}`);
+		}
+		for (const m of source.matchAll(/<button\b[^]*?<\/button>/g)) {
+			if (/>\s*(Add|Attach|Upload) [^<]*<\/button>$/.test(m[0])) {
+				offences.push(`${path}:${source.slice(0, m.index).split("\n").length}`);
+			}
+		}
+	}
+	assert(offences.length === 0, `use ActionButton / FilePickButton:\n${offences.join("\n")}`);
 });
 
 test("an add action is never a transparent ghost Button", async () => {

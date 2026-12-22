@@ -17,11 +17,11 @@ import type { OfferSummary } from "../core/offer-summary.ts";
 export interface OfferLedgerProps {
 	summary: OfferSummary;
 	ledger: ConversionLedger;
-	/** The format escrows at checkout (`offer.escrows`) — the notice is a protection claim, so only then. */
-	escrows: boolean;
+	/** The format's own escrow terms (`protectionFor`), or `null` where it makes no escrow claim. */
+	protection: string | null;
 }
 
-export function OfferLedger({ summary, ledger, escrows }: OfferLedgerProps): JSX.Element {
+export function OfferLedger({ summary, ledger, protection }: OfferLedgerProps): JSX.Element {
 	const handle = summary.owner.handle.replace(/^@/, "");
 	return (
 		<div class="sbk-ledger">
@@ -93,10 +93,10 @@ export function OfferLedger({ summary, ledger, escrows }: OfferLedgerProps): JSX
 				</dl>
 			)}
 
-			{escrows && (
+			{protection && (
 				<p class="sbk-ledger__escrow">
 					<Icon name="shield-check" size="sm" aria-hidden />
-					<span>Funds are held in escrow until you approve the work.</span>
+					<span>{protection}</span>
 				</p>
 			)}
 		</div>

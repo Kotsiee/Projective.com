@@ -104,7 +104,10 @@ loading confirm. Props: `open: Signal<boolean>`, `projectId`, `stageId` (uuid or
 `stageName`, `onExited(result, message)`. It owns its read (`GET …/stages/:stageId/fair-exit` on
 open; a superseded answer is dropped), its tier (`SelectButton` over 0 · 25 · 50 · 75 · 100 %, only
 the tiers at or above the preview's `lowestFloor`, opening on the lowest offered; a sentence instead
-of a one-option switch when only 100 % is left — PM-WP4a, Decision #602) and its write. Under the
+of a one-option switch when only 100 % is left — PM-WP4a, Decision #602) and its write. The lede says
+only what ending does, plus how a ticket settles when there is a share to choose; `FairExitShareLabel` heads the switch with **Work
+delivered** and a `HintPopover` holding how the money splits (floor · commission · service fee) and a
+link to the Fair Exit help article, the same words bound as the switch's `aria-describedby`. Under the
 tier, `FairExitRaised` names each ticket a higher floor holds up as one meta-register line (title ·
 settles at N % · the floor's reason, `tabular-nums`), and one sentence says the escrow waits out its
 contest window (`contestHours`) before it settles. The figures are a `dl` of three rows — paid to
@@ -184,7 +187,8 @@ Finances tab, for both sides: one lifecycle `Tag` (Open · Contested · Settled)
 window the payee gets a text **Contest** that opens `FairExitContestDialog` (shaped like the dispute
 raise form: one required `Textarea` of up to 4,000 characters, a filled primary **Contest the
 tier**), and a contested window offers **View dispute**, the existing EX2 frame. `FairExitRaised` is
-the shared raised-ticket lines. `hooks/useFairExitWindow` reads `GET …/contest`. The Dev Context
+the shared raised-ticket lines, `FairExitShareLabel` the shared switch heading and its "?".
+`hooks/useFairExitWindow` reads `GET …/contest`. The Dev Context
 Switcher's `fairExitFloor` and `fairExitWindow` force the floor the dialogs offer and the window
 state the line shows. Styles: `styles/ticket-fair-exit.css`.
 

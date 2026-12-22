@@ -38,6 +38,9 @@ export interface FairExitTierOption {
 	value: string;
 }
 
+/** The help centre's article on Fair Exit, for the share switch's "?". */
+export const FAIR_EXIT_HELP_HREF = "/help/disputes-and-fair-exit/end-a-stage-with-fair-exit";
+
 /** A tier as a reader says it: `50%`. */
 export function tierLabel(tier: number): string {
 	return `${tier}%`;
@@ -149,8 +152,8 @@ export function contestWindowSentence(
 ): string {
 	const span = hours === 1 ? "1 hour" : `${hours} hours`;
 	return scope === "claimed"
-		? `Claimed work stops now; its payment then waits ${span} before it settles, so ${who} can contest the tier, and that part of your refund arrives when the window closes.`
-		: `The work stops now; each payment then waits ${span} before it settles, so ${who} can contest the tier, and your refund arrives when that window closes.`;
+		? `Claimed work stops now. Its payment waits ${span} so ${who} can contest the tier; that part of your refund arrives when that window closes.`
+		: `The work stops now. Each payment waits ${span} so ${who} can contest the tier; your refund arrives when that window closes.`;
 }
 // #endregion
 

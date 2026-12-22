@@ -21,7 +21,7 @@ const DESC_ID = "cat-basics-desc";
 const SKILLS_ID = "cat-basics-skills";
 const SKILLS_HINT_ID = "cat-basics-skills-hint";
 const MODEL_FIXED =
-	"The delivery model is fixed once published, because bookings and projects depend on it. To offer this another way, archive it and create a new listing.";
+	"The delivery model is fixed once published. To offer this another way, archive it and create a new listing.";
 
 function labelOf(item: Suggestion): string {
 	return typeof item === "string" ? item : item.label;

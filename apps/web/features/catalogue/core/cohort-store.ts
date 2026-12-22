@@ -111,8 +111,7 @@ export async function openCohort(
 			};
 		}
 		cohorts.value = res.data;
-		cohortNotice.value =
-			"Cohort open. Buyers can reserve a seat now, and the waitlist is invited first.";
+		cohortNotice.value = "Cohort open for booking. The waitlist is invited first.";
 		setCohortDialog(undefined);
 		return { ok: true };
 	} finally {

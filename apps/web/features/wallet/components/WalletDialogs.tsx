@@ -93,6 +93,7 @@ import { CommitAcceptanceDialog } from "@features/legal/components/CommitAccepta
 import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
 import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
 import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
+import { AUTO_APPROVE_NOTE } from "@web/utils/escrow-copy.ts";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import { ActionIcon, CategoryIcon, WalletGlyph } from "./wallet-glyphs.tsx";
 import { LedgerTable } from "./LedgerTable.tsx";
@@ -317,7 +318,7 @@ type MoveStep = "compose" | "review" | "sending" | "card" | "settling" | "done" 
 const CONSEQUENCE: Readonly<Partial<Record<WalletAction, string>>> = {
 	distribute: "Each member is credited immediately by their agreed share. This can't be reversed.",
 	fund_escrow:
-		"The amount moves into escrow for the stage and is released to whoever does the work when you approve it. Tickets nobody has claimed yet are paid to whoever claims them.",
+		`The amount moves into escrow for the stage and is released to whoever does the work when you approve it. ${AUTO_APPROVE_NOTE} Unclaimed tickets are paid to whoever claims them.`,
 	withdraw:
 		"The money leaves Projective for your payout account, which pays it to your bank. This can't be reversed.",
 	transfer: "The money moves between your wallets straight away. This can't be reversed.",

@@ -21,6 +21,9 @@ import {
 	tierLabel,
 	withForcedTicketFloor,
 } from "../../core/fair-exit-model.ts";
+import { FairExitShareLabel } from "../FairExitShareLabel.tsx";
+
+const SHARE_HINT_ID = "tkt-fexit-share-hint";
 
 /**
  * TicketFairExitDialog — the client's "End this ticket" confirmation (Decision #338 ruling P2 (a),
@@ -74,7 +77,7 @@ export function TicketFairExitDialog(props: TicketFairExitDialogProps): JSX.Elem
 		loading.value = false;
 		if (!res.ok || !res.data) {
 			loadError.value = res.message ??
-				"The Fair Exit figures could not be read — please try again.";
+				"Couldn't read the Fair Exit figures. Try again.";
 			return;
 		}
 		const read = withForcedTicketFloor(res.data, parseForcedFloor(readDevSeam()?.fairExitFloor));
@@ -96,7 +99,7 @@ export function TicketFairExitDialog(props: TicketFairExitDialogProps): JSX.Elem
 		const res = await SettlementService.cancelTicketFairExit(projectId, ticketSlug, tier);
 		busy.value = false;
 		if (!res.ok || !res.data) {
-			submitError.value = res.message ?? "The ticket could not be ended — please try again.";
+			submitError.value = res.message ?? "The ticket couldn't be ended. Try again.";
 			return;
 		}
 		open.value = false;
@@ -147,24 +150,23 @@ export function TicketFairExitDialog(props: TicketFairExitDialogProps): JSX.Elem
 					? (
 						<p class="fexit__lede">
 							Ending <strong>{name}</strong>{" "}
-							stops it. Nobody claimed it, so the money held for it comes back to you whole, the
-							service fee included, at once.
+							stops it. Nobody claimed it, so all the money held for it returns to you now, service
+							fee included.
 						</p>
 					)
 					: (
 						<p class="fexit__lede">
 							Ending <strong>{name}</strong>{" "}
-							stops its work; its stage stays open. Its work has already earned a floor — the least
-							it settles at. Choose how much of the work was delivered to raise it: the freelancer
-							is paid the higher share, less their commission, and the rest goes back to you with
-							the same part of the service fee.
+							stops its work; its stage stays open.{options.length > 1
+								? " Choose how much was delivered: it settles at that share, or at what the work has already earned if that is more."
+								: null}
 						</p>
 					)}
 
 				{current?.exitable && !prepaid
 					? (
 						<div class="fexit__tiers">
-							<span class="fexit__label" aria-hidden="true">Work delivered</span>
+							<FairExitShareLabel hintId={SHARE_HINT_ID} refundedTo="you" />
 							{options.length > 1
 								? (
 									<SelectButton
@@ -172,6 +174,7 @@ export function TicketFairExitDialog(props: TicketFairExitDialogProps): JSX.Elem
 										value={tierValue}
 										disabled={busy.value}
 										aria-label="Share of the work delivered"
+										aria-describedby={SHARE_HINT_ID}
 										fluid
 									/>
 								)

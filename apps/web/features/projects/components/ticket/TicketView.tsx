@@ -1187,8 +1187,8 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				visible={confirmingClose}
 				header={creating ? "Discard this ticket?" : "Discard your changes?"}
 				message={creating
-					? "It has not been created yet, so closing now throws away what you have written."
-					: "Closing now throws away the changes you have not saved."}
+					? "It isn't created yet. Closing discards what you've written."
+					: "Closing discards your unsaved changes."}
 				acceptLabel={creating ? "Discard ticket" : "Discard changes"}
 				rejectLabel="Keep editing"
 				acceptSeverity="danger"

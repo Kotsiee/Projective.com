@@ -82,8 +82,8 @@ function GuidePricing(
 	const patch = (next: Partial<IntakeField>) => onChange({ ...field, ...next });
 	const note = (
 		<p class="cat-sec__hint">
-			Moves the guide buyers see when they ask for a quote. It never changes a fixed price, and the
-			price you send is the one charged.
+			Changes the guide price buyers see when they ask for a quote. It never changes a fixed price;
+			buyers pay the price you send.
 		</p>
 	);
 

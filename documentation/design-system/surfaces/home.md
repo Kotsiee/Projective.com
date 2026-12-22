@@ -292,12 +292,13 @@ Both messaging hosts gate through `useSkeletonGate`'s `pending` form (Decision #
   (Decision #705). Each failure sentence stays as it was.
 
 **The project configuration's live preview, stage structures and contract (feature components,
-Decisions #671, #777, #781).** The parts of `/projects/[slug]/details` (`apps/web/features/projects/`).
+Decisions #671, #777, #781, #793, #794).** The parts of `/projects/[slug]/details` (`apps/web/features/projects/`).
 **`SetupLivePanel`** (island, `styles/setup-live-panel.css`) is the middle-nav frame's right panel
 on that one address (`projectPanelFor`, a #129 consumer), docked from 1280px and a right `Drawer`
 below it, both opened and closed by the header band's `psu-panel-toggle` (`aria-controls`,
-`aria-expanded`). It holds a preview and nothing to decide (Decision #781): a `--text-xs` caption
-(dropped in the drawer, whose own header names it) over **`ProjectPreviewCard`**, which reads like a
+`aria-expanded`). It holds a preview and no field (Decision #781): a `--text-xs` caption
+(dropped in the drawer, whose own header names it) over **`ProjectPreviewCard`** and
+**`InvoicesSection`**. The card reads like a
 page in three parts. The identity is the title (`--text-lg`, clamped to three lines) over two
 `MetaLine`s, type · currency and state · visibility: the type is a fact, so it is text and never a pill
 (§B.11). The timeline is one line between two hairlines, a glyph and a phrase that truncates. The work
@@ -308,15 +309,24 @@ shape as well as hue) with its words, or a One-off's milestones once there are t
 ordered rail of numbered markers joined by one hairline connector on the panel itself, each row a name
 (two lines at most), a price and at most one `--text-secondary` cue line. A Task draws a rail for its
 checklist only. An unset name or price is a phrase in the secondary ink ("Untitled project", "Not priced
-yet"), never a zero or a gap, and figures are `tabular-nums`. High contrast flattens the ramp, so there
+yet"), never a zero or a gap, and figures are `tabular-nums`. A price is the one typed in the form
+(Decision #793); Invoices, beneath, adds the service fee and the total. High contrast flattens the ramp, so there
 the well keeps its edge as a `--hairline-strong` outline (`CanvasText` under forced colours).
-**`SetupFees`** (`styles/setup-fees.css`) closes the section that prices the project: "You fund" and the
-total, then rows split by a hairline. The commission row carries a small `SelectButton` ("They pay it" ·
-"I cover it") and, when covering, each stage's base → covered price, a lock line on a seated stage and
-one outlined neutral `sm` **Use these prices** `Button`. Pressing it returns the switch to "They pay it"
-and fills an always-mounted `role="status"` line with an Undo text button, which takes focus; Undo hands
-focus back to the switch's chosen option. A figure and the full stop after it never wrap apart. Card
-processing is a lock glyph and "Covered by Projective", stated, not chosen. **`PublishDialog`**
+**`InvoicesSection`** (`SetupInvoicesSection.tsx`, `styles/setup-invoices.css`, Decision #794) follows
+the work under one hairline: a `--text-sm` heading and a `MetaLine` (what one bill covers · "Nothing due
+yet" on a draft) over a `dl` of unboxed label-and-value rows (`bill-rows.tsx`), the total split off by a
+hairline, then "See breakdown". A row's rule sits in its "?" (`HelpTip`, a `HintPopover` with a "Read
+more" to the help article), never in a helper line. Card processing is a lock glyph and "Covered by
+Projective", stated, not chosen. "See breakdown" opens **`FeeBreakdownDialog`** (`Dialog`, `30rem`, a
+bottom sheet on a phone, no footer), mounted once for the docked panel and the drawer. It opens with a
+`ToggleSwitch`, "Cover seller commission", over a `--text-xs` line that says what the prices now mean:
+both of its wordings share one grid cell, so flipping it moves nothing. Under a hairline come the same
+rows in three headed parts, Stages (the quoted price muted, an arrow, the raised one, while the switch is
+on; a lock and "Locked" on a seated stage), They receive (seller) and Client fee details. That part
+scrolls; the client's totals stay under it on `--surface-1` behind a top hairline, "Total you pay" at
+`--text-lg` and "First payment · " with the stage it is for, in a `role="status"` so a flip announces
+them. The switch writes the form at once. Esc closes an open "?" first, then the dialog, and focus returns
+to "See breakdown". **`PublishDialog`**
 (`styles/publish-dialog.css`) is what Publish always opens, so the button is never locked or dimmed for a
 missing step. While one is open it is the checklist: a check or an empty circle each, "Optional" as
 middot meta, an open row a text button (press `scale`), and **Finish setup** as the primary. Either one
@@ -345,13 +355,13 @@ Choosing the custom row opens a "Contract PDF" `Field`: the attachments `DropZon
 size, an `eye` link opening the PDF, a trash `Remove`; it wraps its controls under the name in a
 narrow column), "Choose a PDF" (the `AssetPicker` on documents, a non-PDF refused on pick) and
 Upload, then the unattached `Note` or, for a file held without a confirmed statement, a `Note` and a
-`psu-add--sm` "Review the statement", or once confirmed a tick and "You confirmed the custom-terms
+`ActionButton` "Review the statement", or once confirmed a tick and "You confirmed the custom-terms
 statement on 12 Dec 2026." as meta, and the escrow `Note`. **`CustomTermsDialog`**
 (`styles/contract-terms.css`, `34rem`, a bottom sheet on a phone) comes before any upload, pick or
 drop: the file's name in bold in a lede, what a custom contract cannot override as a plain list
 (`CUSTOM_TERMS_LIMITS`), the disclaimer as meta, and Cancel · **I understand, attach it**; nothing
 is uploaded or attached until it is confirmed. Additional
-terms open from a `psu-add--sm` into a `Textarea` (4,000) with a "Remove additional terms" text
+terms open from an `ActionButton` into a `Textarea` (4,000) with a "Remove additional terms" text
 button. **`ContractPreviewDialog`** (`styles/contract-terms.css`) is a `Dialog` at `40rem` titled
 with the agreement's label: unboxed parts, each an overline heading over body text or a `dl` of
 pairs (one column below 480px), the stages as a plain ordered list with `MoneyView` prices and their

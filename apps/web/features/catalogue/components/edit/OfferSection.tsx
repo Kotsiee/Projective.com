@@ -13,8 +13,8 @@ const INTRO: Readonly<Record<FormArchetype, string>> = {
 	product: "What the buyer downloads, and the terms they may use it on.",
 	one_off: "What you deliver, by when, and what is included.",
 	pipeline: "The stages a buyer hires you through, each priced and funded on its own.",
-	session: "How long a session runs, what each one covers, and where it happens.",
-	cohort: "How long a session runs, what each one covers, how many people join, and where.",
+	session: "Session length, what each one covers, and where.",
+	cohort: "Session length, what each one covers, group size, and where.",
 };
 
 function OfferBody(

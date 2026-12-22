@@ -31,7 +31,7 @@ export const PROJECT_LEVEL = "project-level";
 
 const BODY_ID = "pjc-link-body";
 const HINT =
-	"The new project stays separate: its own team, escrow and chat. The pipeline's team doesn't see it.";
+	"The new project keeps its own team, escrow and chat, and the pipeline's team doesn't see it.";
 const FILES_HINT = "Only the files you tick are shared with the new project's team.";
 // #endregion
 

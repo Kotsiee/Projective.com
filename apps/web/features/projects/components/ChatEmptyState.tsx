@@ -12,7 +12,7 @@ export function ChatEmptyState(): JSX.Element {
 			<span class="chat-empty__icon" aria-hidden="true">{EmptyChatIcon}</span>
 			<p class="chat-empty__title">No messages yet</p>
 			<p class="chat-empty__note">
-				This channel is quiet for now. Send the first message and it will appear right here.
+				Send the first one.
 			</p>
 		</div>
 	);

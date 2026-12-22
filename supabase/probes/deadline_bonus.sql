@@ -24,6 +24,9 @@
 --      the claim gives the bonus back at once.
 --  10. A later stage prepaid ahead holds that stage's own bonus, judged against that stage's date.
 --  11. Conservation: no step moves finance.v_conservation_identity's imbalance.
+--  12. A dispute ruling that releases the escrow is a release: it pays the bonus on work sent on time
+--      and returns it on late work. A split or a refund returns it whole, before or after approval
+--      (Decision #795 (b)).
 \set ON_ERROR_STOP on
 \set QUIET on
 
@@ -439,6 +442,89 @@ BEGIN
         '10: a reservation taken back returns price, bonus and service fee');
     PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
         '11: the reservation conserves');
+END $$;
+-- #endregion
+
+-- #region 12. A dispute ruling
+-- p_sent: when the work was sent. p_approved: whether it was approved (so the payment is Pending) before
+-- the client disputes it, or still awaits review. Then an operator rules through the real door.
+CREATE OR REPLACE FUNCTION pg_temp.ruled(p_title text, p_sent timestamptz, p_approved boolean, p_outcome text, p_bp integer)
+RETURNS finance.escrows LANGUAGE plpgsql AS $$
+DECLARE
+    v_design uuid := current_setting('probe.design')::uuid;
+    v_operator uuid;
+    v_t uuid;
+    v_out jsonb;
+    e finance.escrows;
+BEGIN
+    SELECT a.user_id INTO STRICT v_operator FROM ops.admin_users a ORDER BY a.user_id LIMIT 1;
+    v_t := pg_temp.ticket(p_title, v_design, jsonb_build_array(
+               jsonb_build_object('stage_id', v_design, 'order', 0, 'due_at', '2030-06-10')), NULL);
+    PERFORM finance.fn_hold_ticket_escrow(v_t);
+    PERFORM pg_temp.claim(v_t);
+    UPDATE projects.tickets SET status = 'in_review' WHERE id = v_t;
+    IF p_approved THEN
+        PERFORM pg_temp.accepted(v_t, v_design, p_sent);
+        PERFORM finance.fn_release_ticket_escrow(v_t);
+    ELSE
+        INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status, sent_at)
+        VALUES (v_design, v_t, current_setting('probe.freelancer')::uuid, 'probe: delivery', 'pending_review', p_sent);
+    END IF;
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', current_setting('probe.owner'), 'role', 'authenticated')::text, true);
+    v_out := finance.open_ticket_dispute(v_t, v_design, 'The delivered work does not meet the brief.', 'Two deliverables are missing.');
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_operator, 'role', 'authenticated')::text, true);
+    PERFORM finance.resolve_dispute((v_out ->> 'dispute_id')::uuid, p_outcome, p_bp, 'probe: ruling');
+    PERFORM set_config('request.jwt.claims', '', true);
+    SELECT * INTO STRICT e FROM finance.escrows x WHERE x.ticket_id = v_t AND x.revision_id IS NULL;
+    PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
+        format('11: a ruling conserves (%s)', p_title));
+    RETURN e;
+END $$;
+
+-- What the freelancer still has of an escrow's release: its clearing rows, less what a ruling took back.
+CREATE OR REPLACE FUNCTION pg_temp.kept(p_escrow uuid) RETURNS bigint LANGUAGE sql AS $$
+    SELECT COALESCE(sum(p.amount_cents - p.recovered_cents), 0)::bigint FROM finance.pending_releases p
+     WHERE p.escrow_id = p_escrow;
+$$;
+
+DO $$
+DECLARE
+    v_on_time timestamptz := '2030-06-10 23:59:00+00';
+    v_late timestamptz := '2030-06-11 00:00:00+00';
+    e finance.escrows;
+BEGIN
+    e := pg_temp.ruled('probe: ruled release', v_on_time, false, 'release', NULL);
+    PERFORM pg_temp.ok(e.status = 'released' AND e.deadline_bonus_outcome = 'paid'
+                       AND pg_temp.kept(e.id) = 44000 - e.platform_fee_cents
+                       AND pg_temp.back(e.id, 'deadline_bonus_refund') = 0,
+        '12: a ruling that releases work sent on time pays the bonus with it (Decision #795 (b))');
+
+    e := pg_temp.ruled('probe: ruled release, late', v_late, false, 'release', NULL);
+    PERFORM pg_temp.ok(e.status = 'released' AND e.deadline_bonus_outcome = 'refunded'
+                       AND pg_temp.kept(e.id) = 40000 - e.platform_fee_cents
+                       AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000,
+        '12: a ruling that releases work sent late pays the price and returns the bonus');
+
+    e := pg_temp.ruled('probe: ruled split', v_on_time, false, 'split', 5000);
+    PERFORM pg_temp.ok(e.deadline_bonus_outcome = 'refunded' AND pg_temp.kept(e.id) = 20000 - e.platform_fee_cents
+                       AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000,
+        '12: a split pays half the price and returns the bonus whole, though the work was on time');
+
+    e := pg_temp.ruled('probe: ruled refund', v_on_time, false, 'refund', NULL);
+    PERFORM pg_temp.ok(e.status = 'refunded' AND e.deadline_bonus_outcome = 'refunded' AND pg_temp.kept(e.id) = 0
+                       AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000,
+        '12: a refund returns the bonus');
+
+    e := pg_temp.ruled('probe: pending, ruled release', v_on_time, true, 'release', NULL);
+    PERFORM pg_temp.ok(e.deadline_bonus_outcome = 'paid' AND pg_temp.kept(e.id) = 44000 - e.platform_fee_cents
+                       AND pg_temp.back(e.id, 'escrow_refund') = 0,
+        '12: after approval, a ruling for the freelancer leaves the bonus they were paid');
+
+    e := pg_temp.ruled('probe: pending, ruled split', v_on_time, true, 'split', 5000);
+    PERFORM pg_temp.ok(pg_temp.kept(e.id) = 20000 - (e.platform_fee_cents - e.commission_returned_cents)
+                       AND pg_temp.back(e.id, 'escrow_refund') = 24000,
+        format('12: after approval, a split takes the bonus back with half the price (kept %s, back %s)',
+            pg_temp.kept(e.id), pg_temp.back(e.id, 'escrow_refund')));
 END $$;
 -- #endregion
 

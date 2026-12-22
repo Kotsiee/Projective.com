@@ -5,8 +5,7 @@ import "../../../styles/offer.css";
 import "../../../styles/cohorts.css";
 import { Tag } from "@projective/ui/display";
 import { InlineNotice } from "@projective/ui/feedback";
-import { Button } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { ActionButton, Button } from "@projective/ui/fields";
 import { subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import type { ListingCohort } from "@projective/types/projects";
 import {
@@ -86,7 +85,7 @@ export function CohortsBlock(props: { listing: string }): JSX.Element {
 		<OfferGroup
 			title="Cohorts"
 			hintId={HINT_ID}
-			hint="A cohort is one run of this group session: its seats, its sessions and when enrolment closes. Buyers can reserve a seat only while a cohort is taking bookings; otherwise they join the waitlist, and opening a cohort invites them first."
+			hint="A cohort is one run of this group session, with its own seats, sessions and enrolment date. When none is taking bookings, buyers join the waitlist, which is invited first when you open one."
 		>
 			{cohortsError.value && (
 				<InlineNotice
@@ -103,15 +102,14 @@ export function CohortsBlock(props: { listing: string }): JSX.Element {
 					{rolling && (
 						<p class="cat-sec__value">
 							Rolling weekly: a run opens for every week's session 1, {data.horizonWeeks}{" "}
-							weeks ahead, from the times on your session plan. A run that closes with nobody booked
-							is cancelled for you.
+							weeks ahead, at your session plan's times. A run nobody books is cancelled for you.
 						</p>
 					)}
 					{!open && !rolling && (
 						<p class="cat-sec__value">
 							{data.cohorts.length === 0
 								? "No cohort is open, so buyers can only join the waitlist."
-								: "No cohort is taking bookings now, so buyers can only join the waitlist."}
+								: "No cohort is taking bookings, so buyers can only join the waitlist."}
 						</p>
 					)}
 
@@ -142,7 +140,7 @@ export function CohortsBlock(props: { listing: string }): JSX.Element {
 										{c.underFilled && (
 											<InlineNotice
 												align="start"
-												text={`Enrolment closed with ${c.seatsPaid} of the ${c.minSeats} seats it needs. You can cancel it before its first session, and every seat is refunded in full, or run it as it is.`}
+												text={`Enrolment closed with ${c.seatsPaid} of the ${c.minSeats} seats it needs. Run it as it is, or cancel before its first session and refund every seat in full.`}
 											/>
 										)}
 										{c.canCancel && address && (
@@ -166,12 +164,9 @@ export function CohortsBlock(props: { listing: string }): JSX.Element {
 
 					{!open && !rolling && (
 						<div>
-							<Button
+							<ActionButton
 								label={data.cohorts.length === 0 ? "Open a cohort" : "Open the next cohort"}
-								icon={<Icon name="plus" size="xs" />}
-								severity="neutral"
-								variant="outlined"
-								size="sm"
+								icon="plus"
 								onClick={() => setCohortDialog("open")}
 							/>
 						</div>

@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { Button, Select } from "@projective/ui/fields";
+import { ActionButton, Button, Select } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import {
 	SESSION_ATTACHMENTS_MAX,
@@ -74,13 +74,10 @@ export function PlanFiles(props: PlanFilesProps): JSX.Element {
 			)}
 			{files.length < SESSION_ATTACHMENTS_MAX
 				? (
-					<Button
+					<ActionButton
 						class="cat-plan__attach"
 						label={files.length > 0 ? "Attach more files" : "Attach files"}
-						icon={<Icon name="attachment" size="xs" />}
-						severity="neutral"
-						variant="outlined"
-						size="sm"
+						icon="attachment"
 						aria-label={`Attach files to session ${n}`}
 						onClick={props.onAttach}
 					/>

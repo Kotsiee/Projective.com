@@ -542,8 +542,11 @@ Preview toggle.
   ladder minus Publish plus the custom contract's own steps), each open row going to its field, and
   otherwise the confirmation. `pendingSections` gives the section nav its marks from the same list.
 - **The live preview** — `SetupLivePanel` draws `core/project-preview-model.ts`, which reads its
-  figures from `core/escrow-preview-model.ts`. The total, the commission aid and the processing note are
-  `SetupFees`, at the foot of the section that prices the project; the itemised sum is in
+  figures from `core/escrow-preview-model.ts`. Its row prices are the ones typed. Under them,
+  `InvoicesSection` says what the client is billed and opens `FeeBreakdownDialog`, both from
+  `core/invoice-model.ts` (Decisions #793, #794). That dialog's switch writes the prices that cover the
+  commission into the draft (`core/fee-cover-model.ts`), remembering what they replaced on the device
+  (`core/cover-quotes.ts`); the itemised sum is in
   `ContractPreviewDialog` (Decision #781).
 
 ---

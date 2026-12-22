@@ -25,7 +25,7 @@ export function IntakeSection(props: { listing: ListingDetail; team?: string }):
 	return (
 		<EditSectionFrame
 			section="questions"
-			intro="What you need to know before you start. Buyers answer these on the way to paying."
+			intro="Buyers answer these on the way to paying."
 		>
 			<div class="cat-offer__summary">
 				<p class="cat-sec__value cat-offer__summary-line" id={SUMMARY_ID}>

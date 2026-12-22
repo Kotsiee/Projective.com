@@ -768,8 +768,7 @@
 
 .psu-stage__grip:focus-visible,
 .psu-stage__remove:focus-visible,
-.psu-stage__main:focus-visible,
-.psu-add:focus-visible {
+.psu-stage__main:focus-visible {
 	outline: none;
 	box-shadow: none;
 }
@@ -933,31 +932,6 @@
 	padding: var(--space-4);
 }
 
-/*
- * The setup's add pill wears the tier-4 neutral control's ground (Decision #776): the opaque
- * `--control-plate`, its `--control-plate-border` edge and the plate's own hover step. It was
- * `transparent` behind a 10% hairline, which on a dark surface left a label floating in mud.
- */
-.psu-add {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	align-self: flex-start;
-	padding: var(--space-2) var(--space-3);
-	background: var(--control-plate);
-	border: 1px solid var(--control-plate-border);
-	border-radius: var(--radius-full);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	color: var(--on-surface);
-	cursor: pointer;
-	transition: background var(--dur-fast) var(--ease-standard);
-}
-
-.psu-add:hover {
-	background: var(--control-plate-hover);
-}
-
 /* #region Total-per-ticket split */
 /*
  * The Total-per-ticket split at the head of the Stages section (`SetupStageSplit`, Decision #779): the
@@ -1026,28 +1000,6 @@
 	color: var(--text-secondary);
 	font-size: var(--text-xs);
 	line-height: var(--leading-snug);
-}
-
-.psu-add:active:not([aria-disabled="true"]) {
-	transform: scale(var(--btn-press-scale));
-	transition-duration: var(--dur-press);
-}
-
-.psu-add[aria-disabled="true"] {
-	color: var(--text-secondary);
-	cursor: not-allowed;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.psu-add:active {
-		transform: none;
-		transition: none;
-	}
-}
-
-:root[data-motion="reduced"] .psu-add:active {
-	transform: none;
-	transition: none;
 }
 /* #endregion */
 
@@ -1191,27 +1143,6 @@
 }
 /* #endregion */
 
-/* A secondary add — a step, a named role — sits inside a field and steps down accordingly. */
-.psu-add--sm {
-	align-self: flex-start;
-	padding: var(--space-1) var(--space-3);
-	font-size: var(--text-xs);
-}
-
-/*
- * Ink and border recede TOGETHER rather than the whole box being washed out, so the label stays
- * legible enough to read the state from. `pointer-events` is deliberately not cancelled: it would
- * cancel the `not-allowed` cursor sitting beside it, and the control already refuses on its own.
- */
-.psu-add:disabled,
-.psu-add[data-disabled] {
-	color: color-mix(in srgb, var(--on-surface) var(--fld-disabled-mix), var(--surface));
-	border-color: color-mix(in srgb, var(--control-plate-border) var(--fld-disabled-mix),
-		var(--surface));
-	background: var(--control-plate);
-	cursor: not-allowed;
-}
-
 @media (hover: none) {
 	.psu-stage__grip,
 	.psu-stage__remove {
@@ -1227,7 +1158,6 @@
 @media (prefers-reduced-motion: reduce) {
 	.psu-stage,
 	.psu-role,
-	.psu-add,
 	.psu-adv__mark {
 		transition: none;
 	}
@@ -1395,59 +1325,17 @@
 }
 
 /*
- * A row of add affordances, wrapping before either of them is crushed.
- *
- * `stretch` rather than `center` is the whole reason the two controls share a height: they are a
- * `<button>` and a `<label>` with different inner content, so left to themselves they size to their
- * own text and land a pixel or two apart — which reads as two different KINDS of control rather than
- * two of the same. The `align-self: flex-start` each `.psu-add` carries for standalone use has to be
- * overridden here, or it opts every one of them out of the stretch.
+ * A row of add affordances, wrapping before either of them is crushed. Their size is `ActionButton`'s
+ * own and does not change once the list has something in it (Decision #793).
  */
 .psu-actions {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: stretch;
 	gap: var(--space-2);
 }
 
-.psu-actions .psu-add {
-	align-self: stretch;
-	justify-content: center;
-	min-block-size: var(--psu-action-h, 2rem);
-}
-
 /*
- * Two tiers, chosen by whether there is anything in the list yet.
- *
- * With an empty list these controls ARE the region's content, so they are sized to be the thing the
- * reader reaches for. Once a file is attached the list is the subject and they step down to a way of
- * adding another — the same weight would then compete with the content it exists to produce.
- *
- * The height is a variable rather than two padding rules so the two tiers cannot drift apart: both
- * buttons in both tiers resolve their minimum from one declaration.
- */
-.psu-actions[data-scale="lead"] {
-	--psu-action-h: 2.75rem;
-}
-
-.psu-actions[data-scale="lead"] .psu-add {
-	padding-inline: var(--space-5);
-	font-size: var(--text-sm);
-}
-
-.psu-actions[data-scale="compact"] {
-	--psu-action-h: 2rem;
-}
-
-.psu-actions[data-scale="compact"] .psu-add {
-	padding-block: 0;
-	padding-inline: var(--space-3);
-	font-size: var(--text-xs);
-}
-
-/*
- * The file input behind the Upload label. Visually hidden rather than `display: none`, because a
- * removed input is not focusable and the label would then be unreachable by keyboard.
+ * Text for assistive technology alone, such as a field's hint while its "?" is closed.
  */
 .psu-visually-hidden {
 	position: absolute;
@@ -1458,11 +1346,6 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
-}
-
-.psu-add:focus-within {
-	outline: none;
-	box-shadow: none;
 }
 
 /* #endregion */

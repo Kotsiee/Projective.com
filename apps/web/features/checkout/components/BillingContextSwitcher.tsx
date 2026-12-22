@@ -163,8 +163,8 @@ export function BillingContextSwitcher(props: BillingContextSwitcherProps): JSX.
 
 			<p class="ckod-switch__note">
 				{activeKind === "business"
-					? "Company details appear on the invoice, including the registration and VAT numbers below. Your delivery details stay as they are."
-					: "Invoiced to you personally. Pick a company to bill it there and add a registration or VAT number."}
+					? "The invoice shows your company details, including the registration and VAT numbers below. Delivery details don't change."
+					: "Invoiced to you personally. Pick a company to bill it instead and add a registration or VAT number."}
 			</p>
 		</div>
 	);

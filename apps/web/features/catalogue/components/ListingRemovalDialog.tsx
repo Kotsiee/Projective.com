@@ -46,7 +46,7 @@ export function ListingRemovalDialog(props: ListingRemovalDialogProps): JSX.Elem
 			<ConfirmDialog
 				visible={visible}
 				header={`Delete ${subject} permanently?`}
-				message={`This removes the listing, its showcase and its settings for good. It can't be undone.${skippedLine}`}
+				message={`This removes the listing, its showcase and its settings. It can't be undone.${skippedLine}`}
 				acceptLabel="Delete permanently"
 				rejectLabel="Keep"
 				acceptSeverity="danger"
@@ -58,7 +58,7 @@ export function ListingRemovalDialog(props: ListingRemovalDialogProps): JSX.Elem
 			<ConfirmDialog
 				visible={visible}
 				header={`Archive ${subject}?`}
-				message="Buyers can no longer find or buy it. Its orders, messages and reviews stay, and you can restore it to drafts at any time."
+				message="Buyers can no longer find or buy it. Its orders, messages and reviews stay, and you can restore it to drafts."
 				acceptLabel="Archive"
 				rejectLabel="Keep"
 				onAccept={onConfirm}

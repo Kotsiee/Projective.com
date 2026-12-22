@@ -334,8 +334,10 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   - **`finance.tg_escrow_bonus_exit()`** — `trg_escrows_bonus_exit` (`00001830`, AFTER UPDATE OF
     status, per row): an escrow that becomes `released` or `refunded` with its bonus still held gives
     the bonus back. A met release has marked it `paid` in the same UPDATE, so every other exit (a
-    missed deadline, `fn_fair_exit_release`, a dispute ruling, `fn_refund_ticket_escrow`, the prepaid
-    sweep, `fn_refund_ticket_reservations`, a cancelled project) refunds it without knowing it.
+    missed deadline, `fn_fair_exit_release`, a dispute ruling that refunds or splits,
+    `fn_refund_ticket_escrow`, the prepaid sweep, `fn_refund_ticket_reservations`, a cancelled project)
+    refunds it without knowing it. A ruling that releases goes through `fn_release_ticket_escrow`, so it
+    pays a bonus that was met (Decision #795 (b)).
   Probe: `supabase/probes/deadline_bonus.sql`.
 - **`finance.fn_assert_no_open_dispute(escrow_id)`** → void (`00001200`, internal, no grant) — raises
   `PD409` `dispute_open: …` (`DETAIL {escrow_id}`) while `fn_escrow_has_open_dispute` is true. Asked by
@@ -1408,7 +1410,9 @@ reached only through the refund doors (probe `order_refund_lifecycle.sql`).
   voluntary); the attendee gets back everything they paid, the price (`fn_refund_escrow_to_payer`,
   `escrow_refund`) and their service fee (`service_fee_refund`); the commission is given back and the
   pair's released total comes down by it (`fn_return_released_share`, Decision #764); the
-  escrow becomes `refunded`; the attendee is told. Refuses PO409 for anything else, or twice.
+  escrow becomes `refunded`; the attendee is told. Refuses PO409 for anything else, or twice, and for a
+  seat split at the sittings held (`released_cents` below `amount_cents`: the dissent and provider exits),
+  whose attendee was already refunded the rest.
 - **`finance.session_forfeits(p_project_id)` → jsonb** (read): the forfeits the caller could give back
   in one project, `[{escrow_id, title, amount_minor, currency, cancelled_at}]`.
 - **`finance.fn_record_line_refund(p_line_id, p_amount)` → uuid** (internal, FBP DB21): the line-keyed
@@ -2998,6 +3002,7 @@ case past it stays held — the sweep writes an `ops.log_entries` `warn` row and
 | Function | Door | What it does |
 | :-- | :-- | :-- |
 | `finance.fn_escrow_has_open_dispute(p_escrow_id)` → boolean | internal | THE live-dispute predicate (`open` · `awaiting_response` · `under_review`). Every release path asks it before paying out (`auto_release_session_escrow`'s three paths, the claim, the workspace's `claim_open`, and through `fn_assert_no_open_dispute` the ticket release, the fair-exit split and the seat forfeit — audits/finance.md L9). |
+| `finance.fn_sitting_claim_dismissed(p_escrow_id, p_session_event_id)` → boolean | internal | Whether a claim on that sitting was dismissed (`resolved_release`) for the seat the escrow pays for: the ruling stands in for the attendance record the sitting lacks. Asked by `auto_release_session_escrow`, the workspace's `reviewable_sitting_id` and `projects.fn_cancel_terms`. Per escrow: a ruling on one seat says nothing about another's. |
 | `finance.fn_dispute_context(p_dispute_id)` → TABLE | internal | The escrow's project, slug, owner (the respondent of record), the claimant and the sitting's title; for an order-line dispute (FBP DB21) the product's owner and owning team and the line's title. Also `subject_kind`, `order_line_id`, `owner_team_id`, and where each side follows the case (`claimant_href`, `respondent_href`: the project, or `/checkout/orders` and `/wallet/transactions`). |
 | `finance.fn_dispute_party(p_dispute_id, p_user_id)` → text | internal | `claimant` (the opener), `respondent` (`projects.fn_is_session_host` — the owner or an active member of the owning team; on an order-line dispute the product's owner or an active member of its team) or NULL. An operator is not a party. |
 | `finance.fn_dispute_review_by(p_from)` → timestamptz | internal | The review SLA a case gets as it enters `under_review`: `p_from + dispute_review_hours` (72). Called by `respond_to_dispute`, `escalate_dispute` and the sweep, so `ck_disputes_review_deadline` holds. Executable by no client role. |

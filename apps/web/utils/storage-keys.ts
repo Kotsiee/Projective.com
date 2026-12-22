@@ -269,6 +269,12 @@ export const LocalKeys = {
 	 */
 	PROJECT_SAVED_AT: "pj.local.projects.savedAt",
 	/**
+	 * What the owner quoted per stage before the fee breakdown's "Cover seller commission" raised the
+	 * prices: `[{"id":"<projectId>","quotes":[…]}]`, newest first, the last twenty projects. Read and
+	 * checked against the prices in the form by `features/projects/core/cover-quotes.ts`.
+	 */
+	PROJECT_COVER_QUOTES: "pj.local.projects.coverQuotes",
+	/**
 	 * The File Explorer's zoom-driven view density (a `0`–`1` float). Below the centre threshold the
 	 * workspace is the list/table view; above it, the grid — and within each half the value scales the
 	 * card/thumbnail size. Shared cross-island (the footer View Control Rig ↔ the explorer body).

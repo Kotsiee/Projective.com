@@ -1,6 +1,12 @@
-import type { JSX, TargetedEvent } from "preact";
+import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { ChoiceRow, ChoiceRows, Textarea } from "@projective/ui/fields";
+import {
+	ActionButton,
+	ChoiceRow,
+	ChoiceRows,
+	FilePickButton,
+	Textarea,
+} from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { MEDIA_PROXY_ROUTE } from "@projective/types/files";
 import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
@@ -124,12 +130,6 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 		askToConfirm({ kind: "upload", file: picked, name: picked.name });
 	};
 
-	const onFileInput = (event: TargetedEvent<HTMLInputElement>) => {
-		const picked = event.currentTarget.files;
-		if (picked && picked.length > 0) sendContract([picked[0]]);
-		event.currentTarget.value = "";
-	};
-
 	const choose = (source: ContractSource) =>
 		patchSetup({
 			rules: {
@@ -223,10 +223,10 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 						)}
 
 						{!held && (
-							<div class="psu-actions" data-scale={pending.length > 0 ? "compact" : "lead"}>
-								<button
-									type="button"
-									class="psu-add"
+							<div class="psu-actions">
+								<ActionButton
+									label="Choose a PDF"
+									icon="document"
 									onClick={() =>
 										openPicker({
 											requesterId: CONTRACT_PICKER,
@@ -236,46 +236,27 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 											kinds: ["doc"],
 											multiple: false,
 										})}
-								>
-									<Icon name="document" />
-									Choose a PDF
-								</button>
-								<label class="psu-add">
-									<Icon name="upload" />
-									Upload
-									<input
-										type="file"
-										class="psu-visually-hidden"
-										accept=".pdf,application/pdf"
-										onChange={onFileInput}
-									/>
-								</label>
+								/>
+								<FilePickButton
+									label="Upload"
+									accept=".pdf,application/pdf"
+									onFiles={sendContract}
+								/>
 							</div>
 						)}
 					</DropZone>
 
 					<p class="psu-contract__status" role="status" aria-live="polite">{status.value ?? ""}</p>
 
-					{!held && (
-						<Note>
-							You have chosen your own contract and not attached it yet. The project cannot be
-							published until you do.
-						</Note>
-					)}
+					{!held && <Note>Attach your contract to publish.</Note>}
 					{held && !confirmed && (
 						<div class="psu-contract__confirm">
-							<Note>
-								Confirm the custom-terms statement for this contract. The project cannot be
-								published until you do.
-							</Note>
-							<button
-								type="button"
-								class="psu-add psu-add--sm"
+							<Note>Confirm the custom-terms statement to publish.</Note>
+							<ActionButton
+								label="Review the statement"
 								onClick={() =>
 									askToConfirm({ kind: "held", name: file?.name ?? "Your contract (PDF)" })}
-							>
-								Review the statement
-							</button>
+							/>
 						</div>
 					)}
 					{confirmed && (
@@ -321,14 +302,11 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 					</Field>
 				)
 				: (
-					<button
-						type="button"
-						class="psu-add psu-add--sm"
+					<ActionButton
+						label="Additional terms (optional)"
+						icon="plus"
 						onClick={() => (addendumAsked.value = true)}
-					>
-						<Icon name="plus" size="sm" />
-						Additional terms (optional)
-					</button>
+					/>
 				)}
 
 			<FieldGroup id="psu-contract-protections-head" label="Protections">

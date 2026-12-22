@@ -141,7 +141,7 @@ export default function SaleRequestDialog(props: SaleRequestDialogProps): JSX.El
 					{current.royaltyBp > 0
 						? `If you grant it, you earn ${
 							formatPercentBp(current.royaltyBp)
-						} of what your freelancer earns from every sale, after Projective's commission. The rate is the one asked for; to agree another, decline and say so.`
+						} of what your freelancer earns from every sale, after Projective's commission. To agree another rate, decline and say so.`
 						: "They ask for no royalty: you would earn nothing from its sales."}
 				</p>
 				{current.status === "requested" && current.canDecide

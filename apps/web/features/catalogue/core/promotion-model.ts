@@ -209,7 +209,7 @@ export function promotionOfferNote(
 /** Where an open flight stands, in one sentence. */
 export function flightStatusNote(flight: ListingPromotionFlight, where: string): string {
 	if (flight.state === "queued") {
-		return "Waiting for room. It starts by itself when there are enough searches in this category for another promotion.";
+		return "Waiting for room. It starts by itself once this category has enough searches for another promotion.";
 	}
 	if (flight.state === "paused") {
 		return flight.pausedReason === "budget"

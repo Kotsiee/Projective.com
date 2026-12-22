@@ -338,9 +338,8 @@ export default function AddPaymentMethodModal(props: AddPaymentMethodModalProps)
 						aria-labelledby={tabId("bank")}
 					>
 						<p class="cko-addpm__lede">
-							Pay by bank transfer or Direct Debit instead of a card. You'll be sent the account
-							details to pay into, and the reference below is how your payment is matched to this
-							account.
+							Pay by bank transfer or Direct Debit. You'll be sent the account details to pay into,
+							and the reference below matches your payment to this account.
 						</p>
 
 						<div class="cko-addpm__field">
@@ -362,8 +361,8 @@ export default function AddPaymentMethodModal(props: AddPaymentMethodModalProps)
 						<p class="cko-addpm__aside">
 							<Icon name="info" />
 							<span>
-								Bank payments settle on your usual terms rather than immediately, so an order placed
-								this way is confirmed once the transfer clears.
+								Bank payments settle on your usual terms. Your order is confirmed once the transfer
+								clears.
 							</span>
 						</p>
 					</div>

@@ -44,6 +44,7 @@ import AddPaymentMethodModal from "./AddPaymentMethodModal.island.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
 import { loadStripe } from "@features/payments/core/stripe-js.ts";
 import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
+import { AUTO_APPROVE_NOTE } from "@web/utils/escrow-copy.ts";
 import {
 	activeBasketId,
 	activeOwner,
@@ -473,7 +474,7 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 		}
 		if (settled !== "succeeded") {
 			failure.value =
-				"Your bank accepted the payment, but it hasn't reached your wallet yet. It completes automatically when it arrives.";
+				"Your bank accepted the payment. Your order completes once it reaches your wallet.";
 			commit.value = "idle";
 			phase.value = "done";
 			return;
@@ -578,8 +579,9 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 								<Icon name="lock" size="sm" />
 								<span>
 									{chosenProvider.value === "card"
-										? "Your card pays into your wallet first, and every stage you chose is paid from there: held in escrow and released only when you approve the work."
-										: "Held in escrow from your wallet, released only when you approve the work."}
+										? "Your card pays into your wallet first, and every stage you chose is paid from there: held in escrow and released when you approve the work."
+										: "Held in escrow from your wallet and released when you approve the work."}{" "}
+									{AUTO_APPROVE_NOTE}
 								</span>
 							</p>
 						)}

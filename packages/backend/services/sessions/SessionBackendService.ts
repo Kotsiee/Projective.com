@@ -71,7 +71,8 @@ import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 
 /**
  * What cancelling a seat did with its money (`projects.cancel_cohort_membership`). `partial` is a 1-1
- * block a client cancelled across the notice line (Decision #211): `refundedMinor` went back to the
+ * block a client cancelled across the notice line (Decision #211), or a started cohort's seat split at
+ * the sittings held (Decisions #344 (f), #795 (c)): `refundedMinor` went back to the
  * payer with its service fee, `forfeitedMinor` (net of the commission) to the provider; `amountMinor` is
  * their sum. `returned` is a
  * seat claimed through a seat link, handed back to the member who shared it: no money moves.
@@ -152,6 +153,11 @@ function refusal<T>(
 		case "PS409":
 		case "PC409":
 			return fail(409, { message, details });
+		// A claim is open on money this would move: its ruling settles it.
+		case "PD409":
+			return fail(409, {
+				message: "A dispute is open on this payment. It is paid or refunded by the ruling.",
+			});
 		default:
 			return fail(502, { message: "That couldn't be done just now. Please try again." });
 	}
@@ -618,8 +624,9 @@ export class SessionBackendService {
 	}
 
 	/**
-	 * Cancel a seat under PRODUCT_SPEC's late-cancel rule (the provider's cancel always refunds; the
-	 * attendee's refunds until `session_cancel_notice_hours` before the first sitting, then forfeits).
+	 * Cancel a seat under PRODUCT_SPEC's late-cancel rule (the provider's cancel refunds every sitting not
+	 * yet held, and waits until the ones a started cohort has held are settled; the attendee's refunds
+	 * until `session_cancel_notice_hours` before the first sitting, then forfeits).
 	 * A 1-1 booking is judged per sitting against each one's own start (Decision #211), so a client
 	 * cancelling a block can come out `partial`: the far sittings refunded, the near ones forfeited.
 	 */

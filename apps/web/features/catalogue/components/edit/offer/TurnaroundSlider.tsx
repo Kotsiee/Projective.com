@@ -29,7 +29,7 @@ export function TurnaroundSlider(props: TurnaroundSliderProps): JSX.Element {
 		<div class="cat-sec__field">
 			<FieldHead
 				label="Delivery time"
-				hint="From the buyer's go-ahead to the final hand-over; cards show it as the delivery time. Not stated, none is shown."
+				hint="From the buyer's go-ahead to the final hand-over. Cards show it; leave it off to show none."
 				hintId={HINT_ID}
 			>
 				<ToggleSwitch

@@ -56,12 +56,12 @@ function emptyCopy(p: MemberWorkspaceProps): { title: string; note: string } {
 			return {
 				title: "No open requests",
 				note:
-					`When someone applies to ${where}, their request waits here for you to accept or decline.`,
+					`Requests to join ${where} wait here for you to accept or decline.`,
 			};
 		case "invitations":
 			return {
 				title: "No invitations yet",
-				note: `People you invite to ${where} appear here with where each invitation stands.`,
+				note: `Invitations to ${where} and their status appear here.`,
 			};
 		default:
 			return { title: "No members yet", note: "Nobody has access to this space yet." };

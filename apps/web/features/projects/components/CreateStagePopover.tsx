@@ -70,9 +70,9 @@ function StagePoint({ at, anchorRef }: { at: PressPoint; anchorRef: RefObject<HT
 }
 
 const CATEGORY_HINT =
-	"The kind of work this stage is, from the CREATE framework. It labels the work and never changes its price.";
+	"The stage's kind of work in the CREATE framework. It never changes the price.";
 const RATE_HINT =
-	"The stage's price: per ticket on a pipeline, the whole fee on a one-off. Leave it empty to price the stage later.";
+	"Per ticket on a pipeline, the whole stage on a one-off. Leave empty to price it later.";
 
 export function CreateStagePopover(props: CreateStagePopoverProps): JSX.Element {
 	const { open, projectId, currency } = props;

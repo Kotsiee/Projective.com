@@ -50,8 +50,8 @@ export function ConflictDialog(): JSX.Element {
 			}
 		>
 			<p class="cat-ws__dialog-text">
-				It was saved in another tab or by someone else after you opened it. Reload to see their
-				version and lose your unsaved changes here, or overwrite it with yours.
+				Someone else, or another tab, saved it after you opened it. Reload to see that version and
+				lose your unsaved changes, or overwrite it with yours.
 			</p>
 		</Dialog>
 	);

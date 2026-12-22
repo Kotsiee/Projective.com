@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { Button } from "@projective/ui/fields";
+import { ActionButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { PRODUCT_ATTACHMENTS_MAX } from "@projective/types/catalogue";
 import type { FileKind } from "@projective/types/files";
@@ -84,12 +84,9 @@ export function AttachmentList(props: AttachmentListProps): JSX.Element {
 			{room > 0
 				? (
 					<div class="cat-offer__file-actions">
-						<Button
+						<ActionButton
 							label="Attach from your files"
-							icon={<Icon name="attachment" size="xs" />}
-							severity="neutral"
-							variant="outlined"
-							size="sm"
+							icon="attachment"
 							onClick={() =>
 								openPicker({
 									requesterId: PICKER_ID,

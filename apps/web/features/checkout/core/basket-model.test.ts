@@ -59,7 +59,7 @@ function line(patch: Partial<BasketItem>): BasketItem {
 test("funding note: a ticket funds its holder and is held in escrow", () => {
 	assertEquals(
 		fundingNote(line({ ticketId: "tkt-1", metadata: { payeeName: "Juno Park" } })),
-		"Funds Juno Park to start Hero section. Held in escrow until you approve the work.",
+		"Funds Juno Park to start Hero section. Held in escrow, released when you approve the work.",
 	);
 	assertEquals(fundingNote(line({ ticketId: "tkt-1", available: false })), null);
 });

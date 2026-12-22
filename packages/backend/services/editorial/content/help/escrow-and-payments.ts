@@ -189,7 +189,7 @@ const fees = helpArticle({
 	roles: ["client", "freelancer", "team", "business"],
 	faq: { rank: 3, question: "What does Projective charge?" },
 	related: ["what-is-escrow", "the-7-day-pending-window", "paying-by-card-and-currencies"],
-	updatedAt: "2026-12-15",
+	updatedAt: "2026-12-22",
 	sections: [
 		{
 			id: "the-service-fee",
@@ -252,7 +252,7 @@ const fees = helpArticle({
 						"The commission is at least £1 a stage, and every fee is worked out in whole pennies and rounded down.",
 						...(DEADLINE_BONUS_FUNDED
 							? [
-								"A deadline bonus is held with the escrow and paid on top of it, with no fee taken from it, when the work the client approves was sent by its due date. Otherwise it goes back to the client in full.",
+								"A deadline bonus is held with the escrow and paid on top of it, with no fee, when work sent by its due date is approved or a dispute about it is settled for the freelancer in full. Otherwise the whole bonus goes back to the client.",
 							]
 							: []),
 						"In a Fair Exit, the commission is charged only on the share the freelancer earned. The rest of the price comes back to the client, with the service fee on that part.",

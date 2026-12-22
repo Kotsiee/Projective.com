@@ -185,10 +185,10 @@ function lede(
 		<p class="proj-cancel__lede">
 			Cancelling {name} settles its money first, then ends it.
 			{returned
-				? " Money held for work nobody has started comes back to your wallet now, the service fee included."
+				? " Money for work nobody has started returns to your wallet now, service fee included."
 				: null}
 			{settles
-				? ` Work ${who} claimed is settled under Fair Exit: it has already earned a floor, and you choose how much of each stage was delivered to raise it. The service fee on the rest comes back with your refund.`
+				? ` Work ${who} claimed settles under Fair Exit: it has earned a floor, which you can raise by choosing how much was delivered. The rest is refunded with its service fee.`
 				: null}
 		</p>
 	);
@@ -219,7 +219,7 @@ export function CancelProjectDialog(props: CancelProjectDialogProps): JSX.Elemen
 		loading.value = false;
 		if (!res.ok || !res.data) {
 			loadError.value = res.message ??
-				"What cancelling settles could not be read — please try again.";
+				"Couldn't read what cancelling settles. Try again.";
 			return;
 		}
 		const read = withForcedCancelFloors(res.data, parseForcedFloor(readDevSeam()?.fairExitFloor));
@@ -250,7 +250,7 @@ export function CancelProjectDialog(props: CancelProjectDialogProps): JSX.Elemen
 		busy.value = false;
 		if (!res.ok || !res.data) {
 			submitError.value = res.message ??
-				`The ${copy.noun} could not be cancelled — please try again.`;
+				`The ${copy.noun} couldn't be cancelled. Try again.`;
 			return;
 		}
 		open.value = false;

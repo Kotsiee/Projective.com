@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { InputText, NumberInput, type Option, Textarea } from "@projective/ui/fields";
+import { ActionButton, InputText, NumberInput, type Option, Textarea } from "@projective/ui/fields";
 import { DndContext, DropIndicator, useSortable } from "@projective/ui/dnd";
 import { Icon } from "@projective/ui/icons";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
@@ -232,7 +232,7 @@ export function TaskList(props: {
 	return (
 		<Field
 			label="Default task list"
-			hint="Every ticket opened on this stage starts with these steps. Press Enter for the next one."
+			hint="Every new ticket starts with these steps. Press Enter for the next one."
 		>
 			{
 				/*
@@ -287,10 +287,7 @@ export function TaskList(props: {
 					</ul>
 				</DndContext>
 			</div>
-			<button type="button" class="psu-add psu-add--sm" onClick={appendTask}>
-				<Icon name="plus" />
-				Add step
-			</button>
+			<ActionButton label="Add step" icon="plus" onClick={appendTask} />
 		</Field>
 	);
 }
@@ -317,7 +314,7 @@ export function StageRoleList(props: {
 	return (
 		<Field
 			label="Named roles"
-			hint={`Leave empty to staff this stage from one open pool instead. ${ROLE_BONUS_HINT}`}
+			hint={`Leave empty for one open pool. ${ROLE_BONUS_HINT}`}
 		>
 			<ul class="psu-rows" role="list">
 				{stage.roles.map((role: StageStaffingRole) => {
@@ -386,9 +383,9 @@ export function StageRoleList(props: {
 					);
 				})}
 			</ul>
-			<button
-				type="button"
-				class="psu-add psu-add--sm"
+			<ActionButton
+				label="Add role"
+				icon="plus"
 				onClick={() =>
 					props.onPatch({
 						roles: [...stage.roles, {
@@ -399,10 +396,7 @@ export function StageRoleList(props: {
 							budgetCents: null,
 						}],
 					})}
-			>
-				<Icon name="plus" />
-				Add role
-			</button>
+			/>
 		</Field>
 	);
 }

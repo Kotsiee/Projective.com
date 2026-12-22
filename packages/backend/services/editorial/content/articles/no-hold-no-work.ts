@@ -12,7 +12,7 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-10-08T08:00:00Z",
-	updatedAt: "2026-12-15T08:00:00Z",
+	updatedAt: "2026-12-22T08:00:00Z",
 	sections: [
 		{
 			id: "the-rule-in-one-line",
@@ -44,12 +44,12 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 						[
 							"Task or one-off",
 							"Up front, when the project or its first stage begins",
-							"When the client approves the deliverable",
+							"When the client approves the deliverable, or 14 days after it is sent if they do not respond",
 						],
 						[
 							"Pipeline ticket",
 							"When it is claimed at the latest, or earlier if the client prepays",
-							"When the client approves the ticket's work on a stage",
+							"When the client approves the ticket's work on a stage, or 14 days after it is sent if they do not respond",
 						],
 						[
 							"Session",
@@ -74,7 +74,7 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"Approval is the release. Accepting a submission completes the ticket and pays its escrow to the freelancer, less Projective's commission; approving a stage pays out whatever is still held on it and closes it. Because a release is final, the product asks for one confirmation before it happens.",
+						"Approval is the release. Accepting a submission completes the ticket and pays its escrow to the freelancer, less Projective's commission; approving a stage pays out whatever is still held on it and closes it. Because a release is final, the product asks for one confirmation before it happens. If the client neither approves the work nor sends it back, it is approved automatically 14 days after it was sent, with reminders on the way.",
 				},
 				{
 					type: "p",
@@ -99,7 +99,7 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"Money a freelancer earns — a released escrow, a team's shares, a session payout — shows as Pending for seven days before it becomes Available to withdraw or spend. The window is a safety margin: it gives the platform time to deal with a payment that goes wrong, such as a card the payer's bank later disputes, before earnings leave the platform. A lost card dispute is recovered from the payer's wallet first.",
+						"Money a freelancer earns — a released escrow, a team's shares, a session payout — shows as Pending for seven days before it becomes Available to withdraw or spend. The window is a safety margin: it gives the platform time to deal with a payment that goes wrong, such as a card the payer's bank later disputes, before earnings leave the platform. If that bank finds for the payer, earnings from that payment that are still Pending can be taken back. Money that is already Available cannot.",
 				},
 				{
 					type: "p",
@@ -142,8 +142,8 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 				{
 					type: "list",
 					items: [
-						"No money leaves escrow until you approve, or a stage is ended under terms you can see.",
-						"A claim that is parked and never started expires, and its escrow comes back to you in full.",
+						"A ticket's money leaves escrow only when you approve the work, when 14 days pass without your answer, when it is ended under terms you can see, or when a dispute is settled.",
+						"A claim that is parked and never started expires. Its escrow comes back to you in full, or stays held for the next freelancer if you had prepaid the ticket.",
 						"A card payment you make is credited at once, so funding a stage never waits on the seven-day window.",
 					],
 				},
@@ -153,7 +153,7 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 					items: [
 						"You never start on unfunded work: the claim itself fails if the money is not there.",
 						"Once you are working a ticket, the client cannot drag it to another stage under you.",
-						"If you are removed from a stage mid-ticket, or a ticket you hold is deleted, its escrow is released to you in full.",
+						"If you are removed or your ticket is deleted once you have started work, you are paid the share your work has earned and have 48 hours to contest it.",
 					],
 				},
 				{

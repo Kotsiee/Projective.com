@@ -157,7 +157,7 @@ test("reader: one h1, the article landmark, the TOC nav, the byline address and 
 	assertMatch(html, /<img class="artl-cover__img"[^>]*\salt="[^"]+"/);
 	assertMatch(html, /Escrow &amp; trust/);
 	assertMatch(html, /<time datetime="2026-10-08T08:00:00.000Z">8 October 2026<\/time>/);
-	assertMatch(html, /Updated <time datetime="2026-12-15T08:00:00.000Z">15 December 2026<\/time>/);
+	assertMatch(html, /Updated <time datetime="2026-12-22T08:00:00.000Z">22 December 2026<\/time>/);
 	assertMatch(html, new RegExp(`${page.article.readMinutes} min read`));
 
 	const imgs = images(html);

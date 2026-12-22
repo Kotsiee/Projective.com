@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { Timeline } from "@projective/ui/display";
 import { DndContext, useSortable } from "@projective/ui/dnd";
-import { Button, InputText, Textarea } from "@projective/ui/fields";
+import { ActionButton, InputText, Textarea } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import type { Milestone } from "../../../types/catalogue-types.ts";
 import {
@@ -140,12 +140,9 @@ export function MilestoneEditor(props: MilestoneEditorProps): JSX.Element {
 			)}
 			{milestones.length < STAGES_MAX
 				? (
-					<Button
+					<ActionButton
 						label="Add milestone"
-						icon={<Icon name="plus" size="xs" />}
-						severity="neutral"
-						variant="outlined"
-						size="sm"
+						icon="plus"
 						onClick={() =>
 							onChange(
 								addItem(milestones, newMilestone(milestones.length + 1, "Milestone"), STAGES_MAX),

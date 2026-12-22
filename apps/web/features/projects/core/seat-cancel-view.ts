@@ -81,12 +81,13 @@ export interface SeatCancelCopy {
 /**
  * The copy for the viewer's seat Cancel, from the SERVER's preview (`fn_cancel_preview`, the rule the
  * cancel door applies). This only words it: the outcome is never derived here. `null` when there is
- * nothing to cancel (every sitting has started, or no active seat).
+ * nothing to cancel (every sitting has started, or no active seat), and for `provider_exit`, which only
+ * a host is answered: this is the attendee's Cancel.
  */
 export function seatCancelCopy(ws: SessionWorkspace): SeatCancelCopy | null {
 	const m = ws.membership;
 	const preview = m?.status === "active" ? m.cancel : null;
-	if (!preview || preview.terms === "nothing") return null;
+	if (!preview || preview.terms === "nothing" || preview.terms === "provider_exit") return null;
 	const group = ws.kind === "group";
 	const notice = ws.terms.cancelNoticeHours;
 	const graceMins = ws.terms.lateBookingGraceMinutes;

@@ -106,11 +106,11 @@ export function ChannelDetailBody(
 				</div>
 			)}
 
-			<p class="chan-details__note">
-				{isStage
-					? "Deadlines, progress, and assignments will sync from the live stage once the backend is connected."
-					: "Channel metadata will sync from the live backend once it is connected."}
-			</p>
+			{isStage && (
+				<p class="chan-details__note">
+					The deadline, progress and assigned members here are placeholders, not live figures.
+				</p>
+			)}
 		</div>
 	);
 }

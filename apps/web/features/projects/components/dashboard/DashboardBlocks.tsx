@@ -366,8 +366,8 @@ export function EarningsBlock({ finance }: { finance: ProjectOverviewFinance }):
 				))}
 			</dl>
 			<p class="pjd-money__note">
-				Your position on this engagement only. Everything you have earned across the platform lives
-				in your <a class="pjd-money__link" href="/wallet">wallet</a>.
+				This engagement only. All your earnings are in your{" "}
+				<a class="pjd-money__link" href="/wallet">wallet</a>.
 			</p>
 		</Block>
 	);

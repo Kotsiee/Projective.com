@@ -65,6 +65,12 @@ export {
 	type ButtonVariant,
 } from "./components/Button.tsx";
 export {
+	ActionButton,
+	type ActionButtonProps,
+	FilePickButton,
+	type FilePickButtonProps,
+} from "./components/ActionButton.tsx";
+export {
 	ButtonContentTransition,
 	type ButtonContentTransitionProps,
 } from "./components/ButtonContentTransition.tsx";

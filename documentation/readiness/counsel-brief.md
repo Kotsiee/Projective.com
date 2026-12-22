@@ -248,22 +248,33 @@ once per version (LG3, #534). Checkout and an owner's assignment are not asked y
 
 #### E.1.2 Escrow Terms (`escrow-terms`)
 
-- **Newest version:** 2.0, effective 2026-10-17. Version 1.0 (2026-08-01) is a reconstructed
-  baseline, removed before launch (#270 (b)).
+- **Newest version:** 2.0, effective 2026-10-17, its draft last corrected 2026-12-22 (#795). Version 1.0
+  (2026-08-01) is a reconstructed baseline, removed before launch (#270 (b)).
 - **Governs:** how money for work is held, released, refunded and split.
 - **Rules it states:** no hold, no work (#165); when money locks, including prepaying (#197);
-  release and the pipeline Chain Reaction (#210), each session sitting its own transaction (#211);
-  the 5% fee on the earned share only (#198); the 7-day pending window (#191); the 24-hour session
-  rule; Fair Exit at a reviewer-chosen 25, 50 or 75% (#198); disputes, the 48-hour respondent
-  deadline and the no-show attendance audit (#212); refunds and card disputes (#200, #126) and the
-  24-hour claim expiry; business wallets (#230 (c), #240); withdrawals only to a verified payout
-  account (#202). The figures are the seeded `security.platform_params`.
-- **Open clause-level questions:** #270 (c) (Fair Exit against `finance-model.md` §3's older
-  duration thresholds), (d) (a late session cancellation forfeits to the freelancer, not §4's 50%)
-  and (o) (the no-show wording against PRODUCT_SPEC §Dispute Resolution 3), which LG1 settles at
-  their source; the Refunds clause still says a lapsed claim's escrow is refunded, while since #516
-  a prepaid escrow is re-armed (#516 (d)); whether a payer accepts these terms at funding (E2.16);
-  the word "escrow" (Part D Q1 (b)).
+  release, the pipeline Chain Reaction (#210) and automatic approval 14 days after work is sent (#599); the
+  deadline bonus (#468, #572); each session sitting its own transaction (#211), with the 24-hour rule, the
+  late-booking grace, group seats and paid calls (#343, #344); the client's 3.5% service fee and the seller's
+  12%, 10% and 8% commission (#764); the 7-day pending window (#191) and when Pending money can be held (#532);
+  Fair Exit at 0 to 100%, never less than the work has earned, with 48 hours to contest it (#594, #602);
+  removal, deletion and cancelling a project (#605, #467); disputes about a no-show (#212), a ticket (#548)
+  and a digital product (#470); refunds, card disputes (#200, #126, #532) and the 24-hour claim expiry
+  (#516); business wallets (#230 (c), #240); withdrawals only to a verified payout account (#202). The figures
+  are the seeded `security.platform_params`.
+- **Open clause-level questions:** whether a payer accepts these terms at funding (E2.16); the word "escrow"
+  (Part D Q1 (b)); and, from #795:
+  1. `release`: is approval by 14 days' silence fair and prominent enough for a consumer, and must it also be
+     said at the point of payment?
+  2. `release`: does it leave a consumer's remedies for work that is not as agreed untouched, and should the
+     clause say so? The Terms already say nothing in them limits a right that cannot be limited.
+  3. `release`: may the next stage's money be held after an automatic approval without a fresh instruction from
+     the payer?
+  4. `fair-exit`: is 48 hours long enough for a freelancer to contest, given that silence settles the payment?
+  5. `sessions`: can the whole price of a group seat be kept once its first sitting has started, or of a sitting
+     cancelled late, when the client is a consumer? How does that sit with a right to cancel (E2.12)? And when
+     it is the freelancer who cancels a seat in a started group, may the client still pay for the sittings held?
+  6. `refunds-and-chargebacks`: may a freelancer's Pending money be taken when a payer wins a card dispute the
+     freelancer has no part in?
 
 #### E.1.3 Privacy Policy (`privacy`)
 

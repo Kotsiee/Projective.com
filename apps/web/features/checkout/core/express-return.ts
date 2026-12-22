@@ -84,7 +84,7 @@ export function expressReturnOf(href: string): ExpressReturn | null {
 export const PAYMENT_FAILED = "The card payment didn't go through. Nothing was charged.";
 /** Said when Stripe accepted the payment but the ledger has not heard yet. */
 export const PAYMENT_PENDING =
-	"Your bank accepted the payment, but it hasn't reached your wallet yet. Your order is placed automatically when it arrives — you'll get a notification.";
+	"Your bank accepted the payment. Your order is placed once it reaches your wallet, and we'll notify you.";
 /** Said when a redirect-based wallet came back without completing the payment. */
 export const WALLET_NOT_COMPLETED = "The wallet didn't complete the payment. Nothing was charged.";
 

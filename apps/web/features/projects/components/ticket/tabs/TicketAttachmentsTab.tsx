@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { ActionButton, FilePickButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import type { MenuItem } from "@projective/ui/navigation";
 import { useFrameState } from "@projective/ui/overlay";
@@ -87,7 +88,6 @@ const STAGED_BY: MessageSender = { id: "viewer", name: "You", avatar: null, hand
 export function TicketAttachmentsTab(props: TicketAttachmentsTabProps): JSX.Element {
 	const { card, canUpload } = props;
 	const workspaceRef = useRef<HTMLDivElement>(null);
-	const inputRef = useRef<HTMLInputElement>(null);
 	const libraryRef = useRef<HTMLButtonElement>(null);
 	useCtrlWheelZoom(workspaceRef, filesZoom);
 
@@ -201,39 +201,20 @@ export function TicketAttachmentsTab(props: TicketAttachmentsTabProps): JSX.Elem
 				{canUpload
 					? (
 						<>
-							<button
-								ref={libraryRef}
-								type="button"
-								class="tkv-addfile"
+							<ActionButton
+								triggerRef={libraryRef}
+								label="From library"
+								icon="folder"
 								disabled={props.saving || full}
 								onClick={() => pushTicketPicker(props.uid)}
-							>
-								<Icon name="folder" size="xs" />
-								From library
-							</button>
-							<button
-								type="button"
-								class="tkv-addfile"
-								disabled={props.saving || full}
-								onClick={() => inputRef.current?.click()}
-							>
-								<Icon name="upload" size="xs" />
-								Add attachment
-							</button>
-							<input
-								ref={inputRef}
-								type="file"
+							/>
+							<FilePickButton
+								label="Add attachment"
 								multiple
-								class="tkv-sr"
-								aria-label="Attach reference files"
-								onChange={(e) => {
-									const input = e.currentTarget as HTMLInputElement;
-									const picked = Array.from(input.files ?? []);
-									if (picked.length > 0) {
-										problem.value = null;
-										uploads.send(picked);
-									}
-									input.value = "";
+								disabled={props.saving || full}
+								onFiles={(picked) => {
+									problem.value = null;
+									uploads.send(picked);
 								}}
 							/>
 						</>

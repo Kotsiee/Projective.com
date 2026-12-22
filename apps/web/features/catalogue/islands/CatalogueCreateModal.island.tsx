@@ -50,7 +50,7 @@ const KIND_OPTIONS = [
 ];
 
 const KIND_HINT =
-	"A product is a digital file a buyer downloads as it is. A service is work you do for them.";
+	"A product is a digital file buyers download as it is. A service is work you do for them.";
 
 /** The model a new service opens on when nothing named one. */
 const DEFAULT_MODEL: ServiceType = "One-Off";

@@ -56,8 +56,7 @@ export function SessionForfeits(props: SessionForfeitsProps): JSX.Element | null
 		<section class="sess-dispute" aria-labelledby="sess-forfeits-head">
 			<h3 class="sess-dispute__label" id="sess-forfeits-head">Forfeited sessions</h3>
 			<p class="sess-dispute__meta">
-				These were cancelled inside the notice, so their payment came to you. You may give one back
-				in full.
+				Cancelled inside the notice, so you were paid. You can refund any of them in full.
 			</p>
 			<ul class="sess-dispute__list">
 				{forfeits.map((f) => (

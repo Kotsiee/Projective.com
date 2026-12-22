@@ -295,7 +295,7 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps): 
 				<div ref={handleScope} class="wsp-create__handle">
 					<FormControl
 						label="Handle"
-						hint="Lowercase letters, numbers and hyphens. It is also your public address."
+						hint="Lowercase letters, numbers and hyphens. Also your public address."
 						status={handleField.hintStatus.value}
 						error={handleField.message.value ?? undefined}
 					>

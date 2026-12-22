@@ -8,14 +8,18 @@
  * £4,000, 8% above), `min_platform_fee_minor` £1, `client_fee_bp` 350, `client_fee_cap_minor` £50,
  * `min_stage_price_minor` £5, `min_card_payment_minor` £20, `min_withdrawal_minor` £50,
  * `pending_release_days` 7, `session_payout_hours` 24, `session_cancel_notice_hours` 24,
- * `dispute_response_hours` 48; and the Standing rungs' `clearing_days` (`00005020_seed_standing_levels.sql`).
+ * `session_late_booking_grace_minutes` 60, `submission_auto_approve_days` 14, `submission_reminder_days` 7 and
+ * 13, `deadline_bonus_bp` 1000, `fair_exit_contest_hours` 48, `dispute_response_hours` 48; and the Standing
+ * rungs' `clearing_days` (`00005020_seed_standing_levels.sql`).
  *
  * Version 1.0 is a reconstructed, never-published baseline — the engine as it stood on 1 August
  * 2026, so Compare has something to compare with (its `changeSummary` says so on the page); 2.0 folds
  * in the October 2026
  * rulings: the 7-day pending window (#191), the pipeline Chain Reaction (#210), per-sitting session
- * settlement (#211), the dispute timetable (#212) and the Fair Exit tier choice (#198), and the December
- * 2026 fee ruling (#764): the service fee, the commission and the minimum amounts.
+ * settlement (#211), the dispute timetable (#212) and the Fair Exit choice (#198), and the December
+ * 2026 fee ruling (#764): the service fee, the commission and the minimum amounts. Automatic approval
+ * (#599), the earned share and its contest (#594, #602), removal by the work done (#605), ticket and product
+ * disputes (#548, #470) and deadline bonuses (#468) were written into it in place (#531 (A), #795).
  *
  * @module
  */
@@ -89,7 +93,8 @@ const BUSINESS: LegalClause = {
 // #region Version 2.0 clauses
 /**
  * PRODUCT_SPEC.md §Escrow, Wallets & Finance (intro, #2 "Escrow is a Locked state") · Decision #125 (ledger of
- * record) · finance-model.md §1.1 (the service fee held with the price, the commission out of it — Decision #764).
+ * record) · finance-model.md §1.1 (the service fee held with the price, the commission out of it — Decision #764)
+ * and §13 (a deadline bonus held in the same escrow — Decision #468).
  */
 const WHAT_ESCROW_IS_V2: LegalClause = {
 	id: "what-escrow-is",
@@ -100,7 +105,7 @@ const WHAT_ESCROW_IS_V2: LegalClause = {
 		{
 			type: "p",
 			content:
-				"Escrow is money set aside for a specific piece of work: its price, and Projective's service fee on that price. While it is held, it belongs to neither the Client nor the Freelancer: Projective holds it on its own ledger, and releases it only under these terms.",
+				"Escrow is money set aside for a specific piece of work: its price, Projective's service fee on that price, and any deadline bonus the Client offers. While it is held, it belongs to neither the Client nor the Freelancer: Projective holds it on its own ledger, and releases it only under these terms.",
 		},
 		{
 			type: "p",
@@ -152,23 +157,25 @@ const WITHDRAWALS_V2: LegalClause = {
 };
 
 /**
- * PRODUCT_SPEC.md §Ticket Lifecycle — Deletion Protocol · Freelancer Removal Mid-Ticket · Decision #474
- * (an escrow nobody claimed binds nobody: `finance.fn_release_ticket_escrow` refunds a held escrow with
- * no payee, `supabase/migrations/00001200_*`) · Decision #197 (prepaying) · finance-model.md §3 ("One
- * ticket, not the whole stage": today either act pays the freelancer 100%).
+ * PRODUCT_SPEC.md §Ticket Lifecycle — Deletion Protocol · Freelancer Removal Mid-Ticket · Decision #605
+ * (removal and deletion follow the work: `projects.fn_ticket_exit_plan`, `fn_ticket_close_with_history`,
+ * `delete_ticket` in `supabase/migrations/00001120_*`; `remove_project_member` and a stage's archive in
+ * `00001130_*`) · finance-model.md §3 ("One ticket, not the whole stage").
  */
 const REMOVAL_V2: LegalClause = {
 	id: "removal-and-deletion",
 	heading: "Removing a Freelancer or deleting a ticket",
 	tldr:
-		"Removing a Freelancer from a ticket they hold, or deleting a ticket they claimed, pays them the escrow already held for it in full. Deleting a ticket nobody claimed refunds anything prepaid for it.",
+		"Removing a Freelancer from a ticket, or deleting it, refunds the payer in full if work has not started. Once it has, the Freelancer is paid what the work has earned, as in a Fair Exit.",
 	body: [
 		{
 			type: "list",
 			items: [
-				"Deleting a ticket nobody has claimed pays nobody: any escrow the payer prepaid for it is refunded to them in full, service fee included.",
-				"Deleting a ticket after it was claimed releases its held escrow to the Freelancer in full, and the payer is charged nothing more.",
-				"Removing a Freelancer from a stage or project while they hold a claimed ticket releases that ticket's escrow to them in full, and the ticket goes back to New for someone else to claim.",
+				"Before work starts on a ticket, any escrow held or prepaid for it is refunded to the payer in full, service fee included, and the Freelancer is paid nothing.",
+				"Once work is in progress or waiting for review, the ticket ends with a Fair Exit at the share its work has earned, and the Freelancer has the same 48 hours to contest it. A Client who wants to pay more ends the ticket with a Fair Exit first.",
+				"After a removal, the ticket goes back to New for someone else to claim. A deleted ticket closes as cancelled and its history is kept, unless nothing had ever happened on it.",
+				"Archiving a stage settles each of its open tickets as if it were deleted.",
+				"The Client sees what happens to each ticket's money before confirming. None of this is possible while a dispute about the ticket's payment is open.",
 			],
 		},
 	],
@@ -178,24 +185,25 @@ const REMOVAL_V2: LegalClause = {
  * Decision #479 (one settle-first door, `projects.fn_settle_project_escrow` in
  * `supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql`; `cancel_project`
  * refuses an open dispute (PD409) and a session's held sitting escrow (PF409); `set_project_status`
- * refuses Cancelled or Archived while escrow is held) · Decision #198 (the Fair Exit tiers).
+ * refuses Cancelled or Archived while escrow is held) · Decision #594 ruling 2 (claimed work waits out the
+ * contest window, whose money counts as settled: `fn_project_cancel_blocked`) · Decision #602 (the floor).
  */
 const CANCELLING_V2: LegalClause = {
 	id: "cancelling-a-project",
 	heading: "Cancelling a project",
 	tldr:
-		"A project holding escrow cannot be cancelled or archived until its money is settled, and cancelling settles it first.",
+		"Cancelling a project deals with its money first. Money for unclaimed work is refunded at once. Claimed work ends with a Fair Exit, so its payments wait 48 hours before they settle.",
 	body: [
 		{
 			type: "list",
 			ordered: true,
 			marker: "lower-alpha",
 			items: [
-				"While any escrow is held for a project, it cannot be cancelled or archived on its own. Cancelling it settles the money first, as one step.",
-				"Escrow held for a ticket nobody has claimed, and anything prepaid for a later stage, is refunded to the payer in full.",
-				"Each stage with claimed work ends with a Fair Exit, at the tier the person cancelling chooses for that stage, after seeing what each tier would pay.",
-				"The project's open tickets and stages then close as cancelled.",
-				"A project cannot be cancelled this way while a dispute about it is open, or while a session sitting's escrow is still held.",
+				"While any escrow is held for a project, its status cannot simply be changed to cancelled or archived. Cancelling the project deals with the money first, as follows.",
+				"Escrow held for a ticket nobody has claimed, and anything prepaid for a later stage, is refunded to the payer in full at once.",
+				"Each stage with claimed work ends with a Fair Exit. The person cancelling sees what each share would pay and chooses one for each stage, and no ticket is paid less than its work has earned.",
+				"The project then closes as cancelled, with its open tickets and stages. Payments for claimed work stay held for the 48 hours in which they can be contested, and settle after that.",
+				"A project cannot be cancelled this way while a dispute about money it holds is open, while a session sitting's escrow is still held, or while a stage is being paid. A payment already waiting out a Fair Exit does not prevent it, contested or not.",
 			],
 		},
 	],
@@ -206,7 +214,9 @@ const CANCELLING_V2: LegalClause = {
  * Decision #126) · §The Claim-and-Commit Protocol (Pipelines) — Claim Expiry (TTL) (`claim_ttl_minutes`
  * 1440; Decision #516: `projects.fn_release_expired_claims` re-arms an escrow prepaid before the claim
  * and refunds any other) · Decision #428 (`finance.fn_sweep_expired_prepaid_escrows`:
- * `prepaid_project_ttl_hours` 168, `prepaid_service_ttl_hours` 120).
+ * `prepaid_project_ttl_hours` 168, `prepaid_service_ttl_hours` 120) · Decision #337 ruling M3 and #532 (a card
+ * dispute holds the payee's money still clearing: `finance.fn_open_chargeback`, `record_dispute_closed`; the
+ * held escrows of a card-paid checkout are not frozen yet, PRD-F26).
  */
 const REFUNDS_V2: LegalClause = {
 	id: "refunds-and-chargebacks",
@@ -223,18 +233,20 @@ const REFUNDS_V2: LegalClause = {
 				"If a Freelancer claims a ticket but does not start it within 24 hours, the claim lapses and the Freelancer is paid nothing. If the payer had prepaid the ticket before it was claimed, the money stays held and the ticket goes back to the pool for someone else to claim; otherwise its escrow is refunded to the payer in full.",
 				"Money prepaid for a ticket nobody claims is refunded to the payer in full once it has waited 7 days unclaimed, or 5 days on a ticket of a bought service.",
 				"A card payment that arrives is always kept. If what it was for can no longer be completed — a price changed, or the stage moved on — the money stays in the payer's wallet and the payer is told so.",
-				"If a payer's bank wins a card dispute, the escrow that card payment funded (if still held) is refunded to the payer's wallet, and the disputed amount is then taken back from that wallet.",
+				"If a payer disputes a card payment with their bank, the escrow it funded is frozen until the bank decides. Money it has already paid out can be held too, but only while it is still Pending.",
+				"If the bank finds for the payer, escrow still held is refunded to the payer's wallet, and that amount is then taken back from it. Any more that is owed comes first from the payments held for the dispute, then from the payer's wallet.",
+				"If the bank does not find for the payer, the escrow is held as before, and the payments go back to Pending and clear on their original dates.",
 			],
 		},
 	],
 };
 
-/** PRODUCT_SPEC.md §Escrow, Wallets & Finance #2 (release triggers; the Chain Reaction — Decision #210; per-sitting sessions — Decision #211) · §Session-Based B (a detected no-show refunds; no evidence, no automatic release — Decision #343 ruling C5 (a), Decision #383 ruling R6; `finance.auto_release_session_escrow` in `supabase/migrations/00001155_functions_projects_sessions.sql`). */
+/** PRODUCT_SPEC.md §Escrow, Wallets & Finance #2 (release triggers; the Chain Reaction — Decision #210; per-sitting sessions — Decision #211) · §Session-Based B (a detected no-show refunds; no evidence, no automatic release — Decision #343 ruling C5 (a), Decision #383 ruling R6; `finance.auto_release_session_escrow` in `supabase/migrations/00001155_functions_projects_sessions.sql`) · Decision #599 (automatic approval and its reminders: `projects.fn_auto_approve_stale_submissions`, `00001150_*`) · finance-model.md §13 and Decisions #468, #572 (the deadline bonus: `finance.fn_escrow_bonus_met`, `fn_stamp_bonus_deadline`, `tg_escrow_bonus_exit`, `00001200_*`; a ruling that releases held escrow pays a bonus that was met, #795 (b)). */
 const RELEASE_V2: LegalClause = {
 	id: "release",
 	heading: "When money is released",
 	tldr:
-		"Escrow is released when the Client approves the work, or 24 hours after a session sitting ends unless a no-show is claimed or the sitting has no attendance record.",
+		"Escrow is released when the Client approves the work, or automatically if they do not respond within 14 days of it being sent. A session is released 24 hours after each sitting ends, unless a no-show is claimed or the sitting has no attendance record.",
 	body: [
 		{
 			type: "table",
@@ -242,10 +254,13 @@ const RELEASE_V2: LegalClause = {
 			head: ["Kind of work", "Escrow is released"],
 			rowHeaders: true,
 			rows: [
-				["One-off project or Task", "When the Client approves the final deliverable."],
+				[
+					"One-off project or Task",
+					"When the Client approves the final deliverable, or it is approved automatically.",
+				],
 				[
 					"Pipeline",
-					"When the Client approves the ticket's work on a stage. The ticket then moves to its next required stage.",
+					"When the Client approves the ticket's work on a stage, or it is approved automatically. The ticket then moves to its next required stage.",
 				],
 				[
 					"Session",
@@ -253,11 +268,42 @@ const RELEASE_V2: LegalClause = {
 				],
 			],
 		},
+		{ type: "h3", text: "If the Client does not respond" },
+		{
+			type: "p",
+			content:
+				"Work sent for review is approved automatically if 14 days pass after it was sent and the Client has neither approved it nor sent it back for changes. This applies to work whose escrow is held, and not to sessions.",
+		},
+		{
+			type: "list",
+			items: [
+				"The Client is reminded 7 days and 13 days after the work is sent. On a Business's project, so is every member who may approve it. The 14 days run whether or not a reminder is read.",
+				"Sending the work back for changes stops the 14 days. Each time work is sent, its own 14 days begin, and a newer version does not restart the 14 days on an earlier one still waiting for an answer.",
+				"Once a stage's included revisions are used, asking for another stops the 14 days only when that revision is paid for.",
+				"While a dispute about the payment is open, the work is not approved automatically. The dispute decides it.",
+				"Automatic approval has the same effect as the Client's own. The escrow is released less the commission, and a pipeline ticket moves on, so its next stage's escrow may be held from the paying wallet as described under The Chain Reaction.",
+				"The payment is then Pending for the full 7 days, and both sides are told.",
+			],
+		},
 		{ type: "h3", text: "The Chain Reaction" },
 		{
 			type: "p",
 			content:
 				"When a pipeline ticket arrives at its next stage and that stage has Fund on arrival switched on (the default), its escrow is held at once from the paying wallet's current balance. If it cannot be held, the approval still stands and the earned stage is still paid; the ticket waits in the next stage as Needs funding.",
+		},
+		{ type: "h3", text: "Deadline bonuses" },
+		{
+			type: "p",
+			content:
+				"A Client may offer a bonus for work sent by its due date: 10% of the ticket's price on that stage, held with its escrow. No service fee or commission is charged on it.",
+		},
+		{
+			type: "list",
+			items: [
+				"The bonus is paid with the release if the approved work was sent by the end of the due date, in UTC. The time the Client takes to review it does not count.",
+				"The due date that counts is the one set when the Freelancer claims the ticket.",
+				"If the work was sent late, or the escrow ends in a refund, a Fair Exit or a split, the whole bonus goes back to the payer.",
+			],
 		},
 	],
 };
@@ -294,7 +340,8 @@ const FEES_V2: LegalClause = {
 /**
  * PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 (the 7-day safety window) · Decision #191 · `pending_release_days`
  * (7) · finance-model.md §7 (a Client's own approval clears in the payee's Standing days,
- * `org.standing_levels.clearing_days`, `finance.fn_clearing_days` — Decision #764).
+ * `org.standing_levels.clearing_days`, `finance.fn_clearing_days` — Decision #764) · Decisions #337 ruling M3,
+ * #532 and #548 (money still clearing can be held for a dispute; cleared money is never clawed back).
  */
 const PENDING_WINDOW: LegalClause = {
 	id: "pending-window",
@@ -325,15 +372,20 @@ const PENDING_WINDOW: LegalClause = {
 			content:
 				"A top-up or card payment you make yourself, a refund, a transfer and a returned payout are Available at once.",
 		},
+		{
+			type: "p",
+			content:
+				"Money still Pending can be held while a dispute about it, or a card dispute over the payment that funded it, is open. Some or all of it can go back to the payer if that dispute goes against you. Once money is Available, neither kind of dispute can take it back from you.",
+		},
 	],
 };
 
-/** PRODUCT_SPEC.md §Session-Based — Financial Integrity & The 24-Hour Rule (every sitting is its own transaction, Decision #211) · §Session-Based B (the provider no-show refund; the no-evidence hold, Decisions #343 C5 (a), #383 R6, `session_review_hold_days` 7) · finance-model.md §4 (a late cancellation forfeits in full, Decision #343 ruling C2 (a)). */
+/** PRODUCT_SPEC.md §Session-Based — Financial Integrity & The 24-Hour Rule (every sitting is its own transaction, Decision #211) · §Session-Based B (the provider no-show refund; the no-evidence hold, Decisions #343 C5 (a), #383 R6, `session_review_hold_days` 7) · finance-model.md §4 (a late cancellation forfeits in full, the late-booking grace and paid calls, Decision #343 rulings C1, C2; leaving over a moved group sitting, Decision #344 (f)) · `projects.fn_cancel_terms` and `cancel_cohort_membership` (a provider's cancel splits a started group seat at the sittings held, #795 (c)). */
 const SESSIONS_V2: LegalClause = {
 	id: "sessions",
 	heading: "Session bookings and cancellations",
 	tldr:
-		"Each sitting is its own payment. Cancel more than 24 hours before a sitting for a refund; inside 24 hours it is paid to the Freelancer.",
+		"Each one-to-one sitting is its own payment. Cancel more than 24 hours before it starts, or within an hour of a late booking, for a full refund. Otherwise it is paid to the Freelancer.",
 	body: [
 		{
 			type: "list",
@@ -341,56 +393,71 @@ const SESSIONS_V2: LegalClause = {
 			marker: "lower-alpha",
 			items: [
 				"A one-to-one booking holds one escrow for each sitting, and each sitting is settled on its own times.",
-				"If the Client cancels a sitting more than 24 hours before it starts, its escrow is refunded. Inside 24 hours, it is released to the Freelancer for the time they kept free.",
+				"If the Client cancels a sitting more than 24 hours before it starts, its escrow is refunded. Inside 24 hours, it is released to the Freelancer for the time they kept free. If the Client booked inside those 24 hours, they can still cancel for a full refund within 60 minutes of booking, as long as the sitting has not started.",
 				"If the Freelancer cancels, every sitting not yet started is refunded to the Client at once.",
-				"A cancellation never reaches back into a sitting that has already started. Cancelling a block can therefore leave the Client partly refunded.",
-				"A sitting's escrow is released 24 hours after it ends unless a no-show is claimed for it. A group seat is one payment for the whole cohort, timed from its first sitting and released after its last.",
+				"A cancellation never reaches back into a one-to-one sitting that has already started. Cancelling a block can therefore leave the Client partly refunded.",
+				"A sitting's escrow is released 24 hours after it ends unless a no-show is claimed for it.",
 				"If the attendance records show the Freelancer did not come and the Client did, the sitting is refunded to the Client without anyone having to claim it.",
 				"A sitting with no attendance record is never paid out on its own: it is held, the Client is asked whether it happened, a yes releases it and a no is treated as a no-show claim. If the Client does not answer within 7 days, a Projective operator reviews it.",
+				"A group seat is one payment for the whole cohort, released after its last sitting. The Client's time to cancel is measured against the cohort's first sitting, so once that has started, cancelling pays the Freelancer for the whole seat.",
+				"There is one exception. If the Freelancer moves a later sitting and the Client did not vote for the move, the Client can leave before the new time. They are refunded for the sittings not yet held, and the Freelancer is paid for the others.",
+				"If the Freelancer cancels a seat in a group that has already started, the sittings not yet held are refunded to the Client and the Freelancer is paid for the others. Each sitting so far must first have ended, passed its 24-hour review, and been confirmed by an attendance record, the Client or a ruling. If the Freelancer missed one, the whole seat is refunded.",
+				"A paid discovery call is settled as a one-to-one sitting. If it is declined, not answered in time, or withdrawn before it is accepted, it is refunded in full.",
 			],
 		},
 	],
 };
 
-/** finance-model.md §3 (Fair Exit — 25/50/75 splits) · Decision #198 (the reviewer picks the tier from a server-computed preview) · Decision #764 (the commission on the earned share, the service fee back on the rest). */
+/**
+ * finance-model.md §3 (Fair Exit) · Decision #198 (the reviewer picks from a server-computed preview) ·
+ * Decision #338 rulings P1, P2 and #602 (the floor: `projects.fn_fair_exit_floor`; one ticket alone:
+ * `cancel_ticket_fair_exit`) · Decision #594 (the 48-hour contest: `contest_fair_exit`,
+ * `fn_settle_fair_exit_ticket`) · Decision #764 (the commission on the earned share, the service fee back on
+ * the rest).
+ */
 const FAIR_EXIT_V2: LegalClause = {
 	id: "fair-exit",
-	heading: "Ending a stage early (Fair Exit)",
+	heading: "Ending a stage or ticket early (Fair Exit)",
 	tldr:
-		"A stage can be ended early with a Fair Exit: the Freelancer is paid 25%, 50% or 75% of the price held, less the commission on it, and the rest goes back to the payer.",
+		"The Client can end a stage or a ticket early with a Fair Exit. The Freelancer is paid a share of the price, never less than the work has earned, and has 48 hours to contest it. The rest goes back to the payer.",
 	body: [
 		{
 			type: "p",
 			content:
-				"Whoever reviews a file-based stage may end it early from its submissions. Before confirming, they see what each of three settlement tiers would pay, and choose one:",
+				"Whoever reviews a file-based stage for the Client may end it early, or end one ticket on it. Work stops at once. Before confirming, they see what each share would pay, and choose 0%, 25%, 50%, 75% or 100% of the price held. Each ticket is paid that share or the share its work has earned, whichever is higher.",
 		},
+		{ type: "h3", text: "What the work has earned" },
 		{
 			type: "table",
-			caption: "Fair Exit tiers",
-			head: ["Tier", "Paid to the Freelancer", "Refunded to the payer"],
+			caption: "The share a ticket has earned",
+			head: ["The ticket's work", "With a due date", "Without a due date"],
 			rowHeaders: true,
 			rows: [
-				[
-					"25%",
-					"25% of each price held, less the commission",
-					"The remaining 75%, and the service fee on it",
-				],
-				[
-					"50%",
-					"50% of each price held, less the commission",
-					"The remaining 50%, and the service fee on it",
-				],
-				[
-					"75%",
-					"75% of each price held, less the commission",
-					"The remaining 25%, and the service fee on it",
-				],
+				["Approved by the Client", "100%", "100%"],
+				["Waiting for review", "100%", "50%"],
+				["Sent back for changes", "By time passed", "50%"],
+				["Never sent", "By time passed", "0%"],
 			],
 		},
 		{
 			type: "p",
 			content:
-				"A ticket that was prepaid but never claimed is refunded in full. The stage's remaining tickets close as cancelled, and both sides are told.",
+				"By time passed means 0% in the first quarter of the time, 50% up to three quarters, and 100% after that. The time runs from when work first started on the stage to the ticket's due date, or to the stage's if the ticket has none. Drafts do not count as sent.",
+		},
+		{ type: "h3", text: "The 48 hours to contest it" },
+		{
+			type: "list",
+			items: [
+				"Each payment stays held for 48 hours. In that time the Freelancer, or any member of the Team being paid, can contest it with a statement and files.",
+				"Contesting it opens a dispute about the ticket. The payment then waits for an agreement or a ruling, as described under Disputes and no-show claims.",
+				"If nobody contests it, the payment settles once the 48 hours end. The Freelancer's share, less the commission on it, is Pending for the full 7 days. The rest goes back to the payer, with the same proportion of the service fee.",
+			],
+		},
+		{ type: "h3", text: "What else happens" },
+		{
+			type: "p",
+			content:
+				"A ticket that was prepaid but never claimed is refunded in full at once. Ending a stage closes its remaining tickets as cancelled, and anything prepaid for their later stages is refunded. Ending one ticket leaves the stage open. Both sides are told. Neither can be ended this way while a dispute about the money held for it is open.",
 		},
 	],
 };
@@ -398,20 +465,21 @@ const FAIR_EXIT_V2: LegalClause = {
 /**
  * PRODUCT_SPEC.md §Dispute Resolution 2–3 (the resolution lifecycle, no-show claims) · §Session-Based B
  * (the 15-minute rule) · Decision #212 · `dispute_response_hours` (48). As built in
- * `supabase/migrations/00001260_functions_finance_disputes.sql`: a dispute contests one session seat
- * escrow, opened only by `projects.claim_session_no_show` or the no-evidence sweep
+ * `supabase/migrations/00001260_functions_finance_disputes.sql`: a no-show dispute contests one session seat
+ * escrow, opened by `projects.claim_session_no_show` or the no-evidence sweep
  * (`finance.auto_release_session_escrow`); the attendance audit (`finance.fn_dispute_attendance_audit`)
  * refunds a provider no-show (`projects.fn_session_presence`, `session_presence_minutes` 15) and dismisses
  * above `dispute_dismiss_presence_pct` (80) of the time actually in the room; an operator rules
  * release, refund or split (`resolve_dispute`) and both parties are notified (`dispute.resolved`).
- * Disputes on stage work are not built (PRODUCT_SPEC §Dispute Resolution, Decision #531 (B);
- * USER_FLOWS PJ-43).
+ * A ticket's dispute is `finance.open_ticket_dispute` (Decision #548) or a contested Fair Exit (#594), with
+ * offers and a ruling settled by `fn_settle_ticket_dispute`; a product's is `open_order_line_dispute`
+ * (Decision #470).
  */
 const DISPUTES_V2: LegalClause = {
 	id: "disputes",
 	heading: "Disputes and no-show claims",
 	tldr:
-		"Today a dispute is a no-show claim about a session sitting. The attendance records decide it where they can; otherwise the other side answers and a Projective operator rules.",
+		"A dispute can be a no-show claim about a session sitting, a disagreement about the payment for a ticket, or a problem with a digital product. The payment waits until the two sides agree, the attendance records decide it, or a Projective operator rules.",
 	body: [
 		{
 			type: "p",
@@ -428,10 +496,27 @@ const DISPUTES_V2: LegalClause = {
 				"The operator may release the escrow, refund it, or split it between the two sides.",
 			],
 		},
+		{ type: "h3", text: "Disputes about a ticket" },
 		{
 			type: "p",
 			content:
-				"Work on a stage is not disputed this way: it is paid when the Client approves it, or settled early through a Fair Exit. An operator's ruling is final on Projective, and both sides are told it.",
+				"Either side can raise a dispute about a ticket's payment while its work is waiting for review, or while the payment is still Pending after approval. A Freelancer who contests a Fair Exit raises one too. The payment does not move while the dispute is open.",
+		},
+		{
+			type: "p",
+			content:
+				"The other side has 48 hours to respond. Until the dispute is settled, either side can offer a split of the payment, and an offer the other side accepts settles it at once. Otherwise a Projective operator reviews the case once the other side responds, either side escalates, or the 48 hours pass, and may release the payment, refund it, or split it. If escrow still held is refunded or split, the ticket closes as cancelled.",
+		},
+		{ type: "h3", text: "Problems with a digital product" },
+		{
+			type: "p",
+			content:
+				"A buyer can report a downloaded product that is faulty or did not arrive, once for each purchase, while the sale is still Pending. The seller's earnings are held, and the seller can add a statement. A Projective operator then either refunds the buyer in full or lets the earnings clear as usual. Projective's support team handles a sale that has already cleared, or that was paid for on account or in another currency.",
+		},
+		{ type: "h3", text: "Rulings" },
+		{
+			type: "p",
+			content: "An operator's ruling is final on Projective, and both sides are told it.",
 		},
 	],
 };
@@ -634,11 +719,11 @@ export const ESCROW_TERMS_VERSIONS = defineLegalVersions([
 		summary:
 			"How money for work is held, released, refunded and split on Projective: lock points, fees and minimum amounts, the pending window, sessions, Fair Exit and disputes.",
 		version: "2.0",
-		updatedAt: "2026-12-15",
+		updatedAt: "2026-12-22",
 		effectiveDate: "2026-10-17",
 		reviewedAt: null,
 		changeSummary:
-			"Replaces the platform fee with a service fee for the payer and a commission for the payee, raises the smallest withdrawal to £50, adds the pending window and the Chain Reaction, settles sessions per sitting, lets the reviewer choose a Fair Exit tier, and sets the dispute timetable.",
+			"Replaces the platform fee with a service fee for the payer and a commission for the payee, raises the smallest withdrawal to £50, adds the pending window and the Chain Reaction, settles sessions per sitting, lets the reviewer choose a Fair Exit share above what the work has earned, sets the dispute timetable, approves work automatically after 14 days without an answer, refunds a removal made before work starts, and covers disputes about tickets and digital products, deadline bonuses and late-booked sessions.",
 		sections: [
 			WHAT_ESCROW_IS_V2,
 			NO_HOLD_NO_WORK,

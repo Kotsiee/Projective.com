@@ -179,7 +179,7 @@ function StageRouting(props: { item: BasketItem; included: boolean }): JSX.Eleme
 						? "This ticket has to be routed to a stage before it can be paid for."
 						: included
 						? "Paid now. Work on this stage can start as soon as the payment clears."
-						: "Left out of this payment. It stays in your basket, so you can pay for it in a later checkout."}
+						: "Left out of this payment. It stays in your basket for later."}
 				</p>
 			</div>
 		</div>

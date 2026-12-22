@@ -119,8 +119,8 @@ export function SessionFiles(props: SessionFilesProps): JSX.Element | null {
 		<section class="sess-files" aria-labelledby="sess-files-head">
 			<h3 class="sess-files__label" id="sess-files-head">Files to reveal</h3>
 			<p class="sess-files__meta">
-				These sessions hold files set to Manual reveal. Each opens to the people booked on that
-				session when you reveal it, and they're told.
+				Files set to Manual reveal. Revealing a session's files opens them to everyone booked on it
+				and tells them.
 			</p>
 			<ul class="sess-files__list">
 				{files.sittings.map((s) => (

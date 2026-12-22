@@ -2372,11 +2372,12 @@ $$;
 -- #region Deadline bonuses held with the escrow (Decision #337, ruling M7 (A); #468; #572; FBP DB13)
 -- A bonus is debited with its escrow at the hold (fn_hold_ticket_escrow, fn_reserve_ticket_stage_escrow)
 -- and leaves it in one of two ways, recorded in `deadline_bonus_outcome`: `paid` to the payee with the
--- escrow when a release finds the deadline met (fn_release_ticket_escrow; the fee stays on the amount
--- alone), or `refunded` to the payer at once and fee-free as a `deadline_bonus_refund` credit. Every
--- exit that is not a met release refunds it: a missed deadline, a Fair Exit, a dispute ruling, a refund
--- of the escrow (removal before work, the claim TTL, the prepaid sweep, a cancelled project), and the
--- claim of a ticket whose due date was cleared first. The exits need not know: the trigger below
+-- escrow when a release finds the deadline met (fn_release_ticket_escrow, which a dispute ruling for the
+-- freelancer also calls, #795 (b); the fee stays on the amount alone), or `refunded` to the payer at once
+-- and fee-free as a `deadline_bonus_refund` credit. Every exit that is not a met release refunds it: a
+-- missed deadline, a Fair Exit, a ruling that refunds or splits, a refund of the escrow (removal before
+-- work, the claim TTL, the prepaid sweep, a cancelled project), and the claim of a ticket whose due date
+-- was cleared first. The exits need not know: the trigger below
 -- (finance.tg_escrow_bonus_exit, bound in 00001830) refunds a bonus still held whenever its escrow
 -- becomes `released` or `refunded`.
 

@@ -100,7 +100,7 @@ export function WaitlistSection(props: WaitlistSectionProps): JSX.Element {
 			{data && (
 				<p class="cat-wl__note">
 					{summary ||
-						"Nobody is waiting. When this cohort is full or none is enrolling, buyers can join the waitlist from the listing."}
+						"Nobody is waiting. Buyers can join from the listing when this cohort is full or none is enrolling."}
 				</p>
 			)}
 			{data && data.entries.length > 0 && (

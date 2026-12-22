@@ -318,7 +318,7 @@ export default function EntityLane(
 		ledger.push(
 			protection
 				? { label: "Protection", value: protection.value, note: protection.note }
-				: { label: "Protection", value: "Held in escrow", note: "Released when you accept" },
+				: { label: "Protection", value: "Held in escrow", note: "Released when the work is approved" },
 		);
 	}
 	// #endregion

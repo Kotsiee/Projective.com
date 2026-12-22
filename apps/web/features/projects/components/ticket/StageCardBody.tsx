@@ -17,7 +17,7 @@ import { UserAvatarStack } from "@web/components/UserAvatar.tsx";
 
 const RUNNING_NOTE = "This stage is already running — work added here starts immediately.";
 const REMOVED_NOTE =
-	"This stage has been removed from the engagement. The ticket keeps the price it was agreed at.";
+	"This stage was removed from the engagement. The ticket keeps its agreed price.";
 
 /** The Meta line: facts in order, a middot between each; nothing at all without one. */
 function Meta(props: { facts: JSX.Element[] }): JSX.Element | null {

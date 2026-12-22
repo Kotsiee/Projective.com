@@ -118,7 +118,7 @@ export type StageLockOutcome = "locked" | "declined" | "lock_failed" | "timeout"
 export function stageLockSentence(outcome: StageLockOutcome, reason: string | null = null): string {
 	switch (outcome) {
 		case "locked":
-			return "The stage is funded. Its escrow is held until you approve the work.";
+			return "The stage is funded. Its money is held in escrow and released when you approve the work.";
 		case "declined":
 			return reason
 				? `The payment didn't go through: ${reason.replace(/\.$/, "")}. Nothing was charged.`

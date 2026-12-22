@@ -99,7 +99,7 @@ export function SessionDisputes(props: SessionDisputesProps): JSX.Element | null
 		const res = await SessionService.claimNoShow(claimable.id, reason.value.trim() || null);
 		busy.value = false;
 		if (!res.ok || !res.data) {
-			reportError.value = res.message ?? "The claim couldn't be filed — please try again.";
+			reportError.value = res.message ?? "The claim couldn't be filed. Try again.";
 			return;
 		}
 		reportOpen.value = false;
@@ -211,10 +211,10 @@ export function SessionDisputes(props: SessionDisputesProps): JSX.Element | null
 				<div class="dispute-dlg__body">
 					<p class="dispute-dlg__lede">
 						Your payment for <strong>{claimable?.title ?? "this session"}</strong>{" "}
-						stays held while the claim is checked. When the session ends, the room's attendance logs
-						decide it if they can: a provider who never joined means a full refund, and both of you
-						in the room for most of it means the claim is dismissed. Otherwise the provider is asked
-						to respond, then a Projective auditor rules.
+						stays held while we check. When the session ends, the room's attendance
+						decides if it can: a full refund if the provider never joined, or dismissal
+						if you were both there for most of it. Otherwise the provider responds, then
+						a Projective auditor rules.
 					</p>
 					<Textarea
 						value={reason}

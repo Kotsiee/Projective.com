@@ -41,7 +41,7 @@ export function TicketFooter(props: TicketFooterProps): JSX.Element {
 					{props.creating
 						? null
 						: (
-							<Tooltip content="Paid out for accepted work, the fees on it included. Escrow held against unaccepted work is not spent.">
+							<Tooltip content="Paid for accepted work, fees included. Escrow held for unaccepted work isn't counted.">
 								<span class="tkv-money__fig" data-role="spent" tabIndex={0}>
 									<span class="tkv-money__k">Spent</span>
 									<span class="tkv-money__v">{money.spentLabel}</span>

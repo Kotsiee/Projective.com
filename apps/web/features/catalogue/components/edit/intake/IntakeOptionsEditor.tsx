@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { Button, InputText } from "@projective/ui/fields";
+import { ActionButton, InputText } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import type { IntakeField } from "@projective/types/services";
 import {
@@ -43,12 +43,9 @@ export function IntakeOptionsEditor(
 				))}
 			</ul>
 			{field.options.length < INTAKE_OPTIONS_MAX && (
-				<Button
+				<ActionButton
 					label="Add option"
-					icon={<Icon name="plus" size="xs" />}
-					severity="neutral"
-					variant="outlined"
-					size="sm"
+					icon="plus"
 					onClick={() => onChange(withOptionAdded(field, ""))}
 				/>
 			)}

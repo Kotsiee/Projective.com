@@ -172,7 +172,8 @@ attendance.
   been left outside, so a host cannot collect on it as an attendee no-show (Decision #392). When the
   review window ends the attendee is asked whether the session happened: a yes releases, a no is a
   no-show claim, and silence opens an operator case. A host's own attestation is not evidence
-  (Decision #383, ruling R6).
+  (Decision #383, ruling R6). A claim dismissed on a group sitting settles that sitting for that seat:
+  the attendee is not asked again, and the seat pays out with the rest of the group.
 
 ##### C. Financial Integrity & The 24-Hour Rule
 
@@ -184,7 +185,8 @@ both the freelancer’s time and the client’s capital.
 | **Booking** | At Checkout | **Escrow Locked:** Funds are held by Projective. |
 | **Cancellation (Standard)** | $>24\text{h}$ before | **Full Refund:** Escrow returned to Client. |
 | **Cancellation (Late)** | $<24\text{h}$ before | **Forfeit:** Escrow released to Freelancer (Time Protection). |
-| **Freelancer Cancel** | Any time | **Auto-Refund:** Full Escrow returned to Client immediately. |
+| **Freelancer Cancel** | Before the sitting, or a group's first sitting | **Auto-Refund:** Full Escrow returned to Client immediately. |
+| **Freelancer Cancel (started group)** | After the group's first sitting | **Part refund:** the sittings not yet held are refunded to the Client; the Freelancer is paid for those already held. |
 | **Reschedule** | Decided $>24\text{h}$ before | **Moves only outside the cancellation window:** a move must be decided before the cancellation-notice window opens, so every attendee can still cancel against either time. A provider-proposed move carried inside the window counts as a provider cancellation for anyone who did not vote for it. |
 | **Booked inside the window** | Within 60 min of booking | **Grace:** a booking made inside the cancellation window may be cancelled for a full refund within an hour, while the sitting has not started. |
 | **Session Complete** | T + 0 | **Review Window:** 24-hour countdown begins. |
@@ -200,7 +202,12 @@ courtesy call) keep a 12-hour reschedule lockout and vote lead. A group session'
 its cohort's majority vote. Once a cohort has held its first sitting its seats can no longer be
 cancelled against it, so a seat-holder who did not vote for a carried host-proposed move may leave
 until its new start, refunded the share of the sittings not yet held; the provider keeps what was
-delivered (the dissent exit, Decision #344 (f), Option A). A late cancellation
+delivered (the dissent exit, Decision #344 (f), Option A). A provider who cancels one seat in a started
+cohort splits it the same way (the provider exit, Decision #795 (c)), but their own cancel never
+shortens the attendee's protection: every sitting so far must have ended, passed its 24-hour review and
+be confirmed by an attendance record, the attendee or a ruling; an open claim is left to its ruling; and
+a sitting the provider missed refunds the whole seat. The cohort itself can be cancelled only before its
+first sitting. A late cancellation
 forfeits 100% (Decision #343, ruling C2 (a)); a provider may refund a forfeit voluntarily, in full
 (Decision #337, ruling M8; FBP DB21). The first 24 hours are the **review window**, distinct from
 the 7-day **Pending** clearing that follows (Decision #343, ruling C2 (c)); the windows' values are
@@ -347,9 +354,9 @@ the same reason — it describes how stages run against one another, and there i
 that merely has one stage so far is not this: it is a run that has not been built yet, and the form
 keeps asking (`teamRolesRequired` / `timelinePresetApplies`, `packages/types/projects/setup.ts`).
 
-**The live preview** (Decisions #671, #777, #781). Beside the configuration, a panel shows the project
+**The live preview** (Decisions #671, #777, #781, #793, #794). Beside the configuration, a panel shows the project
 as it stands, redrawn from the draft on every edit before anything is saved. It is a picture of the
-work, not a second form: it holds nothing to decide and no checklist. In order:
+work, not a second form: it holds no field and no checklist. In order:
 
 - **Identity**: the title, the type and the currency, then the state and who can see it ("Draft ·
   Unlisted", "Draft · Public on Explore once published").
@@ -360,26 +367,31 @@ work, not a second form: it holds nothing to decide and no checklist. In order:
   has one. A **One-off** is one total, with its milestones under it once there are two. A **Pipeline**
   is its stages in order, each with its price and at most one line on its duration or order. A personal
   stage (Decision #779) keeps its place, says it takes no payment, and shows no figure.
+- **Invoices**, below.
 
-Every price is what the client funds, with the service fee inside it and named once beneath
-(`finance-model.md` §1.1); an unpriced row reads "Not priced yet". From 1280px the panel is docked in
+Every price is the one the client typed, so it matches the form; Invoices, directly beneath, states the
+service fee and the total with the fee in it (`finance-model.md` §1.1, Decision #793); an unpriced row reads "Not priced yet". From 1280px the panel is docked in
 the frame's right panel, whose toggle in the header collapses it (the frame remembers the choice); below
 that the same toggle opens it as a drawer. A personal project, having no money, has no panel.
 
-**Total and fees** (Decision #781) close the section that prices the project: Budget on a Task, the
-stages or milestones otherwise. Only the client side sees them. They state what the client funds with
-the service fee inside it (3.5% of each stage, at most £50), and the two fees that are not added to it:
+**Invoices** (Decisions #793, #794) stands in the live preview under the work, so only the client side sees
+it, and never on a personal project. It says what one bill covers, then the rate the client set, when it
+is billed, the first payment, the service fee (3.5% of each stage, at most £50), card processing and the
+total. **See breakdown** opens the estimated fee breakdown: each stage's price, what the seller receives,
+the client's fees, and at the foot the total the client pays and the first payment with the stage it is
+for. Two fees are not added to the price:
 
 - **The freelancer's commission.** The payee is released each price less the stage commission (12%, 10%,
   then 8% as work with the same client adds up, at least £1 a stage), truncated to the minor unit. The
-  form offers one aid, not a choice of who pays it: **I cover it** shows, stage by stage, the price at
-  which a freelancer new to this client still receives the base price after the commission, what the
-  client would then fund, and **Use these prices**, which writes those prices into the draft (with
-  Undo). The commission is still taken from the payee at release; the aid only raises the price. A stage
-  whose price is frozen by an onboarded seat (§Stage Management 4) keeps it. The brackets are always the
-  published ones for a freelancer new to the client: how much a client and a seller have already
-  released between them is never shown here. A team is paid as one payee and divides its net by its own
-  split rule, which the client's form never sets.
+  breakdown offers one aid, not a choice of who pays it: **Cover seller commission**, a switch. On, it
+  raises each stage to the lowest price at which a freelancer new to this client still receives the amount
+  quoted, and writes those prices into the form at once; off, it puts the quoted prices back. The
+  commission is still taken from the payee at release; the aid only raises the price. A price typed after
+  that is a new quote, and no price is raised twice; the quoted amounts are remembered on the client's own
+  device. A stage whose price is frozen by an onboarded seat (§Stage Management 4) keeps it. The brackets
+  are always the published ones for a freelancer new to the client: how much a client and a seller have
+  already released between them is never shown here. A team is paid as one payee and divides its net by its
+  own split rule, which the client's form never sets.
 - **Card processing**, stated as covered by Projective: it is never passed to the client or the
   freelancer, so it offers no choice.
 

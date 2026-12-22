@@ -82,11 +82,11 @@ export function TicketCard(
 				{card.activity ? <StageStatusIcon activity={card.activity} /> : null}
 				{lockedForClient
 					? (
-						<Tooltip content="A freelancer is working this ticket. It can be moved again once the work is handed back for review, or the ticket is reassigned.">
+						<Tooltip content="A freelancer is working on this. It can move once the work is handed back for review or the ticket is reassigned.">
 							<span
 								class="tkt__lock"
 								role="img"
-								aria-label="Locked: a freelancer is working this ticket. It can be moved again once the work is handed back for review, or the ticket is reassigned."
+								aria-label="Locked: a freelancer is working on this. It can move once the work is handed back for review or the ticket is reassigned."
 							>
 								<Icon name="lock" size="2xs" />
 							</span>

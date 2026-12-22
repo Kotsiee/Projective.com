@@ -20,6 +20,9 @@ import {
 	withForcedFloors,
 } from "../core/fair-exit-model.ts";
 import { FairExitRaised } from "./FairExitRaised.tsx";
+import { FairExitShareLabel } from "./FairExitShareLabel.tsx";
+
+const SHARE_HINT_ID = "fexit-share-hint";
 
 /**
  * FairExitDialog — the reviewer's "End stage (Fair Exit)" confirmation (Decisions #198, #338 ruling P1,
@@ -85,7 +88,7 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 		loading.value = false;
 		if (!res.ok || !res.data) {
 			loadError.value = res.message ??
-				"The Fair Exit figures could not be read — please try again.";
+				"Couldn't read the Fair Exit figures. Try again.";
 			return;
 		}
 		const read = withForcedFloors(res.data, parseForcedFloor(readDevSeam()?.fairExitFloor));
@@ -107,7 +110,7 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 		const res = await SettlementService.cancelStageFairExit(projectId, stageId, tier);
 		busy.value = false;
 		if (!res.ok || !res.data) {
-			submitError.value = res.message ?? "The stage could not be ended — please try again.";
+			submitError.value = res.message ?? "The stage couldn't be ended. Try again.";
 			return;
 		}
 		open.value = false;
@@ -149,17 +152,15 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 		>
 			<div class="fexit__body">
 				<p class="fexit__lede">
-					Ending <strong>{name}</strong>{" "}
-					stops its work and closes the stage. Each ticket's work has already earned a floor — the
-					least it settles at. Choose how much of the work was delivered to raise it: the freelancer
-					is paid the higher share, less their commission, and the rest goes back to the client with
-					the same part of the service fee.
+					Ending <strong>{name}</strong> stops its work and closes the stage.{options.length > 1
+						? " Choose how much was delivered: each ticket settles at that share, or at what its work has already earned if that is more."
+						: null}
 				</p>
 
 				{current?.exitable
 					? (
 						<div class="fexit__tiers">
-							<span class="fexit__label" aria-hidden="true">Work delivered</span>
+							<FairExitShareLabel hintId={SHARE_HINT_ID} refundedTo="the client" />
 							{options.length > 1
 								? (
 									<SelectButton
@@ -167,6 +168,7 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 										value={tierValue}
 										disabled={busy.value}
 										aria-label="Share of the work delivered"
+										aria-describedby={SHARE_HINT_ID}
 										fluid
 									/>
 								)

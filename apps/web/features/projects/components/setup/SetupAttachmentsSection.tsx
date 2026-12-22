@@ -1,5 +1,6 @@
-import type { ComponentChildren, JSX, TargetedDragEvent, TargetedEvent } from "preact";
+import type { ComponentChildren, JSX, TargetedDragEvent } from "preact";
 import { useSignal } from "@preact/signals";
+import { ActionButton, FilePickButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
 import { openPicker } from "@web/features/files/core/files-state.ts";
@@ -193,16 +194,6 @@ export function AttachmentsSection({ setup }: { setup: ProjectSetup }): JSX.Elem
 	const pending = uploads.pending.value;
 	const previews = uploads.previews.value;
 	const full = room <= 0;
-	// The empty state is about what the reader can SEE, so an in-flight card counts: a zone that
-	// shrank to its compact form the moment a file was dropped would move the controls out from under
-	// the pointer that had just used them.
-	const empty = setup.attachments.length === 0 && pending.length === 0;
-
-	const onFileInput = (event: TargetedEvent<HTMLInputElement>) => {
-		const picked = event.currentTarget.files;
-		if (picked) uploads.send(Array.from(picked));
-		event.currentTarget.value = "";
-	};
 
 	return (
 		<Section sectionKey="attachments" title="Attachments">
@@ -247,21 +238,10 @@ export function AttachmentsSection({ setup }: { setup: ProjectSetup }): JSX.Elem
 						))}
 					</ul>
 
-					{
-						/*
-						 * The action row grows when there is nothing to act on.
-						 *
-						 * An empty list makes these controls the only content in the region, so they carry the
-						 * section on their own and are sized to be found. Once a file is attached they are a
-						 * way of adding another to a list that is already the subject, and step down. The two
-						 * buttons stretch to a common height in both tiers — a row of controls at two
-						 * different heights reads as two different KINDS of control, which these are not.
-						 */
-					}
-					<div class="psu-actions" data-scale={empty ? "lead" : "compact"}>
-						<button
-							type="button"
-							class="psu-add"
+					<div class="psu-actions">
+						<ActionButton
+							label="Add from your files"
+							icon="attachment"
 							disabled={full}
 							onClick={() =>
 								openPicker({
@@ -270,26 +250,12 @@ export function AttachmentsSection({ setup }: { setup: ProjectSetup }): JSX.Elem
 									multiple: true,
 									max: Math.max(1, room),
 								})}
-						>
-							<Icon name="attachment" />
-							Add from your files
-						</button>
-
-						<label class="psu-add" data-disabled={full || undefined}>
-							<Icon name="upload" />
-							Upload
-							<input
-								type="file"
-								class="psu-visually-hidden"
-								multiple
-								disabled={full}
-								onChange={onFileInput}
-							/>
-						</label>
+						/>
+						<FilePickButton label="Upload" multiple disabled={full} onFiles={uploads.send} />
 					</div>
 				</DropZone>
 
-				{full && <Note>That is the limit — remove one to attach another.</Note>}
+				{full && <Note>Limit reached. Remove one to add another.</Note>}
 			</Field>
 
 			<AssetPicker

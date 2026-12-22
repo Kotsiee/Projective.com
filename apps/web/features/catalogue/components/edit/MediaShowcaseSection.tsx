@@ -53,7 +53,7 @@ export function MediaShowcaseSection(props: { listing: ListingDetail }): JSX.Ele
 	return (
 		<EditSectionFrame
 			section="media"
-			intro="Up to six pictures or videos. The first is the cover on cards and in search, so it is always a picture."
+			intro="Up to six pictures or videos. The first is the cover on cards and in search, and must be a picture."
 		>
 			<ShowcaseSlots
 				requesterId="catalogue-media"
@@ -80,8 +80,8 @@ export function MediaShowcaseSection(props: { listing: ListingDetail }): JSX.Ele
 				visible={confirmOpen}
 				header="Empty this slot?"
 				message={removing.value === 1
-					? "The cover leaves this listing and the next picture takes its place. It stays in your library."
-					: "It leaves this listing. It stays in your library, so you can put it back."}
+					? "The next picture becomes the cover. This one stays in your library."
+					: "It stays in your library, so you can put it back."}
 				acceptLabel="Remove"
 				rejectLabel="Keep"
 				acceptSeverity="danger"

@@ -3,6 +3,7 @@ import { Icon, type IconName } from "@projective/ui/icons";
 import { PRODUCT_COMMISSION_BP } from "@projective/types/finance/fee";
 import { formatPercentBp } from "@projective/types/finance/format";
 import { feeWords, publishedFees } from "@features/marketing/core/fee-schedule.ts";
+import { FEES_HELP_HREF } from "@web/utils/help-links.ts";
 
 /**
  * PricingPrinciples — the "What no plan buys" trust band between the plans and their comparison (SBP
@@ -18,9 +19,6 @@ import { feeWords, publishedFees } from "@features/marketing/core/fee-schedule.t
  * to help, so the page never implies that a plan or a Standing buys a lower fee (Decision #764). A
  * negotiated rate is a contract term, never a plan perk, so the page does not mention it.
  */
-
-/** The help article on what Projective charges. */
-export const FEES_HELP_HREF = "/help/escrow-and-payments/fees";
 
 interface PlanPromise {
 	icon: IconName;

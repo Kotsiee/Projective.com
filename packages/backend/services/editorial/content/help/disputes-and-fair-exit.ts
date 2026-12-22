@@ -121,7 +121,7 @@ const endAStageWithFairExit = helpArticle({
 
 /**
  * Session cancellations. Grounded in PRODUCT_SPEC §Session-Based C (the 24-hour rule; freelancer
- * cancels → full refund) and §D (the 72-hour scheduling handshake), refined per sitting by Decision
+ * cancels → every sitting not yet held refunded, Decision #795 (c)) and §D (the 72-hour scheduling handshake), refined per sitting by Decision
  * #211. finance-model.md §4's 50% late-cancel fee is retired; PRODUCT_SPEC's full forfeit is current.
  */
 const sessionCancellations = helpArticle({
@@ -130,9 +130,10 @@ const sessionCancellations = helpArticle({
 	position: 1,
 	title: "Cancelling a session: the 24-hour rule",
 	summary:
-		"Cancel more than 24 hours before a session and you're refunded in full; cancel later and the payment goes to the freelancer for the time they kept free. If the freelancer cancels, you're always refunded.",
+		"Cancel more than 24 hours before a session and you're refunded in full; cancel later and the payment goes to the freelancer for the time they kept free. If the freelancer cancels, you're refunded for every session not yet held.",
 	roles: ["client", "freelancer"],
 	related: ["report-a-session-no-show", "what-is-escrow", "the-7-day-pending-window"],
+	updatedAt: "2026-12-22",
 	sections: [
 		{
 			id: "the-rule",
@@ -145,7 +146,11 @@ const sessionCancellations = helpArticle({
 					rows: [
 						["You cancel", "More than 24 hours before", "Refunded to you in full."],
 						["You cancel", "Less than 24 hours before", "Paid to the freelancer."],
-						["The freelancer cancels", "Any time", "Refunded to you in full, at once."],
+						[
+							"The freelancer cancels",
+							"Any time",
+							"Every session not yet held is refunded to you.",
+						],
 						[
 							"The session happens",
 							"—",
@@ -172,7 +177,7 @@ const sessionCancellations = helpArticle({
 				{
 					type: "p",
 					content:
-						"A seat in a group session is one payment for the whole course, timed from its first sitting and paid out after its last.",
+						"A seat in a group session is one payment for the whole course, timed from its first sitting and paid out after its last. If the freelancer cancels your seat once the course has started, the sittings still to come are refunded and they're paid for those already held. They can do that only after each sitting so far has passed its 24-hour review, and if they missed one, you're refunded in full.",
 				},
 			],
 		},

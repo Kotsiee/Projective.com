@@ -252,7 +252,7 @@ Work orders for every open row: [build-prompts/finance.md](../build-prompts/fina
 | PRD-F23 | Held escrow cannot strand: a silent client's delivery auto-approves | ✅ | Critical | UAT | Built (PM-GH1, #599, `d40c108e`): `projects-auto-approve-submissions` approves a submission 14 days after it was sent through the reviewer's own Accept, so held escrow no longer waits forever on a silent client (an open dispute keeps it held); reminders at 7 and 13 days, in-app (email PRD-E5's) | PM-GH1 ✅ |
 | PRD-F24 | A bought service's unclaimed escrow is refunded, never paid out | ✅ | Critical | UAT | #474 (MR1, ruling #466): no payee binds until somebody holds the ticket, on every kind of project (`fn_ticket_payee`), so the prepaid TTL, `approve_stage` and a stage Fair Exit refund an unclaimed escrow whole; an unclaimed ticket can't enter work (`PF402` `unclaimed`). `service_unclaimed_escrow.sql` + a live run | MR1 (#466) |
 | PRD-F25 | An agreed custom quote is charged at its frozen terms, with a record both parties read | ✅ | High | UAT | #522: an offer's terms never change once sent (`trg_quote_offers_kept`, every role) and carry a SHA-256 `terms_hash` stamped from the row; every move is one append-only `marketplace.quote_events` row and a quote card in the pair's conversation; checkout re-hashes the offer before charging (`terms_mismatch`), the paid line links it (`order_lines.quote_offer_id`, one per offer) and `get_dispute` carries the agreed terms. Probe `quote_evidence.sql` (47 checks); `quote_offers` and `quote_checkout` re-run green |
-| PRD-F26 | A card-paid checkout's still-held escrows freeze on a card dispute | ❌ | High | UAT | Found by DB6 (#532 (f)): a checkout paid by card is a top-up that placed an order, so `inbound_payments.locked_escrow_ids` is empty and `fn_open_chargeback` freezes none of the escrows its lines bought (a One-Off, a seat, a paid revision); a lost dispute refunds none of them, recovers from the payer's wallet, and the escrow still releases later. DB6 freezes those escrows' released rows; the held ones need a ruling on what a lost dispute does to a seat or a revision | — |
+| PRD-F26 | A card-paid checkout's still-held escrows freeze on a card dispute | ❌ | High | UAT | Found by DB6 (#532 (f)): a checkout paid by card is a top-up that placed an order, so `inbound_payments.locked_escrow_ids` is empty and `fn_open_chargeback` freezes none of the escrows its lines bought (a One-Off, a seat, a paid revision); a lost dispute refunds none of them, recovers from the payer's wallet, and the escrow still releases later. DB6 freezes those escrows' released rows; the held ones need a ruling on what a lost dispute does to a seat or a revision. The Escrow Terms now say the escrow is frozen (#795 (a)) | — |
 
 ## G. Scheduled jobs & operations
 
@@ -393,12 +393,6 @@ The change that fixes an item deletes it.
   seeded 48 rows and scheduled 47 (the claim sweep was paused; #516 switched it on). EPI §8.1 and
   COMMS CD2 still show the hosted Vault secrets set by hand with `vault.create_secret`,
   which `cron:vault --env-file` does now (#514 (g)).
-- The Escrow Terms 2.0 "Refunds and card disputes" clause
-  (`apps/web/features/legal/core/content/escrow-terms.ts`, `REFUNDS`) says a lapsed claim's escrow
-  "is refunded to the payer in full". Since #516 an escrow the client prepaid before anyone claimed
-  is re-armed instead, the ticket back in Ready. An effective legal version is not rewritten in
-  place (Decision #270): the fix is a 2.1 with a change summary, ideally in PRD-M1's counsel pass
-  (#516 (d)).
 - `packages/backend/mocks/registry.ts` and `core/data-source.ts:28-31` ("17 of 20 services have no
   DB path"); the registry maps Scheduling to PROJECTS and Profile to `liveImplemented: false`.
 - `API_BACKLOG.md` (repo root, 2026-10-17) is mostly obsolete and lives outside `documentation/`.

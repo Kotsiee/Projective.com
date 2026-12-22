@@ -43,7 +43,7 @@ export function SeoSection(props: { listing: ListingDetail }): JSX.Element {
 	return (
 		<EditSectionFrame
 			section="seo"
-			intro="How this listing reads in a search result. Leave a field empty to use the title or description."
+			intro="How this listing reads in search. Leave a field empty to use the title or description."
 		>
 			<SerpPreview
 				input={{
@@ -97,7 +97,7 @@ export function SeoSection(props: { listing: ListingDetail }): JSX.Element {
 				<FieldHead
 					label="Search tags"
 					htmlFor={TAGS_ID}
-					hint="Words buyers search for that aren't already in your title. Tags rank below the title."
+					hint="Words buyers search for that aren't in your title. Tags rank below the title."
 					hintId={TAGS_HINT_ID}
 				/>
 				<TagCombobox

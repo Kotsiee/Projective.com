@@ -64,7 +64,7 @@ export function FairExitContestDialog(props: FairExitContestDialogProps): JSX.El
 		busy.value = false;
 		if (!res.ok || !res.data) {
 			submitError.value = res.errors?.statement ?? res.message ??
-				"The contest couldn't be sent — please try again.";
+				"The contest couldn't be sent. Try again.";
 			return;
 		}
 		open.value = false;
@@ -105,14 +105,14 @@ export function FairExitContestDialog(props: FairExitContestDialogProps): JSX.El
 						<p class="fexit-contest__lede">
 							"{props.ticketTitle}" was ended under Fair Exit at {tierLabel(state.tier)}, so{" "}
 							{state.freelancerPaidLabel}{" "}
-							is due to you when its window closes. If the work earned more, contest the tier: the
-							payment stays held and a ticket dispute opens on it.
+							is due to you when its window closes. Contest the tier if the work earned more: the
+							payment stays held and a dispute opens.
 						</p>
 					)
 					: null}
 				<p class="fexit-contest__meta">
-					The client has 48 hours to respond. Either of you can offer a split at any point, and the
-					other accepting it settles the case; otherwise a Projective auditor rules.
+					The client has 48 hours to respond. Either of you can offer a split, which settles the
+					case if the other accepts. Otherwise a Projective auditor rules.
 				</p>
 				{invitation ? <p class="fexit-contest__meta">{invitation}</p> : null}
 				<FormControl

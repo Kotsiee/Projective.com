@@ -354,7 +354,7 @@ export default function ScopeBriefModal(
 				: `Brief for ${offer.value.subjectTitle}`}
 			subtitle={isOneOff.value ? "One-off engagement" : "Fixed-scope deliverable"}
 			left={left}
-			right={<OfferLedger summary={summary} ledger={ledger.value} escrows={offer.value.escrows} />}
+			right={<OfferLedger summary={summary} ledger={ledger.value} protection={null} />}
 			asideLabel="Your order"
 			summary={
 				<>

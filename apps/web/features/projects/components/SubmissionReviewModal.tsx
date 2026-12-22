@@ -613,7 +613,7 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 																				rows={3}
 																				autoResize
 																				maxRows={10}
-																				placeholder="Global guidance for this revision (required unless you annotate files)…"
+																				placeholder="What to change (required unless you annotate files)…"
 																				value={guidelines}
 																				status={guides.status.value}
 																				fluid

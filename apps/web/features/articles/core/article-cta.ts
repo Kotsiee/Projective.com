@@ -54,7 +54,7 @@ const CTAS: Readonly<
 	},
 	"escrow-and-trust": {
 		title: "Start work with the money already held",
-		body: "Fund each stage as it starts and release the money only when you approve the work.",
+		body: "Fund each stage as it starts and release the money when you approve the work.",
 		guest: ["Create a free account", "/join"],
 		member: ["Create a project", "/projects?create=1"],
 	},

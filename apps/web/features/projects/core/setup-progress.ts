@@ -85,11 +85,11 @@ function fieldSelectors(step: ProjectSetupStep, section: SetupSectionKey | null)
 				// A staged run prices each row; the first row still flagging an outstanding term is the one.
 				`${scope} .psu-stage:has(.psu-stage__outstanding) .psu-stage__main`,
 				// …and a run with no rows yet has nothing to price until one is added.
-				`${scope} .psu-add`,
+				`${scope} .psu-list-add`,
 			];
 		case "stages":
 		case "roles":
-			return [`${scope} .psu-add`];
+			return [`${scope} .psu-list-add`];
 		case "publish":
 			return [".psu-rig__commit"];
 		default:

@@ -173,7 +173,7 @@ export default function PipelineBriefModal(
 			title={`Add ${offer.value.subjectTitle} to your projects`}
 			subtitle="Pipeline service · saved as a draft project"
 			left={left}
-			right={<OfferLedger summary={summary} ledger={ledger.value} escrows={false} />}
+			right={<OfferLedger summary={summary} ledger={ledger.value} protection={null} />}
 			asideLabel="The stages"
 			summary={
 				<>

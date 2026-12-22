@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
-import { Button } from "@projective/ui/fields";
+import { ActionButton, Button } from "@projective/ui/fields";
 import { ProgressBar } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { FilesService } from "@web/features/files/core/FilesService.ts";
@@ -209,12 +209,9 @@ export function SellUpload(props: SellUploadProps): JSX.Element {
 				</div>
 			)}
 			{!current && (
-				<Button
+				<ActionButton
 					label="Upload from your device"
-					icon={<Icon name="upload" size="xs" />}
-					severity="neutral"
-					variant="outlined"
-					size="sm"
+					icon="upload"
 					onClick={() => input.current?.click()}
 				/>
 			)}

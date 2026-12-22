@@ -49,7 +49,7 @@ export default function EmailInvitationLanding(props: EmailInvitationLandingProp
 			};
 			return;
 		}
-		error.value = res.message ?? "Your answer could not be sent — please try again.";
+		error.value = res.message ?? "Your answer couldn't be sent. Try again.";
 		errorDetails.value = res.details ?? null;
 	}
 

@@ -41,21 +41,21 @@ const COPY: Record<BoardWarningKind, Copy> = {
 	reorder: {
 		header: "Reorder this stage?",
 		message: (label) =>
-			`Moving “${label}” changes the workflow execution sequence for this project. The tickets inside each stage keep their order, but the stage order — and its start dependencies — will change.`,
+			`Moving “${label}” changes the order stages run in and what each one waits for. Tickets keep their order inside each stage.`,
 		accept: "Reorder stage",
 		severity: "warning",
 	},
 	claimed: {
 		header: "Move a claimed ticket?",
 		message: (label) =>
-			`A freelancer has already claimed “${label}”, so its escrow is held. Moving it will incur the full stage charge and release the stage's escrow payout. This can't be undone.`,
+			`A freelancer has claimed “${label}”, so its escrow is held. Moving it charges the full stage and releases that escrow. This can't be undone.`,
 		accept: "Move & settle escrow",
 		severity: "danger",
 	},
 	revision: {
 		header: "Create a revision ticket?",
 		message: (label) =>
-			`“${label}” is moving back into a stage that was already completed. This re-opens the stage and converts the ticket into an active revision ticket that a freelancer can claim.`,
+			`That stage is completed. Moving “${label}” there reopens it and makes the ticket a revision a freelancer can claim.`,
 		accept: "Request revision",
 		severity: "warning",
 	},

@@ -59,7 +59,7 @@ export function CompleteProjectDialog(props: CompleteProjectDialogProps): JSX.El
 		loading.value = false;
 		if (!res.ok || !res.data) {
 			loadError.value = res.message ??
-				"What completing closes could not be read — please try again.";
+				"Couldn't read what completing closes. Try again.";
 			return;
 		}
 		preview.value = res.data;
@@ -82,7 +82,7 @@ export function CompleteProjectDialog(props: CompleteProjectDialogProps): JSX.El
 		busy.value = false;
 		if (!res.ok || !res.data) {
 			submitError.value = res.message ??
-				`The ${copy.noun} could not be completed — please try again.`;
+				`The ${copy.noun} couldn't be completed. Try again.`;
 			return;
 		}
 		open.value = false;
@@ -120,8 +120,8 @@ export function CompleteProjectDialog(props: CompleteProjectDialogProps): JSX.El
 			<div class="proj-complete__body">
 				<p class="proj-complete__lede">
 					Completing <strong>{title || `this ${copy.noun}`}</strong>{" "}
-					closes it and opens its reviews. Nothing is held on it, so no money moves. To extend it
-					later, reopen it.
+					closes it and opens its reviews. Nothing is held, so no money moves. You can reopen it
+					later.
 				</p>
 
 				{loading.value

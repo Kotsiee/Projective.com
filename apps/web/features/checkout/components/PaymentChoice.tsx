@@ -264,7 +264,7 @@ export function PaymentMethodChooser(props: PaymentMethodChooserProps): JSX.Elem
 	if (providers.length === 0) {
 		return (
 			<p class="cko-methods__empty" role="status">
-				No payment routes have been worked out for this checkout yet — there is nothing to pay for.
+				There is nothing to pay for yet.
 			</p>
 		);
 	}
@@ -424,7 +424,7 @@ export function PaymentMethodChooser(props: PaymentMethodChooserProps): JSX.Elem
 					)}
 					{short && (
 						<p class="cko-route__note">
-							Topping up in another tab? Reload this page so the balance is re-checked.
+							Topped up in another tab? Reload to update the balance.
 						</p>
 					)}
 				</div>

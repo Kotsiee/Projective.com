@@ -227,8 +227,9 @@ a project with `allow_deadline_bonuses`, whose stage (else the ticket) has a due
 `price + ⌊price × deadline_bonus_bp / 10000⌋` in one hold (`finance.fn_hold_ticket_escrow`; a prepaid
 later stage through `finance.fn_reserve_ticket_stage_escrow`), so a bonus is funded before it is
 promised (FCA N4). A release pays `amount + bonus − commission` when the deadline was met
-(`finance.fn_escrow_bonus_met`), the commission on the amount alone, and marks it `paid`. Every other way out
-of `held` (a missed deadline, a Fair Exit, a dispute ruling, any refund) gives the bonus back to the
+(`finance.fn_escrow_bonus_met`), the commission on the amount alone, and marks it `paid`; a dispute ruling
+that releases the escrow does the same (Decision #795 (b)). Every other way out of `held` (a missed
+deadline, a Fair Exit, a ruling that refunds or splits, any refund) gives the bonus back to the
 payer fee-free through the `trg_escrows_bonus_exit` trigger (`finance.fn_refund_deadline_bonus`). A
 bonus still held counts in the conservation identity's `held_escrows`. The DB12 CHECK that refused a
 non-zero bonus (`ck_escrows_bonus_unfunded`) is gone with it. Probe:

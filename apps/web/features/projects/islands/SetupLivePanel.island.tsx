@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useSignal } from "@preact/signals";
 import "../styles/setup-live-panel.css";
 import { Drawer } from "@projective/ui/feedback";
 import { useMediaQuery } from "@projective/ui/navigation";
@@ -7,10 +8,13 @@ import {
 	contextDrawerOpen,
 } from "@web/features/shell/core/context-panel-state.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
-import { setupDraft } from "../core/setup-store.ts";
-import { LIVE_PANEL_ID } from "../core/escrow-preview-model.ts";
+import { recallQuotes } from "../core/cover-quotes.ts";
+import { escrowPreviewOf, LIVE_PANEL_ID } from "../core/escrow-preview-model.ts";
 import { projectPreviewOf } from "../core/project-preview-model.ts";
+import { setupDraft } from "../core/setup-store.ts";
+import { FeeBreakdownDialog } from "../components/setup/FeeBreakdownDialog.tsx";
 import { ProjectPreviewCard } from "../components/setup/ProjectPreviewCard.tsx";
+import { InvoicesSection } from "../components/setup/SetupInvoicesSection.tsx";
 
 /**
  * SetupLivePanel — the owner's live preview on `/projects/[slug]/details`, registered in the middle-nav
@@ -18,12 +22,12 @@ import { ProjectPreviewCard } from "../components/setup/ProjectPreviewCard.tsx";
  * header band's panel button opens and closes it (the shell's one remembered choice); below that the
  * same body slides over in a drawer, opened from the same button.
  *
- * It is a preview and nothing else (Decision #781): who the engagement is, when it runs, and its stages
- * in the shape its type gives them ({@link ProjectPreviewCard}). It holds no control over the setup, so
- * it can never be a second form beside the first. What it used to carry lives where the owner acts on
- * it: the checklist in the Publish dialog and as marks on the section nav, the commission switch and
- * card processing in the pricing section, the full breakdown in the agreement preview, and the
- * protections in the Contract section.
+ * It says who the engagement is, when it runs, its stages in the shape its type gives them
+ * ({@link ProjectPreviewCard}), and under them what the client will be billed ({@link InvoicesSection},
+ * Decision #794). It holds no field, so it can never be a second form beside the first. Its one control
+ * opens the fee breakdown, mounted once here for the docked panel and the drawer alike. The checklist is
+ * the Publish dialog's, the itemised sum the agreement preview's and the protections the Contract
+ * section's (Decision #781).
  *
  * It reads the setup draft the body island edits, so every keystroke in the form redraws it.
  */
@@ -37,14 +41,31 @@ export interface SetupLivePanelProps {
 /** The live preview, docked from 1280px and in a drawer below. */
 export default function SetupLivePanel({ setup }: SetupLivePanelProps): JSX.Element {
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
-	const preview = projectPreviewOf(setupDraft.value ?? setup);
+	const breakdown = useSignal(false);
+	const live = setupDraft.value ?? setup;
+	const preview = projectPreviewOf(live);
+	const money = escrowPreviewOf(live);
+	const body = (idBase: string) => (
+		<>
+			<ProjectPreviewCard preview={preview} idBase={idBase} />
+			<InvoicesSection
+				setup={live}
+				preview={money}
+				idBase={idBase}
+				onBreakdown={() => {
+					recallQuotes(live.id);
+					breakdown.value = true;
+				}}
+			/>
+		</>
+	);
 
 	return (
 		<>
 			<aside id={LIVE_PANEL_ID} class="psu-live-panel" aria-label="Live preview">
 				<div class="psu-live">
 					<span class="psu-live__caption">Live preview</span>
-					<ProjectPreviewCard preview={preview} idBase="docked" />
+					{body("docked")}
 				</div>
 			</aside>
 			{!inflow && (
@@ -56,11 +77,10 @@ export default function SetupLivePanel({ setup }: SetupLivePanelProps): JSX.Elem
 					class="psu-live-drawer"
 				>
 					{/* The drawer's own header already names it; the caption would say it twice. */}
-					<div class="psu-live">
-						<ProjectPreviewCard preview={preview} idBase="drawer" />
-					</div>
+					<div class="psu-live">{body("drawer")}</div>
 				</Drawer>
 			)}
+			<FeeBreakdownDialog open={breakdown} setup={setup} />
 		</>
 	);
 }

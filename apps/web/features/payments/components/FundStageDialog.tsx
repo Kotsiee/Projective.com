@@ -17,6 +17,7 @@ import { Button, SelectButton } from "@projective/ui/fields";
 import { CommitAcceptanceDialog } from "@features/legal/components/CommitAcceptanceDialog.tsx";
 import { WalletService } from "@features/wallet/core/WalletService.ts";
 import { newAttemptKey } from "@features/wallet/core/wallet-state.ts";
+import { AUTO_APPROVE_NOTE } from "@web/utils/escrow-copy.ts";
 import { PaymentsService } from "../core/PaymentsService.ts";
 import {
 	stageFundingPlan,
@@ -278,8 +279,8 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 									<p class="sfd__meta">{plan.cardLine}</p>
 								)}
 								<p class="sfd__note">
-									Held in escrow and released only when you approve the work. Tickets nobody has
-									claimed yet are paid to whoever claims them.
+									Held in escrow and released when you approve the work. {AUTO_APPROVE_NOTE}{" "}
+									Unclaimed tickets are paid to whoever claims them.
 								</p>
 							</>
 						)}

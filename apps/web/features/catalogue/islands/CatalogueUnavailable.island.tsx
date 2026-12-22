@@ -17,7 +17,7 @@ export default function CatalogueUnavailable(props: { message: string }): JSX.El
 		<div class="cat-ws__unavailable" role="alert">
 			<h1 class="cat-ws__unavailable-title">{props.message}</h1>
 			<p class="cat-ws__unavailable-text">
-				Nothing was lost. This page just couldn't reach the listing.
+				Nothing was lost. We just couldn't reach the listing.
 			</p>
 			<Button
 				label="Try again"

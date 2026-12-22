@@ -113,7 +113,7 @@ export function InvoicingSetup(props: InvoicingSetupProps): JSX.Element {
 							aria-describedby={`${dayId}-note`}
 						/>
 						<span class="ckod-field__note" id={`${dayId}-note`}>
-							The 28th is the last day every month has, so statements never skip February.
+							Up to the 28th, so no month is skipped.
 						</span>
 					</p>
 				)

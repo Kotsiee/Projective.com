@@ -665,7 +665,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		);
 		reviewBusy.value = false;
 		if (!res.ok || !res.data) {
-			reviewError.value = res.message ?? "Your decision could not be recorded — please try again.";
+			reviewError.value = res.message ?? "Your decision couldn't be recorded. Try again.";
 			return;
 		}
 		const status = res.data.status;
@@ -735,7 +735,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			loadError.value = null;
 			return;
 		}
-		loadError.value = res.message ?? "This board couldn't be loaded — please try again.";
+		loadError.value = res.message ?? "This board couldn't be loaded. Try again.";
 	}
 
 	/**

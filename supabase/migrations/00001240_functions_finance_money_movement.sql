@@ -581,7 +581,8 @@ $$;
 -- records the order line refunded) and their own service fee (`service_fee_refund`) included; the pair's
 -- released total comes down by it (finance.fn_return_released_share), so a payment given back buys nobody
 -- a lower commission; the escrow reads `refunded`; and the attendee is told. A forfeit already given back
--- refuses.
+-- refuses, and so does a seat split at the sittings held (`released_cents` below the price: the dissent and
+-- provider exits, Decision #795 (c)), whose attendee was already refunded the rest.
 CREATE OR REPLACE FUNCTION finance.refund_session_forfeit(p_escrow_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -609,6 +610,7 @@ BEGIN
         RAISE EXCEPTION 'That session payment doesn''t exist' USING ERRCODE = 'P0002';
     END IF;
     IF e.status <> 'released' OR e.cohort_membership_id IS NULL
+       OR COALESCE(e.released_cents, e.amount_cents) < e.amount_cents
        OR NOT EXISTS (SELECT 1 FROM projects.cohort_memberships m WHERE m.id = e.cohort_membership_id AND m.status = 'cancelled')
        OR (e.session_event_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM projects.session_events se
@@ -695,6 +697,7 @@ AS $$
           LEFT JOIN projects.session_events se ON se.id = e.session_event_id
          WHERE e.payee_id = auth.uid() AND e.payee_type <> 'team'::public.assignment_type
            AND e.status = 'released'
+           AND COALESCE(e.released_cents, e.amount_cents) = e.amount_cents
            AND (e.session_event_id IS NULL OR se.status = 'cancelled_by_client'::projects.session_event_status)
       ) f;
 $$;

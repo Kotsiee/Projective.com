@@ -453,9 +453,12 @@ export type CohortView = z.infer<typeof CohortViewSchema>;
  *   dissent_exit    a part refund: the cohort has started and the provider moved a session this
  *                   attendee did not agree to, so the sessions still to come are refunded and the
  *                   provider keeps those already held (Decision #344 (f), Option A);
+ *   provider_exit   the same part refund when the PROVIDER cancels the seat of a cohort that has started
+ *                   (Decision #795 (c)); only a host is answered this;
  *   forfeit         the provider keeps the payment;
  *   partial         a 1-1 block across the notice line: some sittings refund, the rest go to the provider;
- *   nothing         every sitting has started, so there is nothing left to cancel;
+ *   nothing         every sitting has started, so there is nothing left to cancel (or, for a host, a
+ *                   sitting so far is still running, in review or without a record);
  *   returned        a seat claimed through a seat link: nothing was paid, so nothing is refunded, and
  *                   giving it up hands it back to the member who shared it (Decision #522 (e)).
  */
@@ -464,6 +467,7 @@ export const SeatCancelTerms = z.enum([
 	"grace",
 	"provider_moved",
 	"dissent_exit",
+	"provider_exit",
 	"forfeit",
 	"partial",
 	"nothing",

@@ -11,12 +11,13 @@ import {
 /**
  * project-preview-model — what the owner's live preview on `/projects/[slug]/details` shows (Decision
  * #781): who the engagement is, when it runs, and its stages in the shape its type gives them. Nothing
- * else: what publishing still needs is the Publish dialog's, the fees are the pricing section's and the
+ * else: what publishing still needs is the Publish dialog's, the bill is the Invoices section's and the
  * terms are the Contract section's.
  *
- * The figures are `escrow-preview-model.ts`'s, so the preview, the pricing section and the agreement
- * cannot disagree. Each is what the client funds, with the service fee in it (finance-model.md §1.1),
- * and {@link ProjectPreview.feeCents} is that fee, stated once beside them.
+ * The figures are `escrow-preview-model.ts`'s, so the preview, the Invoices section and the agreement
+ * cannot disagree. Each row carries the price the owner typed (Decision #793), so the preview answers the
+ * form beside it figure for figure. The service fee and what the client pays in all (finance-model.md
+ * §1.1) are the Invoices section's, directly beneath it in the same panel (Decision #794).
  */
 
 // #region Types
@@ -34,7 +35,7 @@ export interface PreviewRow {
 	name: string;
 	/** Whether `name` is a placeholder rather than one the owner typed. */
 	unnamed: boolean;
-	/** What the client funds for it, service fee included; `null` while unpriced. */
+	/** The price the owner set, before the service fee; `null` while unpriced. */
 	cents: number | null;
 	/** A personal stage (Decision #779): it keeps its place and draws no figure. */
 	personal: boolean;
@@ -65,10 +66,8 @@ export interface ProjectPreview {
 	rows: PreviewRow[];
 	/** The checklist of a Task's one deliverable; empty on every other type. */
 	subtasks: { id: string; text: string }[];
-	/** What the client funds across every priced row; `null` while none is priced. */
+	/** The prices the owner set, summed; `null` while none is priced. */
 	totalCents: number | null;
-	/** The service fees inside {@link totalCents}; `null` while there is none to state. */
-	feeCents: number | null;
 	/** A pipeline's prices are per ticket. */
 	perTicket: boolean;
 	/** How the money is held and released, behind the heading's "?". */
@@ -202,9 +201,9 @@ function cadenceOf(setup: ProjectSetup, variant: PreviewVariant): PreviewCadence
 }
 
 const ESCROW_HINT =
-	"Nobody starts a stage until its money is held in escrow, and you release it by approving the work. Every price has the service fee in it.";
+	"Nobody starts a stage until its money is held in escrow, and you release it by approving the work.";
 const SESSION_HINT =
-	"Each sitting is held when its slot is confirmed and released after a 24-hour review window. Every price has the service fee in it.";
+	"Each sitting is held when its slot is confirmed and released after a 24-hour review window.";
 
 /** Project a configuration into its preview. */
 export function projectPreviewOf(setup: ProjectSetup): ProjectPreview {
@@ -232,7 +231,7 @@ export function projectPreviewOf(setup: ProjectSetup): ProjectPreview {
 			position: row.position,
 			name: row.name || `${noun} ${row.position}`,
 			unnamed: row.name === "",
-			cents: row.buyerCents,
+			cents: row.priceCents,
 			personal,
 			readiness,
 			cue: cue || null,
@@ -251,8 +250,7 @@ export function projectPreviewOf(setup: ProjectSetup): ProjectPreview {
 		heading: variant === "task" ? "Deliverable" : STAGE_SECTION_LABEL[setup.format],
 		rows,
 		subtasks: tasks.map((t) => ({ id: t.id, text: t.text })),
-		totalCents: money.totalCents,
-		feeCents: money.clientFeeTotalCents || null,
+		totalCents: money.baseTotalCents,
 		perTicket: money.perTicket,
 		escrowHint: money.session ? SESSION_HINT : ESCROW_HINT,
 	};

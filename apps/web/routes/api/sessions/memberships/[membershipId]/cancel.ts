@@ -8,8 +8,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /**
  * `POST /api/sessions/memberships/[membershipId]/cancel` — give up a seat. The late-cancel rule is the
  * database's (`projects.cancel_cohort_membership`): a full refund until the notice window before the
- * cohort's first sitting, a full forfeit to the provider inside it; the provider's own cancel always
- * refunds. The answer names which happened.
+ * cohort's first sitting, a full forfeit to the provider inside it; the provider's own cancel refunds
+ * every sitting not yet held. The answer names which happened.
  */
 export const handler = define.handlers({
 	async POST(ctx) {

@@ -35,7 +35,7 @@ export function OneOffOffer(
 			{!direct && (
 				<OfferGroup
 					title="Milestones"
-					hint="The points at which the buyer receives something. A short job can have just one."
+					hint="The points where the buyer receives something. A short job can have just one."
 				>
 					<MilestoneEditor
 						milestones={offer.milestones}

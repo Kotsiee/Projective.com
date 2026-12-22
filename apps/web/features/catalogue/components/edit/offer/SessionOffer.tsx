@@ -127,7 +127,7 @@ export function SessionOffer(
 					<div class="cat-sec__field">
 						<FieldHead
 							label="How buyers book"
-							hint="Fixed number: a buyer books a set number of sessions as one purchase, and you can say what each one covers. Ongoing: each booking is one session, and the buyer books again whenever they need another."
+							hint="Fixed number: one purchase books a set number of sessions, and you can say what each covers. Ongoing: each booking is one session."
 							hintId={MODE_HINT_ID}
 						/>
 						<SelectButton
@@ -144,7 +144,7 @@ export function SessionOffer(
 			{hasPlan(offer) && (
 				<OfferGroup
 					title="Session plan"
-					hint="How many sessions one booking holds, in order, with what each one covers. Buyers see the breakdown on your listing and when they book."
+					hint="The sessions in one booking, in order, and what each covers. Buyers see this on your listing and when they book."
 				>
 					<div class="cat-offer__summary">
 						<p class="cat-sec__value cat-offer__summary-line" id={PLAN_SUMMARY_ID}>

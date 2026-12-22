@@ -66,7 +66,7 @@ export function DeleteProjectDialog(props: DeleteProjectDialogProps): JSX.Elemen
 		loading.value = false;
 		if (!res.ok || !res.data) {
 			loadError.value = res.message ??
-				"Whether this project can be deleted could not be read. Please try again.";
+				"Couldn't check whether this project can be deleted. Try again.";
 			return;
 		}
 		verdict.value = res.data;
@@ -85,7 +85,7 @@ export function DeleteProjectDialog(props: DeleteProjectDialogProps): JSX.Elemen
 		const res = await ProjectSidebarService.deletePermanently(slug, typed.value);
 		busy.value = false;
 		if (!res.ok) {
-			submitError.value = res.message ?? "The project could not be deleted. Please try again.";
+			submitError.value = res.message ?? "The project couldn't be deleted. Try again.";
 			return;
 		}
 		open.value = false;

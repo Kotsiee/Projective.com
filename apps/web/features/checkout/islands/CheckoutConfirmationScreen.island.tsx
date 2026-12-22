@@ -113,8 +113,8 @@ export default function CheckoutConfirmationScreen(
 				? <OrderInvoicePanel invoice={order.invoice} currency={order.currency} />
 				: (
 					<p class="cko-order__prose">
-						No invoice has been raised for this order yet. When one is, it appears here and in your
-						wallet's invoice history.
+						No invoice for this order yet. When there is one, it appears here and in your wallet's
+						invoice history.
 					</p>
 				)}
 
@@ -180,9 +180,8 @@ function EmptyOrder(): JSX.Element {
 				</h2>
 
 				<p class="cko-order__prose">
-					We couldn't find a recent order on this account. If you have just paid, give it a moment
-					and reload — this page failing to find an order does not change one, and your confirmation
-					email carries the reference either way.
+					We couldn't find a recent order on this account. If you've just paid, wait a moment and
+					reload. Your order isn't affected, and your confirmation email has its reference.
 				</p>
 
 				<a class="cko-order__act" href={basketHref()}>

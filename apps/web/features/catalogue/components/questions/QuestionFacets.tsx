@@ -71,8 +71,8 @@ export function QuestionFacets(props: QuestionFacetsProps): JSX.Element | null {
 				</div>
 				<p class="cat-sec__hint">
 					{buyer
-						? "Pictures, PDFs, text, Office documents or ZIPs, 10 MB each. A buyer's files stay in their own library, and you can open them once their request, invitation or order reaches you."
-						: "Pictures, PDFs, text, Office documents or ZIPs, 10 MB each. An applicant's files stay in their own library, and you can open them once their application reaches you."}
+						? "Pictures, PDFs, text, Office documents or ZIPs, 10 MB each. You can open a buyer's files once their request, invitation or order reaches you."
+						: "Pictures, PDFs, text, Office documents or ZIPs, 10 MB each. You can open an applicant's files once their application reaches you."}
 				</p>
 			</>
 		);

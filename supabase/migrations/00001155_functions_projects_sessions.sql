@@ -2352,7 +2352,9 @@ $$;
 
 -- #region 5. Cancel a seat — the late-cancel rule
 -- PRODUCT_SPEC §Session-Based C ("The 24-Hour Rule"), applied to the cohort's FIRST sitting:
---   * the provider cancels (any time)          → full refund to the attendee;
+--   * the provider cancels before it            → full refund to the attendee;
+--   * the provider cancels a seat after it      → the sittings not yet held are refunded, the held ones
+--     paid to the provider (Decision #795 (c); the provider exit, below);
 --   * the attendee cancels > notice before it   → full refund;
 --   * the attendee cancels inside the notice, or after the cohort has started → full FORFEIT: the
 --     escrow is released to the provider (Time Protection). There is no 50% split (Decision #171
@@ -2381,13 +2383,23 @@ $$;
 --     sitting, a seat-holder who did not back a carried host-proposed move may leave until its new
 --     start, refunded the share of the sittings not yet held (finance.fn_split_seat_escrow); the
 --     provider keeps what was delivered.
+--
+-- The provider exit (Decision #795 (c), owner ruling): once a group cohort has held its first sitting, its
+-- provider's cancel of a seat splits it the same way. The provider is the one acting, so it never shortens
+-- what protects the attendee: it waits until every sitting begun has settled (over by
+-- `session_payout_hours`, with evidence it happened or a ruling that it did), it is refused under an open
+-- claim, and a sitting the provider missed refunds the whole seat, as the sweep would.
 
 -- What cancelling one escrow of a seat now would do, and why: the single rule cancel_cohort_membership
 -- applies and get_session_workspace previews. `p_session_event_id` is the escrow's sitting (a 1-1
 -- sitting's own escrow) or NULL (a group seat's one escrow, judged against the cohort's first sitting);
 -- `p_held_at` is when the money was held (the grace runs from it). One of:
---   started        a 1-1 sitting already under way or over — not cancellable here;
---   provider       the provider cancels — full refund;
+--   started        a 1-1 sitting already under way or over, or a provider's cancel of a group seat whose
+--                  every sitting has begun — not cancellable here;
+--   provider       the provider cancels before the first sitting, or missed one — full refund;
+--   provider_exit  the provider cancels a group seat whose cohort has started — the sittings not yet
+--                  held are refunded, the held ones paid to the provider (#795 (c));
+--   in_review      the same, while a sitting begun has not settled — not cancellable yet;
 --   notice         more than the notice before the start (or no sitting yet) — full refund;
 --   grace          booked inside the notice, cancelled within the grace of its hold — full refund;
 --   provider_moved a host-proposed move this attendee did not back, decided inside the money window,
@@ -2413,6 +2425,7 @@ DECLARE
     v_m projects.cohort_memberships;
     v_notice interval := pg_catalog.make_interval(hours => projects.fn_session_param('session_cancel_notice_hours', 24));
     v_grace interval := pg_catalog.make_interval(mins => projects.fn_session_param('session_late_booking_grace_minutes', 60));
+    v_payout interval := pg_catalog.make_interval(hours => projects.fn_session_param('session_payout_hours', 24));
     v_start timestamptz;
 BEGIN
     SELECT * INTO v_m FROM projects.cohort_memberships WHERE id = p_membership_id;
@@ -2428,7 +2441,34 @@ BEGIN
     END IF;
 
     IF p_by_host THEN
-        RETURN 'provider';
+        IF p_session_event_id IS NOT NULL OR v_start IS NULL OR v_start > p_now
+           OR EXISTS (
+               SELECT 1 FROM projects.session_events se
+                WHERE se.cohort_id = v_m.cohort_id AND se.status IN ('scheduled', 'completed') AND se.start_time <= p_now
+                  AND projects.fn_session_presence(se.id) ->> 'outcome' = 'provider_no_show'
+           ) THEN
+            RETURN 'provider';
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM projects.session_events se
+             WHERE se.cohort_id = v_m.cohort_id AND se.status = 'scheduled' AND se.start_time > p_now
+        ) THEN
+            RETURN 'started';
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM projects.session_events se
+             WHERE se.cohort_id = v_m.cohort_id AND se.status IN ('scheduled', 'completed') AND se.start_time <= p_now
+               AND (se.end_time > p_now - v_payout
+                    OR (projects.fn_session_presence(se.id) ->> 'outcome' = 'untracked'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM finance.escrows e
+                             WHERE e.cohort_membership_id = v_m.id AND e.status = 'held'
+                               AND finance.fn_sitting_claim_dismissed(e.id, se.id)
+                        )))
+        ) THEN
+            RETURN 'in_review';
+        END IF;
+        RETURN 'provider_exit';
     END IF;
     IF v_start IS NULL OR v_start - p_now > v_notice THEN
         RETURN 'notice';
@@ -2495,9 +2535,9 @@ BEGIN
 END;
 $$;
 
--- The provider's share of a started cohort's seat on the dissent exit, in basis points: the sittings
--- already held (started) over all of the cohort's sittings, floored, kept inside 1..9999 as
--- finance.fn_split_seat_escrow requires (a dissent exit always has sittings on both sides).
+-- The provider's share of a started cohort's seat on the dissent exit and the provider exit, in basis
+-- points: the sittings already held (started) over all of the cohort's sittings, floored, kept inside
+-- 1..9999 as finance.fn_split_seat_escrow requires (both exits always have sittings on both sides).
 CREATE OR REPLACE FUNCTION projects.fn_dissent_exit_bp(p_cohort_id uuid, p_now timestamptz DEFAULT pg_catalog.now())
 RETURNS integer
 LANGUAGE sql
@@ -2514,15 +2554,17 @@ $$;
 COMMENT ON FUNCTION projects.fn_cancel_terms(uuid, uuid, timestamptz, boolean, timestamptz) IS
 'What cancelling one escrow of a seat now would do: started · provider · notice · grace · provider_moved
 (each a full refund but started) · dissent_exit (a started cohort''s dissenter: the sittings not yet held
-refunded, #344 (f)) · forfeit. The one rule cancel_cohort_membership applies and get_session_workspace
+refunded, #344 (f)) · provider_exit (the provider cancels a started cohort''s seat: the same split, #795 (c))
+· in_review (the same, refused until every sitting begun has settled) · forfeit. The one rule cancel_cohort_membership applies and get_session_workspace
 previews (Decision #343, ruling C2 (b)). Internal.';
 
 -- What cancelling a whole seat now would do, for its holder (`p_by_host` false) or its provider: the
 -- summary of fn_cancel_terms over every held escrow not yet started. `terms` is `refund` (every escrow
 -- refunds on the notice or because the provider cancels), `grace`, `provider_moved` (at least one
--- refunds on that exit, and none forfeits), `forfeit` (every one), `partial` (a 1-1 block across the
--- notice line) or `nothing` (every sitting has started); `grace_ends_at` is when the first grace runs
--- out. A claimed seat (a seat link) is `returned` at any time: it holds no money of its own, and giving it
+-- refunds on that exit, and none forfeits), `dissent_exit` and `provider_exit` (a started group seat split
+-- at the sittings held), `forfeit` (every one), `partial` (a 1-1 block across the notice line) or
+-- `nothing` (every sitting has started, or the provider's cancel waits for one to settle);
+-- `grace_ends_at` is when the first grace runs out. A claimed seat (a seat link) is `returned` at any time: it holds no money of its own, and giving it
 -- up hands it back to the member who shared it (tg_cohort_sponsored_seats; Decision #522 (e)). Any other
 -- seat with no held escrow is judged as its one escrow would be, from its join.
 CREATE OR REPLACE FUNCTION projects.fn_cancel_preview(
@@ -2551,7 +2593,7 @@ BEGIN
         RETURN pg_catalog.jsonb_build_object('terms', 'returned', 'grace_ends_at', NULL);
     END IF;
 
-    SELECT count(*), pg_catalog.array_agg(x.terms) FILTER (WHERE x.terms <> 'started'),
+    SELECT count(*), pg_catalog.array_agg(x.terms) FILTER (WHERE x.terms NOT IN ('started', 'in_review')),
            min(x.held_at + v_grace) FILTER (WHERE x.terms = 'grace')
       INTO v_escrows, v_terms, v_grace_ends
       FROM (
@@ -2572,6 +2614,7 @@ BEGIN
         'terms', CASE
             WHEN v_terms IS NULL OR pg_catalog.cardinality(v_terms) = 0 THEN 'nothing'
             WHEN 'dissent_exit' = ANY (v_terms) THEN 'dissent_exit'
+            WHEN 'provider_exit' = ANY (v_terms) THEN 'provider_exit'
             WHEN 'forfeit' = ALL (v_terms) THEN 'forfeit'
             WHEN 'forfeit' = ANY (v_terms) THEN 'partial'
             WHEN 'provider_moved' = ANY (v_terms) THEN 'provider_moved'
@@ -2584,8 +2627,8 @@ END;
 $$;
 
 COMMENT ON FUNCTION projects.fn_cancel_preview(uuid, boolean, timestamptz) IS
-'What cancelling a whole seat now would do: {terms: refund | grace | provider_moved | dissent_exit | forfeit |
-partial | nothing | returned, grace_ends_at}, summarised from fn_cancel_terms over its held escrows; a
+'What cancelling a whole seat now would do: {terms: refund | grace | provider_moved | dissent_exit |
+provider_exit | forfeit | partial | nothing | returned, grace_ends_at}, summarised from fn_cancel_terms over its held escrows; a
 claimed seat (a seat link) is returned to the member who shared it (Decision #522 (e)). Internal to
 get_session_workspace.';
 
@@ -2655,9 +2698,17 @@ BEGIN
         IF e.session_event_id IS NOT NULL THEN
             v_per_sitting := true;
             CONTINUE WHEN v_terms = 'started';
+        ELSIF v_terms = 'started' THEN
+            RAISE EXCEPTION 'Every session in this group has already started — there is nothing left to cancel'
+                USING ERRCODE = 'PS409';
+        ELSIF v_terms = 'in_review' THEN
+            RAISE EXCEPTION 'You can cancel this seat once every session so far has ended, passed its %-hour review and has an attendance record',
+                projects.fn_session_param('session_payout_hours', 24)
+                USING ERRCODE = 'PS409';
         END IF;
-        -- The dissent exit (#344 (f)): the sittings not yet held come back, the held ones are paid.
-        IF v_terms = 'dissent_exit' THEN
+        -- The dissent exit (#344 (f)) and the provider exit (#795 (c)): the sittings not yet held come back,
+        -- the held ones are paid.
+        IF v_terms IN ('dissent_exit', 'provider_exit') THEN
             PERFORM finance.fn_assert_no_open_dispute(e.id);
             v_split := finance.fn_split_seat_escrow(e.id, projects.fn_dissent_exit_bp(v_cohort.id));
             v_refunded := v_refunded + COALESCE((v_split ->> 'refund_minor')::bigint, 0);
@@ -2745,6 +2796,7 @@ BEGIN
             WHEN v_per_sitting THEN pg_catalog.format('"%s" was cancelled. Sessions more than the notice period away were refunded; those inside it go to the provider.', v_cohort.name)
             WHEN v_outcome = 'returned' THEN pg_catalog.format('The seat on "%s" was cancelled and went back to the member who shared it. It was shared, so nothing was paid and nothing is refunded.', v_cohort.name)
             WHEN v_outcome = 'refunded' THEN pg_catalog.format('The seat on "%s" was cancelled and refunded in full.', v_cohort.name)
+            WHEN v_outcome = 'partial' AND v_by_host THEN pg_catalog.format('Your provider cancelled your seat on "%s". The sessions still to come were refunded to you, and the provider is paid for those already held.', v_cohort.name)
             WHEN v_outcome = 'partial' THEN pg_catalog.format('The seat on "%s" was given up after a move its holder did not agree to: the sessions still to come were refunded, and the provider keeps those already held.', v_cohort.name)
             ELSE pg_catalog.format('The seat on "%s" was cancelled inside the notice window, so its payment goes to the provider.', v_cohort.name)
         END,
@@ -3390,7 +3442,8 @@ BEGIN
              LIMIT 1
         ) END,
         -- The sitting with no evidence this attendee has been asked about (Decision #383, ruling R6):
-        -- what answer_session_review would accept. NULL for a host or anyone else.
+        -- what answer_session_review would accept, once a claim on it has not already been dismissed. NULL for
+        -- a host or anyone else.
         'reviewable_sitting_id', CASE WHEN v_role = 'attendee' THEN (
             SELECT se.id
               FROM projects.session_events se
@@ -3401,6 +3454,7 @@ BEGIN
              WHERE c.project_id = v_project.id
                AND se.status = 'completed' AND se.review_asked_at IS NOT NULL
                AND NOT finance.fn_escrow_has_open_dispute(e.id)
+               AND NOT finance.fn_sitting_claim_dismissed(e.id, se.id)
                AND (projects.fn_session_presence(se.id) ->> 'outcome') = 'untracked'
              ORDER BY se.start_time
              LIMIT 1
@@ -3639,7 +3693,10 @@ COMMENT ON FUNCTION projects.get_session_answers(uuid) IS
 --       sitting's escrow after ITS sitting, a cohort seat's after the cohort's LAST sitting. A seat with
 --       nothing left held becomes `completed`.
 --   (d) a sitting with no evidence asks each person holding money on it, then opens a case for an
---       operator on their silence (Decision #383);
+--       operator on their silence (Decision #383), one at a time for each seat, the earliest sitting
+--       first. A claim dismissed on a sitting settles it for that seat
+--       (finance.fn_sitting_claim_dismissed): it is not asked about or opened again, and does not hold
+--       the seat back in (c);
 --   (e) a cohort whose run is over becomes `completed` (projects.fn_complete_cohorts, below).
 -- Idempotent: every money move is guarded on the escrow still being `held`, and only an `enrolling` or
 -- `active` cohort completes. Returns the counts it moved.
@@ -3779,7 +3836,8 @@ BEGIN
            AND NOT finance.fn_escrow_has_open_dispute(e.id)
            AND NOT EXISTS (SELECT 1 FROM projects.session_events se WHERE se.cohort_id = c.id
                             AND se.status = 'completed'
-                            AND (projects.fn_session_presence(se.id) ->> 'outcome') = 'untracked')
+                            AND (projects.fn_session_presence(se.id) ->> 'outcome') = 'untracked'
+                            AND NOT finance.fn_sitting_claim_dismissed(e.id, se.id))
     LOOP
         IF finance.fn_release_seat_escrow(r.escrow_id, 'escrow_release') > 0 THEN
             v_released := v_released + 1;
@@ -3806,7 +3864,9 @@ BEGIN
          WHERE se.status = 'completed'
            AND se.end_time <= p_now - pg_catalog.make_interval(hours => v_hours)
            AND NOT finance.fn_escrow_has_open_dispute(e.id)
+           AND NOT finance.fn_sitting_claim_dismissed(e.id, se.id)
            AND (projects.fn_session_presence(se.id) ->> 'outcome') = 'untracked'
+         ORDER BY se.end_time, e.id
     LOOP
         IF r.review_asked_at IS NULL THEN
             PERFORM comms.fn_notify(r.user_id, 'session.review_requested', 'Did your session happen?',
@@ -3815,7 +3875,9 @@ BEGIN
                 '/projects/' || r.slug);
             v_sittings := v_sittings || r.sitting_id;
             v_asked := v_asked + 1;
-        ELSIF r.end_time <= p_now - pg_catalog.make_interval(days => v_hold_days) THEN
+        -- An escrow takes one live dispute (uq_disputes_escrow_live), and this run may have opened it.
+        ELSIF r.end_time <= p_now - pg_catalog.make_interval(days => v_hold_days)
+              AND NOT finance.fn_escrow_has_open_dispute(r.escrow_id) THEN
             INSERT INTO finance.disputes (escrow_id, session_event_id, opened_by_profile, reason)
             VALUES (r.escrow_id, r.sitting_id, r.user_id,
                     'No attendance record, and the attendee did not say whether this session happened.')

@@ -108,7 +108,7 @@ export function SetupStageSplit(
 			<Field
 				label={label}
 				htmlFor="psu-split-total"
-				hint={`One total, laid across the ${itemLabel}s below. Drag the bar to share it out, or hold a ${itemLabel} at its own price. Each ${itemLabel} saves a fixed amount.`}
+				hint={`Set one total, then drag the bar to share it out. Hold keeps a ${itemLabel} at its price.`}
 			>
 				<NumberInput
 					{...MONEY_FIELD}
@@ -166,7 +166,7 @@ export function SetupStageSplit(
 			</ul>
 
 			<p class="psu-split__status" role="status" aria-live="polite">
-				{status.value ?? (total === 0 ? "Type a total to share it across the bar." : "")}
+				{status.value ?? (total === 0 ? "Type a total to share it out." : "")}
 			</p>
 		</div>
 	);

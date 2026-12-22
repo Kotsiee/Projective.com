@@ -274,8 +274,8 @@ export function PromoCodeDialog(
 				</FormControl>
 
 				<p class="cat-promo__note">
-					You fund the discount: your commission is taken on what the buyer pays after it. A code
-					can't be edited once issued; archive it and issue another.
+					You fund the discount: commission is taken on the discounted price. An issued code can't
+					be edited; archive it and issue another.
 				</p>
 			</div>
 		</Dialog>

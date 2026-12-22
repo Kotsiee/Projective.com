@@ -16,10 +16,10 @@ import {
 import type { ProjectSetup } from "../../types/projects-types.ts";
 import { budgetSectionLabel } from "../../core/setup-sections.ts";
 import { patchSetup } from "../../core/setup-state.ts";
+import { stageReshapeEpoch } from "../../core/setup-store.ts";
 import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import { fieldStatus } from "../../core/setup-validation.ts";
 import { Field, FieldProblem, Note, Section } from "./setup-primitives.tsx";
-import { SetupFees } from "./SetupFees.tsx";
 import { DeliveryModelField } from "@web/components/DeliveryModelField.tsx";
 import { PROJECT_DELIVERY_MODELS, PROJECT_MODEL_HELP } from "@web/utils/delivery-models.ts";
 import {
@@ -251,6 +251,8 @@ export function BudgetSection(
 			>
 				<NumberInput
 					{...MONEY_FIELD}
+					// Remounted when the fee breakdown reprices the Task (`stageReshapeEpoch`).
+					key={`budget-${stageReshapeEpoch.value}`}
 					id="psu-budget-amount"
 					value={toMajor(setup.budget.amountCents, currency)}
 					onValueChange={(v: number | null) =>
@@ -280,11 +282,8 @@ export function BudgetSection(
 					{setup.stages.length === 0
 						? "No sessions scheduled yet."
 						: `${setup.stages.length} session${setup.stages.length === 1 ? "" : "s"} scheduled`}
-					{" · each session carries its own duration below"}
 				</Note>
 			)}
-
-			<SetupFees setup={setup} />
 		</Section>
 	);
 }

@@ -95,7 +95,7 @@ export function ProjectPortfolio(
 					size="lg"
 					icon={<Icon name="projects" size="xl" />}
 					title="No projects yet"
-					description="Post a brief, split it into stages and staff each one. You can set everything else up after the draft exists."
+					description="Post a brief, split it into stages and staff each one."
 					actions={
 						<a
 							class="ui-button ui-button--primary ui-button--filled ui-button--size-md"

@@ -683,7 +683,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		);
 		reviewBusy.value = false;
 		if (!res.ok || !res.data) {
-			reviewError.value = res.message ?? "Your decision could not be recorded — please try again.";
+			reviewError.value = res.message ?? "Your decision couldn't be recorded. Try again.";
 			return;
 		}
 		updateActiveStatus(res.data.status);
@@ -715,7 +715,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		);
 		reviewBusy.value = false;
 		if (!res.ok || !res.data) {
-			reviewError.value = res.message ?? "That revision could not be prepared — please try again.";
+			reviewError.value = res.message ?? "That revision couldn't be prepared. Try again.";
 			return;
 		}
 		closeReview();
@@ -781,7 +781,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		const res = await SettlementService.approveStage(projectId, stageId);
 		approveBusy.value = false;
 		if (!res.ok) {
-			workflowError.value = res.message ?? "The stage could not be approved — please try again.";
+			workflowError.value = res.message ?? "The stage couldn't be approved. Try again.";
 			return;
 		}
 		workflowNotice.value = res.message ?? "Stage approved.";

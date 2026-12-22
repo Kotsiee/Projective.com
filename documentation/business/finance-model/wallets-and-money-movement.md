@@ -485,10 +485,13 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
     client's review time never counts. The date is fixed when the escrow is bound to its payee at
     the claim (#572 (c)); a ticket date cleared before the claim gives the bonus back at once.
   - **Paid:** the payee is credited `amount + bonus − commission`, the commission on the amount alone.
-  - **Missed**, or **any other exit** (Fair Exit, a dispute ruling, a refund of the escrow — removal
-    before work, the claim TTL, the prepaid sweep, a cancelled project): the payee gets what that
-    exit pays on the amount, and the bonus goes back to the payer at once, whole, as a
-    `deadline_bonus_refund` credit.
+  - **A dispute settled for the freelancer in full**, by a ruling or an accepted offer, is a release: it
+    pays a bonus that was met, and leaves one already paid (Decision #795 (b)).
+  - **Missed**, or **any other exit** (Fair Exit, a dispute settled by a refund or a split, a refund of
+    the escrow — removal before work, the claim TTL, the prepaid sweep, a cancelled project): the payee
+    gets what that exit pays on the amount, and the bonus goes back to the payer at once, whole, as a
+    `deadline_bonus_refund` credit. A bonus already paid and still Pending goes back inside the
+    dispute's `escrow_refund`.
   - A held bonus counts in the conservation identity's `held_escrows` until it is paid or refunded.
   - **A bought One-Off or Task** (Decision #468 (B), #582): the buyer may add the bonus at checkout
     beside a target date; each funded milestone's escrow holds its own floored bonus and the line

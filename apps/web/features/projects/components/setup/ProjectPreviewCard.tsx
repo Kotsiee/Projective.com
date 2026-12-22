@@ -21,7 +21,8 @@ import type {
  * Task and One-off stand on the tonal well the listing's live card uses, because each is one thing; the
  * stepper stands on the panel itself, since its rail is the shape. Nothing is bordered as a box
  * (§B.4). Type, currency and state are facts rather than controls, so they are text (§B.11). The
- * escrow rules sit behind the heading's "?", and the service fee inside the prices is stated once.
+ * escrow rules sit behind the heading's "?". A price is the one typed in the form; the service fee and the
+ * total are the Invoices section's, directly beneath (Decisions #793, #794).
  */
 
 // #region Shared parts
@@ -51,24 +52,6 @@ function RowName({ row }: { row: PreviewRow }): JSX.Element {
 function Cue({ text }: { text: string | null }): JSX.Element | null {
 	return text === null ? null : <p class="psu-flow__cue">{text}</p>;
 }
-
-/** The service fee inside the figures above it; nothing while there is none to state. */
-function FeeLine({ preview }: { preview: ProjectPreview }): JSX.Element | null {
-	if (preview.feeCents === null) return null;
-	return (
-		<p class="psu-flow__fee">
-			<span>{preview.perTicket ? "Prices are per ticket and include" : "Includes"}</span>
-			<MoneyView
-				minor={preview.feeCents}
-				currency={preview.currency}
-				exact
-				size="micro"
-				tone="fee"
-			/>
-			<span>service fee</span>
-		</p>
-	);
-}
 // #endregion
 
 // #region Task
@@ -93,7 +76,6 @@ function TaskBlock({ preview }: { preview: ProjectPreview }): JSX.Element {
 				{readiness.label}
 			</p>
 			<Cue text={row.cue} />
-			<FeeLine preview={preview} />
 			{preview.subtasks.length > 0 && (
 				<ul class="psu-flow__subtasks" aria-label="Checklist">
 					{preview.subtasks.map((task) => (
@@ -123,7 +105,6 @@ function OneOffBlock({ preview }: { preview: ProjectPreview }): JSX.Element {
 				<Figure minor={preview.totalCents} currency={preview.currency} size="key" />
 			</div>
 			{single && <Cue text={single.cue} />}
-			<FeeLine preview={preview} />
 			{rows.length > 1 && (
 				<ol class="psu-flow__milestones">
 					{rows.map((row) => (
@@ -148,23 +129,20 @@ function Stepper({ preview }: { preview: ProjectPreview }): JSX.Element {
 		return <p class="psu-flow__empty">No {preview.heading.toLowerCase()} yet</p>;
 	}
 	return (
-		<>
-			<ol class="psu-flow__steps">
-				{preview.rows.map((row) => (
-					<li class="psu-flow__step" key={row.id}>
-						<span class="psu-flow__marker" aria-hidden="true">{row.position}</span>
-						<div class="psu-flow__body">
-							<div class="psu-flow__head">
-								<RowName row={row} />
-								{!row.personal && <Figure minor={row.cents} currency={preview.currency} />}
-							</div>
-							<Cue text={row.cue} />
+		<ol class="psu-flow__steps">
+			{preview.rows.map((row) => (
+				<li class="psu-flow__step" key={row.id}>
+					<span class="psu-flow__marker" aria-hidden="true">{row.position}</span>
+					<div class="psu-flow__body">
+						<div class="psu-flow__head">
+							<RowName row={row} />
+							{!row.personal && <Figure minor={row.cents} currency={preview.currency} />}
 						</div>
-					</li>
-				))}
-			</ol>
-			<FeeLine preview={preview} />
-		</>
+						<Cue text={row.cue} />
+					</div>
+				</li>
+			))}
+		</ol>
 	);
 }
 // #endregion

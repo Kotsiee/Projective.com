@@ -26,6 +26,8 @@ import { stageReshapeEpoch } from "../../core/setup-store.ts";
 import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import { fieldStatus } from "../../core/setup-validation.ts";
 import { prepaidPriceHint } from "../../core/funding-ui.ts";
+import { STAGE_FUNDING_HELP_HREF } from "@web/utils/help-links.ts";
+import { HelpBody } from "./bill-rows.tsx";
 import { Disclosure, Field, FieldGroup, PairRow } from "./setup-primitives.tsx";
 import {
 	CAPACITY_OPTIONS,
@@ -53,6 +55,9 @@ import {
  */
 
 // #region Stage fields
+const FUND_ON_ARRIVAL_HINT =
+	"Holds this stage's escrow from your wallet as soon as the stage before is approved. Off, tickets wait until you fund them.";
+
 /**
  * Props for {@link StageFields}.
  *
@@ -229,8 +234,8 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 				<Field
 					label="Personal stage"
 					hint={ownWorkFixed
-						? `Work has started on this ${itemLabel}, so who does it is fixed.`
-						: `Your side does this ${itemLabel} itself: no price, escrow or fees, and nobody is hired onto it. It settles when its tickets are done.`}
+						? `Work has started on this ${itemLabel}, so this is fixed.`
+						: `Your own ${itemLabel}: no price, no fees and nobody hired. It settles when its tickets are done.`}
 				>
 					<ToggleSwitch
 						size="sm"
@@ -246,7 +251,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 			{!session && hire && (
 				<Field
 					label="Required skills"
-					hint="Up to ten. A stage asking for twenty is asking for nobody."
+					hint="Up to ten."
 				>
 					<Chips
 						value={stage.skills}
@@ -362,7 +367,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 							<Field
 								label="Delay"
 								htmlFor={fieldId("delay")}
-								hint="Days after it completes. Negative counts back from its deadline, once it has started."
+								hint="Days after it completes. A negative number counts back from its deadline, once it has started."
 							>
 								<NumberInput
 									{...COUNT_FIELD}
@@ -455,7 +460,12 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 					{hire && !props.session && props.index > 0 && (
 						<Field
 							label="Fund on arrival"
-							hint="When the previous stage is approved, hold this stage's escrow from your wallet straight away so work carries on. Off, the ticket waits here until you fund it."
+							hint={FUND_ON_ARRIVAL_HINT}
+							help={
+								<HelpBody href={STAGE_FUNDING_HELP_HREF} linkLabel="How stage funding works">
+									{FUND_ON_ARRIVAL_HINT}
+								</HelpBody>
+							}
 						>
 							<ToggleSwitch
 								size="sm"

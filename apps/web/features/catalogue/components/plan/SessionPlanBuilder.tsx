@@ -4,6 +4,7 @@ import "../../styles/offer.css";
 import "../../styles/session-plan.css";
 import { DndContext, DropIndicator, useSortable } from "@projective/ui/dnd";
 import {
+	ActionButton,
 	Button,
 	InputText,
 	NumberInput,
@@ -251,8 +252,8 @@ function ScheduleMode(
 		.slice(0, 4)
 		.map((c) => STARTS.format(new Date(c.firstStartsAt as string)));
 	const hint = rolling
-		? `Every week, session 1 starts a new run with its own ${schedule.cohortSize} seats. Runs open ${schedule.horizonWeeks} weeks ahead, buyers pick the start that suits them, and a run that closes with nobody booked is cancelled for you. Times are in ${schedule.timezone}.`
-		: "You open each cohort yourself, with its dates, in the Availability section.";
+		? `Every week, session 1 starts a new run with its own ${schedule.cohortSize} seats. Runs open ${schedule.horizonWeeks} weeks ahead, buyers pick a start, and a run nobody books is cancelled for you. Times are in ${schedule.timezone}.`
+		: "You open each cohort, with its dates, under Availability.";
 	const choose = (value: unknown) => {
 		const mode = GroupScheduleModeSchema.safeParse(value);
 		if (!mode.success || mode.data === schedule.scheduleMode) return;
@@ -299,7 +300,7 @@ export function SessionPlanBuilder(props: { listing: ListingDetail; team?: strin
 	const head = (
 		<SubPageHead
 			title="Session plan"
-			intro="How many sessions one booking holds, in order, and what each one covers. Buyers see the breakdown on your listing and when they book."
+			intro="The sessions in one booking, in order, and what each covers. Buyers see this on your listing and when they book."
 			backHref={back}
 			headingId={HEADING_ID}
 		/>
@@ -317,7 +318,7 @@ export function SessionPlanBuilder(props: { listing: ListingDetail; team?: strin
 		return (
 			<div class="cat-sub">
 				{head}
-				<InlineNotice text="Buyers book this listing one session at a time, so it has no plan. To sell a series, choose Fixed number under How buyers book in the Offer section." />
+				<InlineNotice text="Buyers book one session at a time, so there is no plan. To sell a series, set How buyers book to Fixed number in the Offer section." />
 			</div>
 		);
 	}
@@ -427,16 +428,16 @@ function PlanRows(
 				{planSummary(offer).join(" · ")}
 			</p>
 			<p class="cat-sec__hint">
-				Files you attach open to each buyer by the rule beside them. A buyer gets them as they stood
-				when the listing was last published before they booked, so on a live listing, file changes
-				reach later bookings once you pause and resume it.
+				Each file opens to buyers by the rule beside it. Buyers get the files as last published
+				before they booked; on a live listing, pause and resume it to send changes to later
+				bookings.
 			</p>
 			<AssetPicker requesterId={FILES_PICKER_ID} onPick={take} />
 			<div class="cat-plan__switchrow">
 				<FieldHead
 					label="Variable session lengths"
 					decorative
-					hint="Give each session its own length. Sessions of different lengths are priced per hour, so your price becomes an hourly rate."
+					hint="Give each session its own length. Your price then becomes an hourly rate."
 					hintId={LENGTHS_HINT_ID}
 				>
 					<ToggleSwitch
@@ -488,12 +489,9 @@ function PlanRows(
 			{canAddSession(offer)
 				? (
 					<div class="cat-offer__add">
-						<Button
+						<ActionButton
 							label="Add session"
-							icon={<Icon name="plus" size="xs" />}
-							severity="neutral"
-							variant="outlined"
-							size="sm"
+							icon="plus"
 							onClick={add}
 						/>
 					</div>

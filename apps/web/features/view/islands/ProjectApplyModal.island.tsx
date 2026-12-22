@@ -535,7 +535,7 @@ export default function ProjectApplyModal(
 				title={`Apply to ${title}`}
 				subtitle={chosenStage ? `Proposal for ${chosenStage.name}` : "Proposal"}
 				left={left}
-				right={summary ? <OfferLedger summary={summary} ledger={ledger} escrows={false} /> : null}
+				right={summary ? <OfferLedger summary={summary} ledger={ledger} protection={null} /> : null}
 				asideLabel="What you're applying for"
 				summary={
 					<>

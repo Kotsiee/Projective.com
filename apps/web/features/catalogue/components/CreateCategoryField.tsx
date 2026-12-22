@@ -12,7 +12,7 @@ const OPTIONS = [
 ];
 
 const HINT =
-	"Which kind of work this is. It decides where the listing counts towards your standing. You can choose it later, before you publish.";
+	"The kind of work, which decides where the listing counts towards your Standing. You can choose it later, before you publish.";
 
 /** Props for {@link CreateCategoryField}. */
 export interface CreateCategoryFieldProps {

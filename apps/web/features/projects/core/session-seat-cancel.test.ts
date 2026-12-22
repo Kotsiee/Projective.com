@@ -95,6 +95,8 @@ test("seatCancelCopy — the figures are the platform's, never literals", () => 
 test("seatCancelCopy — nothing to cancel offers no control", () => {
 	assertStrictEquals(seatCancelCopy(workspace("normal", "nothing")), null);
 	assertStrictEquals(seatCancelCopy(workspace("group", null)), null);
+	// The provider's own cancel of a started cohort's seat (Decision #795 (c)): never the attendee's.
+	assertStrictEquals(seatCancelCopy(workspace("group", "provider_exit")), null);
 	const cancelled = workspace("group", "refund");
 	assertStrictEquals(
 		seatCancelCopy({ ...cancelled, membership: { ...cancelled.membership!, status: "cancelled" } }),

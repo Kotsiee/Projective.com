@@ -53,8 +53,8 @@ export function PromotionsCanvas(props: PromotionsCanvasProps): JSX.Element {
 				<div class="cat-promo__intro">
 					<h2 class="cat-promo__title">Promo codes</h2>
 					<p class="cat-promo__lede">
-						A code takes money off your own products only, never anyone else's in the same basket.
-						You fund the discount: your commission is taken on the price after it.
+						A code discounts your own products only, never anyone else's in the same basket. You
+						fund it: commission is taken on the discounted price.
 					</p>
 				</div>
 				<Button label="New code" size="sm" onClick={() => setConsoleUrl({ promo: "new" })} />
@@ -65,8 +65,8 @@ export function PromotionsCanvas(props: PromotionsCanvasProps): JSX.Element {
 					<p class="cat-promo__state-title">{promotionsError.value}</p>
 					<p class="cat-promo__note">
 						{data
-							? "The codes below are from the last load that worked."
-							: "Nothing was lost; this view just couldn't reach your codes."}
+							? "These codes are from the last successful load."
+							: "Nothing was lost. We just couldn't reach your codes."}
 					</p>
 					<Button
 						label="Try again"
@@ -82,7 +82,7 @@ export function PromotionsCanvas(props: PromotionsCanvasProps): JSX.Element {
 			)}
 			{data && data.codes.length === 0 && (
 				<p class="cat-promo__note" role="status">
-					No codes yet. Issue one to share with your buyers: they type it at checkout.
+					No codes yet. Buyers enter one at checkout.
 				</p>
 			)}
 

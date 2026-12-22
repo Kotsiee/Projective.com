@@ -1,6 +1,14 @@
-import type { JSX, TargetedEvent } from "preact";
+import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { Checkbox, MultiSelect, Select, SelectButton, ToggleSwitch } from "@projective/ui/fields";
+import {
+	ActionButton,
+	Checkbox,
+	FilePickButton,
+	MultiSelect,
+	Select,
+	SelectButton,
+	ToggleSwitch,
+} from "@projective/ui/fields";
 import type { AutoFundMode } from "@projective/types/finance";
 import { Icon } from "@projective/ui/icons";
 import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
@@ -20,6 +28,7 @@ import { useAttachmentUpload } from "../../hooks/useAttachmentUpload.ts";
 import { Field, Note, PairRow, Section, TermChoice } from "./setup-primitives.tsx";
 import {
 	choiceOptions,
+	DEADLINE_BONUS_LABEL,
 	DEADLINE_BONUS_NOTE,
 	IP_LABEL,
 	languageOptionsFor,
@@ -75,7 +84,7 @@ function AutoFundField({ setup }: { setup: ProjectSetup }): JSX.Element | null {
 	return (
 		<Field
 			label="Auto-funding"
-			hint="When a ticket can't start for want of money: queue it to fund from the business wallet, add it to the basket, or leave it to you."
+			hint="What happens when a ticket has no money to start: fund it from the business wallet, add it to the basket, or leave it to you."
 		>
 			<Select
 				options={options}
@@ -132,12 +141,6 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
 	const pending = uploads.pending.value;
 	const held = rules.ndaDocumentId !== null;
 
-	const onFileInput = (event: TargetedEvent<HTMLInputElement>) => {
-		const picked = event.currentTarget.files;
-		if (picked && picked.length > 0) uploads.send([picked[0]]);
-		event.currentTarget.value = "";
-	};
-
 	return (
 		<>
 			<div class="psu-toggles">
@@ -152,7 +155,7 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
 				<>
 					<Field
 						label="Which NDA"
-						hint="The platform's standard mutual NDA needs no upload and no legal review."
+						hint="The Projective standard is a mutual NDA. It needs no upload."
 					>
 						<SelectButton
 							options={[
@@ -177,7 +180,7 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
 					{rules.ndaSource === "custom" && (
 						<Field
 							label="NDA document"
-							hint="Freelancers sign this before they can see the stage they are applying to."
+							hint="Freelancers sign it before they can see the stage."
 						>
 							{
 								/*
@@ -239,10 +242,10 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
 								)}
 
 								{!held && (
-									<div class="psu-actions" data-scale={pending.length > 0 ? "compact" : "lead"}>
-										<button
-											type="button"
-											class="psu-add"
+									<div class="psu-actions">
+										<ActionButton
+											label="Choose a document"
+											icon="document"
 											onClick={() =>
 												openPicker({
 													requesterId: NDA_PICKER,
@@ -250,30 +253,17 @@ function NdaFields({ setup }: { setup: ProjectSetup }): JSX.Element {
 													kinds: ["pdf", "doc"],
 													multiple: false,
 												})}
-										>
-											<Icon name="document" />
-											Choose a document
-										</button>
-										<label class="psu-add">
-											<Icon name="upload" />
-											Upload
-											<input
-												type="file"
-												class="psu-visually-hidden"
-												accept=".pdf,.doc,.docx,application/pdf"
-												onChange={onFileInput}
-											/>
-										</label>
+										/>
+										<FilePickButton
+											label="Upload"
+											accept=".pdf,.doc,.docx,application/pdf"
+											onFiles={(files) => uploads.send(files.slice(0, 1))}
+										/>
 									</div>
 								)}
 							</DropZone>
 
-							{!held && (
-								<Note>
-									You have chosen your own NDA and not attached it yet — the engagement cannot be
-									published until you do.
-								</Note>
-							)}
+							{!held && <Note>Attach your NDA to publish.</Note>}
 						</Field>
 					)}
 
@@ -330,9 +320,7 @@ export function RulesSection(
 			<PairRow paired={timed}>
 				<TermChoice
 					label="Visibility on publish"
-					hint={deferred
-						? "This is what applies the moment you publish."
-						: "Live now. Changes here take effect immediately."}
+					hint={deferred ? "Applies when you publish." : "Live now. Changes apply at once."}
 					choices={VISIBILITY_CHOICES}
 					value={rules.visibility}
 					onChange={(visibility: ProjectVisibility) => patchSetup({ rules: { visibility } })}
@@ -399,7 +387,7 @@ export function AdvancedSection({ setup }: { setup: ProjectSetup }): JSX.Element
 	const rules = setup.rules;
 	return (
 		<Section sectionKey="advanced" title="Advanced settings">
-			<Note>Priced in {setup.budget.currency}. Every figure on this page is in it.</Note>
+			<Note>Priced in {setup.budget.currency}.</Note>
 
 			<NdaFields setup={setup} />
 
@@ -434,15 +422,14 @@ export function AdvancedSection({ setup }: { setup: ProjectSetup }): JSX.Element
 				 */
 			}
 			{setup.format !== "session" && (
-				<div class="psu-toggles">
+				<Field label="Deadline bonuses" hint={DEADLINE_BONUS_NOTE}>
 					<ToggleSwitch
 						value={rules.allowDeadlineBonuses}
 						onValueChange={(allowDeadlineBonuses: boolean) =>
 							patchSetup({ rules: { allowDeadlineBonuses } })}
-						label="Allow deadline bonuses on tickets"
+						label={DEADLINE_BONUS_LABEL}
 					/>
-					<Note>{DEADLINE_BONUS_NOTE}</Note>
-				</div>
+				</Field>
 			)}
 		</Section>
 	);

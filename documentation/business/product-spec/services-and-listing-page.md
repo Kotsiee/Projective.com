@@ -41,9 +41,10 @@ One-off projects are essentially single-ticket Pipelines designed for a specific
   **met when the submission that is later approved was SENT by the end of that day (00:00 UTC the
   day after)**, so the client's review time never costs the freelancer the bonus (Decision #572 (a),
   (b)). The date is fixed for the bonus when the ticket is claimed (#572 (c)); after the claim it
-  moves only by both sides' agreement (#338 P5 (c)). Met, the bonus is paid with the stage's release;
-  missed, or on any other exit (a Fair Exit, a dispute ruling, a refund of the escrow, a removal
-  before the work is approved), it goes back to the client at once with no fee taken. Its rate is in
+  moves only by both sides' agreement (#338 P5 (c)). Met, the bonus is paid with the stage's release,
+  a dispute settled for the freelancer in full included (#795 (b)); missed, or on any other exit (a
+  Fair Exit, a dispute settled by a refund or a split, a refund of the escrow, a removal before the
+  work is approved), it goes back to the client at once with no fee taken. Its rate is in
   `finance-model.md` §13.
   - **Hard Deadline:** Defined simply by the completion and approval of all internal stages.
 - **Visualization:** **Timeline View (Gantt Chart).** Focuses on the linear progression of stages

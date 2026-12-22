@@ -45,7 +45,7 @@ test("Task, empty: one deliverable, no price, no date", () => {
 	assertEquals([preview.variant, preview.typeLabel, preview.title], ["task", "Task", ""]);
 	assertEquals(preview.heading, "Deliverable");
 	assertEquals(preview.cadence, { icon: "calendar", text: "No fixed date" });
-	assertEquals([preview.totalCents, preview.feeCents], [null, null]);
+	assertEquals(preview.totalCents, null);
 	assertEquals(preview.rows, [{
 		id: "root",
 		position: 1,
@@ -63,7 +63,7 @@ test("Task, part-filled: a price too low to fund says so beside the dot, not in 
 	assertEquals([row.name, row.readiness, row.cue], ["Delivery", "too_low", null]);
 });
 
-test("Task, complete: the figure is the Budget with the service fee in it", () => {
+test("Task, complete: the figure is the Budget as typed, with no fee in it", () => {
 	const preview = projectPreviewOf(taskOf(80_000, {
 		stages: [stage("1", {
 			name: "Delivery",
@@ -71,8 +71,8 @@ test("Task, complete: the figure is the Budget with the service fee in it", () =
 			tasks: [{ id: "a", text: "Draft" }, { id: "b", text: "Final" }],
 		})],
 	}));
-	assertEquals(preview.rows.map((r) => [r.cents, r.readiness]), [[82_800, "ready"]]);
-	assertEquals([preview.totalCents, preview.feeCents], [82_800, 2_800]);
+	assertEquals(preview.rows.map((r) => [r.cents, r.readiness]), [[80_000, "ready"]]);
+	assertEquals(preview.totalCents, 80_000);
 	assertEquals(preview.cadence.text, "Due 12 Jan 2027");
 	assertEquals(preview.subtasks.map((t) => t.text), ["Draft", "Final"]);
 });
@@ -103,7 +103,9 @@ test("One-off, complete: one total, each milestone's own date, and the run's fir
 		stage("1", { unitPriceCents: 40_000, deliveryDate: "2027-01-12" }),
 		stage("2", { unitPriceCents: 60_000, deliveryDate: "2027-03-03", milestone: "4 weeks" }),
 	]));
-	assertEquals([preview.totalCents, preview.feeCents, preview.perTicket], [103_500, 3_500, false]);
+	assertEquals(preview.rows.map((r) => r.cents), [40_000, 60_000]);
+	assertEquals(preview.totalCents, 100_000);
+	assertEquals(preview.perTicket, false);
 	assertEquals(preview.cadence.text, "Due 12 Jan – 3 Mar 2027");
 	assertEquals(preview.rows.map((r) => r.cue), ["Due 12 Jan 2027", "4 weeks · Due 3 Mar 2027"]);
 });
@@ -139,7 +141,7 @@ test("Pipeline, part-filled: priced and unpriced stages keep their order and onl
 		[2, "unpriced", null],
 		[3, "too_low", "Priced too low to fund"],
 	]);
-	assertEquals([preview.rows[0].cents, preview.rows[1].cents], [10_350, null]);
+	assertEquals([preview.rows[0].cents, preview.rows[1].cents], [10_000, null]);
 	assertEquals([preview.perTicket, preview.cadence.text], [true, "Ongoing · Sequential"]);
 });
 

@@ -193,6 +193,11 @@ export const DEADLINE_BONUS_NOTE = DEADLINE_BONUS_FUNDED
 		"with no fee."
 	: "For now this only lets tickets carry due dates: no bonus for early delivery is paid yet.";
 
+/** The toggle's own label. It names what a dated ticket adds to the hold, because that is money. */
+export const DEADLINE_BONUS_LABEL = DEADLINE_BONUS_FUNDED
+	? `Hold an extra ${DEADLINE_BONUS_PERCENT}% on tickets with a due date`
+	: "Let tickets carry due dates";
+
 export const SESSION_KIND_OPTIONS: Option[] = [
 	{ value: "normal", label: "One-to-one" },
 	{ value: "group", label: "Group" },
@@ -226,7 +231,7 @@ export const LEGACY_HOURLY_NOTE =
  * the word for a figure somebody still owes.
  */
 export const ROLE_BONUS_HINT =
-	"Any amount here is a bonus ON TOP of the ticket price — leave it empty for none.";
+	"Any amount is a bonus on top of the ticket price. Leave it empty for none.";
 export const ROLE_INSTRUCTIONS_PLACEHOLDER = "Anything specific this role should know…";
 
 /** The accessible name of a role's bonus field — it must carry the semantics the visible hint does. */

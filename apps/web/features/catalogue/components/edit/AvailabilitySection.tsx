@@ -3,8 +3,7 @@ import { useEffect } from "preact/hooks";
 import { useSignalEffect } from "@preact/signals";
 import "../../styles/hours.css";
 import { InlineNotice } from "@projective/ui/feedback";
-import { Button, Select } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { ActionButton, Select } from "@projective/ui/fields";
 import { dateInZone } from "@projective/types/scheduling";
 import type { ListingDetail } from "../../types/catalogue-types.ts";
 import { upcomingWindows } from "../../core/workspace-store.ts";
@@ -83,7 +82,7 @@ export function AvailabilitySection(
 			<EditSectionFrame section="availability">
 				<InlineNotice
 					align="start"
-					text="Bookable hours open when your account is 18 or over. Until then this listing can't take bookings."
+					text="This listing can't take bookings until your account is 18 or over."
 				/>
 			</EditSectionFrame>
 		);
@@ -166,12 +165,9 @@ export function AvailabilitySection(
 						)}
 
 						<div>
-							<Button
+							<ActionButton
 								label={preset ? "Edit availability" : "Set your availability"}
-								icon={<Icon name="calendar" size="xs" />}
-								severity="neutral"
-								variant="outlined"
-								size="sm"
+								icon="calendar"
 								disabled={loading}
 								onClick={() => openEditor(preset?.timezone ?? browserZone())}
 							/>

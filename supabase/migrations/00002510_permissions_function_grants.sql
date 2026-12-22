@@ -3441,6 +3441,7 @@ REVOKE ALL ON FUNCTION finance.fn_dispute_context (uuid) FROM PUBLIC, anon, auth
 REVOKE ALL ON FUNCTION finance.fn_dispute_party (uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_dispute_review_by (timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_escrow_has_open_dispute (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_sitting_claim_dismissed (uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_dispute_attendance_audit (uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_split_seat_escrow (uuid, integer) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_settle_dispute (uuid, text, integer, uuid, text) FROM PUBLIC, anon, authenticated, service_role;

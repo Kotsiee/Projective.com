@@ -23,6 +23,7 @@ import { fundingMethods, rateMoved } from "@features/payments/core/funding-charg
 import { cardMinimumLine } from "@features/payments/core/service-fee.ts";
 import { StripeElementPanel } from "@features/payments/components/StripeElementPanel.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
+import { AUTO_APPROVE_NOTE } from "@web/utils/escrow-copy.ts";
 import type { PaidRevisionRaised } from "../types/projects-types.ts";
 import { SettlementService } from "../core/SettlementService.ts";
 
@@ -228,9 +229,9 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 			footer={footer}
 		>
 			<p class="subm-modal__note">
-				<strong>{held}</strong>{" "}
-				is held in escrow on the ticket and released when you approve the revised work. The
-				submission goes back to the freelancer once it is held.
+				<strong>{held}</strong> is held in escrow and released when you approve the revised work.
+				{" "}
+				{AUTO_APPROVE_NOTE} Once it's held, the submission goes back to the freelancer.
 			</p>
 			{funding.value && (
 				<ServiceFeeLine
@@ -277,8 +278,8 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 			{step.value === "waiting"
 				? (
 					<p class="subm-modal__note" role="status" aria-live="polite">
-						Your bank accepted the payment, but it hasn't reached your wallet yet. The revision
-						opens and the freelancer is told as soon as it does — you can close this.
+						Your bank accepted the payment. Once it reaches your wallet, the revision opens and the
+						freelancer is told. You can close this.
 					</p>
 				)
 				: null}

@@ -50,12 +50,12 @@ export function dueDateProposalFacts(
 export function dueDateProposalSentence(proposal: DueDateProposal): string {
 	if (proposal.viewerAnswers) {
 		return proposal.side === "client"
-			? "The client proposes a new date. Accept it to move the date, or decline it to keep the one you agreed."
-			: "The freelancer proposes a new date. Accept it to move the date, or decline it to keep the one you agreed.";
+			? "The client proposes a new date. Decline it to keep the one you agreed."
+			: "The freelancer proposes a new date. Decline it to keep the one you agreed.";
 	}
 	return proposal.side === "client"
-		? "Waiting for the freelancer to accept or decline it. The date stays as it is until then."
-		: "Waiting for the client to accept or decline it. The date stays as it is until then.";
+		? "Waiting for the freelancer to answer. The agreed date stands until then."
+		: "Waiting for the client to answer. The agreed date stands until then.";
 }
 
 /** Whether the proposal form may be sent: a date from today on (UTC), and a stage when one is asked. */

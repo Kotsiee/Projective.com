@@ -1,5 +1,12 @@
 import type { JSX } from "preact";
-import { Button, MultiSelect, NumberInput, Select, SelectButton } from "@projective/ui/fields";
+import {
+	ActionButton,
+	Button,
+	MultiSelect,
+	NumberInput,
+	Select,
+	SelectButton,
+} from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import {
 	conditionAnswers,
@@ -208,12 +215,9 @@ export function FollowUpRules(props: FollowUpRulesProps): JSX.Element {
 			</ol>
 			{extra < INTAKE_EXTRA_RULES_MAX && sources.length > 0 && (
 				<div class="cat-offer__add">
-					<Button
+					<ActionButton
 						label="Add a rule"
-						icon={<Icon name="plus" size="xs" />}
-						severity="neutral"
-						variant="outlined"
-						size="sm"
+						icon="plus"
 						onClick={() => onChange(withRuleAdded(condition, sources[sources.length - 1]))}
 					/>
 				</div>

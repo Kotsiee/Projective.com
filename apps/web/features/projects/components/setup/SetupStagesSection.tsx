@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import {
+	ActionButton,
 	Chips,
 	NumberInput,
 	type Option,
@@ -25,6 +26,7 @@ import {
 import type { ProjectSetup, StageCapacity, StageSetup } from "../../types/projects-types.ts";
 import { staffingSectionLabel } from "../../core/setup-sections.ts";
 import { patchSetup, setupReveal } from "../../core/setup-state.ts";
+import { stageReshapeEpoch } from "../../core/setup-store.ts";
 import { archiveSetupStage, removeSetupStage } from "../../core/setup-stage-removal.ts";
 import { belowMinimumNote, belowMinimumPrice } from "@features/payments/core/service-fee.ts";
 import { StageLockedDialog } from "./StageLockedDialog.tsx";
@@ -40,7 +42,6 @@ import {
 import { CAPACITY_OPTIONS, COUNT_FIELD, minorUnit, MONEY_FIELD, toMajor } from "./setup-format.ts";
 import { StageRoleList, TaskList } from "./SetupStageEditors.tsx";
 import { StageFields } from "./SetupStageFields.tsx";
-import { SetupFees } from "./SetupFees.tsx";
 import { SetupStageSplit } from "./SetupStageSplit.tsx";
 
 /**
@@ -335,28 +336,22 @@ export function StageListSection(
 					))}
 					{setup.stages.length === 0 && (
 						<li class="psu-list__empty">
-							No {itemLabel}s yet.{setup.personal
-								? ""
-								: " Freelancers cannot be hired until there is at least one."}
+							No {itemLabel}s yet.{setup.personal ? "" : " Add one to start hiring."}
 						</li>
 					)}
 				</ul>
 			</DndContext>
 
 			{setup.kind === "service" && !setup.viewerIsClient
-				? (
-					<Note>
-						This project runs on a freelancer's service, so new{" "}
-						{itemLabel}s are added by the freelancer working it.
-					</Note>
-				)
+				? <Note>The freelancer working this service adds new {itemLabel}s.</Note>
 				: (
-					<button type="button" class="psu-add" onClick={add}>
-						<Icon name="plus" />
-						Add {itemLabel}
-					</button>
+					<ActionButton
+						class="psu-list-add"
+						label={`Add ${itemLabel}`}
+						icon="plus"
+						onClick={add}
+					/>
 				)}
-			<SetupFees setup={setup} />
 			<StageLockedDialog
 				visible={locked}
 				name={lockedName.value}
@@ -457,7 +452,7 @@ export function FlatDetailsSection(
 			{!setup.personal && (
 				<Field
 					label="Required skills"
-					hint="Up to ten. A project asking for twenty is asking for nobody."
+					hint="Up to ten."
 				>
 					<Chips
 						value={root.skills}
@@ -479,6 +474,8 @@ export function FlatDetailsSection(
 					hint={priceLocked ? priceLockReasonFor(setup.structure) : undefined}
 				>
 					<NumberInput
+						// Remounted when the fee breakdown reprices the stage: a money box seeds its value once.
+						key={`price-${stageReshapeEpoch.value}`}
 						{...MONEY_FIELD}
 						id="psu-details-price"
 						value={toMajor(root.unitPriceCents, currency)}
@@ -493,8 +490,6 @@ export function FlatDetailsSection(
 					/>
 				</Field>
 			)}
-
-			<SetupFees setup={setup} />
 
 			{
 				/*

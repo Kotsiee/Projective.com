@@ -33,7 +33,7 @@ export default function SeatInviteLanding(props: SeatInviteLandingProps): JSX.El
 		const res = await SeatLinkService.act({ action: "claim", code: props.code });
 		busy.value = false;
 		if (!res.ok || !res.data) {
-			error.value = res.message ?? "That seat couldn't be claimed. Please try again.";
+			error.value = res.message ?? "That seat couldn't be claimed. Try again.";
 			return;
 		}
 		claimed.value = res.data.projectSlug ? `/projects/${res.data.projectSlug}` : "/projects";

@@ -22,8 +22,7 @@ import type { ProjectSetup, ProjectVisibility, StageSetup } from "../types/proje
 /**
  * escrow-preview-model — the pure projection of the money on `/projects/[slug]/details`: what the
  * configuration in hand costs, who funds what and when, and what a payee nets. The live preview's stage
- * figures, the pricing section's total and fees and the agreement's breakdown all read it (Decision
- * #781), and it is derived from the draft on each keystroke, so none of them can disagree with the form.
+ * figures, the Invoices section and the agreement's breakdown all read it (Decisions #781, #793), and it is derived from the draft on each keystroke, so none of them can disagree with the form.
  *
  * **The money is finance-model.md's, not a display approximation.**
  *

@@ -436,8 +436,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 						{!stage
 							? (
 								<p class="tkc-insp__none">
-									This stage has been removed from the engagement, so there is nothing left to
-									describe. The ticket keeps the price it was agreed at.
+									This stage was removed from the engagement. The ticket keeps its agreed price.
 								</p>
 							)
 							: (

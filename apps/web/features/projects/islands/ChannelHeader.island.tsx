@@ -518,7 +518,7 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 					header="Open this stage now"
 					message={`${meta.title} starts now instead of when ${
 						opening.value.waitingFor ?? "the stage before it"
-					} completes. Its team is told and can start work, and if it funds itself on opening, its waiting tickets are held from your wallet now.`}
+					} completes. Its team is told and can start. If it funds itself on opening, money for its waiting tickets is held from your wallet now.`}
 					acceptLabel="Open now"
 					rejectLabel="Keep waiting"
 					onAccept={() => void openStageNow()}
@@ -529,7 +529,7 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 				<ConfirmDialog
 					visible={takeOutOpen}
 					header="Take out of this project"
-					message={`Your conversation with ${meta.title} will no longer show in ${meta.sub}, for either of you. It stays in Messages with all its history, and either of you can bring it back with Message on the project's Members.`}
+					message={`Your conversation with ${meta.title} leaves ${meta.sub} for both of you. It stays in Messages with its history, and either of you can bring it back with Message on the project's Members.`}
 					acceptLabel="Take it out"
 					rejectLabel="Keep it here"
 					onAccept={() => void takeOut()}

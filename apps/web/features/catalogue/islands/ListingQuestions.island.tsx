@@ -68,7 +68,7 @@ export default function ListingQuestions(props: ListingQuestionsProps): JSX.Elem
 					answered={props.answered}
 					onSave={saveQuestions}
 					title="Buyer questions"
-					intro="What you need to know before you start. Buyers answer these on the way to paying, and a follow-up is asked only when an earlier answer calls for it. Changes wait for Save."
+					intro="Buyers answer these on the way to paying. Follow-ups appear only when an earlier answer calls for them. Changes wait for Save."
 					backHref={workspaceHref(listing.id, {
 						team: props.url.team,
 						section: SUB_PAGE_SECTION.questions,

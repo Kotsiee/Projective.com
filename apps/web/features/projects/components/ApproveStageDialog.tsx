@@ -34,8 +34,7 @@ export function ApproveStageDialog(
 				<>
 					Approving <strong>{stageName || "this stage"}</strong>{" "}
 					releases any escrow still held on it to the freelancers who worked it and closes the
-					stage. Submissions you already accepted were paid when you accepted them. This cannot be
-					undone.
+					stage. Submissions you already accepted were paid on acceptance. This can't be undone.
 				</>
 			}
 			rejectLabel="Cancel"

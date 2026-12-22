@@ -92,8 +92,8 @@ export function ClaimTicketDialog(props: ClaimTicketDialogProps): JSX.Element {
 					held for you.
 				</p>
 				<p class="claim-dialog__meta">
-					Add the day you expect to deliver it, if you like. Your client sees it, and it can't be
-					changed once you claim.
+					Optional: the day you expect to deliver. Your client sees it, and it can't change once you
+					claim.
 				</p>
 				<FormControl label="Expected delivery" hint="Optional" hintMode="inline">
 					{({ id, describedBy }) => (

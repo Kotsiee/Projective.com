@@ -77,7 +77,7 @@ export default function EntityBuyBar(
 	// The format's own protection, in the card's words (`core/lane-terms.ts`); a format the card states
 	// no terms for keeps the general line.
 	const protection = archetypeOffer.escrows
-		? protectionFor(archetype)?.sentence ?? "Funds held in escrow until you accept."
+		? protectionFor(archetype)?.sentence ?? "Held in escrow, released when the work is approved."
 		: null;
 
 	// A simulation never reads the owner's own basket: what a buyer sees is an empty one.

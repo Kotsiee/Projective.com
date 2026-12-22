@@ -70,7 +70,7 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 	return (
 		<EditSectionFrame
 			section="pricing"
-			intro="What you charge. Buyers see it with the service fee in it, as the card and the page show it."
+			intro="What you charge. Buyers see it with the service fee included."
 		>
 			{timed && (
 				<div class="cat-sec__field">
@@ -97,7 +97,7 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 					{varied && (
 						<InlineNotice
 							icon={<Icon name="info" />}
-							text="Your sessions have lengths of their own, so they are priced per hour. Give them one length on the session plan to price per session."
+							text="Sessions of different lengths are priced per hour. Give them one length on the session plan to price per session."
 						/>
 					)}
 				</div>

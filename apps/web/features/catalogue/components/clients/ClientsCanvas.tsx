@@ -88,8 +88,8 @@ export function ClientsCanvas(props: ClientsCanvasProps): JSX.Element {
 					<p class="cat-cl-state__title">{error.value}</p>
 					<p class="cat-cl-state__note">
 						{board
-							? "The clients below are from the last load that worked."
-							: "Nothing was lost; this view just couldn't reach your clients."}
+							? "These clients are from the last successful load."
+							: "Nothing was lost. We just couldn't reach your clients."}
 					</p>
 					<Button
 						label="Try again"

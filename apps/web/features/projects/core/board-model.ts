@@ -183,7 +183,7 @@ export const DROP_REFUSAL = {
 	submitReviews: "Work reaches Review when its freelancer submits it.",
 	stageNotIncluded: STAGE_NOT_INCLUDED_MESSAGE,
 	/** The move rule refuses it (PM-WP6): see {@link cardMoveTargets}. */
-	notMover: "You can't move this ticket there: the freelancer working it and the client's project managers move a claimed ticket, the client an unclaimed one.",
+	notMover: "You can't move this ticket there. Its freelancer or the client's project managers move a claimed ticket; the client moves an unclaimed one.",
 } as const;
 
 /** What the board knows of its viewer when it has to ask the move rule itself. */

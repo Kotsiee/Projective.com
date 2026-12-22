@@ -61,6 +61,24 @@ AS $$
     );
 $$;
 
+-- Whether a claim on one sitting was already dismissed for the seat this escrow pays for: the ruling
+-- stands in for the attendance record the sitting lacks. A whole-cohort seat stays held after a dismissal
+-- while sittings are ahead (fn_settle_dispute, `deferred`), so without this the session sweep would open the
+-- same case again. Per escrow: a ruling on one seat says nothing about another's.
+CREATE OR REPLACE FUNCTION finance.fn_sitting_claim_dismissed(p_escrow_id uuid, p_session_event_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM finance.disputes d
+         WHERE d.escrow_id = p_escrow_id AND d.session_event_id = p_session_event_id
+           AND d.status = 'resolved_release'::public.dispute_status
+    );
+$$;
+
 -- Everything a dispute's doors need about what it contests, in one row: for an escrow, its project, the
 -- project's owner (the respondent of record), the claimant and the sitting's title; for a digital product
 -- line (FBP DB21), the product's owner and owning team and the line's title; for a ticket's money

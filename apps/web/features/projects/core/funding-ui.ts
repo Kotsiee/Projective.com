@@ -177,7 +177,7 @@ export function fundingSentence(
 			case "in_progress":
 				return `Work started${
 					dateLabel ? ` ${dateLabel}` : ""
-				}. ${Amt} held until the client approves.`;
+				}. ${Amt} held, released when the client approves.`;
 			case "in_review":
 				return `Delivered. ${Amt}, less your commission, releases when the client approves.`;
 			case "released":
@@ -211,7 +211,7 @@ export function fundingSentence(
 				: `${how} held in escrow, ready for whoever claims it.`;
 		}
 		case "in_progress":
-			return `Work started${dateLabel ? ` ${dateLabel}` : ""}. ${Amt} held until you approve.`;
+			return `Work started${dateLabel ? ` ${dateLabel}` : ""}. ${Amt} held, released when you approve.`;
 		case "in_review":
 			return `Review the delivery to release ${amt}.`;
 		case "released":

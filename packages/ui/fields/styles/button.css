@@ -377,6 +377,19 @@
 	--btn-font: var(--fld-fs-lg);
 	--btn-radius: var(--fld-r-lg);
 }
+/*
+ * A form's add, attach and upload action (`ActionButton`, Decision #793): one shape for all of them,
+ * declared once. The height is the medium control's plus one step, so it is a comfortable target under
+ * a list and still follows the density scale. `align-self` keeps it its own width in a form's column.
+ */
+.ui-button--action {
+	--btn-height: calc(var(--fld-h-md) + var(--space-1));
+	--btn-px: var(--space-5);
+	--btn-font: var(--text-sm);
+	align-self: flex-start;
+	font-weight: var(--fw-medium);
+	white-space: nowrap;
+}
 .ui-button--icon-only {
 	--btn-px: 0;
 	inline-size: var(--btn-height);

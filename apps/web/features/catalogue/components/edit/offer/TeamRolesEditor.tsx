@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { Button, InputText, NumberInput } from "@projective/ui/fields";
+import { ActionButton, InputText, NumberInput } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { STAGES_MAX } from "@projective/types/catalogue";
 import type { TeamRole } from "../../../types/catalogue-types.ts";
@@ -107,12 +107,9 @@ export function TeamRolesEditor(props: TeamRolesEditorProps): JSX.Element {
 				</ul>
 			)}
 			{roles.length < STAGES_MAX && (
-				<Button
+				<ActionButton
 					label="Add role"
-					icon={<Icon name="plus" size="xs" />}
-					severity="neutral"
-					variant="outlined"
-					size="sm"
+					icon="plus"
 					onClick={() => onChange(addItem(roles, newTeamRole(roles.length + 1), STAGES_MAX))}
 				/>
 			)}

@@ -50,16 +50,16 @@ export function markSetupCommitted(): void {
 
 /**
  * How many times the stage list has been reshaped from OUTSIDE its own fields — the Total-per-ticket
- * split (`SetupStageSplit`), a project template, or the live panel — monotonically.
+ * split (`SetupStageSplit`), a project template, or the fee breakdown's switch — monotonically.
  *
  * A field primitive seeds its value once and then owns it (`useControllable`), so a price rewritten
  * by the split would leave an open stage's price box showing the old figure beside a panel showing the
- * new one. The stage price fields key on this counter, so a reshape remounts them from the draft,
+ * new one. The stage price fields, and a Task's Budget, key on this counter, so a reshape remounts them from the draft,
  * while ordinary typing (which never moves it) keeps focus and caret where they are.
  */
 export const stageReshapeEpoch = signal<number>(0);
 
-/** Record that the split, a template or the live panel rewrote the stage list. */
+/** Record that the split, a template or the fee breakdown's switch rewrote the prices. */
 export function markStagesReshaped(): void {
 	stageReshapeEpoch.value = stageReshapeEpoch.value + 1;
 }

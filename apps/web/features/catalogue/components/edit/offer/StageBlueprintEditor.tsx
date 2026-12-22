@@ -2,8 +2,7 @@ import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { Timeline } from "@projective/ui/display";
 import { DndContext } from "@projective/ui/dnd";
-import { Button } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { ActionButton } from "@projective/ui/fields";
 import { STAGES_MAX } from "@projective/types/catalogue";
 import type { Milestone } from "../../../types/catalogue-types.ts";
 import {
@@ -71,12 +70,9 @@ export function StageBlueprintEditor(props: StageBlueprintEditorProps): JSX.Elem
 			)}
 			{stages.length < STAGES_MAX
 				? (
-					<Button
+					<ActionButton
 						label="Add stage"
-						icon={<Icon name="plus" size="xs" />}
-						severity="neutral"
-						variant="outlined"
-						size="sm"
+						icon="plus"
 						onClick={() =>
 							onChange(addItem(stages, newMilestone(stages.length + 1, "Stage"), STAGES_MAX))}
 					/>

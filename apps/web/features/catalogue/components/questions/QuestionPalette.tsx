@@ -1,6 +1,6 @@
 import type { JSX, RefObject } from "preact";
 import { useDraggable } from "@projective/ui/dnd";
-import { Button } from "@projective/ui/fields";
+import { ActionButton } from "@projective/ui/fields";
 import { Icon, type IconName } from "@projective/ui/icons";
 import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import type { IntakeFieldKind } from "@projective/types/services";
@@ -106,12 +106,9 @@ export function AddQuestionMenu(
 			aria-label={props.menuLabel}
 			placement="bottom-start"
 			trigger={(api) => (
-				<Button
+				<ActionButton
 					label={props.label}
-					icon={<Icon name="plus" size="xs" />}
-					severity="neutral"
-					variant="outlined"
-					size="sm"
+					icon="plus"
 					triggerRef={api.ref as RefObject<HTMLButtonElement | null>}
 					aria-haspopup="menu"
 					aria-expanded={api.expanded}

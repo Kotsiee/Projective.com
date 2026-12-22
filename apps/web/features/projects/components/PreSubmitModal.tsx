@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
+import { ActionButton } from "@projective/ui/fields";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { Backdrop, createModalStack, useAppModal, useFrameState } from "@projective/ui/overlay";
 import { styleVars } from "@ui/core/style.ts";
@@ -144,14 +145,12 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 										</p>
 										{onOpenLibrary
 											? (
-												<button
-													ref={libraryRef}
-													type="button"
-													class="subm-ctx__add"
+												<ActionButton
+													triggerRef={libraryRef}
+													label="Add from your files"
+													icon="attachment"
 													onClick={onOpenLibrary}
-												>
-													Add from your files
-												</button>
+												/>
 											)
 											: null}
 									</div>
