@@ -133,7 +133,7 @@ features/catalogue/
       edit/MediaShowcaseSection.tsx                 ShowcaseGrid + MediaCropPicker (§4.4)
       edit/BasicsSection.tsx                        title · RichTextEditor · CREATE category · skills
       edit/offer/ProductOffer.tsx                   format · licence · attribution · AttachmentList
-      edit/offer/OneOffOffer.tsx                    MilestoneEditor · TurnaroundSlider · ScopeChecklist · revisions
+      edit/offer/OneOffOffer.tsx                    MilestoneEditor · TurnaroundSlider · ScopeChecklist (`LineListEditor`) · revisions
       edit/offer/PipelineOffer.tsx                  StageBlueprintEditor (sequence · price · roles · trigger)
       edit/offer/SessionOffer.tsx                   FormatToggle (solo|cohort) · DurationPicker · count · seats · provider
       edit/offer/TeamRolesEditor.tsx                Direct Deliverable only

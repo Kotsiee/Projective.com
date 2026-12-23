@@ -79,8 +79,7 @@
 	min-inline-size: 0;
 }
 
-.cat-offer__step[data-dragging="true"],
-.cat-offer__check[data-dragging="true"] {
+.cat-offer__step[data-dragging="true"] {
 	opacity: var(--fld-loading-alpha);
 }
 
@@ -142,8 +141,7 @@
 
 .cat-offer__grip:focus-visible,
 .cat-offer__remove:focus-visible,
-.cat-offer__link:focus-visible,
-.cat-offer__check-input:focus-visible {
+.cat-offer__link:focus-visible {
 	outline: none;
 	box-shadow: none;
 }
@@ -153,60 +151,6 @@
 	color: var(--danger);
 	font-size: var(--text-xs);
 	line-height: var(--leading-normal);
-}
-
-.cat-offer__checklist-wrap {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	min-inline-size: 0;
-}
-
-.cat-offer__checklist {
-	display: flex;
-	flex-direction: column;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.cat-offer__check-slot {
-	display: flex;
-	flex-direction: column;
-}
-
-.cat-offer__check {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	border-radius: var(--radius-sm);
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-
-.cat-offer__check:hover,
-.cat-offer__check:focus-within {
-	background: var(--surface-1);
-}
-
-.cat-offer__check-mark {
-	flex: none;
-	color: var(--primary);
-}
-
-.cat-offer__check-input {
-	flex: 1 1 auto;
-	min-inline-size: 0;
-	padding: var(--space-1);
-	border: none;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	color: var(--on-surface);
-	font: inherit;
-	font-size: var(--text-sm);
-}
-
-.cat-offer__check-input::placeholder {
-	color: var(--text-secondary);
 }
 
 .cat-offer__roles-wrap,
@@ -368,20 +312,6 @@
 .cat-pricing__switchrow .cat-sec__labelrow {
 	align-items: center;
 	justify-content: space-between;
-}
-
-@media (hover: hover) {
-	.cat-offer__check .cat-offer__grip,
-	.cat-offer__check .cat-offer__remove {
-		opacity: 0;
-	}
-
-	.cat-offer__check:hover .cat-offer__grip,
-	.cat-offer__check:hover .cat-offer__remove,
-	.cat-offer__check:focus-within .cat-offer__grip,
-	.cat-offer__check:focus-within .cat-offer__remove {
-		opacity: 1;
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {

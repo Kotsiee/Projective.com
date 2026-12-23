@@ -51,8 +51,10 @@ import {
 	snapshotFrame,
 } from "../core/file-frame.ts";
 import {
+	acceptsText,
 	ancestorKeys,
 	childNodesAt,
+	deliveryRefusal,
 	NODE_ROW_HEIGHT,
 	nodeAt,
 	nodeShowsChildCards,
@@ -62,11 +64,11 @@ import {
 import {
 	composerTickets,
 	type DevSeamState,
+	effectiveAutoApproveText,
 	effectiveFormat,
 	effectiveHasTasks,
 	effectivePaidRevision,
 	effectiveRevisions,
-	effectiveAutoApproveText,
 	effectiveUnitStatus,
 	fulfilsTickets,
 	readDevSeam,
@@ -339,6 +341,8 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	const path = useSignal<string[]>(initial?.path ?? []);
 	/** In project scope, the stage the current path is inside, as the server resolved it (its uuid). */
 	const pathStageId = useSignal<string | null>(initial?.stageId ?? null);
+	/** The file types the anchored stage accepts, as stored; empty accepts any (Decision #799). */
+	const acceptedKinds = useSignal<readonly string[]>(initial?.acceptedKinds ?? []);
 	const breadcrumbs = useSignal<SubmissionCrumb[]>(initial?.breadcrumbs ?? []);
 	const activeUnit = useSignal<SubmissionUnit | null>(initial?.activeUnit ?? null);
 	const review = useSignal<SubmissionReview | null>(initial?.review ?? null);
@@ -482,7 +486,12 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	const draftName = localDraft.value?.name ?? activeUnit.value?.name ?? "Submission";
 	// The ghosting auto-approve's words for the unit in view (Decision #599): the server's clock, or the
 	// dev `autoApprove` stand-in. A draft the viewer is composing has none.
-	const clockText = localDraft.value ? null : effectiveAutoApproveText(activeUnit.value, seam.value);
+	const clockText = localDraft.value
+		? null
+		: effectiveAutoApproveText(activeUnit.value, seam.value);
+	// What the stage takes, said to whoever is about to deliver on it.
+	const accepts = acceptsText(acceptedKinds.value);
+	const refusalOf = (file: AssetItem): string | null => deliveryRefusal(acceptedKinds.value, file);
 	const cardClockText = (node: SubmissionTreeNode): string | null =>
 		node.kind === "unit" ? effectiveAutoApproveText(node, seam.value) : null;
 	// #endregion
@@ -534,6 +543,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 			viewerId.value = page.viewerId;
 			viewerIsClient.value = page.viewerIsClient;
 			pathStageId.value = page.stageId;
+			acceptedKinds.value = page.acceptedKinds;
 			// The server's resolved path. A segment that names nothing is a 404 (Decision #338, ruling
 			// P7), which leaves the explorer where it was rather than on a shorter path.
 			path.value = page.path;
@@ -917,10 +927,20 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		]);
 		const next = assets.filter((a) => !known.has(a.id));
 		if (next.length === 0) return;
-		libraryPicks.value = [...libraryPicks.value, ...next];
-		workflowNotice.value = `${libraryPicks.value.length} file${
-			libraryPicks.value.length === 1 ? "" : "s"
-		} ready to go with this submission when you submit it.`;
+		stagePicks([...libraryPicks.value, ...next]);
+	}
+	/** Set what is staged, and say how much there is; nothing staged says nothing. */
+	function stagePicks(picks: AssetItem[]): void {
+		libraryPicks.value = picks;
+		workflowNotice.value = picks.length === 0
+			? null
+			: `${picks.length} file${
+				picks.length === 1 ? "" : "s"
+			} ready to go with this submission when you submit it.`;
+	}
+	/** Take one staged file back out. */
+	function dropLibraryPick(id: string): void {
+		stagePicks(libraryPicks.value.filter((a) => a.id !== id));
 	}
 
 	/**
@@ -981,6 +1001,9 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		localDraft.value = draft;
 		libraryPicks.value = picks;
 		workflowError.value = res.message ?? "That submission could not be sent for review.";
+		// The stage's types changed after these were picked: read what it takes now, so the pre-submit
+		// review can say which file is in the way.
+		if (res.errors?.fileIds === "file_type") void reload(path.value);
 	}
 	function toggleTask(id: string): void {
 		checklist.value = toggleChecklistItem(checklist.value, id);
@@ -1223,6 +1246,9 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 					)}
 				</div>
 				<div class="fx-workspace" ref={workspaceRef}>
+					{accepts && (workflow.create || workflow.draftEdit) && (
+						<MetaLine class="subm-workspace__accepts" items={[{ text: accepts }]} />
+					)}
 					{clockText && (
 						<MetaLine
 							class="subm-workspace__clock"
@@ -1341,6 +1367,10 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 						onClose={popModal}
 						onConfirm={() => void onConfirmSubmit()}
 						onOpenLibrary={openLibrary}
+						accepts={accepts}
+						staged={libraryPicks.value}
+						onRemove={dropLibraryPick}
+						refusalOf={refusalOf}
 					/>
 				)
 				: null}
@@ -1353,6 +1383,8 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 						frame={{ stack: modals, uid: modalTop.uid }}
 						mode="multi"
 						title="Add from your files"
+						note={accepts}
+						refuse={(file) => deliveryRefusal(acceptedKinds.peek(), file)}
 						onPick={addLibraryPicks}
 					/>
 				)

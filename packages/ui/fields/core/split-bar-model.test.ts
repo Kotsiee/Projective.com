@@ -2,17 +2,22 @@ import { assert, assertEquals, assertStrictEquals, assertThrows } from "@std/ass
 import {
 	assertBalancedSplit,
 	boundaryAt,
+	canMoveHandle,
 	dragHandleTo,
+	dragStack,
 	formatSplitPercent,
 	handleLabel,
 	handleRange,
+	handleStackAt,
 	handleValueText,
 	keyToSplit,
 	nudgeHandle,
+	sameShares,
 	setHandle,
 	SPLIT_TOTAL_BP,
 	type SplitSegment,
 	splitTotal,
+	stackedHandle,
 } from "./split-bar-model.ts";
 import { test } from "@projective/testing";
 
@@ -142,6 +147,116 @@ test("min floors clamp both neighbours", () => {
 test("floors that leave no room lock the handle", () => {
 	const split = [seg("a", 5000, { min: 5000 }), seg("b", 5000, { min: 5000 })];
 	assert(handleRange(split, 0).locked);
+});
+// #endregion
+
+// #region Stacked handles
+/** Shares in order, as segments a, b, c… */
+const of = (...bps: number[]): SplitSegment[] =>
+	bps.map((bp, i) => seg(String.fromCharCode(97 + i), bp));
+const bps = (segments: readonly SplitSegment[]): number[] => segments.map((s) => s.bp);
+/** Press at a boundary with a reach of 2% and move by `delta`. */
+const dragFrom = (segments: readonly SplitSegment[], at: number, delta: number) => {
+	const stack = handleStackAt(segments, { at, reach: 200 });
+	return stack ? dragStack(segments, stack, delta) : { segments, index: null };
+};
+
+test("trailing 0% stages: the stack at the end opens towards the start", () => {
+	// The topmost handle sits between two 0% stages and has no room at all: this is what used to stick.
+	const split = of(10_000, 0, 0, 0);
+	assert(handleRange(split, 2).locked);
+	assertEquals(handleStackAt(split, { at: 10_000, reach: 200 }), { first: 0, last: 2 });
+	const out = dragFrom(split, 10_000, -2500);
+	assertEquals([bps(out.segments), out.index], [[7500, 2500, 0, 0], 0]);
+	// Nothing lies past the end, so the same press dragged outwards moves nothing.
+	assertStrictEquals(dragFrom(split, 10_000, 500).segments, split);
+});
+
+test("leading 0% stages: the stack at the start opens towards the end", () => {
+	const out = dragFrom(of(0, 0, 0, 10_000), 0, 1200);
+	assertEquals([bps(out.segments), out.index], [[0, 0, 1200, 8800], 2]);
+});
+
+test("0% stages in the middle: left takes the leftmost handle, right the rightmost", () => {
+	const split = of(5000, 0, 0, 5000);
+	const left = dragFrom(split, 5000, -1000);
+	assertEquals([bps(left.segments), left.index], [[4000, 1000, 0, 5000], 0]);
+	const right = dragFrom(split, 5000, 1000);
+	assertEquals([bps(right.segments), right.index], [[5000, 0, 1000, 4000], 2]);
+});
+
+test("crossing back over the starting point hands over to the other side's handle", () => {
+	const split = of(5000, 0, 0, 5000);
+	const stack = handleStackAt(split, { at: 5000, reach: 200 });
+	assert(stack);
+	for (const [delta, want] of [[-900, 0], [-1, 0], [0, null], [1, 2], [900, 2]] as const) {
+		const out = dragStack(split, stack, delta);
+		assertEquals(out.index, want, String(delta));
+		assertEquals(splitTotal(out.segments), SPLIT_TOTAL_BP);
+	}
+	assertStrictEquals(dragStack(split, stack, 0).segments, split);
+});
+
+test("every 0% stage can be dragged open one after another", () => {
+	let split: readonly SplitSegment[] = of(10_000, 0, 0, 0);
+	split = dragFrom(split, 10_000, -6000).segments;
+	split = dragFrom(split, 10_000, -4000).segments;
+	split = dragFrom(split, 10_000, -2000).segments;
+	assertEquals(bps(split), [4000, 2000, 2000, 2000]);
+});
+
+test("a stage dragged shut to 0% can be dragged open again", () => {
+	const shut = dragFrom(of(3000, 3000, 4000), 3000, 9000).segments;
+	assertEquals(bps(shut), [6000, 0, 4000]);
+	assertEquals(bps(dragFrom(shut, 6000, -3000).segments), [3000, 3000, 4000]);
+});
+
+test("a lone handle still trades both ways, and a press out of reach takes nothing", () => {
+	assertEquals(bps(dragFrom(three(), 4300, 750).segments), [5000, 3250, 1750]);
+	assertEquals(bps(dragFrom(three(), 4300, -250).segments), [4000, 4250, 1750]);
+	assertEquals(handleStackAt(three(), { at: 6000, reach: 200 }), null);
+	assertEquals(handleStackAt([seg("a", 10_000)], { at: 10_000, reach: 200 }), null);
+});
+
+test("grips within the tolerance are one stack; the nearest wins outside it", () => {
+	const split = of(5000, 80, 4920);
+	assertEquals(handleStackAt(split, { at: 5070, reach: 200, tolerance: 100 }), {
+		first: 0,
+		last: 1,
+	});
+	assertEquals(handleStackAt(split, { at: 5070, reach: 200 }), { first: 1, last: 1 });
+	assertEquals(handleStackAt(split, { at: 5010, reach: 200 }), { first: 0, last: 0 });
+});
+
+test("a held stage in a stack never moves, and the free handles beside it still do", () => {
+	const split = [seg("a", 5000), seg("b", 0), seg("c", 0, { held: true }), seg("d", 5000)];
+	const stack = handleStackAt(split, { at: 5000, reach: 200 });
+	assert(stack);
+	assertEquals(bps(dragStack(split, stack, -700).segments), [4300, 700, 0, 5000]);
+	// Towards the end only the held stage's handles remain, so nothing moves.
+	assertEquals(stackedHandle(split, stack, 1), null);
+	assertStrictEquals(dragStack(split, stack, 700).segments, split);
+	const frozen = [seg("a", 5000, { held: true }), seg("b", 5000)];
+	assertEquals(handleStackAt(frozen, { at: 5000, reach: 200 }), null);
+	assert(!canMoveHandle(frozen, 0, -1));
+});
+
+test("the whole survives 5k random stacked drags over mostly 0% stages", () => {
+	const rand = rng(0x57ac);
+	let split: readonly SplitSegment[] = of(0, 0, 10_000, 0, 0, 0);
+	for (let n = 0; n < 5000; n++) {
+		const at = boundaryAt(split, Math.floor(rand() * (split.length - 1)));
+		const next = dragFrom(split, at, Math.round(rand() * 20_000 - 10_000)).segments;
+		assertEquals(splitTotal(next), SPLIT_TOTAL_BP);
+		assert(next.every((s) => Number.isInteger(s.bp) && s.bp >= 0));
+		split = next;
+	}
+});
+
+test("sameShares compares the shares, not the arrays", () => {
+	assert(sameShares(three(), three()));
+	assert(!sameShares(three(), setHandle(three(), 0, 5000)));
+	assert(!sameShares(three(), three().slice(1)));
 });
 // #endregion
 

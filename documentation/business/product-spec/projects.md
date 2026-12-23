@@ -44,6 +44,9 @@ This format is used for tangible work outcomes. It merges traditional "File-base
      submitted (Decision #338, ruling P5 (d)). A submission is filed only on its ticket's own stage,
      by the ticket's assignee or their team on that stage, and is numbered within the stage when it
      is filed; its address is the stage, the freelancer's handle and that number (ruling P7).
+     When the stage lists the file types it accepts, every file sent must be one of them: the
+     freelancer is shown the list where they choose their files, and work with any other file is
+     refused as it is sent. A stage with no list accepts any file (Decision #799).
   3. **Review:** Client reviews the submission against the checklist.
   4. **Resolution:** Client Accepts the submission (the ticket completes and its escrow is released
      to the payee) or Requests Revision (Moves back to In Progress). Accepting asks for one
@@ -323,7 +326,8 @@ the project and which business pays for it remain the owner's alone (Decision #1
 as **one continuous scrolling flow with a sticky section navigator — not a stepper**: the brief, IP ownership, visibility, deadline bonuses,
 reference attachments, the NDA (the platform standard or the client's own document), language and
 location requirements, and the stage architecture — per stage its scope, tasks, required skills
-(max 10), duration, dependency, seat capacity, roles, submittable file kinds and NDA override.
+(max 10), delivery time, dependency, seat capacity, roles (which never take more seats than the stage
+has), accepted file types and NDA override.
 
 **A dependency drives the run.** A stage that depends on another opens when that stage completes,
 after its stated delay, and — when the run uses the Chain Reaction — its escrow is held on arrival
@@ -410,10 +414,12 @@ freelancer joins.
 one fixed price per ticket, in the project's own currency, which is set when the project is created
 and never switched in the editor. The client prices the stages one by one, or types a **Total per
 ticket** and divides it across the priced stages with one slider whose handles mark each stage's
-share; the client may also mix the two, pricing some stages by hand and splitting the rest. Whatever
+share; the client may also mix the two, pricing some stages by hand and splitting the rest. Typing one
+stage's amount or percentage beside its name keeps the total and lets the other stages take up the
+difference in proportion, except the ones the client holds at their price (Decision #796). Whatever
 the route, each stage stores its own amount, never a percentage, so the total is only a way to set
-them. A split truncates each part and gives the remainder to the last stage, so the parts always add
-back to the total. A price frozen by an onboarded seat (§Stage Management 4) is never rewritten. **Every
+them. A split truncates each part and gives the remainder to the last stage that has a share, so the
+parts always add back to the total and a stage at nothing stays at nothing. A price frozen by an onboarded seat (§Stage Management 4) is never rewritten. **Every
 stage needs a scope** to publish, and every stage but a personal one a price.
 
 **Personal stages** (Decision #779, owner ruling "Client-worked, no money"). A stage may be marked

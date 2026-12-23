@@ -115,11 +115,12 @@ export function StageRow(props: StageRowProps): JSX.Element {
 				<span class="cat-sec__label">Deliverables</span>
 				<ScopeChecklist
 					label={`${label} deliverables`}
+					itemLabel="deliverable"
 					lines={stage.deliverables}
 					onChange={(deliverables) => props.onPatch({ deliverables: [...deliverables] })}
 					max={STAGE_LIST_MAX}
 					maxLength={160}
-					placeholder="Add a deliverable, then press Enter"
+					placeholder="Add a deliverable…"
 				/>
 			</div>
 

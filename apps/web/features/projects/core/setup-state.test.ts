@@ -66,7 +66,8 @@ test("a nameless stage is named by the format's own noun", () => {
 });
 
 test("an empty task step blocks the save", () => {
-	// Reachable by design: "Add step" adds an empty row, and Save pressed straight after it lands here.
+	// Reachable by design: Enter in the middle of the list opens an empty line, and saving from the
+	// keyboard while the caret is still in it lands here.
 	const stages = stageWith({ tasks: [{ id: "t1", text: "" }] });
 	assertStringIncludes(firstBlocker(setupOf({ stages })) ?? "", "task list needs some text");
 });
@@ -74,6 +75,23 @@ test("an empty task step blocks the save", () => {
 test("an unnamed stage role blocks the save", () => {
 	const stages = stageWith({ roles: [{ id: "r1", name: "" }] });
 	assertStringIncludes(firstBlocker(setupOf({ stages })) ?? "", "named role on a stage");
+});
+
+test("roles that take more seats than the stage has block the save, naming the stage", () => {
+	const crowded = {
+		capacity: "limited",
+		seatCount: 2,
+		roles: [{ id: "r1", name: "Dev", quantity: 3 }],
+	};
+	const blocker = firstBlocker(setupOf({ stages: stageWith(crowded) })) ?? "";
+	assertStringIncludes(blocker, "Discovery: ");
+	assertStringIncludes(blocker, "more seats than this stage has");
+	assertEquals(firstBlocker(setupOf({ stages: stageWith({ ...crowded, seatCount: 3 }) })), null);
+	assertEquals(
+		firstBlocker(setupOf({ stages: stageWith({ ...crowded, personal: true }) })),
+		null,
+		"a personal stage hires nobody",
+	);
 });
 
 test("an unnamed team role blocks the save", () => {

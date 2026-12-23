@@ -25,6 +25,7 @@ import {
 	planAttachments,
 	planStageRoles,
 	refusalFrom,
+	seatRefusal,
 	SEND_RATE_MESSAGE,
 	SEND_RATE_SQLSTATE,
 	sendRefusalFrom,
@@ -500,6 +501,13 @@ test("submissionRefusalFrom: somebody else's file is a 422 that names it", () =>
 	assertEquals(refusal.errors, { fileIds: "file_foreign" });
 });
 
+test("submissionRefusalFrom: a file the stage does not take is a 422 that names it", () => {
+	const refusal = submissionRefusalFrom('"brief.docx" is not a type of file this stage accepts.');
+	assertEquals(refusal.status, 422);
+	assertEquals(refusal.message, '"brief.docx" is not a type of file this stage accepts.');
+	assertEquals(refusal.errors, { fileIds: "file_type" });
+});
+
 test("submissionRefusalFrom: the funding gate and stale sessions keep refusalFrom's mapping", () => {
 	assertEquals(
 		submissionRefusalFrom("Needs funding — fund this ticket before work can start.").status,
@@ -602,6 +610,37 @@ test("stageStartPatch: a sequential stage left at the stage above is stored wait
 		start_trigger_type: "dependent_on_stage",
 		start_dependency_stage_id: "stage-above",
 	});
+});
+
+test("seatRefusal: a patch that moves one half is held to the stored other half", () => {
+	const id = storedId();
+	const stored = new Map([[id, { capacity: "limited", seat_count: 3, is_personal: false }]]);
+	const roles = new Map([[id, [{ quantity: 2 }, { quantity: 1 }]]]);
+	const refuse = (stage: Parameters<typeof seatRefusal>[0][number]) =>
+		seatRefusal([{ id, ...stage }], stored, roles)?.status ?? null;
+
+	assertEquals(refuse({ capacity: "limited", seatCount: 2 }), 422, "seats below the stored roles");
+	assertEquals(
+		refuse({ roles: [role(storedId(), { quantity: 4 })] }),
+		422,
+		"roles past the stored seats",
+	);
+	assertEquals(refuse({ capacity: "limited", seatCount: 3 }), null);
+	assertEquals(refuse({ capacity: "unlimited", seatCount: null }), null);
+	assertEquals(
+		refuse({ capacity: "limited", seatCount: 5, roles: [role(storedId(), { quantity: 5 })] }),
+		null,
+		"both halves together replace both stored ones",
+	);
+	assertEquals(refuse({ capacity: "limited", seatCount: 1, personal: true }), null);
+});
+
+test("seatRefusal: a save that leaves the seats alone is never judged on them", () => {
+	const id = storedId();
+	const stored = new Map([[id, { capacity: "limited", seat_count: 1, is_personal: false }]]);
+	const roles = new Map([[id, [{ quantity: 4 }]]]);
+	assertEquals(seatRefusal([{ id, name: "Renamed" }], stored, roles), null);
+	assertEquals(seatRefusal([{ name: "New stage", roles: [] }], stored, roles), null);
 });
 
 test("stageStartPatch: the form's blank sequential stage resolves through stageTermsPatch", () => {

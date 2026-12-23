@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "supabaseClient";
 import type { ImagePlaceholder } from "@projective/types/files";
-import { resolveAvatarUrl } from "@projective/types/user";
 import { mediaPlaceholder, mediaUrl, parseMediaRef } from "../files/public-media.ts";
+import { personAvatarUrl } from "../media/sign-in-picture-href.ts";
 
 /**
  * party-cards — a person's public identity (name, handle, avatar) for EVERY surface that shows other
@@ -46,7 +46,7 @@ export interface CardRow {
 	last_name: string | null;
 	is_freelancer: boolean | null;
 	avatar: unknown;
-	/** The sign-in provider's picture, RAW (user-writable) — only rendered through `resolveAvatarUrl`. */
+	/** The sign-in provider's picture, RAW (user-writable) — only rendered through `personAvatarUrl`. */
 	oauth_avatar?: string | null;
 }
 
@@ -70,8 +70,8 @@ function toCard(row: CardRow): PartyCard {
 		username: row.username ?? "",
 		name: cardName(row),
 		isFreelancer: !!row.is_freelancer,
-		avatar: resolveAvatarUrl({ uploaded: mediaUrl(ref, "sm"), oauth: row.oauth_avatar }),
-		avatarLarge: resolveAvatarUrl({ uploaded: mediaUrl(ref, "md"), oauth: row.oauth_avatar }),
+		avatar: personAvatarUrl({ uploaded: mediaUrl(ref, "sm"), oauth: row.oauth_avatar }),
+		avatarLarge: personAvatarUrl({ uploaded: mediaUrl(ref, "md"), oauth: row.oauth_avatar }),
 		avatarPlaceholder: mediaPlaceholder(ref),
 	};
 }
@@ -145,7 +145,7 @@ export async function fetchPartyRows(
 			for (const row of data as CardRow[]) {
 				out.set(row.user_id, {
 					...row,
-					avatar_url: resolveAvatarUrl(
+					avatar_url: personAvatarUrl(
 						{ uploaded: mediaUrl(parseMediaRef(row.avatar), "sm"), oauth: row.oauth_avatar },
 						AVATAR_URL_MAX,
 					),

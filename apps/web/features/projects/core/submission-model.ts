@@ -1,3 +1,4 @@
+import { acceptsFile, type AcceptSubject, acceptSummary } from "@projective/types/files";
 import type {
 	SubmissionNodeKind,
 	SubmissionRevisions,
@@ -44,6 +45,29 @@ export function ancestorKeys(path: string[]): string[] {
 	const out: string[] = [];
 	for (let i = 1; i <= path.length; i++) out.push(pathKey(path.slice(0, i)));
 	return out;
+}
+// #endregion
+
+// #region Accepted file types (Decision #799)
+/** How many types a line names before it counts the rest. */
+const ACCEPT_NAMES = 6;
+/** `AssetItem.ext` stops at this length, so one this long may be the start of a longer one. */
+const ASSET_EXT_MAX = 12;
+
+/** "This stage accepts Images · .pdf", or `null` when it accepts any file. */
+export function acceptsText(kinds: readonly string[]): string | null {
+	return kinds.length > 0 ? `This stage accepts ${acceptSummary(kinds, ACCEPT_NAMES)}` : null;
+}
+
+/**
+ * Why a stage would refuse this file, or `null` when it takes it. The review door decides when the work
+ * is sent; this says the same thing as the file is chosen, by the same rule.
+ */
+export function deliveryRefusal(kinds: readonly string[], file: AcceptSubject): string | null {
+	if (acceptsFile(kinds, file)) return null;
+	const cut = file.ext.length >= ASSET_EXT_MAX;
+	if (cut && kinds.some((token) => token.startsWith(`.${file.ext}`))) return null;
+	return `${acceptsText(kinds)}.`;
 }
 // #endregion
 

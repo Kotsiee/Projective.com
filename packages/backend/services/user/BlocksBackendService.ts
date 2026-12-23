@@ -7,11 +7,11 @@ import {
 	PersonBlockRowSchema,
 	UnblockAnswerSchema,
 } from "@projective/types/org";
-import { resolveAvatarUrl } from "@projective/types/user";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { mediaUrl, parseMediaRef } from "../files/public-media.ts";
+import { personAvatarUrl } from "../media/sign-in-picture-href.ts";
 
 /**
  * BlocksBackendService — blocking between two people (Decision #749, PJ-78), under the caller's own
@@ -144,7 +144,7 @@ export class BlocksBackendService {
 					userId: row.userId,
 					handle: row.handle,
 					name: row.name,
-					avatar: resolveAvatarUrl({
+					avatar: personAvatarUrl({
 						uploaded: mediaUrl(parseMediaRef(row.avatar), "sm"),
 						oauth: row.oauthAvatar,
 					}),

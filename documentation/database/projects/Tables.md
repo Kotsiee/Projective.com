@@ -217,7 +217,7 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `sort_order`                | integer                          | NOT NULL. Execution order; UNIQUE per project (`project_stages_project_sort_order_key`, archived stages keep their slot). Locked once the stage has started (`trg_stage_reorder_lock`). |
 | `status`                    | stage_status                     | NOT NULL `DEFAULT 'open'`. `open`, `assigned`, `in_progress`, `submitted`, `approved`, `revisions`, `paid`, `cancelled`. The settlement record, the money doors' alone (PM-S3): only the definer doors that staff, fund, settle and cancel a stage write it (`trg_guard_stage_status`); `submitted`, `approved` and `revisions` are reserved, never written and never dropped. What a stage shows is derived from its work (`projects.get_stage_display_statuses`, [Functions.md](Functions.md)). |
 | `file_upload_required`      | boolean                          | NOT NULL `DEFAULT false`.                                                                 |
-| `allowed_file_kinds`        | text[]                           | NOT NULL `DEFAULT '{}'`. Submittable kinds. **Empty = any.**                              |
+| `allowed_file_kinds`        | text[]                           | NOT NULL `DEFAULT '{}'`. Accept tokens: a kind, a group or an extension. **Empty = any.** |
 | `default_tasks`             | jsonb                            | NOT NULL `DEFAULT '[]'`. The task TEMPLATE a ticket's `tasks` list is seeded from.        |
 | `skills`                    | text[]                           | `DEFAULT '{}'` (nullable). Freeform tags.                                                 |
 | `seat_limit`                | integer                          | `DEFAULT 3`, CHECK `NULL` or `> 0`. `NULL` = unlimited.                                   |
@@ -317,6 +317,14 @@ different states, and a reader would eventually treat one of them as "none permi
 `allowed_file_categories` / `allowed_file_extensions` are a second, coarse/fine pair answering the
 same question (a file passes when it satisfies whichever lists are non-empty).
 
+Each entry is one **accept token** (`packages/types/files/accept.ts`, Decision #798), in one of three
+shapes: a kind (`image`), a group within a kind (`image/vector`) or an extension with its dot (`.fig`).
+A wider token covers the narrower ones, so a set holds the widest that is true and never both. The kinds
+stored before the grammar existed are already valid tokens, so no row changed. **The review door holds
+a delivery to the set** (Decision #799): `fn_link_submission_files` refuses a file that matches no
+token when the work is sent, so a draft may hold anything until then. Uploading to the library, the
+project's Files and the chat are not judged by it.
+
 **`nda_required` is three-valued, and inherits on `NULL`.** `NULL` follows
 `projects.projects.nda_required`; `true`/`false` override it for this stage alone. Nullable rather
 than a boolean copied down at stage creation, because a copy goes stale the instant the
@@ -333,7 +341,8 @@ by any enforcement path.)
 decided yet are the same row, and the seat meter has to draw the same thing for both.
 `ck_project_stages_seat_count` is bidirectional — a `limited` stage carries a count and an
 `unlimited` one does not — the same idiom as `ck_projects_archived_at`, so the two halves cannot
-disagree. Without it an unlimited stage carrying a stale `3` would draw a meter over a stage that
+disagree. The named roles of a `limited` stage (`stage_staffing_roles.quantity`) add up to `seat_count`
+at most; that is the service's rule, not a constraint, because it spans rows (Decision #798). Without it an unlimited stage carrying a stale `3` would draw a meter over a stage that
 has no ceiling.
 
 ⚠️ Several capacity-shaped things live near each other and mean different things, and all of them count

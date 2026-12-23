@@ -12,11 +12,9 @@ import {
 	addItem,
 	attachmentOf,
 	bytesLabel,
-	checklistKey,
 	cleanLines,
 	deliveryLabel,
 	formatLabel,
-	insertItem,
 	LICENCE_SUMMARY,
 	moveItem,
 	nearestStop,
@@ -25,7 +23,6 @@ import {
 	offerProblem,
 	problemRow,
 	sanitiseOffer,
-	SCOPE_MAX,
 	STAGE_DAYS_MAX,
 	stagePriceLine,
 } from "./offer-model.ts";
@@ -43,29 +40,9 @@ test("list ops respect caps and leave out-of-range moves alone", () => {
 	const list = ["a", "b", "c"];
 	assertStrictEquals(addItem(list, "d", 3), list);
 	assertEquals(addItem(list, "d", 4), ["a", "b", "c", "d"]);
-	assertEquals(insertItem(list, 1, "x", 4), ["a", "x", "b", "c"]);
 	assertEquals(moveItem(list, 0, 2), ["b", "c", "a"]);
 	assertEquals(moveItem(list, 2, 0), ["c", "a", "b"]);
 	assertStrictEquals(moveItem(list, 0, 5), list);
-});
-
-test("checklist: Enter opens a row below, Backspace on an empty row removes it", () => {
-	assertEquals(checklistKey(["a", "b"], 0, "Enter", SCOPE_MAX), {
-		lines: ["a", "", "b"],
-		focus: 1,
-	});
-	assertEquals(checklistKey(["a", "", "b"], 1, "Backspace", SCOPE_MAX), {
-		lines: ["a", "b"],
-		focus: 0,
-	});
-	assertEquals(
-		checklistKey(["a"], 0, "Backspace", SCOPE_MAX),
-		null,
-		"a filled row keeps Backspace",
-	);
-	assertEquals(checklistKey([""], 0, "Backspace", SCOPE_MAX), null, "the last row stays");
-	assertEquals(checklistKey(["a", "b"], 1, "Enter", 2), null, "a full list opens no row");
-	assertEquals(checklistKey(["a"], 0, "x", SCOPE_MAX), null);
 });
 
 test("sanitiseOffer drops empty rows and trims, and the result parses", () => {

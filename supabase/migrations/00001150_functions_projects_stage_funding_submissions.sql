@@ -361,8 +361,81 @@ BEGIN
 END;
 $$;
 
+-- Every accept token that takes a file: its category, the part of it the file sits in, its extension,
+-- and the two retired words. The SQL twin of `acceptTokensOf` (packages/types/files/accept-tree.ts),
+-- whose test reads the CASE below. The extension is the uploaded name's: a file can be renamed in a
+-- library, and a new name does not make it another type. A saved link is a link and nothing else.
+CREATE OR REPLACE FUNCTION projects.fn_accept_tokens_of(
+    p_category      files.file_category,
+    p_original_name text,
+    p_source        files.file_source
+)
+RETURNS text[]
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_branch text;
+    v_base   text := btrim(regexp_replace(p_original_name, '^.*[\\/]', ''), E' \t\r\n');
+    v_ext    text;
+    v_tokens text[] := '{}'::text[];
+BEGIN
+    IF p_source = 'link' THEN
+        RETURN ARRAY['link'];
+    END IF;
+
+    v_branch := CASE p_category
+        WHEN 'Image'        THEN 'image/raster'
+        WHEN 'Vector'       THEN 'image/vector'
+        WHEN 'Video'        THEN 'video'
+        WHEN 'Audio'        THEN 'audio'
+        WHEN 'Document'     THEN 'doc/text'
+        WHEN 'Ebook'        THEN 'doc/text'
+        WHEN 'Spreadsheet'  THEN 'doc/sheet'
+        WHEN 'Presentation' THEN 'doc/slides'
+        WHEN '3D'           THEN 'model/3d'
+        WHEN 'CAD'          THEN 'model/cad'
+        WHEN 'Code'         THEN 'code/source'
+        WHEN 'Config'       THEN 'code/config'
+        WHEN 'Data'         THEN 'data/file'
+        WHEN 'Database'     THEN 'data/database'
+        WHEN 'GIS'          THEN 'data/map'
+        WHEN 'Scientific'   THEN 'data/science'
+        WHEN 'Medical'      THEN 'data/science'
+        WHEN 'Font'         THEN 'font'
+        WHEN 'Compression'  THEN 'archive'
+        WHEN 'Executable'   THEN 'app/installer'
+        WHEN 'Package'      THEN 'app/package'
+    END;
+    IF v_branch IS NOT NULL THEN
+        v_tokens := ARRAY[split_part(v_branch, '/', 1), v_branch];
+        IF v_tokens[1] IN ('model', 'data', 'font', 'app') THEN
+            v_tokens := array_append(v_tokens, 'file');
+        END IF;
+    END IF;
+
+    -- What follows the last dot; a name with no dot, or only a leading one, is its own extension
+    -- (`Dockerfile`, `.gitignore`), as `fileExtension` reads it.
+    v_ext := lower(CASE
+        WHEN v_base ~ '^.+\.' THEN substring(v_base FROM '[^.]*$')
+        ELSE regexp_replace(v_base, '^\.', '')
+    END);
+    IF v_ext <> '' THEN
+        v_tokens := array_append(v_tokens, '.' || v_ext);
+        IF v_ext = 'pdf' THEN
+            v_tokens := array_append(v_tokens, 'pdf');
+        END IF;
+    END IF;
+    RETURN v_tokens;
+END;
+$$;
+
 -- Validates the new ids together with the files the submission already links (a draft can hold
 -- attachments from earlier sittings), then links the new ones once each. Returns the linked count.
+-- Every file must be a type the stage accepts (`allowed_file_kinds`; none listed = any): judged here,
+-- as the work is sent, so a draft may hold anything and a stage's later change of mind re-judges
+-- nothing already sent.
 CREATE OR REPLACE FUNCTION projects.fn_link_submission_files(p_submission_id uuid, p_file_ids uuid[])
 RETURNS integer
 LANGUAGE plpgsql
@@ -370,17 +443,24 @@ SECURITY DEFINER
 SET search_path = public, projects, org, files, auth
 AS $$
 DECLARE
-    v_actor uuid := auth.uid();
-    v_id    uuid;
-    v_item  record;
-    v_count integer;
+    v_actor   uuid := auth.uid();
+    v_accepts text[];
+    v_id      uuid;
+    v_item    record;
+    v_count   integer;
 BEGIN
+    SELECT ps.allowed_file_kinds INTO v_accepts
+      FROM projects.stage_submissions ss
+      JOIN projects.project_stages ps ON ps.id = ss.project_stage_id
+     WHERE ss.id = p_submission_id;
+
     FOR v_id IN
         SELECT f.id FROM unnest(COALESCE(p_file_ids, '{}'::uuid[])) AS f(id)
         UNION
         SELECT sf.file_id FROM projects.submission_files sf WHERE sf.submission_id = p_submission_id
     LOOP
-        SELECT fi.display_name, fi.owner_user_id, fi.owner_type, fi.owner_entity_id, fi.deleted_at
+        SELECT fi.display_name, fi.original_name, fi.category, fi.source,
+               fi.owner_user_id, fi.owner_type, fi.owner_entity_id, fi.deleted_at
           INTO v_item
           FROM files.items fi
          WHERE fi.id = v_id;
@@ -396,6 +476,13 @@ BEGIN
             RAISE EXCEPTION '"%" is not your file to submit.', v_item.display_name
                 USING ERRCODE = 'PU422',
                       DETAIL = jsonb_build_object('code', 'file_foreign', 'file_id', v_id)::text;
+        END IF;
+        IF cardinality(v_accepts) > 0 AND NOT (
+            v_accepts && projects.fn_accept_tokens_of(v_item.category, v_item.original_name, v_item.source)
+        ) THEN
+            RAISE EXCEPTION '"%" is not a type of file this stage accepts.', v_item.display_name
+                USING ERRCODE = 'PU422',
+                      DETAIL = jsonb_build_object('code', 'file_type', 'file_id', v_id)::text;
         END IF;
     END LOOP;
 

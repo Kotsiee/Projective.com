@@ -786,7 +786,9 @@ reviewers never read a draft — not through the table ("View submissions",
 `projects.fn_shares_submitter_team`), not through realtime, and not in the explorer. A client
 INSERT is a **Draft** with no send time and no review fields, on its ticket's current stage, by the
 ticket's assignee or a member of that seat's team ("Insert own submissions"); **Sent** is only the
-review door's (`submit_deliverable` · `send_submission_draft`). Every submission is numbered at
+review door's (`submit_deliverable` · `send_submission_draft`). A draft with a file its stage does not
+accept stays a **Draft**: the door refuses it by the types listed as it is sent, and work already sent
+is never judged again (Decision #799). Every submission is numbered at
 INSERT, drafts included (`trg_assign_submission_number`), and sending keeps the number; a draft
 and its file links are one write (`projects.apply_write_batch`). PM-WP9.
 

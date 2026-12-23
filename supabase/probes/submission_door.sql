@@ -2,7 +2,8 @@
 --
 -- A submission reaches review only through the two RPCs, only from the ticket's assignee (or an active
 -- member of the stage's accepted team), only against the ticket's own stage, and only with files that
--- exist and belong to the submitter. A sent draft runs the same transitions as a fresh submission.
+-- exist, belong to the submitter and are a type the stage accepts (Decision #799). A sent draft runs the
+-- same transitions as a fresh submission.
 -- One transaction, ROLLED BACK, so the seeded database is left as it was. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/submission_door.sql
 \set ON_ERROR_STOP on
@@ -204,6 +205,53 @@ SELECT pg_temp.ok((SELECT status = 'draft' FROM projects.stage_submissions WHERE
     'send: a refused send leaves the draft a draft');
 -- #endregion
 
+-- #region 3b. Accepted file types — judged as the work is sent, by the uploaded name and category
+SELECT pg_temp.ok(projects.fn_accept_tokens_of(c.category::files.file_category, c.name, c.source::files.file_source)
+    @> c.takes AND NOT projects.fn_accept_tokens_of(c.category::files.file_category, c.name, c.source::files.file_source)
+    && c.leaves, 'tokens: ' || c.name)
+  FROM (VALUES
+    ('Vector',      'mark.svg',               'supabase', '{image,image/vector,.svg}'::text[],  '{image/raster,file,pdf,link}'::text[]),
+    ('Video',       'Final cut.MP4',          'supabase', '{video,.mp4}',                       '{.MP4,image}'),
+    ('Document',    'C:\work\brief.v2.pdf',   'supabase', '{doc,doc/text,.pdf,pdf}',            '{.v2,doc/sheet,file}'),
+    ('3D',          'scene.blend',            'supabase', '{model,model/3d,.blend,file}',       '{model/cad}'),
+    ('Other',       'edit.prproj',            'supabase', '{.prproj}',                          '{video,app,file}'),
+    ('Code',        'Dockerfile',             'supabase', '{code,code/source,.dockerfile}',     '{file}'),
+    ('Config',      '.gitignore',             'supabase', '{code/config,.gitignore}',           '{code/source}'),
+    ('Spreadsheet', 'Budget',                 'google_drive', '{doc,doc/sheet}',                '{.xlsx,link}'),
+    ('Document',    'https://x.test/a.pdf',   'link',     '{link}',                             '{doc,.pdf,pdf}')
+  ) AS c(category, name, source, takes, leaves);
+
+UPDATE files.items SET original_name = 'cover.png', display_name = 'cover.mp4', category = 'Image'
+ WHERE id = pg_temp.s('file_a')::uuid;
+UPDATE projects.project_stages SET allowed_file_kinds = '{video,.mp4,.pdf}' WHERE id = pg_temp.s('stage')::uuid;
+
+SELECT pg_temp.act(pg_temp.s('assignee')); SET LOCAL ROLE authenticated;
+SELECT pg_temp.refused(format('SELECT projects.submit_deliverable(%L, %L, %L, ''{}'', ''[]'', ARRAY[%L]::uuid[])',
+    pg_temp.s('ticket'), pg_temp.s('stage'), 'Wrong type', pg_temp.s('file_a')),
+    'PU422', 'types: a picture renamed .mp4 is still a picture, and refused', 'file_type');
+WITH ins AS (
+    INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status)
+    VALUES (pg_temp.s('stage')::uuid, pg_temp.s('ticket')::uuid, pg_temp.s('assignee')::uuid, 'Probe draft 3', 'draft')
+    RETURNING id
+) SELECT pg_catalog.set_config('probe.draft3', ins.id::text, true) FROM ins;
+INSERT INTO projects.submission_files (submission_id, file_id)
+VALUES (pg_temp.s('draft3')::uuid, pg_temp.s('file_a')::uuid);
+SELECT pg_temp.refused(format('SELECT projects.send_submission_draft(%L)', pg_temp.s('draft3')), 'PU422',
+    'types: a draft holds any file, and its type is judged when it is sent', 'file_type');
+RESET ROLE;
+SELECT pg_temp.ok((SELECT status = 'draft' FROM projects.stage_submissions WHERE id = pg_temp.s('draft3')::uuid)
+    AND NOT EXISTS (SELECT 1 FROM projects.stage_submissions WHERE title = 'Wrong type'),
+    'types: a refused send leaves the draft a draft and files nothing');
+
+UPDATE projects.project_stages SET allowed_file_kinds = '{image/raster}' WHERE id = pg_temp.s('stage')::uuid;
+SELECT pg_temp.act(pg_temp.s('assignee')); SET LOCAL ROLE authenticated;
+SELECT projects.send_submission_draft(pg_temp.s('draft3')::uuid);
+RESET ROLE;
+SELECT pg_temp.ok((SELECT status = 'pending_review' FROM projects.stage_submissions WHERE id = pg_temp.s('draft3')::uuid),
+    'types: the same draft goes once the stage takes its files');
+UPDATE projects.project_stages SET allowed_file_kinds = '{}' WHERE id = pg_temp.s('stage')::uuid;
+-- #endregion
+
 -- #region 4. A teammate on the stage's accepted team may submit; the steps are not client doors
 DO $$
 DECLARE r record;
@@ -234,6 +282,7 @@ END $$;
 RESET ROLE;
 
 SELECT pg_temp.ok(NOT has_function_privilege('authenticated', 'projects.fn_link_submission_files(uuid,uuid[])', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'projects.fn_accept_tokens_of(files.file_category,text,files.file_source)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'projects.fn_enter_review(uuid)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'projects.fn_assert_can_submit(uuid,uuid)', 'EXECUTE')
     AND has_function_privilege('authenticated', 'projects.send_submission_draft(uuid,jsonb,uuid[])', 'EXECUTE')

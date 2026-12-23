@@ -225,7 +225,10 @@ const FILE_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 /** Unknown → `uploaded`, unless the caller knows better (a registry read of in-flight rows does). */
-export function toFileStatus(raw: string | null | undefined, fallback: FileStatus = "uploaded"): FileStatus {
+export function toFileStatus(
+	raw: string | null | undefined,
+	fallback: FileStatus = "uploaded",
+): FileStatus {
 	return (raw && FILE_STATUSES.has(raw) ? raw : fallback) as FileStatus;
 }
 
@@ -298,7 +301,10 @@ const CATEGORIES: ReadonlySet<string> = new Set([
  * `category` provably agree. A link has no bytes to classify: its kind is `link` and its extension
  * empty.
  */
-export function classify(row: Pick<ItemRow, "category" | "mime_type" | "source">, rawName: string): {
+export function classify(
+	row: Pick<ItemRow, "category" | "mime_type" | "source">,
+	rawName: string,
+): {
 	category: FileCategory;
 	kind: FileKind;
 	ext: string;
@@ -451,7 +457,9 @@ export interface AssetContext {
  */
 export function toAssetItem(row: ItemRow, ctx: AssetContext): AssetItem {
 	const rawName = (row.display_name ?? row.original_name ?? "").trim();
-	const { category, kind, ext } = classify(row, rawName || "untitled");
+	// Typed by the name it was uploaded under, which is what the writer classified and what a stage's
+	// accepted file types are checked against (Decision #799): "Brand sheet" is still a `.pdf`.
+	const { category, kind, ext } = classify(row, row.original_name?.trim() || rawName || "untitled");
 	const sizeBytes = bytesOf(row.size_bytes);
 	const createdMs = Date.parse(row.created_at);
 	const created = Number.isNaN(createdMs) ? ctx.now : createdMs;

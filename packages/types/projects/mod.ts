@@ -21,6 +21,7 @@ export * from "./submissions.ts";
 export * from "./settlement.ts";
 export * from "./copy-delete.ts";
 export * from "./board.ts";
+export * from "./delivery-time.ts";
 export * from "./setup.ts";
 export * from "./archetype.ts";
 export * from "./linked.ts";

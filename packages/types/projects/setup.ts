@@ -10,6 +10,12 @@ import {
 import { EngagementKind, ProjectFormat, ProjectStatus } from "./summary.ts";
 import { hasRichTextProse } from "../richtext/plain-text.ts";
 import { AutoFundMode } from "../finance/billing.ts";
+import {
+	ACCEPT_TOKEN_MAX,
+	ACCEPT_TOKENS_TOO_MANY,
+	AcceptTokenSchema,
+	MAX_ACCEPT_TOKENS,
+} from "../files/accept.ts";
 import { type IntakeField, IntakeFieldsSchema } from "../services/intake.ts";
 
 /**
@@ -200,16 +206,22 @@ export const ROLE_NAME_REQUIRED = "Give this role a name.";
 const ROLE_NAME_TOO_LONG = "Keep each role name to 120 characters or fewer.";
 const ROLE_INSTRUCTIONS_TOO_LONG =
 	`Keep a role's instructions to ${ROLE_INSTRUCTIONS_MAX} characters or fewer.`;
-const SEATS_OUT_OF_RANGE = "Enter between 1 and 99 seats.";
+/** The most seats one stage, or one of its roles, may hold. */
+export const MAX_STAGE_SEATS = 99;
+const SEATS_OUT_OF_RANGE = `Enter between 1 and ${MAX_STAGE_SEATS} seats.`;
 const PRICE_BELOW_ZERO = "Enter a price of 0 or more.";
 const DELAY_OUT_OF_RANGE = `Keep the delay within ${STAGE_DELAY_MAX_DAYS} days either way.`;
 
 /** One checklist item on a stage's default task list (`project_stages.default_tasks`). */
+/** How many steps a stage's default task list holds, and how long one step may be. */
+export const MAX_STAGE_TASKS = 50;
+export const STAGE_TASK_MAX = 240;
+
 export const StageTaskSchema = z.object({
 	id: z.string().min(1).max(80),
 	text: z.string().min(1, "Give every step some text.").max(
-		240,
-		"Keep each step to 240 characters or fewer.",
+		STAGE_TASK_MAX,
+		`Keep each step to ${STAGE_TASK_MAX} characters or fewer.`,
 	),
 });
 export type StageTask = z.infer<typeof StageTaskSchema>;
@@ -229,7 +241,7 @@ export const StageStaffingRoleSchema = z.object({
 	id: z.string().min(1).max(80),
 	name: z.string().regex(/\S/, ROLE_NAME_REQUIRED).max(120, ROLE_NAME_TOO_LONG),
 	/** How many providers this role takes. */
-	quantity: z.number().int().min(1, SEATS_OUT_OF_RANGE).max(99, SEATS_OUT_OF_RANGE),
+	quantity: z.number().int().min(1, SEATS_OUT_OF_RANGE).max(MAX_STAGE_SEATS, SEATS_OUT_OF_RANGE),
 	/**
 	 * What this seat is expected to do, beyond its name — `stage_staffing_roles.additional_instructions`.
 	 *
@@ -267,7 +279,11 @@ export const StageSetupSchema = z.object({
 	description: z.string().max(8000, "This stage's scope is too long. Shorten it to save."),
 	/** The stage price in minor units — per ticket on a pipeline, the whole fee on a one-off; `null` = unpriced. */
 	unitPriceCents: z.number().int().min(0, PRICE_BELOW_ZERO).nullable(),
-	/** Free-text delivery note ("2 weeks"). */
+	/**
+	 * How long this stage takes. The setup form writes a number and a unit as one phrase ("2 weeks") and
+	 * reads it back through `./delivery-time.ts`. The column is text, so a stage started from a listing
+	 * may hold its deliverables here instead; such text is kept until somebody sets a time.
+	 */
 	milestone: z.string().max(
 		MILESTONE_MAX,
 		`Keep the delivery note to ${MILESTONE_MAX} characters or fewer.`,
@@ -293,7 +309,10 @@ export const StageSetupSchema = z.object({
 		),
 	).max(MAX_STAGE_SKILLS, `Ask for up to ${MAX_STAGE_SKILLS} skills on a stage.`),
 	/** The default checklist a ticket on this stage is seeded from. */
-	tasks: z.array(StageTaskSchema).max(50, "List up to 50 steps on a stage."),
+	tasks: z.array(StageTaskSchema).max(
+		MAX_STAGE_TASKS,
+		`List up to ${MAX_STAGE_TASKS} steps on a stage.`,
+	),
 	/** Whether this stage waits for its predecessor or runs alongside the project. */
 	dependency: StageDependency,
 	/**
@@ -334,14 +353,23 @@ export const StageSetupSchema = z.object({
 	/** Open to as many providers as apply, or a fixed count. */
 	capacity: StageCapacity,
 	/** How many seats when `capacity === "limited"`; `null` when unlimited. */
-	seatCount: z.number().int().min(1, SEATS_OUT_OF_RANGE).max(99, SEATS_OUT_OF_RANGE).nullable(),
-	/** Named roles this stage staffs. Empty = an unnamed pool governed by the seat settings alone. */
+	seatCount: z.number().int().min(1, SEATS_OUT_OF_RANGE).max(MAX_STAGE_SEATS, SEATS_OUT_OF_RANGE)
+		.nullable(),
+	/**
+	 * Named roles this stage staffs. Empty = an unnamed pool governed by the seat settings alone. On a
+	 * `limited` stage their quantities may never add up past `seatCount` ({@link seatBudgetOf}).
+	 */
 	roles: z.array(StageStaffingRoleSchema).max(20, "Name up to 20 roles on a stage."),
 	/**
-	 * File kinds a submission to this stage may carry. EMPTY MEANS ANY — the permissive answer, not
-	 * an unanswered one, so a stage nobody has configured never silently refuses a deliverable.
+	 * What a submission to this stage may carry, as accept tokens (`../files/accept.ts`): a whole
+	 * category (`image`), one part of it (`image/vector`) or one extension (`.fig`). EMPTY MEANS ANY —
+	 * the permissive answer, not an unanswered one, so a stage nobody has configured never silently
+	 * refuses a deliverable.
 	 */
-	allowedFileKinds: z.array(z.string().min(1).max(32)).max(20),
+	allowedFileKinds: z.array(z.string().min(1).max(ACCEPT_TOKEN_MAX)).max(
+		MAX_ACCEPT_TOKENS,
+		ACCEPT_TOKENS_TOO_MANY,
+	),
 	/**
 	 * Per-stage NDA override. `null` INHERITS the project's `ndaRequired`.
 	 *
@@ -477,6 +505,65 @@ export function normaliseSeats(
 	if (capacity === "unlimited") return { capacity: "unlimited", seatCount: null };
 	return { capacity: "limited", seatCount: count ?? DEFAULT_STAGE_SEATS };
 }
+
+/** The part of a stage its seats are counted from. */
+export type StageSeats =
+	& Pick<StageSetup, "capacity" | "seatCount">
+	& { roles: readonly Pick<StageStaffingRole, "quantity">[]; personal?: boolean };
+
+/** A stage's seats against the seats its named roles take. */
+export interface SeatBudget {
+	/** The stage's fixed number of seats, or `null` when it is open to anyone. */
+	limit: number | null;
+	/** Seats the named roles take between them. */
+	assigned: number;
+	/** Fixed seats no role has taken yet, never below zero; `null` when there is no limit. */
+	unassigned: number | null;
+	/** How far the roles run past the limit. Zero on every stage the form can produce. */
+	over: number;
+}
+
+/**
+ * Count a stage's fixed seats against its named roles: `sum(role quantity)` may never pass the limit.
+ *
+ * The one implementation of the rule. The form's steppers, its live line, the save gate, the write
+ * schema and the service all read it. A personal stage hires nobody, so it has no limit to pass.
+ */
+export function seatBudgetOf(stage: StageSeats): SeatBudget {
+	const assigned = stage.roles.reduce((sum, role) => sum + role.quantity, 0);
+	if (stage.capacity !== "limited" || stage.seatCount === null || stage.personal === true) {
+		return { limit: null, assigned, unassigned: null, over: 0 };
+	}
+	return {
+		limit: stage.seatCount,
+		assigned,
+		unassigned: Math.max(0, stage.seatCount - assigned),
+		over: Math.max(0, assigned - stage.seatCount),
+	};
+}
+
+/** The most seats one role may be raised to: what it holds now, plus what nobody has taken. */
+export function roleSeatMax(budget: SeatBudget, quantity: number): number {
+	if (budget.unassigned === null) return MAX_STAGE_SEATS;
+	return Math.min(MAX_STAGE_SEATS, quantity + budget.unassigned);
+}
+
+/**
+ * A stage's seats limited to `count`, never below the seats its roles already take. `null` (the switch
+ * turned on, or the box cleared) asks for the default.
+ */
+export function limitSeats(
+	stage: StageSeats,
+	count: number | null,
+): { capacity: "limited"; seatCount: number } {
+	const wanted = Math.round(count ?? DEFAULT_STAGE_SEATS);
+	const floor = Math.max(1, seatBudgetOf(stage).assigned);
+	return { capacity: "limited", seatCount: Math.min(MAX_STAGE_SEATS, Math.max(floor, wanted)) };
+}
+
+/** What a stage whose roles take more seats than it has is told, by the form and by the write. */
+export const ROLES_EXCEED_SEATS =
+	"The named roles take more seats than this stage has. Raise Seats or lower a role.";
 
 /**
  * Whether pointing `stageId` at `predecessorId` would close a loop.
@@ -2046,7 +2133,19 @@ export const UpdateProjectSchema = z.object({
 	rules: ProjectRulesSchema.partial().optional(),
 	status: z.enum(["draft", "active", "on_hold"]).optional(),
 	stages: z.array(
-		StageSetupSchema.partial().extend({ id: z.string().max(80).optional() }),
+		StageSetupSchema.partial().extend({
+			id: z.string().max(80).optional(),
+			allowedFileKinds: z.array(AcceptTokenSchema).max(MAX_ACCEPT_TOKENS, ACCEPT_TOKENS_TOO_MANY)
+				.optional(),
+		}).superRefine((stage, ctx) => {
+			// Only when the patch carries both halves. One that moves a single half is checked by the
+			// service against the stored other half, which this schema cannot see.
+			if (stage.capacity === undefined || stage.roles === undefined) return;
+			const { capacity, seatCount = null, roles, personal } = stage;
+			if (seatBudgetOf({ capacity, seatCount, roles, personal }).over > 0) {
+				ctx.addIssue({ code: "custom", message: ROLES_EXCEED_SEATS, path: ["roles"] });
+			}
+		}),
 	).max(50, "A project can have up to 50 stages.").optional(),
 	roles: z.array(
 		ProjectRoleSetupSchema.partial().extend({ id: z.string().max(80).optional() }),

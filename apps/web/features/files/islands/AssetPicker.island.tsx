@@ -63,6 +63,7 @@ import {
 	uploadQueue,
 } from "../core/files-state.ts";
 import {
+	type AcceptSubject,
 	type AssetFolder,
 	type AssetItem,
 	type AssetListParams,
@@ -70,6 +71,7 @@ import {
 	type AssetTreeNode,
 	CATEGORY_META,
 	categoryToKind,
+	describeFile,
 	type FileCategory,
 	fileInspectHref,
 	FileKind,
@@ -212,6 +214,14 @@ export interface AssetPickerProps {
 	 * Defaults to the open request's `kinds`.
 	 */
 	accept?: FileKind[] | FileCategory[];
+	/**
+	 * Why this file cannot be chosen here, or `null` when it can: a rule finer than `accept`, such as
+	 * the file types a stage takes. A refused file stays in the grid, greyed, and says why when pressed;
+	 * one picked from this device is refused before it uploads.
+	 */
+	refuse?: (file: AcceptSubject) => string | null;
+	/** One line under the title saying what this picker is for or what it takes. */
+	note?: string | null;
 	/** The engagement space to offer beside the personal library ("This project"). */
 	scope?: PickerScope;
 	/** Dismiss. Defaults to `closePicker()`. */
@@ -686,6 +696,8 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	const title = media?.title ?? props.title ?? request?.title ?? "Attach from your files";
 	const confirmLabel = props.confirmLabel ?? "Attach Selected";
 	const accept = resolveAccept(media ? mediaKinds(media) : props.accept ?? request?.kinds);
+	const refusal = (file: AcceptSubject): string | null =>
+		media ? null : props.refuse?.(file) ?? null;
 	const scope = media ? null : props.scope ?? null;
 	const mediaPick = useMediaPick(media, isOpen);
 	const cropping = media !== null && mediaPick.phase.value === "crop";
@@ -1120,9 +1132,9 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 		syncTray();
 	}
 
-	/** The ids in the order they are painted — the run a shift-range is measured over. */
+	/** The ids in the order they are painted, less any refused — the run a shift-range is measured over. */
 	function orderedIds(): string[] {
-		return visibleItems.value.map((a) => a.id);
+		return visibleItems.value.filter((a) => refusal(a) === null).map((a) => a.id);
 	}
 
 	function removeFromTray(id: string): void {
@@ -1132,23 +1144,32 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 		if (inspectId.value === id) inspectId.value = null;
 	}
 
-	/** Add an asset the picker just CREATED (an upload, a stored link) straight to the answer. */
-	function adopt(asset: AssetItem): void {
+	/**
+	 * Add an asset the picker just CREATED (an upload, a stored link) straight to the answer. Answers
+	 * whether it was chosen; when it was not, the notice says why.
+	 */
+	function adopt(asset: AssetItem): boolean {
+		const refused = refusal(asset);
+		if (refused !== null) {
+			notice.value = `${asset.name} is in your library, but it can't be chosen here. ${refused}`;
+			return false;
+		}
 		if (cap !== null && pickerSelection.value.length >= cap) {
 			notice.value =
 				`Added to your library. You are already at ${cap} chosen, so it was not picked.`;
-			return;
+			return false;
 		}
 		if (!multiple) {
 			selection.value = [asset.id];
 			anchorId.value = asset.id;
 			pickerSelection.value = [asset];
-			return;
+			return true;
 		}
-		if (selection.value.includes(asset.id)) return;
+		if (selection.value.includes(asset.id)) return true;
 		selection.value = [...selection.value, asset.id];
 		anchorId.value = asset.id;
 		pickerSelection.value = [...pickerSelection.value, asset];
+		return true;
 	}
 
 	function confirm(): void {
@@ -1209,6 +1230,12 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	async function attachLink(): Promise<void> {
 		const url = linkUrl.value.trim();
 		if (!url || busy.value) return;
+		// Before it is stored: a link this picker refuses would only be left behind in the library.
+		const refused = refusal({ ext: "", category: "Other", source: "link" });
+		if (refused !== null) {
+			notice.value = `Links can't be chosen here. ${refused}`;
+			return;
+		}
 		if (!viewerRef.current) {
 			notice.value = "Your library is still loading — try again in a moment.";
 			return;
@@ -1225,8 +1252,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 		if (sessionRef.current !== session) return;
 		if (res.ok && res.data) {
 			linkUrl.value = "";
-			notice.value = null;
-			adopt(res.data);
+			if (adopt(res.data)) notice.value = null;
 		} else {
 			notice.value = res.message ?? "That link could not be attached.";
 		}
@@ -1309,9 +1335,10 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 		if (ticket.dedup.verdict === "exact_duplicate" && ticket.dedup.existing) {
 			patchUpload(id, { phase: "done", progress: 1, resolution: "link_existing" });
 			if (!live()) return;
-			adopt(ticket.dedup.existing);
-			notice.value =
-				`You already had ${ticket.dedup.existing.name} — the copy you have was chosen.`;
+			if (adopt(ticket.dedup.existing)) {
+				notice.value =
+					`You already had ${ticket.dedup.existing.name} — the copy you have was chosen.`;
+			}
 			return;
 		}
 
@@ -1374,7 +1401,23 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 			void mediaPick.stageFiles(Array.from(list));
 			return;
 		}
-		for (const file of Array.from(list)) void runUpload(file);
+		const refused: string[] = [];
+		let why = "";
+		for (const file of Array.from(list)) {
+			const { extension, category } = describeFile(file.name, file.type);
+			const reason = refusal({ ext: extension, category, source: "supabase" });
+			if (reason === null) {
+				void runUpload(file);
+				continue;
+			}
+			refused.push(file.name);
+			why = reason;
+		}
+		if (refused.length > 0) {
+			notice.value = refused.length === 1
+				? `${refused[0]} was not uploaded. ${why}`
+				: `${refused.length} files were not uploaded. ${why}`;
+		}
 	}
 
 	async function saveMedia(): Promise<void> {
@@ -1617,7 +1660,10 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 						const selected = chosenIds.has(asset.id);
 						// A card that cannot be picked is disabled rather than hidden: the file is still
 						// there, and hiding it would look like it had gone.
-						const blocked = !selected && atCap && (multiple || media !== null)
+						const refused = selected ? null : refusal(asset);
+						const blocked = refused !== null
+							? refused
+							: !selected && atCap && (multiple || media !== null)
 							? media
 								? `You have ${media.max} empty slots — remove one to choose another.`
 								: `You can choose up to ${cap} ${cap === 1 ? "file" : "files"}.`
@@ -1921,6 +1967,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 										: "Choose one of your files"}
 									{!media && cap !== null && multiple ? ` · up to ${cap}` : ""}
 								</p>
+								{props.note ? <p class="apk__sub">{props.note}</p> : null}
 							</div>
 							{cropping ? null : (
 								<Tooltip content={navOpen.value ? "Hide sources" : "Show sources"}>

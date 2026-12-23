@@ -88,6 +88,9 @@ export { InputText, type InputTextProps } from "./islands/InputText.tsx";
 export { Textarea, type TextareaProps } from "./islands/Textarea.tsx";
 export { ResizeFrame, type ResizeFrameProps } from "./islands/ResizeFrame.tsx";
 export { InlineEdit, type InlineEditField, type InlineEditProps } from "./islands/InlineEdit.tsx";
+/** The one editor for a short written list: a stage's default steps, what a listing includes. */
+export { LineListEditor, type LineListEditorProps } from "./islands/LineListEditor.tsx";
+export { keyLines, type LineListItem } from "./core/line-list-model.ts";
 /**
  * The numeric control — type, hold-to-ramp steppers, wheel, scrub (Decision #522 retired the quieter
  * `InputNumber`; every numeric field is this one). `core/number-field.ts` is the only place it
@@ -238,6 +241,7 @@ export {
 export {
 	type TreeNode,
 	TreeSelect,
+	type TreeSelectCreate,
 	type TreeSelectionMode,
 	type TreeSelectProps,
 } from "./islands/TreeSelect.tsx";

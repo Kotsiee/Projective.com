@@ -239,6 +239,24 @@ test("withMediaFacts keeps a FileItem a FileItem and overlays the envelope", () 
 	assertEquals(merged.sender.name, "Chloe");
 });
 
+test("a renamed file keeps the extension it was uploaded with", () => {
+	const renamed = (display_name: string) => toAssetItem(row({ display_name }), CTX);
+	assertEquals([renamed("Launch poster").name, renamed("Launch poster").ext], [
+		"Launch poster",
+		"png",
+	]);
+	assertEquals(renamed("poster.fig").ext, "png");
+	const link = toAssetItem(
+		row({
+			source: "link",
+			original_name: "https://x.test/a.pdf",
+			link_url: "https://x.test/a.pdf",
+		}),
+		CTX,
+	);
+	assertEquals([link.kind, link.ext], ["link", ""]);
+});
+
 test("withMediaFacts leaves a row nobody extracted untouched, with no envelope key", () => {
 	const base = toAssetItem(row(), CTX);
 	const merged = withMediaFacts(base, {});

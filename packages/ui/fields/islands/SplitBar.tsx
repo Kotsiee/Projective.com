@@ -7,14 +7,17 @@ import { styleVars } from "../../core/style.ts";
 import { MetaLine } from "../../display/components/MetaLine.tsx";
 import {
 	boundaryAt,
-	dragHandleTo,
+	dragStack,
 	formatSplitPercent,
 	handleLabel,
 	handleRange,
+	handleStackAt,
 	handleValueText,
 	keyToSplit,
+	sameShares,
 	SPLIT_TOTAL_BP,
 	type SplitChangeSource,
+	type SplitHandleStack,
 	type SplitSegment,
 } from "../core/split-bar-model.ts";
 
@@ -35,6 +38,10 @@ import {
  *   decimals) for the LEFT neighbour's share, `aria-valuetext` naming both neighbours' shares, and full
  *   keyboard parity: arrows 1% (Shift 0.1%), PageUp/PageDown 10%, Home/End to the reachable ends.
  *   Escape during a drag restores the split from drag start.
+ * - **A press takes the whole stack.** Segments at 0% leave their handles on one spot, where only the
+ *   topmost can be pressed and it may have no room at all. A press therefore holds every handle on that
+ *   spot, and the direction of the drag picks one: the leftmost towards the start, the rightmost towards
+ *   the end. The grip keeps its offset from the pointer, so picking one up never moves it.
  * - **Width is never animated**, and no segment gets a minimum visual width: a 1% share is 1% wide.
  * - Segments carry no text and no role; the MetaLine legend below is the readable record.
  */
@@ -81,6 +88,20 @@ function toneFor(tones: readonly string[], index: number): string {
 	return `var(${TOKEN_NAME.test(name) ? name : DEFAULT_TONES[index % DEFAULT_TONES.length]})`;
 }
 
+/** Grips this close, in px, overlap on screen and are picked up as one stack: a grip and its edges. */
+const STACK_PX = 6;
+
+/** A pointer drag in progress. */
+interface Grab {
+	/** The element + pointer holding capture, so Escape can release it before the pointer lifts. */
+	el: HTMLButtonElement;
+	pointerId: number;
+	originX: number;
+	/** The split at drag start: every frame is worked out from it, and Escape restores it. */
+	start: readonly SplitSegment[];
+	stack: SplitHandleStack;
+}
+
 /** Basis points as a CSS percentage for the variable-mapping seam (`4250` → `"42.5%"`). */
 function cssPercent(bp: number): string {
 	return `${bp / 100}%`;
@@ -100,75 +121,90 @@ export function SplitBar(props: SplitBarProps): JSX.Element {
 	} = props;
 
 	const trackRef = useRef<HTMLDivElement | null>(null);
-	/** Index of the handle under an active pointer drag, or `null`. */
+	/** Index of the handle a pointer drag is moving, or `null` (also until the drag picks one). */
 	const dragging = useSignal<number | null>(null);
-	/** The split at drag start — Escape restores it, and release commits only if it changed. */
-	const dragStart = useRef<readonly SplitSegment[] | null>(null);
+	/** The drag in progress; a ref, because nothing about it is rendered but the moving handle. */
+	const grab = useRef<Grab | null>(null);
 	/** A key step changed the split since the last commit; the next key release commits it. */
 	const keyPending = useRef(false);
-	/** The element + pointer holding capture, so Escape can release it before the pointer lifts. */
-	const capture = useRef<{ el: HTMLButtonElement; id: number } | null>(null);
 
 	const emit = (next: readonly SplitSegment[], source: SplitChangeSource): void => {
-		if (next !== value) props.onValueChange?.(next, source);
+		if (!sameShares(next, value)) props.onValueChange?.(next, source);
 	};
 
-	/** The boundary, in basis points from the track's inline-start edge, under `clientX`. */
-	const boundaryAtPointer = (clientX: number): number | null => {
+	/** The track's edge and scale: px measured in basis points, towards the reader's end. */
+	const measure = () => {
 		const track = trackRef.current;
 		if (!track) return null;
 		const rect = track.getBoundingClientRect();
 		if (rect.width <= 0) return null;
 		const rtl = getComputedStyle(track).direction === "rtl";
-		const fromStart = rtl ? rect.right - clientX : clientX - rect.left;
-		return (fromStart / rect.width) * SPLIT_TOTAL_BP;
+		return {
+			origin: rtl ? rect.right : rect.left,
+			perPx: (rtl ? -1 : 1) * SPLIT_TOTAL_BP / rect.width,
+		};
 	};
 
-	const endDrag = (
-		event: TargetedPointerEvent<HTMLButtonElement>,
-		commit: boolean,
-	): void => {
-		if (dragging.value === null) return;
+	const release = (held: Grab): void => {
+		grab.current = null;
 		dragging.value = null;
-		const start = dragStart.current;
-		dragStart.current = null;
-		capture.current = null;
-		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-			event.currentTarget.releasePointerCapture(event.pointerId);
-		}
-		if (commit && start !== null && start !== value) props.onCommit?.(value);
+		if (held.el.hasPointerCapture(held.pointerId)) held.el.releasePointerCapture(held.pointerId);
 	};
 
-	const onPointerDown = (index: number) => (event: TargetedPointerEvent<HTMLButtonElement>) => {
-		if (readOnly || event.button !== 0 || handleRange(value, index).locked) return;
-		dragging.value = index;
-		dragStart.current = value;
-		event.currentTarget.setPointerCapture(event.pointerId);
-		capture.current = { el: event.currentTarget, id: event.pointerId };
+	const endDrag = (): void => {
+		const held = grab.current;
+		if (!held) return;
+		release(held);
+		if (!sameShares(held.start, value)) props.onCommit?.(value);
+	};
+
+	const onPointerDown = (event: TargetedPointerEvent<HTMLButtonElement>): void => {
+		if (readOnly || event.button !== 0) return;
+		const scale = measure();
+		if (!scale) return;
+		const el = event.currentTarget;
+		const bpPerPx = Math.abs(scale.perPx);
+		const stack = handleStackAt(value, {
+			at: (event.clientX - scale.origin) * scale.perPx,
+			// Half the hit area, plus a pixel for a press on its very edge.
+			reach: (el.offsetWidth / 2 + 1) * bpPerPx,
+			tolerance: STACK_PX * bpPerPx,
+		});
+		if (!stack) return;
+		grab.current = {
+			el,
+			pointerId: event.pointerId,
+			originX: event.clientX,
+			start: value,
+			stack,
+		};
+		el.setPointerCapture(event.pointerId);
 		// Suppress text selection / native gestures without suppressing focus.
 		event.preventDefault();
-		event.currentTarget.focus();
+		el.focus();
 	};
 
-	const onPointerMove = (index: number) => (event: TargetedPointerEvent<HTMLButtonElement>) => {
-		if (dragging.value !== index) return;
-		const boundary = boundaryAtPointer(event.clientX);
-		if (boundary !== null) emit(dragHandleTo(value, index, boundary), "drag");
+	const onPointerMove = (event: TargetedPointerEvent<HTMLButtonElement>): void => {
+		const held = grab.current;
+		const scale = held && measure();
+		if (!held || !scale) return;
+		const moved = dragStack(held.start, held.stack, (event.clientX - held.originX) * scale.perPx);
+		if (moved.index !== null && moved.index !== dragging.value) {
+			dragging.value = moved.index;
+			// The keys that follow belong to the handle the drag picked, not the one that was on top.
+			trackRef.current?.querySelectorAll<HTMLElement>('[role="slider"]')[moved.index]
+				?.focus({ preventScroll: true });
+		}
+		emit(moved.segments, "drag");
 	};
 
 	const onKeyDown = (index: number) => (event: TargetedKeyboardEvent<HTMLButtonElement>) => {
-		if (event.key === "Escape" && dragging.value !== null) {
+		const held = grab.current;
+		if (event.key === "Escape" && held) {
 			event.preventDefault();
-			const start = dragStart.current;
-			// Clearing the start first makes the release that follows a no-commit.
-			dragStart.current = null;
-			dragging.value = null;
-			const captured = capture.current;
-			capture.current = null;
-			if (captured?.el.hasPointerCapture(captured.id)) {
-				captured.el.releasePointerCapture(captured.id);
-			}
-			if (start !== null) emit(start, "drag");
+			// Released first, so the pointer lifting afterwards commits nothing.
+			release(held);
+			emit(held.start, "drag");
 			return;
 		}
 		if (readOnly) return;
@@ -229,10 +265,10 @@ export function SplitBar(props: SplitBarProps): JSX.Element {
 							aria-valuetext={handleValueText(value, index)}
 							aria-readonly={readOnly ? "true" : undefined}
 							aria-disabled={range.locked ? "true" : undefined}
-							onPointerDown={onPointerDown(index)}
-							onPointerMove={onPointerMove(index)}
-							onPointerUp={(event) => endDrag(event, true)}
-							onPointerCancel={(event) => endDrag(event, true)}
+							onPointerDown={onPointerDown}
+							onPointerMove={onPointerMove}
+							onPointerUp={endDrag}
+							onPointerCancel={endDrag}
 							onKeyDown={onKeyDown(index)}
 							onKeyUp={onKeyUp}
 						/>

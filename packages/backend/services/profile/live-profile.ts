@@ -54,7 +54,6 @@ import { resolveSkill } from "../explore/skills.ts";
 import { displayPrice } from "../explore/live-catalog.ts";
 import { flattenRichText, type RichTextInput } from "@projective/types/richtext";
 import { joinTouchingBands } from "@projective/types/scheduling";
-import { resolveAvatarUrl } from "@projective/types/user";
 import {
 	isVideoMedia,
 	mediaAspect,
@@ -63,6 +62,7 @@ import {
 	mediaUrl,
 	parseMediaRef,
 } from "../files/public-media.ts";
+import { personAvatarUrl } from "../media/sign-in-picture-href.ts";
 import { directoryLogoUrl } from "./directory.ts";
 
 /**
@@ -560,7 +560,7 @@ export function mapProfileView(raw: RawProfile): ProfileView {
 		kind: raw.kind,
 		// The one avatar rule (Decision #687): the uploaded photo, else the sign-in picture through the
 		// provider allowlist — the picture the top bar already shows — else the UI's default.
-		avatar: resolveAvatarUrl({ uploaded: mediaUrl(avatarRef, "md"), oauth: raw.oauth_avatar }) ??
+		avatar: personAvatarUrl({ uploaded: mediaUrl(avatarRef, "md"), oauth: raw.oauth_avatar }) ??
 			"",
 		avatarPlaceholder: mediaPlaceholder(avatarRef),
 		avatarFull: mediaUrl(avatarRef, "lg") ?? undefined,

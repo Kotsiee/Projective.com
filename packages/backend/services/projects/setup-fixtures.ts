@@ -78,7 +78,7 @@ function sessionKindOf(format: ProjectFormat, detail: ProjectDetail): ProjectSes
 
 // #region Budget
 /** The vocabulary a derived stage delivery note is drawn from. */
-const MILESTONES = ["1 week", "2 weeks", "3 weeks", "10 working days", "1 month"] as const;
+const MILESTONES = ["1 week", "2 weeks", "3 weeks", "10 days", "1 month"] as const;
 
 /** The vocabulary derived stage skills are drawn from. */
 const SKILLS = [
@@ -124,11 +124,11 @@ const TASK_SETS = [
 	["Run the test round", "Log and triage the findings", "Ship the fixes"],
 ] as const;
 
-/** The file kinds a derived stage accepts. An EMPTY entry is the permissive "any", not an omission. */
+/** The accept tokens a derived stage takes. An EMPTY entry is the permissive "any", not an omission. */
 const FILE_KIND_SETS = [
 	[],
-	["image", "document"],
-	["design"],
+	["image", "doc"],
+	["image/vector", ".pdf"],
 	["video", "image"],
 ] as const;
 

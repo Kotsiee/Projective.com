@@ -7,19 +7,13 @@ import {
 	countsAsOnboarded,
 	type CreatedProject,
 	CreatedProjectSchema,
+	createFormatToColumns,
 	type CreateProject,
 	type CreateSubmission,
 	cumulativeStageCents,
 	DEFAULT_STAGE_SETUP,
 	type DeleteStageResult,
 	FIELD_LOCKED_POST_ONBOARDING,
-	NEW_LANE_REFUSAL_MESSAGE,
-	SERVICE_STAGE_REFUSAL_MESSAGE,
-	STAGE_NOT_INCLUDED_MESSAGE,
-	STALE_MOVE_MESSAGE,
-	STALE_SETUP_MESSAGE,
-	STALE_SETUP_WRITE,
-	taskStagePriceCents,
 	isSingleRoomEngagement,
 	isStageGuardCode,
 	isStaleSetupWrite,
@@ -32,9 +26,9 @@ import {
 	messageDeltaText,
 	MILESTONE_MAX,
 	type MoveTicket,
+	NEW_LANE_REFUSAL_MESSAGE,
 	normaliseSeats,
 	pricedStages,
-	createFormatToColumns,
 	PROJECT_PRICE_LOCK_REASON,
 	type ProjectAttachment,
 	type ProjectCreateFormat,
@@ -48,23 +42,32 @@ import {
 	reconcileSetup,
 	resolveStageStart,
 	ROLE_INSTRUCTIONS_MAX,
+	ROLES_EXCEED_SEATS,
 	screeningQuestionsOf,
+	seatBudgetOf,
+	SERVICE_STAGE_REFUSAL_MESSAGE,
 	SHAPE_LOCK_REASON,
 	shapeLocked,
 	SKILL_LABEL_MAX,
 	STAGE_DELAY_MAX_DAYS,
+	STAGE_NOT_INCLUDED_MESSAGE,
 	STAGE_PRICE_LOCK_REASON,
 	STAGE_WAITING_PREFIX,
 	type StageDependency,
 	type StageSetup,
 	type StageStaffingRole,
 	type StageTask,
+	STALE_MOVE_MESSAGE,
+	STALE_SETUP_MESSAGE,
+	STALE_SETUP_WRITE,
 	submissionNumberSegment,
 	type SubmissionUnit,
+	taskStagePriceCents,
 	ticketDueFromStages,
 	UNCLAIMED_WORK_MESSAGE,
 	type UpdateProject,
 } from "@projective/types/projects";
+import { MAX_ACCEPT_TOKENS } from "@projective/types/files";
 import type { SendMessageInput } from "@projective/types/messaging";
 import type { IntakeField } from "@projective/types/services";
 import { flattenRichText, plainTextToHtml } from "@projective/types/richtext";
@@ -488,7 +491,7 @@ function toStageSetup(
 		// has to report — so the degraded read and the unconfigured stage agree, and neither silently
 		// refuses a deliverable.
 		allowedFileKinds: (row.allowed_file_kinds ?? []).map((kind) => clamp(kind, 32))
-			.filter((kind) => kind.length > 0).slice(0, 20),
+			.filter((kind) => kind.length > 0).slice(0, MAX_ACCEPT_TOKENS),
 		// `null` INHERITS the project's term, and is also the honest answer on a row whose column does
 		// not exist yet: "this stage says nothing" is true either way, where `false` would assert a
 		// deliberate exemption nobody granted.
@@ -1141,7 +1144,8 @@ async function inheritedAutoFund(
 	const { data, error } = await getUserClient(actor.accessToken).schema("finance")
 		.rpc("get_billing_settings", { p_business_id: businessId });
 	if (error || !data) return "off";
-	return AutoFundMode.safeParse((data as { auto_fund_mode?: unknown }).auto_fund_mode).data ?? "off";
+	return AutoFundMode.safeParse((data as { auto_fund_mode?: unknown }).auto_fund_mode).data ??
+		"off";
 }
 // #endregion
 
@@ -1638,15 +1642,62 @@ export function stageTermsPatch(
 	if (stage.milestone !== undefined) {
 		patch.milestone = clamp(stage.milestone ?? "", MILESTONE_MAX);
 	}
-	if (stage.capacity !== undefined || stage.seatCount !== undefined) {
-		const seats = normaliseSeats(
-			stage.capacity ?? (stage.seatCount === null ? "unlimited" : "limited"),
-			stage.seatCount ?? null,
-		);
+	const seats = seatPairOf(stage);
+	if (seats) {
 		patch.capacity = seats.capacity;
 		patch.seat_count = seats.seatCount;
 	}
 	return patch;
+}
+
+/** The whole seat pair a save writes for a stage, or `null` when it names neither half. */
+function seatPairOf(
+	stage: NonNullable<UpdateProject["stages"]>[number],
+): Pick<StageSetup, "capacity" | "seatCount"> | null {
+	if (stage.capacity === undefined && stage.seatCount === undefined) return null;
+	return normaliseSeats(
+		stage.capacity ?? (stage.seatCount === null ? "unlimited" : "limited"),
+		stage.seatCount ?? null,
+	);
+}
+
+/** Whether a save moves anything a stage's seats are counted from. */
+export function movesSeats(stage: NonNullable<UpdateProject["stages"]>[number]): boolean {
+	return stage.capacity !== undefined || stage.seatCount !== undefined || stage.roles !== undefined;
+}
+
+/** A save that would leave a stage's named roles taking more seats than it has. */
+export const SEATS_REFUSAL: WriteRefusal = {
+	status: 422,
+	message: ROLES_EXCEED_SEATS,
+	errors: { stages: ROLES_EXCEED_SEATS },
+};
+
+/**
+ * Hold every stage a save touches to its seats: the named roles may never add up past a fixed count
+ * ({@link seatBudgetOf}).
+ *
+ * The write schema refuses a stage that arrives with both halves wrong. This completes a patch that
+ * moves one half from the stored row, so lowering Seats alone is held to the roles already there. A
+ * stage whose seats the save leaves alone is not judged: one stored before the rule must not block a
+ * change to its name.
+ */
+export function seatRefusal(
+	stages: NonNullable<UpdateProject["stages"]>,
+	stored: ReadonlyMap<string, Pick<SetupStageRow, "capacity" | "seat_count" | "is_personal">>,
+	rolesByStage: ReadonlyMap<string, readonly Pick<StaffingRoleRow, "quantity">[]>,
+): WriteRefusal | null {
+	const overrun = stages.filter(movesSeats).some((stage) => {
+		const row = stage.id === undefined ? undefined : stored.get(stage.id);
+		const seats = seatPairOf(stage) ??
+			(row?.capacity === "limited"
+				? normaliseSeats("limited", row.seat_count ?? null)
+				: normaliseSeats("unlimited", null));
+		const roles = stage.roles ??
+			(rolesByStage.get(stage.id ?? "") ?? []).map((role) => ({ quantity: role.quantity ?? 1 }));
+		return seatBudgetOf({ ...seats, roles, personal: stage.personal ?? row?.is_personal }).over > 0;
+	});
+	return overrun ? SEATS_REFUSAL : null;
 }
 
 /**
@@ -1744,7 +1795,8 @@ export function taskRootStage(
  * Nothing is sent from here: every write is planned into `batch`, which the caller runs as one
  * transaction (DL S7). A stage created in this pass is named by a batch reference, so the extras, its
  * roles and the reorder can all point at it before it exists. Returns the planned stage order (stored
- * ids and references) so a later section of the same save can find the root stage.
+ * ids and references) so a later section of the same save can find the root stage, or why the stages
+ * cannot be saved ({@link seatRefusal}), before anything is planned.
  */
 async function reconcileStages(
 	actor: ReadActor & { accessToken: string },
@@ -1760,13 +1812,13 @@ async function reconcileStages(
 	 * resource", may remove anything.
 	 */
 	replace: boolean,
-): Promise<BatchId[]> {
+): Promise<BatchId[] | WriteRefusal> {
 	const existing = await fetchSetupStages(actor, projectRowId);
 	// ONE read for every stored role on the project, grouped once, rather than a read per stage: the
 	// per-stage reconciliation below needs the ids that are CURRENTLY stored, and a query inside the
 	// loop would be N round trips on a form that submits its whole stage list at a time. Skipped
-	// outright when no stage in the payload carries a role list, because then nothing consults it.
-	const rolesByStage = stages.some((stage) => stage.roles !== undefined)
+	// outright when no stage in the payload moves its roles or seats, because then nothing consults it.
+	const rolesByStage = stages.some(movesSeats)
 		? groupRolesByStage(await fetchStaffingRoles(actor, existing.map((row) => row.id)))
 		: new Map<string, StaffingRoleRow[]>();
 	const keep = new Set<string>();
@@ -1776,6 +1828,8 @@ async function reconcileStages(
 	// own order when the save reorders, which it does whenever it creates a stage, else the stored one.
 	// Placeholder references stand in for the stages not created yet; they only need to be distinct.
 	const storedById = new Map(existing.map((row) => [row.id, row]));
+	const overrun = seatRefusal(stages, storedById, rolesByStage);
+	if (overrun) return overrun;
 	const payloadIds: BatchId[] = stages.map((stage, index) =>
 		isExistingId(stage.id, DRAFT_STAGE_PREFIX) ? stage.id : { $ref: `stage-above-${index}` }
 	);
@@ -1841,13 +1895,18 @@ async function reconcileStages(
 		// vocabulary (`seat_limit`, `allowed_file_categories`, `nda_override`), and the setup form now
 		// speaks the renamed one — a patch sent through it would be silently ignored and the save would
 		// look like it had landed. The terms follow as their own statement instead.
-		const newId = batch.rpc("create_stage", {
-			p_project_id: projectRowId,
-			p_name: name,
-			p_description: { html },
-			p_description_text: flattenRichText(html),
-			p_unit_price_cents: stage.unitPriceCents ?? null,
-		}, "stages", true)!;
+		const newId = batch.rpc(
+			"create_stage",
+			{
+				p_project_id: projectRowId,
+				p_name: name,
+				p_description: { html },
+				p_description_text: flattenRichText(html),
+				p_unit_price_cents: stage.unitPriceCents ?? null,
+			},
+			"stages",
+			true,
+		)!;
 		// `create_stage` takes neither skills nor a milestone, so both are a follow-up write rather than
 		// a widened RPC signature — the function is `SECURITY DEFINER` and its argument list is a schema
 		// decision. One statement for the pair, because two would be two chances to half-write a stage.
@@ -1919,13 +1978,18 @@ async function reconcileRoles(
 		// A Direct Deliverable is one stage and one ticket (`fn_enforce_structure_variation`), and its
 		// roles have nowhere to hang until that stage exists. Creating it here rather than refusing
 		// keeps the form's first save from failing on a row the form never asked the owner about.
-		stageId = batch.rpc("create_stage", {
-			p_project_id: projectRowId,
-			p_name: "Delivery",
-			p_description: { html: "" },
-			p_description_text: "",
-			p_unit_price_cents: null,
-		}, "roles", true)!;
+		stageId = batch.rpc(
+			"create_stage",
+			{
+				p_project_id: projectRowId,
+				p_name: "Delivery",
+				p_description: { html: "" },
+				p_description_text: "",
+				p_unit_price_cents: null,
+			},
+			"roles",
+			true,
+		)!;
 	}
 
 	const existing = typeof stageId === "string" ? await fetchStaffingRoles(actor, [stageId]) : [];
@@ -2060,9 +2124,15 @@ function planStageRoleWrites(
 ): void {
 	const plan = planStageRoles(existing.map((row) => row.id), roles);
 	// An UPDATE the policy filters out affects zero rows; the batch refuses it as `not_written`.
-	for (const role of plan.update) batch.update("stage_staffing_roles", role.id!, stageRolePatch(role), "stages");
+	for (const role of plan.update) {
+		batch.update("stage_staffing_roles", role.id!, stageRolePatch(role), "stages");
+	}
 	for (const role of plan.create) {
-		batch.insert("stage_staffing_roles", { ...stageRolePatch(role), project_stage_id: stageId }, "stages");
+		batch.insert(
+			"stage_staffing_roles",
+			{ ...stageRolePatch(role), project_stage_id: stageId },
+			"stages",
+		);
 	}
 	for (const id of plan.remove) batch.delete("stage_staffing_roles", { id }, "stages");
 }
@@ -2151,13 +2221,22 @@ async function reconcileAttachments(
 
 	// An INSERT the policy refuses RAISES, failing the batch.
 	for (const id of plan.attach) {
-		batch.insert("project_attachments", { project_id: projectRowId, attachment_id: id }, "attachments");
+		batch.insert(
+			"project_attachments",
+			{ project_id: projectRowId, attachment_id: id },
+			"attachments",
+		);
 	}
 	// `expect`, and load-bearing here: a DELETE the policy filters out removes zero rows and raises
 	// nothing, so a caller who may read the project but not edit it would be told the file was detached
 	// while it is still on the brief the work is judged against.
 	for (const id of plan.detach) {
-		batch.delete("project_attachments", { project_id: projectRowId, attachment_id: id }, "attachments", true);
+		batch.delete(
+			"project_attachments",
+			{ project_id: projectRowId, attachment_id: id },
+			"attachments",
+			true,
+		);
 	}
 	return null;
 }
@@ -2364,7 +2443,9 @@ export function onboardingLockRefusal(
 export type WriteOutcome<T> = { data: T } | { refusal: WriteRefusal } | null;
 
 /** A refusal from the screen or the acting-user check, as the setup writes answer it. */
-function writeRefusalOf(result: { status: number; message?: string; errors?: FieldErrors }): WriteRefusal {
+function writeRefusalOf(
+	result: { status: number; message?: string; errors?: FieldErrors },
+): WriteRefusal {
 	return {
 		status: result.status,
 		message: result.message ?? "That didn't save.",
@@ -2435,7 +2516,9 @@ async function saveBrief(
 		};
 	}
 	const updatedAt = (data as { updated_at?: string } | null)?.updated_at;
-	if (!updatedAt) return { refusal: refusalFrom("save_project_brief returned no version", "title") };
+	if (!updatedAt) {
+		return { refusal: refusalFrom("save_project_brief returned no version", "title") };
+	}
 	return { updatedAt };
 }
 // #endregion
@@ -2500,7 +2583,9 @@ export function createProjectPayload(
 		currency: input.currency,
 		is_personal: input.personal === true,
 		budget_type: "fixed_price",
-		budget_amount_cents: input.format === "one_off" && !input.personal ? input.baselineAmountCents : null,
+		budget_amount_cents: input.format === "one_off" && !input.personal
+			? input.baselineAmountCents
+			: null,
 		stages: [{
 			name: ROOT_STAGE_NAME[input.format],
 			description: { html: "" },
@@ -2742,7 +2827,9 @@ export async function applyProjectUpdate(
 		const stages = taskPrice === undefined
 			? kept
 			: kept.map((stage) => ({ ...stage, unitPriceCents: undefined }));
-		plannedStages = await reconcileStages(actor, batch, row.id, stages, replace);
+		const planned = await reconcileStages(actor, batch, row.id, stages, replace);
+		if (!Array.isArray(planned)) return { refusal: planned };
+		plannedStages = planned;
 	}
 	// In the batch, unlike the milestone roll-up after it: this is the figure escrow charges, so it lands
 	// with the Budget or neither does.
@@ -2768,7 +2855,8 @@ export async function applyProjectUpdate(
 	// The brief first, through its door (#650 (B)): screened, stale-checked against the copy this save
 	// was made from, then the batch at the version the brief left. A batch refused after it puts the
 	// old brief back, so a refused save still leaves nothing of itself behind.
-	let restore: { actorId: string; previous: Record<string, unknown>; updatedAt: string } | null = null;
+	let restore: { actorId: string; previous: Record<string, unknown>; updatedAt: string } | null =
+		null;
 	if (brief) {
 		// The screening questions are brief copy too (Decision #779): a freelancer reads every word of them.
 		const briefText = [
@@ -2797,7 +2885,9 @@ export async function applyProjectUpdate(
 		if (restore) {
 			const undone = await saveBrief(restore.actorId, row.id, restore.previous, restore.updatedAt);
 			if ("refusal" in undone) {
-				console.error(`[projects:setup] the brief of ${row.id} could not be put back after a refused save`);
+				console.error(
+					`[projects:setup] the brief of ${row.id} could not be put back after a refused save`,
+				);
 			}
 		}
 		return { refusal: ran.refusal };
@@ -3187,7 +3277,12 @@ export async function commitTicketRow(
 		batch.update("tickets", input.clientId, columns, "title");
 		ticketId = input.clientId;
 	} else {
-		ticketId = batch.insert("tickets", { ...columns, project_id: project.id, status: "backlog" }, "title", true)!;
+		ticketId = batch.insert(
+			"tickets",
+			{ ...columns, project_id: project.id, status: "backlog" },
+			"title",
+			true,
+		)!;
 	}
 
 	// The ticket's own files (Decision #679): only what changed since the inspector read it, in the same
@@ -3615,6 +3710,13 @@ export function submissionRefusalFrom(message: string): WriteRefusal {
 			status: 422,
 			message: clampOr(message, 200, "One of the attached files is not yours to submit."),
 			errors: { fileIds: "file_foreign" },
+		};
+	}
+	if (message.includes("is not a type of file this stage accepts")) {
+		return {
+			status: 422,
+			message: clampOr(message, 200, "One of the attached files is not a type this stage accepts."),
+			errors: { fileIds: "file_type" },
 		};
 	}
 	return refusalFrom(message, "title");

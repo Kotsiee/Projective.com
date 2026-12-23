@@ -398,7 +398,10 @@ controlled or framed picker, before the open request's own title), `max?: number
 multi picker hands back, before the request's `max`), `confirmLabel?: string` (the attach action's
 label, default "Attach Selected") and `returnFocusRef?: RefObject<HTMLElement | null>` (where focus
 goes as the picker closes, read then, for a host whose pick replaces the control that opened it;
-Decision #693); `TicketPickerFrame`
+Decision #693), `note?: string | null` (one line under the title saying what the picker takes) and
+`refuse?: (file: AcceptSubject) => string | null` (a rule finer than `accept`: a refused file stays in
+the grid, greyed, and gives its reason when pressed; one from the device is refused before it uploads,
+and a link before it is saved; Decision #799); `TicketPickerFrame`
 (`features/projects/components/ticket/`, `{ uid }`) binds it to `ticketStack` and hands the picks to
 the ticket beneath. `features/files/core/picker-frame.ts` exports `PickerFrameRef`,
 `PICKER_HANDOFF_KEY`, `handOffPicks` and `takePicks`; `features/projects/core/file-frame.ts` exports
@@ -406,8 +409,11 @@ the ticket beneath. `features/files/core/picker-frame.ts` exports `PickerFrameRe
 `locateTrigger?: (trigger) => HTMLElement | null` for a token that is not a file, and
 `useFileTriggerFocus` is the one focus-return consumer. `TicketView` takes `saving?: boolean`, and
 `TicketAttachmentsTab` takes `uid` and `saving?`. `PreSubmitModal` takes `onOpenLibrary?: () => void`
-(replacing `onAddFromLibrary`; the control renders only when it is given) and `frame?: TileFrame`, and
-exports `PRESUBMIT_LIBRARY_TRIGGER`.
+(replacing `onAddFromLibrary`; the control renders only when it is given), `frame?: TileFrame`, and for
+a stage's accepted file types (Decision #799) `accepts?: string | null` (the line that names them),
+`staged?: AssetItem[]` with `onRemove?: (id) => void` (only a staged file can be taken out) and
+`refusalOf?: (file) => string | null` (a refused file shows why and holds Submit back). It exports
+`PRESUBMIT_LIBRARY_TRIGGER`.
 
 ## Presence must never depend on a frame
 

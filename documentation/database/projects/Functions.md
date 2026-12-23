@@ -2125,7 +2125,16 @@ The internal steps (`EXECUTE`: owner only):
   every file the submission already links (a draft's earlier attachments). A missing or soft-deleted
   `files.items` row raises `PU422` (`DETAIL.code = 'file_unknown'`); a file neither `owner_user_id =
   auth.uid()` nor team-owned by a team the caller is active in raises `PU422` (`file_foreign`, the
-  message names the file). Nothing is skipped. New ids are linked once each; returns the linked count.
+  message names the file); a file the stage does not take, when `allowed_file_kinds` is not empty,
+  raises `PU422` (`file_type`, the message names the file; Decision #799). Nothing is skipped. New ids
+  are linked once each; returns the linked count. A draft may hold any file: it is judged when it is
+  sent, by what the stage accepts then.
+- **`fn_accept_tokens_of(p_category files.file_category, p_name text, p_source files.file_source) →
+  text[]`** — every accept token that takes this file: its kind, its group and its extension, plus the
+  retired words `pdf` and `file` where they apply; a link answers only `link`. A stage takes the file
+  when its list overlaps this one. `p_name` is `files.items.original_name`, the name it was uploaded
+  under, so renaming a file does not change what it is. `IMMUTABLE`; the twin of `acceptTokensOf`
+  (`packages/types/files/accept-tree.ts`), whose test reads this function's `CASE` from the migration.
 - **`fn_enter_review(p_submission_id) → void`** — resolves every `open` revision round on the ticket
   (`status = 'resolved'`, `resolved_at`), writes the newest round's `submission_id` into the
   submission's `revision_of` (Decision #167), and moves the ticket to `in_review` unless it is

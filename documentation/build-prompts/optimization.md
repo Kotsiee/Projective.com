@@ -27,7 +27,7 @@ check `git status` before WP7 or WP9.
   `:focus-visible` ring in `apps/web/styles/global.css`, adds the forced-colors outline
   (DESIGN_SYSTEM §F.1), corrects the cited criterion to WCAG 2.4.7, and settles #412 (e): seven
   catalogue sheets still draw `var(--focus-ring-shadow)` in ten rules.
-- **No work package:** U-12 and U-17 (field and tooltip hygiene); G-2, G-3 and G-5 (package
+- **No work package:** U-12 and U-17 (field and tooltip hygiene); G-2 and G-3 (package
   proposals); G-4 and G-6, which block U-15's `ContactList` and `RoleToggle` rows.
 
 ## Track rules

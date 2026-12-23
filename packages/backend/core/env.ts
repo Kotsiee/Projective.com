@@ -724,6 +724,14 @@ export function denoEnv(): string {
 }
 
 /**
+ * {@link ServerEnv.supabaseServiceRoleKey} on its own, for the signature on each sign-in picture's
+ * address, which runs once per person in a roster.
+ */
+export function serviceRoleKeyEnv(): string | undefined {
+	return firstEnv("SUPABASE_SERVICE_ROLE_KEY");
+}
+
+/**
  * `APP_URL` as configured, with **no default**. {@link ServerEnv.appUrl} defaults to
  * `http://localhost:<PORT>` for building links; a guard that trusts the configured origin must not
  * inherit that default, or an unset `APP_URL` would trust a localhost origin the deployment never

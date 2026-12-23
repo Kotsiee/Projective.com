@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
-import { ActionButton } from "@projective/ui/fields";
+import { ActionButton, Button } from "@projective/ui/fields";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { Backdrop, createModalStack, useAppModal, useFrameState } from "@projective/ui/overlay";
 import { styleVars } from "@ui/core/style.ts";
@@ -56,6 +56,17 @@ export interface PreSubmitModalProps {
 	 * frame that replaces this one) and stages the picks, because it owns what will be submitted.
 	 */
 	onOpenLibrary?: () => void;
+	/** "This stage accepts Images · .pdf", or `null` when it accepts any file. */
+	accepts?: string | null;
+	/**
+	 * The files staged here and not yet part of the submission. Only these can be taken out again:
+	 * a file already filed with the submission is not this dialog's to detach.
+	 */
+	staged?: readonly AssetItem[];
+	/** Take one staged file out. */
+	onRemove?: (id: string) => void;
+	/** Why the stage would refuse a staged file, or `null`. A refused one holds the submission back. */
+	refusalOf?: (file: AssetItem) => string | null;
 	/**
 	 * When rendered as a frame of a modal stack: the selected file lives in the frame cache, and focus
 	 * returns to "Add from your files" when the picker frame over it is popped.
@@ -73,6 +84,10 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 		onClose,
 		onConfirm,
 		onOpenLibrary,
+		accepts,
+		staged = [],
+		onRemove,
+		refusalOf,
 		frame,
 	} = props;
 
@@ -108,6 +123,22 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 	const selected = files.find((f) => f.id === selectedFileId.value) ?? files[0] ?? null;
 	const { total, done } = checklistProgress(checklist);
 	const allDone = total > 0 && done === total;
+	const refusals = new Map(
+		staged.flatMap((f) => {
+			const reason = refusalOf?.(f) ?? null;
+			return reason ? [[f.id, reason] as const] : [];
+		}),
+	);
+	const refused = selected ? refusals.get(selected.id) ?? null : null;
+	const removable = selected !== null && onRemove !== undefined &&
+		staged.some((f) => f.id === selected.id);
+
+	/** Take the shown file out, and hand focus to a control that will still be there. */
+	function removeSelected(): void {
+		if (!selected) return;
+		onRemove?.(selected.id);
+		libraryRef.current?.focus();
+	}
 
 	return (
 		<modal.Portal>
@@ -143,6 +174,7 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 										<p class="subm-ctx__meta">
 											{files.length} {files.length === 1 ? "file" : "files"} ready to submit
 										</p>
+										{accepts ? <p class="subm-ctx__meta">{accepts}</p> : null}
 										{onOpenLibrary
 											? (
 												<ActionButton
@@ -228,6 +260,22 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 															<dd>{selected.sizeLabel}</dd>
 														</div>
 													</dl>
+													{removable
+														? (
+															<div class="subm-work__take">
+																{refused
+																	? <p class="subm-work__refused" role="alert">{refused}</p>
+																	: null}
+																<Button
+																	variant="text"
+																	severity="secondary"
+																	size="sm"
+																	label="Take out of this submission"
+																	onClick={removeSelected}
+																/>
+															</div>
+														)
+														: null}
 												</div>
 											)
 											: null}
@@ -240,7 +288,13 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 					{/* Footer — confirm & submit */}
 					<footer class="subm-review__foot">
 						<p class="subm-review__hint" role="status">
-							{total === 0
+							{refusals.size > 0
+								? `${refusals.size} ${
+									refusals.size === 1 ? "file is" : "files are"
+								} not a type this stage accepts. Take ${
+									refusals.size === 1 ? "it" : "them"
+								} out to submit.`
+								: total === 0
 								? "Review your files, then submit them to the client."
 								: allDone
 								? "All tasks checked — ready to submit."
@@ -253,7 +307,7 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 							<button
 								type="button"
 								class="subm-btn subm-btn--primary"
-								disabled={files.length === 0}
+								disabled={files.length === 0 || refusals.size > 0}
 								onClick={onConfirm}
 							>
 								<span class="subm-btn__icon" aria-hidden="true">

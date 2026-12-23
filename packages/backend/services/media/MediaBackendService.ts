@@ -2,6 +2,7 @@ import { fail, type ServiceResult } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { UserBackendService } from "../user/UserBackendService.ts";
 import { ingestOAuthAvatar } from "./oauth-avatar.ts";
+import { readSignInPicture, type SignInPicture } from "./sign-in-picture.ts";
 import type {
 	LibraryAsset,
 	LibraryListParams,
@@ -10,6 +11,7 @@ import type {
 	LibraryUploadInit,
 	LibraryUploadTicket,
 } from "@projective/types/files";
+import type { SignInPictureParams } from "@projective/types/user";
 import { completeLibraryUpload, initLibraryUpload, listLibrary } from "./library.ts";
 import {
 	inspectHrefFor,
@@ -59,6 +61,11 @@ export class MediaBackendService {
 			return fail(404, { message: "Your sign-in account has no picture to bring in." });
 		}
 		return await ingestOAuthAvatar(actor, source.data.url);
+	}
+
+	/** A person's Google picture, from the server's own small copy (`/api/media/sign-in-picture`). */
+	static async signInPicture(params: SignInPictureParams): Promise<ServiceResult<SignInPicture>> {
+		return await readSignInPicture(params);
 	}
 
 	/**

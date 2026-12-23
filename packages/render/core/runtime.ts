@@ -27,9 +27,13 @@ export const IS_BROWSER: boolean = typeof document !== "undefined";
 
 // #region Assets
 
-/** Pins a local path to this build (`?__frsh_c=<build id>`), when it is one of the app's own files. */
+/**
+ * Pins a local path to this build (`?__frsh_c=<build id>`), when it is one of the app's own files. An
+ * `/api/` address is a route's answer, not a build file: its own cache headers govern it, and a pin
+ * would only make every browser drop its copy at each deploy.
+ */
 export function assetFor(path: string, buildId: string): string {
-	if (!path.startsWith("/") || path.startsWith("//")) return path;
+	if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/api/")) return path;
 	try {
 		const url = new URL(path, "https://freshassetcache.local");
 		if (

@@ -11,6 +11,10 @@
  *
  * Held segments are frozen: a handle with a held neighbour does not move. Each segment's `min`
  * (default 0) is a floor the opposite neighbour can never push it below.
+ *
+ * A segment at 0% puts the handles either side of it on the same spot, and a handle between two such
+ * segments has no room of its own. So a pointer takes hold of the whole {@link SplitHandleStack}, not
+ * of one handle, and the direction it moves in picks the handle ({@link dragStack}).
  */
 
 // #region Types
@@ -164,6 +168,109 @@ export function dragHandleTo(
 	const before = boundaryAt(segments, index) - left.bp;
 	const snapped = Math.round(boundaryBp / SPLIT_STEP_POINTER_BP) * SPLIT_STEP_POINTER_BP;
 	return setHandle(segments, index, snapped - before);
+}
+// #endregion
+
+// #region Stacked handles
+/** A run of handles whose grips share one spot, by the indices of its first and last handle. */
+export interface SplitHandleStack {
+	first: number;
+	last: number;
+}
+
+/** Where a pointer went down, in basis points of the track. */
+export interface SplitStackProbe {
+	/** The boundary position under the pointer. */
+	at: number;
+	/** How far from the pointer a handle may sit and still be taken: half its hit area. */
+	reach: number;
+	/** How close two grips must sit to count as one spot (default 0: the same boundary exactly). */
+	tolerance?: number;
+}
+
+/** What a drag of a stack produced: the split, and the handle that moved (`null` when none can). */
+export interface SplitStackDrag {
+	segments: readonly SplitSegment[];
+	index: number | null;
+}
+
+/** Whether handle `index` has room to move towards the start (`-1`) or the end (`1`). */
+export function canMoveHandle(
+	segments: readonly SplitSegment[],
+	index: number,
+	direction: -1 | 1,
+): boolean {
+	const range = handleRange(segments, index);
+	if (range.locked) return false;
+	return direction < 0 ? range.now > range.min : range.now < range.max;
+}
+
+/**
+ * The handles a press takes hold of: the nearest one that can move at all, and every handle sharing
+ * its spot. `null` when nothing movable is within reach.
+ */
+export function handleStackAt(
+	segments: readonly SplitSegment[],
+	probe: SplitStackProbe,
+): SplitHandleStack | null {
+	const count = segments.length - 1;
+	const boundaries: number[] = [];
+	let nearest = -1;
+	let best = Infinity;
+	for (let i = 0; i < count; i++) {
+		boundaries.push(boundaryAt(segments, i));
+		const distance = Math.abs(boundaries[i] - probe.at);
+		if (distance > probe.reach || distance >= best) continue;
+		if (!canMoveHandle(segments, i, -1) && !canMoveHandle(segments, i, 1)) continue;
+		nearest = i;
+		best = distance;
+	}
+	if (nearest < 0) return null;
+	const tolerance = probe.tolerance ?? 0;
+	let first = nearest;
+	let last = nearest;
+	while (first > 0 && boundaries[nearest] - boundaries[first - 1] <= tolerance) first--;
+	while (last < count - 1 && boundaries[last + 1] - boundaries[nearest] <= tolerance) last++;
+	return { first, last };
+}
+
+/**
+ * Which handle of a stack a drag moves. Towards the start it is the leftmost that can go, towards the
+ * end the rightmost, so the drag opens the outermost 0% segment on that side instead of pushing on one
+ * with no room. `null` when no handle of the stack can move that way.
+ */
+export function stackedHandle(
+	segments: readonly SplitSegment[],
+	stack: SplitHandleStack,
+	direction: -1 | 1,
+): number | null {
+	const from = direction < 0 ? stack.first : stack.last;
+	const to = direction < 0 ? stack.last : stack.first;
+	for (let i = from; direction < 0 ? i <= to : i >= to; i -= direction) {
+		if (canMoveHandle(segments, i, direction)) return i;
+	}
+	return null;
+}
+
+/**
+ * Drag a stack by `deltaBp` from where it was picked up. Always worked out from the split at the START
+ * of the drag, never the last frame, so it is idempotent, and a pointer that crosses back over its
+ * starting point simply takes the handle on the other side.
+ */
+export function dragStack(
+	start: readonly SplitSegment[],
+	stack: SplitHandleStack,
+	deltaBp: number,
+): SplitStackDrag {
+	if (!Number.isFinite(deltaBp) || deltaBp === 0) return { segments: start, index: null };
+	const index = stackedHandle(start, stack, deltaBp < 0 ? -1 : 1);
+	if (index === null) return { segments: start, index: null };
+	return { segments: dragHandleTo(start, index, boundaryAt(start, index) + deltaBp), index };
+}
+
+/** Whether two splits hold the same shares, whichever arrays they arrive in. */
+export function sameShares(a: readonly SplitSegment[], b: readonly SplitSegment[]): boolean {
+	return a.length === b.length && a.every((segment, i) => segment.bp === b[i].bp);
 }
 // #endregion
 

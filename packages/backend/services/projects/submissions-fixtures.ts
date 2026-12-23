@@ -262,7 +262,10 @@ interface Node {
  * is approved automatically 14 days after it was sent, and a fixture's send time is its `createdAt`
  * (the live rule's fallback for a row with no `sent_at`). The fixtures never auto-approve anything.
  */
-function fixtureAutoApprove(status: SubmissionStatus, createdAt: number): { at: string | null; label: string | null } {
+function fixtureAutoApprove(
+	status: SubmissionStatus,
+	createdAt: number,
+): { at: string | null; label: string | null } {
 	if (status !== "pending_review") return { at: null, label: null };
 	const at = submissionAutoApproveAt(new Date(createdAt).toISOString());
 	return { at, label: at ? formatAutoApproveDate(at) : null };
@@ -908,6 +911,8 @@ export function findSubmissionPage(params: SubmissionListParams): SubmissionList
 		format: detail.format,
 		channelId,
 		stageId: channelId ? stageForChannel(detail, channelId)?.id ?? null : pathStage?.id ?? null,
+		// The stage's own answer is its setup's, which the service overlays with this viewer's edits.
+		acceptedKinds: [],
 		tree: roots.map(toWire),
 		path: resolvedPath,
 		breadcrumbs,

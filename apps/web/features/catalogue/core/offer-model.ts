@@ -19,8 +19,8 @@ import { CHAIN_REACTION_DEFAULT } from "@projective/types/projects";
 import { humanIssue } from "@web/utils/human-issue.ts";
 
 /**
- * offer-model — the pure rules under the Edit tab's Offer section: list editing with caps, the
- * scope checklist's keys, what an offer looks like once the empty rows are dropped, whether it can
+ * offer-model — the pure rules under the Edit tab's Offer section: list editing with caps, what an
+ * offer looks like once the empty rows are dropped, whether it can
  * be saved yet, and the labels the editors print. DOM-free, so every rule is unit-tested.
  */
 
@@ -37,18 +37,6 @@ export const STAGE_DAYS_MAX = 90;
 /** `list` with `item` appended, or `list` itself when it is already at `max`. */
 export function addItem<T>(list: readonly T[], item: T, max: number): readonly T[] {
 	return list.length >= max ? list : [...list, item];
-}
-
-/** `list` with `item` inserted at `index`, or `list` itself when it is already at `max`. */
-export function insertItem<T>(
-	list: readonly T[],
-	index: number,
-	item: T,
-	max: number,
-): readonly T[] {
-	if (list.length >= max) return list;
-	const at = Math.max(0, Math.min(index, list.length));
-	return [...list.slice(0, at), item, ...list.slice(at)];
 }
 
 /** `list` with the item at `from` moved to `to`; out-of-range indices change nothing. */
@@ -69,43 +57,9 @@ export function patchItem<T extends object>(
 	return list.map((item, i) => (i === index ? { ...item, ...patch } : item));
 }
 
-/** `list` with the item at `index` replaced. */
-export function replaceItem<T>(list: readonly T[], index: number, item: T): readonly T[] {
-	return list.map((current, i) => (i === index ? item : current));
-}
-
 /** `list` without the item at `index`. */
 export function removeItem<T>(list: readonly T[], index: number): readonly T[] {
 	return list.filter((_, i) => i !== index);
-}
-// #endregion
-
-// #region Checklist keys
-/** What a key pressed in a checklist row does: the next lines and the row to focus. */
-export interface ChecklistStep {
-	lines: readonly string[];
-	focus: number;
-}
-
-/**
- * The scope checklist's keys. Enter opens an empty row below the current one (unless the list is
- * full); Backspace in an empty row removes it and moves to the row above. Anything else is `null`,
- * so the input handles it.
- */
-export function checklistKey(
-	lines: readonly string[],
-	index: number,
-	key: string,
-	max: number,
-): ChecklistStep | null {
-	if (key === "Enter") {
-		const next = insertItem(lines, index + 1, "", max);
-		return next === lines ? null : { lines: next, focus: index + 1 };
-	}
-	if (key === "Backspace" && lines[index] === "" && lines.length > 1) {
-		return { lines: removeItem(lines, index), focus: Math.max(0, index - 1) };
-	}
-	return null;
 }
 
 /** Lines as they are saved: trimmed, with the empty rows dropped. */
@@ -283,7 +237,8 @@ export function offerEditorFor(
  * than the buyer is shown (Decision #540 (A)).
  */
 export const LICENCE_SUMMARY: Readonly<Record<ListingLicence, string>> = {
-	personal: "For the buyer's own non-commercial projects. Not for paid work, client work or resale.",
+	personal:
+		"For the buyer's own non-commercial projects. Not for paid work, client work or resale.",
 	commercial:
 		"For the buyer's own commercial projects. Not for work delivered to clients, redistribution or resale.",
 	extended:
@@ -309,7 +264,9 @@ export function stagePriceLine(
 	const minor = stage.priceCents ?? baselineMinor;
 	if (minor === null) return "Set a baseline ticket in Pricing, or price this stage.";
 	const lead = stage.priceCents === undefined ? "The baseline ticket. " : "";
-	return `${lead}Buyers pay ${formatMoney(buyerTotalFor(minor, currency), currency)} a ticket, every ticket.`;
+	return `${lead}Buyers pay ${
+		formatMoney(buyerTotalFor(minor, currency), currency)
+	} a ticket, every ticket.`;
 }
 
 /** The turnaround stops the slider offers, in days. */

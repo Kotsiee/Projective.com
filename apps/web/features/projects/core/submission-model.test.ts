@@ -6,8 +6,10 @@ import type {
 } from "@projective/types/projects";
 import { revisionIsFree } from "@projective/types/projects";
 import {
+	acceptsText,
 	ancestorKeys,
 	childNodesAt,
+	deliveryRefusal,
 	nodeAt,
 	nodeKindLabel,
 	nodeShowsChildCards,
@@ -153,5 +155,29 @@ test("the allotment line counts free rounds and is absent when unlimited", () =>
 	assertEquals(revisionAllowanceLabel(terms(1, 1, 12000)), "1 of 1 free revision used");
 	assertEquals(revisionAllowanceLabel(terms(3, 2, 0)), "2 of 2 free revisions used");
 	assertEquals(revisionAllowanceLabel(terms(4, null, null)), null);
+});
+// #endregion
+
+// #region Accepted file types (#799)
+test("a stage says what it takes, and one that takes anything says nothing", () => {
+	assertEquals(acceptsText([]), null);
+	assertEquals(acceptsText(["image", "pdf"]), "This stage accepts Images · .pdf");
+	assertEquals(
+		acceptsText([".a", ".b", ".c", ".d", ".e", ".f", ".g", ".h"]),
+		"This stage accepts .a · .b · .c · .d · .e · .f and 2 more",
+	);
+});
+
+test("a file the stage would refuse is refused as it is chosen, with what it does take", () => {
+	const doc = { ext: "docx", category: "Document" as const, source: "supabase" };
+	assertEquals(deliveryRefusal(["image", ".pdf"], doc), "This stage accepts Images · .pdf.");
+	assertEquals(deliveryRefusal(["doc/text"], doc), null);
+	assertEquals(deliveryRefusal([], doc), null);
+});
+
+test("an extension the wire cut short is left to the review door", () => {
+	const cut = { ext: "excalidrawli", category: "Other" as const, source: "supabase" };
+	assertEquals(deliveryRefusal([".excalidrawlib"], cut), null);
+	assertEquals(deliveryRefusal([".fig"], cut), "This stage accepts .fig.");
 });
 // #endregion

@@ -524,7 +524,11 @@ functions and writes through `org.save_profile` / `org.set_profile_avatar` / `or
    one deadline), re-checks the final host after redirects, sniffs the bytes, and then runs the SAME
    quarantine flow a browser upload takes (declare → service-role write to the declared quarantine
    object → complete). The result is an ordinary library asset; nothing about the profile changes
-   until the person frames it and saves.
+   until the person frames it and saves. Until then, wherever that person appears, their Google picture
+   is drawn from `/api/media/sign-in-picture` (`services/media/sign-in-picture.ts`, Decision #797): a
+   small copy the server keeps in the shared tier, never in a bucket, so no viewer's browser asks
+   Google for it. Services build the address with `personAvatarUrl` (`sign-in-picture-href.ts`), never
+   with `resolveAvatarUrl`, and `sign-in-picture.test.ts` holds them to it.
 
 The picker for all three rendition surfaces (the profile photo, a showcase slot, a group conversation
 photo) is the File Picker in **media mode** (`AssetPicker` `media`, `files/components/media-crop/`):

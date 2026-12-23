@@ -18,8 +18,8 @@ contradiction (b)):
 | 4 | **Postgres** | The fat services' reads, under RLS | The source of truth | — |
 
 A read uses the tiers its row in the placement table names, and a miss in one reads the next. Only
-the discovery catalogue serves a stale entry while it refreshes (stale-while-revalidate); every
-other miss waits for its read, which concurrent callers share. Tier 3 is one interface,
+the discovery catalogue and the sign-in pictures serve a stale entry while it refreshes
+(stale-while-revalidate); every other miss waits for its read, which concurrent callers share. Tier 3 is one interface,
 `SharedStore`, over an in-process store or Valkey, chosen by `SHARED_STORE_URL` (§The
 shared tier; Decision #757).
 
@@ -74,6 +74,7 @@ here in the same change.
 | Public read model: the profile view and its sections, for a guest | `ArcCache` under the anonymous tenant, only for a reader with no live session | 60 s (`PROFILE_GUEST_TTL_MS`) | Anonymous tenant: the RPC and its arguments. A signed-in read (it carries `isOwner` and follows) is never held | TTL. No profile writer bumps a version yet; once one does, Q11's 5–15 min applies | `services/profile/live-profile.ts` (`guestRpc`; D-16). The reviews tab takes the rating its page already read (D-25) |
 | Public read model: the similar rail (`search.fn_nearest_to_entity`) | `ArcCache` under the anonymous tenant | 5 min (`CATALOG_TTL_MS`) | Anonymous tenant: the entity and the catalogue load (`loadedAt`) it ranks against. The search runs as `anon` | The catalogue's: `invalidateCatalog()` reloads it, which re-keys every entry | `services/explore/live-view.ts` (`nearestNeighbours`; D-17). An empty answer is not held |
 | Search neighbours: `search.fn_nearest` ids and scores | Memory LRU → `cachedGlobal` | 60 s / 15 min | Global, public results only: `["cache","nearest",model,dims,catalogueVersion,category,sha256(query)]`; ids, never a vector or payload | The catalogue's version in the key | `services/explore/similarity-cache.ts` (Decision #585, building #339 ruling P3 (c)). Pages 2 and later read the served order from `resultOrderCache` (10 min) |
+| Sign-in pictures: a person's Google picture, 192px WebP, at most 40 KiB | Shared tier, served stale while one background read renews it | Fresh 24 h, held 7 d after the last good read ("no such picture" 1 h) | Global, public: `["cache","sign-in-picture",192,<lhN/a/…>]` | TTL. A renewal Google refuses leaves the copy in place | `services/media/sign-in-picture.ts` (Decision #797). After a `429` the process asks Google for nothing until the wait it names passes, and never for more than 120 a minute |
 | Query embeddings | Memory LRU (512 entries) → shared tier | 6 h / 7 d | Global: model, width and the normalised query's SHA-256 | Model and width in the key | `services/search/EmbeddingBackendService.ts` |
 | FX tables | Memory → shared tier (`cachedGlobal`) | 15 min | Global: `["finance","fx","table",base,version]`. A table missing a quote is answered and never held | The `["fx"]` version: `FxService.invalidate()`, which `refreshRates` calls once the feed records a rate | `services/finance/FxService.ts` (D-12, QW-7) |
 | Reference data: `security.platform_params`, `org.standing_levels`, `finance.standing_commission_tiers`, the public plans | `cachedGlobal` (memory → shared tier) | 1 h (`REFERENCE_TTL_MS`) | Global: `["reference",schema,table,…filter,version]`, read under the caller's token (granted to `authenticated` only). Held because each read answers alike for every signed-in viewer: `USING (true)`, and plans filtered to `is_public` (an admin also sees unlisted ones) | The `["reference"]` version. No service writes these tables yet (the seed and the SQL console do), so the TTL governs | `services/reference-data.ts` (D-24): `platformParams` holds the whole table as one entry; `wallet-standing.ts`, `PlanBackendService.ts`, `live-buyer.ts`, `platformDial` (`live-home.ts`), `freshness.ts`, `live-submissions.ts`. Other `platform_params` readers still read per call: the service-role jobs (`files/`, `media/`, `moderation/`, `newsletter/`), `FeeTaxBackendService`, `live-wallet.ts`, `live-calendar.ts` |
@@ -139,7 +140,7 @@ from.
   the CommonJS transform reads one of its circular requires too early and the adapter cannot load.
   The `vite` dev server has not been run against Valkey (#757 (F)(d)).
 - **What it holds.** `cachedGlobal` values (search neighbours, reference tables, FX tables), query
-  vectors, version keys and the session guard's 30 s liveness answers (keyed by session id;
+  vectors, sign-in pictures, version keys and the session guard's 30 s liveness answers (keyed by session id;
   §Security). Never a tenant-scoped or RLS-scoped answer: every isolate serves every viewer the one
   value under a key.
 - **The 64 KiB limit.** Every adapter refuses a larger value (`STORE_VALUE_LIMIT_BYTES`). `cachedGlobal` writes only a value whose JSON is at most 60 KiB; a larger one is

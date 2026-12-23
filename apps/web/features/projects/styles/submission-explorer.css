@@ -84,7 +84,8 @@
 
 /* The ghosting auto-approve's line above a unit's files (Decision #599): MetaLine text, one step of space
    before the grid it belongs to, scrolling with it rather than riding the sticky bar. */
-.subm-workspace__clock {
+.subm-workspace__clock,
+.subm-workspace__accepts {
 	margin-block-end: var(--space-3);
 }
 

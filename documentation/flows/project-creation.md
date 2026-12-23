@@ -398,24 +398,25 @@ pipeline's is left alone because its stage prices are per-ticket rates.
 ### Stages / Milestones (and the flat Details section)
 
 Per stage, `StageSetupSchema`. The flat `details` section renders the same fields for the root stage
-only. Timing controls render only when `stageTimingApplies` (a staged run with more than one stage).
+only. **Starts**, **Starts with** and **Delay** render only when `stageTimingApplies` (a staged run
+with more than one stage); **Delivery** heads the same Timing & scheduling group on every stage.
 
 | Field | Zod | Column | Constraints |
 | :-- | :-- | :-- | :-- |
 | Name | `name` | `name` | 1–120; a blank name is a save blocker |
 | Scope | `description` | `description` + `description_text` | Max 8000; both halves written |
-| Price | `unitPriceCents` | `unit_price_cents` | Minor units, `CHECK (IS NULL OR >= 0)`; per ticket on a pipeline, the whole fee on a one-off; `null` = unpriced. Frozen per stage once a provider joins it (`lockedStagePriceIds`). Set in the row, or by the Total per ticket split (`SetupStageSplit`, `core/stage-split.ts`), which writes each stage a fixed amount, never a share. §4.5 |
+| Price | `unitPriceCents` | `unit_price_cents` | Minor units, `CHECK (IS NULL OR >= 0)`; per ticket on a pipeline, the whole fee on a one-off; `null` = unpriced. Frozen per stage once a provider joins it (`lockedStagePriceIds`). Set in the stage's body, in its header (the amount or the share, `SetupStageHeader`), or by the Total per ticket split (`SetupStageSplit`); the header and the split go through `core/stage-split.ts`, which writes each stage a fixed amount, never a share. §4.5 |
 | Personal | `personal` | `is_personal` | `NOT NULL DEFAULT false` (Decision #779). Client-worked: the triggers null its prices and refuse a freelancer on it; never asked for a price (`pricedStages`). Fixed once anything has happened on it |
-| Delivery | `milestone` | `milestone` | Free text ≤ 240 (`MILESTONE_MAX`), column `NOT NULL DEFAULT ''` |
+| Delivery | `milestone` | `milestone` | A number and a unit (days, weeks or months; minutes or hours on a session), stored as the phrase readers see ("2 weeks") through `projects/delivery-time.ts`. Still text ≤ 240 (`MILESTONE_MAX`), column `NOT NULL DEFAULT ''`: a saved value that is not a duration is kept and shown until a time replaces it (Decision #798) |
 | Required skills | `skills` | `skills text[]` | ≤ 10 (`MAX_STAGE_SKILLS`), each trimmed, 1–60 |
-| Task list | `tasks` (`StageTaskSchema`) | `default_tasks` (jsonb) | ≤ 50, each 1–240 chars; an empty step is a save blocker. Labels only — the checklist a ticket raised against the stage is seeded from |
+| Task list | `tasks` (`StageTaskSchema`) | `default_tasks` (jsonb) | Under Scope, in the shared `LineListEditor`. ≤ 50, each 1–240 chars; an empty step is a save blocker. Labels only — the checklist a ticket raised against the stage is seeded from |
 | Delivery date | `deliveryDate` | `file_due_date` | ISO date, a **one-off** field (a pipeline stage's timing comes from its predecessor); stored as midnight UTC |
 | Starts | `dependency` (`sequential \| parallel`) | `start_trigger_type` | Written as `dependent_on_stage` / `on_project_start`. A `dependent_on_stage` stage waits, closed to work, until its predecessor completes plus its delay or the client opens it (PM-D7b, Decision #608; `database/projects/Functions.md` § The dependency engine) |
 | Starts with | `startsWithId` | `start_dependency_stage_id` | Never self (`422 self_dependency`), never a cycle — the dropdown offers only `stagePredecessorOptions` (`wouldCycle`), and the database refuses one on every path (`422 dependency_cycle`) or another project's stage (`422 dependency_foreign`). Left blank it means the stage above, and the save **stores that stage's id**, so a later reorder never changes what a stage waits for; a first stage starts with the project (Decision #593, #344 (d) Option A; `resolveStageStart`) |
 | Delay | `delayDays` | `start_dependency_lag_days` | Signed, ±365 (`STAGE_DELAY_MAX_DAYS`). Days after the predecessor completes; a negative delay opens the stage that many days before the predecessor's deadline once it has started, else at its completion (#608 (a)) |
-| Capacity · Seats | `capacity` (`unlimited \| limited`) + `seatCount` | `capacity` + `seat_count` | 1–99; a `limited` stage carries a count and an `unlimited` one carries `NULL` — `ck_project_stages_seat_count`, mirrored by `normaliseSeats` (default 3) |
-| Named roles | `roles[]` (`StageStaffingRoleSchema`) | `projects.stage_staffing_roles` | ≤ 20; name 1–120, quantity 1–99, instructions ≤ 2000; `budgetCents` is a **bonus on top of** the stage price, never a total, and never counted as pricing |
-| Accepted deliverables | `allowedFileKinds` | `allowed_file_kinds text[]` | ≤ 20; **empty means any** |
+| Capacity · Seats | `capacity` (`unlimited \| limited`) + `seatCount` | `capacity` + `seat_count` | 1–99; a `limited` stage carries a count and an `unlimited` one carries `NULL` — `ck_project_stages_seat_count`, mirrored by `normaliseSeats` (default 3). The **Limit seats** switch; on, the count sits on its own row |
+| Named roles | `roles[]` (`StageStaffingRoleSchema`) | `projects.stage_staffing_roles` | ≤ 20; name 1–120, quantity 1–99, instructions ≤ 2000; `budgetCents` is a **bonus on top of** the stage price, never a total, and never counted as pricing. On a `limited` stage the quantities never add up to more than `seatCount` (`seatBudgetOf`): the steppers stop there, the save is blocked, and `UpdateProjectSchema` and the service refuse it (`ROLES_EXCEED_SEATS`). A stage whose seats a save leaves alone is not judged again (Decision #798) |
+| Accepted deliverables | `allowedFileKinds` | `allowed_file_kinds text[]` | Tokens (`files/accept.ts`): a kind (`image`), a group within one (`image/vector`) or an extension (`.fig`), stored as the shortest set that says it. An extension outside the catalogue may be added; one no upload takes may not. ≤ 800 (`MAX_ACCEPT_TOKENS`), more than the picker can store; **empty means any**. A submission with any other file is refused when it is sent (§7.3) |
 | NDA | `ndaRequired` (nullable) | stage `nda_required` | `null` **inherits** the project's `nda_required`; true/false override it for this stage |
 
 #### 4.1 `file_upload_required` — false at the column, true through the RPCs
@@ -735,8 +736,9 @@ Review=in_review, Done=completed).
 
 - **Submit** (the ticket's assignee, or an active member of the stage's accepted team — project
   access alone is refused): files a deliverable + links already-uploaded file ids (every id must
-  exist and be the submitter's or their team's) and pushes the ticket into Review. A saved draft is
-  sent with `send_submission_draft`, which runs the same checks and transitions. Status vocabulary:
+  exist, be the submitter's or their team's, and be a type the stage accepts) and pushes the ticket
+  into Review. The Submissions explorer names the accepted types above the files, greys out any other
+  file in the picker, and lets a staged file be taken out before it is sent. A saved draft is sent with `send_submission_draft`, which runs the same checks and transitions. Status vocabulary:
   `draft | pending_review | accepted |
   revisions_requested`.
 - **Review** (client / owner only, guarded by `projects.can_review_project`): `accept` → `accepted`;

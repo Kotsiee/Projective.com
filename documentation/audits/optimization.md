@@ -90,7 +90,6 @@
 | G-2 | No one-time-code input | `auth/components/OtpField.tsx` fills it | `OtpInput` in `@projective/ui/fields` | Open (no prompt) |
 | G-3 | No draggable bottom sheet | `InspectorSheet` builds its own (sanctioned) | `Drawer` snap points | Open (no prompt) |
 | G-4 | `Listbox` has no row template | `ContactList` needs avatar + reason + recency rows | An `optionTemplate` slot on `Listbox` | Open (no prompt); blocks U-15's `ContactList` |
-| G-5 | No sortable, editable line list | `TaskListEditor` and `catalogue ScopeChecklist` are two app copies | `LineListEditor` in `@projective/ui/fields` | Open (no prompt) |
 | G-6 | No icon-only `SelectButton` segment with a per-segment tooltip (likely, unverified) | `RoleToggle` | An `iconOnly` + `tooltip` option shape | Open (no prompt); blocks U-15's `RoleToggle` |
 
 ### 4.1 Quick wins: no schema change and no ruling needed
@@ -171,7 +170,7 @@ Fixed, ruled with nothing to build, superseded, or compliant when audited.
 - §3.1: U-01, U-02, U-03, U-04, U-05, U-06, U-07, U-08, U-09, U-10, U-11, U-13, U-14, U-16, U-18, U-19, U-20, U-21, U-22, U-26, U-29, U-30
 - §3.2: L-02, L-03, L-04, L-05, L-06, L-08, L-09, L-10, L-12, L-20
 - §3.3: D-01, D-02, D-03, D-07, D-09, D-10, D-11, D-12, D-14, D-15, D-16, D-17, D-18, D-19, D-20, D-21, D-22, D-24, D-25, D-26, D-27, D-29, D-31
-- §3.4: G-1
+- §3.4: G-1, G-5
 - §4.1: QW-2, QW-3, QW-4, QW-6, QW-7, QW-8, QW-9, QW-10
 - §4.2: SC-1, SC-3, SC-6, SC-9, SC-10, SC-11
 - §4.3: DB-1, DB-2, DB-4, DB-6, DB-10

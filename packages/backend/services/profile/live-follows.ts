@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "supabaseClient";
-import { resolveAvatarUrl } from "@projective/types/user";
 import type {
 	FollowDirection,
 	ProfileConnection,
@@ -8,6 +7,7 @@ import type {
 	ProfileOwnerType,
 } from "@projective/types/profile";
 import { mediaUrl, parseMediaRef } from "../files/public-media.ts";
+import { personAvatarUrl } from "../media/sign-in-picture-href.ts";
 
 /**
  * live-follows — reading the public follow graph (`org.profile_follows`) and turning its bare
@@ -63,7 +63,7 @@ export async function fetchProfileCards(
 			kind: row.kind,
 			handle: row.handle,
 			name: row.name?.trim() || row.handle,
-			avatar: resolveAvatarUrl({
+			avatar: personAvatarUrl({
 				uploaded: mediaUrl(parseMediaRef(row.avatar), "sm"),
 				oauth: row.oauth_avatar,
 			}),

@@ -149,7 +149,11 @@ test("me: a verified token's claims give the identity — no GoTrue getUser", as
 		assertEquals(count(hits, "/auth/v1/user"), 0, "getUser calls");
 		assertEquals(res.data?.user.email, "maris@projective.dev");
 		assertEquals(res.data?.user.name, "Maris Delacroix");
-		assertEquals(res.data?.user.avatar, "https://lh3.googleusercontent.com/a/maris=s96-c");
+		// The Google picture at the platform's own address, never Google's (media/sign-in-picture-href.ts).
+		assertEquals(
+			res.data?.user.avatar?.startsWith("/api/media/sign-in-picture?p=lh3/a/maris&s="),
+			true,
+		);
 	});
 });
 

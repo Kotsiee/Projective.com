@@ -32,6 +32,7 @@ import {
 	type UserPreferencesUpdate,
 } from "@projective/types/org";
 import { toDisplayCurrency } from "@projective/types/finance";
+import { signInPictureHref } from "../media/sign-in-picture-href.ts";
 import { fetchPartyCards } from "../profile/party-cards.ts";
 import { fetchProfileView, mapPresence, type RawPresence } from "../profile/live-profile.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
@@ -117,15 +118,16 @@ function verifiedClaims(
  * The identity a verified token names (D-07): GoTrue stamps `email` on every token and carries the
  * provider's `user_metadata`, so the account popover needs no `auth.getUser` round trip. The avatar
  * is allowlisted (`oauthAvatarFromMetadata` → `safeOAuthAvatarUrl`): user metadata is writable by its
- * own user.
+ * own user. A Google picture is sent at the platform's own address (`signInPictureHref`).
  */
 function identityFromClaims(claims: AccessTokenClaims | null): LiveIdentity {
 	if (!claims) return {};
 	const meta = (claims.user_metadata ?? {}) as Record<string, unknown>;
+	const picture = oauthAvatarFromMetadata(meta);
 	return {
 		name: nameFromMeta(meta),
 		email: str(claims.email) ?? str(meta.email),
-		avatar: oauthAvatarFromMetadata(meta),
+		avatar: picture && signInPictureHref(picture),
 	};
 }
 // #endregion

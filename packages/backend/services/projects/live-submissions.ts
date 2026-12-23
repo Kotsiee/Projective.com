@@ -166,7 +166,7 @@ const PROJECT_COLUMNS =
 /** The `projects.project_stages` columns the tree roots and the review projection need. */
 const STAGE_COLUMNS =
 	"id, slug, name, status, sort_order, description_text, file_revisions_allowed, revisions_used, " +
-	"extra_revision_price_cents";
+	"extra_revision_price_cents, allowed_file_kinds";
 
 /** The `projects.stage_submissions` columns one unit needs. */
 const SUBMISSION_COLUMNS = [
@@ -270,6 +270,8 @@ interface StageRow {
 	file_revisions_allowed: number | null;
 	revisions_used: number | null;
 	extra_revision_price_cents: number | string | null;
+	/** The accept tokens a delivery is judged by; empty takes any file (Decision #799). */
+	allowed_file_kinds: string[] | null;
 }
 
 /** One `projects.stage_submissions` row as selected by {@link SUBMISSION_COLUMNS}. */
@@ -1619,6 +1621,10 @@ export async function fetchSubmissionPage(
 	}
 	const items = sorted.slice(start, start + limit);
 	const hasMore = start + limit < total;
+	// In channel scope `resolveStages` has already narrowed to the one stage that channel belongs to
+	// (and to NOTHING when the channel is general or not this project's), so the single survivor is
+	// the anchor. In project scope it is the stage the path is inside (its first segment), or none.
+	const anchor = projectScope ? pathStage : stages[0] ?? null;
 
 	return {
 		scope: projectScope ? "project" : "channel",
@@ -1626,11 +1632,8 @@ export async function fetchSubmissionPage(
 		projectTitle: clampOr(project.title, 160, "Untitled project"),
 		format: (FORMATS.has(project.format) ? project.format : "pipeline") as ProjectFormat,
 		channelId: channelId ? clamp(channelId, 120) : null,
-		// In channel scope `resolveStages` has already narrowed to the one stage that channel belongs to
-		// (and to NOTHING when the channel is general or not this project's), so the single survivor is
-		// the anchor. Null in project scope, where the stage is whichever one the reader navigates into.
-		// In project scope, the stage the path is inside (its first segment): what a create anchors to.
-		stageId: projectScope ? (pathStage?.id ?? null) : (stages[0]?.id ?? null),
+		stageId: anchor?.id ?? null,
+		acceptedKinds: anchor?.allowed_file_kinds ?? [],
 		tree: roots.map(toWire),
 		path: resolvedPath,
 		breadcrumbs,

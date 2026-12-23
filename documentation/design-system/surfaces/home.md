@@ -337,12 +337,19 @@ the protection sentences, the same component the Contract section draws) and wha
 freelancer joins. The form's section nav marks a section with an open required step on its `DockTabs`
 glyph (`pending`). `ContractPreviewDialog` carries **What you pay**, the itemised `Breakdown` (Pay now,
 Pay later, Base price, Service fees, total), for the client side only. **`SetupStageSplit`** (Decision #779, replacing `SetupStagePresets`) sits atop
-the Stages section once two or more stages are priced: a `Field` holding a money `NumberInput` for
+the Stages section once there are two or more paid stages: a `Field` holding a money `NumberInput` for
 the Total per ticket (bound to the live sum, committed on Enter or blur), the shared `SplitBar` (no
-legend; read-only at a zero total), then one meta row per paid stage (name, amount · share, and a
-`ToggleButton` Hold/Held with a lock glyph, or a lock and "Staffed" for a frozen price), and one polite
-status line. A personal stage is never a segment; its header carries "Personal" in the meta register
-(`psu-stage__kind`). After a split is applied, `stageReshapeEpoch` remounts the stage name and price fields, whose
+legend; read-only at a zero total) and one polite status line. It lists no stage (Decision #796): a
+stage appears once, in the list below, and its own header (`SetupStageHeader.tsx`) carries what the
+split needs. From the left: the grip, the number in its segment's tone (`--psu-tone-1` to `-6`, one
+list for the bar and the numbers), the name, and under it one line of meta: what is still missing
+("Needs scope"), or, closed, how the scope begins. From the right: remove, the chevron, an icon-only
+Hold (32px, outlined when free and `primary` filled when held, "Hold stage price" / "Release hold" in
+its tooltip), the amount · share, each an `InlineEdit` that turns into a small `NumberInput` where it
+stands, and a small "Personal" switch. A staffed stage's figures are plain text and its Hold gives the
+reason it is locked. A refused figure says why under its own row (`role="alert"`). A personal stage is
+never a segment, so its number keeps the plain ring and it has no figures. Below 37rem of list the
+header is two lines: the name, chevron and remove, then the stage's own controls. After a split is applied, `stageReshapeEpoch` remounts the stage name and price fields, whose
 `useControllable` seeds once. The project's currency is a `Note` in Advanced settings ("Priced in GBP. Every
 figure on this page is in it."), never a picker. **`ContractSection`**
 (`components/setup/SetupContractSection.tsx`, the setup rail's "Contract" entry) is a full-width

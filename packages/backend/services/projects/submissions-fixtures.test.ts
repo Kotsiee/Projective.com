@@ -113,3 +113,26 @@ test("stub: an unknown trailing segment and a uuid segment are 404s, through the
 	);
 	assertEquals([res.ok, res.status], [false, 404]);
 });
+
+test("stub: a page carries the file types its own stage takes, and none where no stage is open (#799)", async () => {
+	resetWriteStore();
+	const page = async (path: string[]) => {
+		const res = await ProjectBackendService.submissions({ projectId: PROJECT, path }, ALICE);
+		assert(res.ok && res.data);
+		return res.data.page;
+	};
+	const setup = await ProjectBackendService.setup(PROJECT, ALICE);
+	assert(setup.ok && setup.data);
+	const root = await page([]);
+	assertEquals([root.stageId, root.acceptedKinds], [null, []]);
+
+	const kinds = new Map(setup.data.setup.stages.map((s) => [s.id, s.allowedFileKinds]));
+	let restricted = 0;
+	for (const node of root.tree) {
+		const at = await page([node.segment]);
+		assert(at.stageId);
+		assertEquals(at.acceptedKinds, kinds.get(at.stageId), node.label);
+		if (at.acceptedKinds.length > 0) restricted++;
+	}
+	assert(restricted > 0, "no fixture stage lists its file types");
+});

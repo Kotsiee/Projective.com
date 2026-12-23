@@ -31,10 +31,9 @@ import { getTabbable } from "@projective/ui/hooks";
  * `@projective/ui` component had to be edited for any of the above. A `ToggleSwitch` binds Enter to
  * its own toggle; intercepting that in capture and calling `stopPropagation` means the switch never
  * receives it, so its behaviour inside a project form changes without its behaviour anywhere else in
- * the product changing at all. The same phase is what protects the step list: the next tabbable
- * after a step's input is that step's own DELETE button, so a row that tried to claim Enter for
- * itself in the bubble phase would find focus already moved and one space bar from destroying the
- * item just written.
+ * the product changing at all. The same phase is why a list editor has to be named below: the next tabbable after a line's input is
+ * that line's own REMOVE button, so a line that tried to claim Enter for itself in the bubble phase
+ * would find focus already moved and one space bar from destroying what was just written.
  *
  * No store import and no JSX, so the module is safe on both sides of the island boundary and the
  * pure halves below can be reasoned about without a DOM.
@@ -64,14 +63,14 @@ const NUMERIC_INPUT_TYPES: ReadonlySet<string> = new Set(["number", "tel"]);
  * Containers whose descendants own `Enter` for themselves.
  *
  * `.ui-chips` commits the chip being typed; a `combobox` selects its active option; a rich-text
- * editor's contenteditable starts a paragraph; `.psu-tasks` inserts the next step. Each of those is
+ * editor's contenteditable starts a paragraph; `.ui-linelist` adds the next line. Each of those is
  * a real interaction that advancing focus would silently replace rather than add to.
  *
  * A combobox is listed here for the PLAIN Enter only — {@link comboboxAdvance} handles it separately,
  * because "select this option" and "move on" are both wanted from the one press.
  */
 const ENTER_OWNERS =
-	'.ui-chips, [role="combobox"], [contenteditable="true"], .ql-editor, .psu-tasks';
+	'.ui-chips, [role="combobox"], [contenteditable="true"], .ql-editor, .ui-linelist';
 
 /**
  * Surfaces where `Enter` is a newline and the modified chord is the commit.

@@ -4,11 +4,9 @@ import {
 	DatePicker,
 	type DateValue,
 	InputText,
-	MultiSelect,
 	NumberInput,
 	type Option,
 	Select,
-	SelectButton,
 	ToggleSwitch,
 	useFieldValidation,
 } from "@projective/ui/fields";
@@ -16,11 +14,10 @@ import { RichTextEditor } from "@projective/ui/editor";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import {
 	MAX_STAGE_SKILLS,
-	normaliseSeats,
 	STAGE_DELAY_MAX_DAYS,
 	STAGE_PRICE_LOCK_REASON,
 } from "../../types/projects-types.ts";
-import type { StageCapacity, StageDependency, StageSetup } from "../../types/projects-types.ts";
+import type { StageDependency, StageSetup } from "../../types/projects-types.ts";
 import { setupReveal } from "../../core/setup-state.ts";
 import { stageReshapeEpoch } from "../../core/setup-store.ts";
 import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
@@ -30,22 +27,22 @@ import { STAGE_FUNDING_HELP_HREF } from "@web/utils/help-links.ts";
 import { HelpBody } from "./bill-rows.tsx";
 import { Disclosure, Field, FieldGroup, PairRow } from "./setup-primitives.tsx";
 import {
-	CAPACITY_OPTIONS,
 	clampDelay,
 	COUNT_FIELD,
 	DEPENDENCY_OPTIONS,
-	FILE_KIND_OPTIONS,
 	fromIsoDate,
 	minorUnit,
 	MONEY_FIELD,
 	toIsoDate,
 	toMajor,
 } from "./setup-format.ts";
+import { AcceptPicker } from "./AcceptPicker.tsx";
 import {
+	DeliveryTimeField,
 	ndaOverrideFrom,
 	ndaOverrideOptions,
 	ndaOverrideValue,
-	StageRoleList,
+	StageCapacityGroup,
 	TaskList,
 } from "./SetupStageEditors.tsx";
 
@@ -99,7 +96,8 @@ export interface StageFieldsProps {
 	 */
 	priceLocked: boolean;
 	/**
-	 * Whether this engagement has a sequence for the stage to sit in — {@link stageTimingApplies}.
+	 * Whether this engagement has a sequence for the stage to sit in — {@link stageTimingApplies}. It
+	 * decides whether the stage is asked when it starts; how long it takes is asked either way.
 	 *
 	 * A boolean resolved by the caller for the same reason `priceLocked` is: the answer is about the
 	 * whole stage LIST and the project's structure, neither of which a component rendering one stage
@@ -111,14 +109,19 @@ export interface StageFieldsProps {
 	 * hire — only what the owner plans their own work with.
 	 */
 	personal: boolean;
+	/**
+	 * The surface already carries the "Personal stage" switch, in the accordion's row header (Decision
+	 * #796), so the body leaves it out. The standalone Stage Details tab has no header and keeps it.
+	 */
+	personalInHeader?: boolean;
 	/** Fold an edit into the stage. The caller owns the identity match against the stage list. */
 	onPatch: (patch: Partial<StageSetup>) => void;
 }
 
 /**
- * StageFields — everything a stage IS, as controls: its name, its scope, what it delivers, its step
- * list, the skills it needs, its price and timing, its capacity and named roles, and the submission
- * and confidentiality rules that apply to it.
+ * StageFields — everything a stage IS, as controls: its name, its scope, its step list, the skills it
+ * needs, its price, its delivery time and place in the run, its seats and named roles, and the
+ * submission and confidentiality rules that apply to it.
  *
  * Extracted from {@link StageRow}'s expanded body so the accordion on `/projects/[projectId]` and
  * the standalone Stage Details tab at `/projects/[projectId]/[channelId]/details` are ONE component
@@ -207,30 +210,9 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 				/>
 			</Field>
 
-			{
-				/*
-				 * `milestone` sits with Scope rather than with the timing fields, because it is the
-				 * OUTCOME half of "what does this stage deliver" — a sentence, not a schedule. The
-				 * columns that answer WHEN are below it.
-				 */
-			}
-			<Field
-				label={session ? "Duration" : "Delivery"}
-				htmlFor={fieldId("milestone")}
-			>
-				<InputText
-					id={fieldId("milestone")}
-					value={stage.milestone}
-					onValueChange={(milestone: string) => props.onPatch({ milestone })}
-					block
-					maxLength={240}
-					placeholder={session ? "e.g. 60 minutes" : "e.g. 2 weeks"}
-				/>
-			</Field>
+			<TaskList stage={stage} onPatch={props.onPatch} />
 
-			<TaskList stage={stage} itemLabel={props.itemLabel} onPatch={props.onPatch} />
-
-			{!props.personal && !session && (
+			{!props.personal && !session && !props.personalInHeader && (
 				<Field
 					label="Personal stage"
 					hint={ownWorkFixed
@@ -266,31 +248,21 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 
 			{
 				/*
-				 * A delivery DATE belongs to a milestone and to nothing else, so the row is a PAIR on a
-				 * one-off and a lone field on a pipeline — never a pair with an empty half. A pipeline
-				 * stage's timing is its predecessor plus its lag, and offering a calendar date beside
-				 * that would be a second answer to when the stage starts, with nothing to say which one
-				 * the board should draw.
+				 * The lock reason arrives as the `hint`, so it is announced through the control's own
+				 * `aria-describedby` and disclosed behind the "?" — never a native `title` (§B.6), which
+				 * is unreachable by keyboard and unreadable to a screen reader. This field carries no hint
+				 * otherwise, so nothing is displaced to make room for it.
 				 */
 			}
-			<PairRow paired={props.oneOff && hire}>
-				{
-					/*
-					 * The lock reason arrives as the `hint`, so it is announced through the control's own
-					 * `aria-describedby` and disclosed behind the "?" — never a native `title` (§B.6),
-					 * which is unreachable by keyboard and unreadable to a screen reader. This field
-					 * carries no hint otherwise, so nothing is displaced to make room for it.
-					 */
-				}
-				{hire && (
-					<Field
-						label={priceLabel}
-						htmlFor={fieldId("price")}
-						validation={price}
-						hint={props.priceLocked
-							? STAGE_PRICE_LOCK_REASON
-							: prepaidPriceHint(stage.prepaidCount) ?? undefined}
-					>
+			{hire && (
+				<Field
+					label={priceLabel}
+					htmlFor={fieldId("price")}
+					validation={price}
+					hint={props.priceLocked
+						? STAGE_PRICE_LOCK_REASON
+						: prepaidPriceHint(stage.prepaidCount) ?? undefined}
+				>
 					<NumberInput
 						// Remounted when a preset or split reprices the stage (`stageReshapeEpoch`).
 						key={`price-${stageReshapeEpoch.value}`}
@@ -306,136 +278,116 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 						disabled={props.priceLocked}
 						status={price.status.value}
 					/>
-					</Field>
-				)}
-
-				{props.oneOff && (
-					<Field label="Delivery date" hint="Leave empty for no fixed date.">
-						<DatePicker
-							value={fromIsoDate(stage.deliveryDate)}
-							onValueChange={(v: DateValue) => props.onPatch({ deliveryDate: toIsoDate(v) })}
-							aria-label={`Delivery date for ${stage.name || props.itemLabel}`}
-						/>
-					</Field>
-				)}
-			</PairRow>
+				</Field>
+			)}
 
 			{
 				/*
-				 * Timing and capacity are two questions, and a row pairing one of each said they were one.
-				 * `Starts` sat beside `Capacity` while `Seats` — the field `Capacity` switches on — landed
-				 * two rows below it, underneath the predecessor pair, so choosing "Fixed seats" put the
-				 * answer somewhere other than beside the control that had just asked for it. Each group
-				 * below holds one question's fields and holds them together whatever the toggles do.
+				 * Timing and capacity are two questions, so each has a group that holds its fields together
+				 * whatever the toggles do. How long the work takes is asked of every stage; when it starts,
+				 * only of one that has a sequence to sit in.
 				 */
 			}
-			{props.timed && (
-				<FieldGroup id={fieldId("timing-head")} label="Timing & scheduling">
-					<Field label="Starts">
-						<Select
-							options={DEPENDENCY_OPTIONS}
-							value={stage.dependency}
-							onValueChange={(v: string) => props.onPatch({ dependency: v as StageDependency })}
-							aria-label={`When ${stage.name || props.itemLabel} starts`}
-						/>
-					</Field>
+			<FieldGroup id={fieldId("timing-head")} label="Timing & scheduling">
+				<PairRow paired={props.oneOff || props.timed}>
+					<DeliveryTimeField
+						id={fieldId("milestone")}
+						stage={stage}
+						session={session}
+						onPatch={props.onPatch}
+					/>
 
 					{
 						/*
-						 * Predecessor and lag are asked ONLY of a sequential stage that is not the first, and
-						 * that is the whole condition. A parallel stage starts with the project, so it waits for
-						 * nothing; the first stage has nothing above it to wait for. Rendering either control in
-						 * those cases would be a live affordance whose value the board never reads (§3 gate 11).
+						 * A delivery DATE belongs to a milestone and to nothing else. A pipeline stage's timing
+						 * is its predecessor plus its lag, and a calendar date beside that would be a second
+						 * answer to when the stage starts, with nothing to say which one the board should draw.
 						 */
 					}
-					{stage.dependency === "sequential" && props.index > 0 && (
-						<div class="psu-row">
-							<Field
-								label="Starts with"
-								htmlFor={fieldId("startswith")}
-								hint="No work starts here until it completes."
-							>
-								<Select
-									options={predecessorOptions}
-									value={stage.startsWithId ?? ""}
-									onValueChange={(v: string) =>
-										props.onPatch({ startsWithId: v === "" ? null : v })}
-									aria-label={`Which ${props.itemLabel} ${stage.name || props.itemLabel} follows`}
-								/>
-							</Field>
-
-							<Field
-								label="Delay"
-								htmlFor={fieldId("delay")}
-								hint="Days after it completes. A negative number counts back from its deadline, once it has started."
-							>
-								<NumberInput
-									{...COUNT_FIELD}
-									icon="clock"
-									id={fieldId("delay")}
-									value={stage.delayDays}
-									onValueChange={(v: number | null) => props.onPatch({ delayDays: clampDelay(v) })}
-									min={-STAGE_DELAY_MAX_DAYS}
-									max={STAGE_DELAY_MAX_DAYS}
-									suffix=" days"
-								/>
-							</Field>
-						</div>
+					{props.oneOff && (
+						<Field label="Delivery date" hint="Leave empty for no fixed date.">
+							<DatePicker
+								value={fromIsoDate(stage.deliveryDate)}
+								onValueChange={(v: DateValue) => props.onPatch({ deliveryDate: toIsoDate(v) })}
+								aria-label={`Delivery date for ${stage.name || props.itemLabel}`}
+							/>
+						</Field>
 					)}
-				</FieldGroup>
-			)}
 
-			{hire && (
-			<FieldGroup id={fieldId("capacity-head")} label="Capacity & resourcing">
-				<PairRow paired={stage.capacity === "limited"}>
-					<Field label="Capacity">
-						<SelectButton
-							options={CAPACITY_OPTIONS}
-							value={stage.capacity}
-							onValueChange={(v: string | string[]) =>
-								props.onPatch(normaliseSeats(v as StageCapacity, stage.seatCount))}
-							aria-label="Capacity"
-						/>
-					</Field>
-
-					{stage.capacity === "limited" && (
-						<Field label="Seats" htmlFor={fieldId("seats")}>
-							<NumberInput
-								{...COUNT_FIELD}
-								icon="members"
-								id={fieldId("seats")}
-								value={stage.seatCount}
-								onValueChange={(v: number | null) =>
-									props.onPatch(
-										normaliseSeats(
-											"limited",
-											v === null ? null : Math.max(1, Math.min(99, Math.round(v))),
-										),
-									)}
-								min={1}
-								max={99}
+					{props.timed && (
+						<Field label="Starts">
+							<Select
+								options={DEPENDENCY_OPTIONS}
+								value={stage.dependency}
+								onValueChange={(v: string) => props.onPatch({ dependency: v as StageDependency })}
+								aria-label={`When ${stage.name || props.itemLabel} starts`}
 							/>
 						</Field>
 					)}
 				</PairRow>
 
-				<StageRoleList stage={stage} currency={currency} onPatch={props.onPatch} />
+				{
+					/*
+					 * Predecessor and lag are asked ONLY of a sequential stage that is not the first, and
+					 * that is the whole condition. A parallel stage starts with the project, so it waits for
+					 * nothing; the first stage has nothing above it to wait for. Rendering either control in
+					 * those cases would be a live affordance whose value the board never reads (§3 gate 11).
+					 */
+				}
+				{props.timed && stage.dependency === "sequential" && props.index > 0 && (
+					<div class="psu-row">
+						<Field
+							label="Starts with"
+							htmlFor={fieldId("startswith")}
+							hint="No work starts here until it completes."
+						>
+							<Select
+								options={predecessorOptions}
+								value={stage.startsWithId ?? ""}
+								onValueChange={(v: string) => props.onPatch({ startsWithId: v === "" ? null : v })}
+								aria-label={`Which ${props.itemLabel} ${stage.name || props.itemLabel} follows`}
+							/>
+						</Field>
+
+						<Field
+							label="Delay"
+							htmlFor={fieldId("delay")}
+							hint="Days after it completes. A negative number counts back from its deadline, once it has started."
+						>
+							<NumberInput
+								{...COUNT_FIELD}
+								icon="clock"
+								id={fieldId("delay")}
+								value={stage.delayDays}
+								onValueChange={(v: number | null) => props.onPatch({ delayDays: clampDelay(v) })}
+								min={-STAGE_DELAY_MAX_DAYS}
+								max={STAGE_DELAY_MAX_DAYS}
+								suffix=" days"
+							/>
+						</Field>
+					</div>
+				)}
 			</FieldGroup>
+
+			{hire && (
+				<StageCapacityGroup
+					id={`psu-stage-${stage.id}`}
+					stage={stage}
+					currency={currency}
+					onPatch={props.onPatch}
+				/>
 			)}
 
 			<Disclosure label="Advanced settings">
 				<div class="psu-row">
 					<Field
 						label="Accepted deliverables"
-						hint="Leave empty to accept any file."
+						hint="Work can only be submitted with these file types. Leave empty to accept any file."
 					>
-						<MultiSelect
-							options={FILE_KIND_OPTIONS}
-							value={stage.allowedFileKinds}
-							onValueChange={(allowedFileKinds: string[]) => props.onPatch({ allowedFileKinds })}
-							placeholder="Any file"
-							showClear
-							aria-label={`Accepted deliverables for ${stage.name || props.itemLabel}`}
+						<AcceptPicker
+							tokens={stage.allowedFileKinds}
+							onChange={(allowedFileKinds) => props.onPatch({ allowedFileKinds })}
+							label={`Accepted deliverables for ${stage.name || props.itemLabel}`}
 						/>
 					</Field>
 

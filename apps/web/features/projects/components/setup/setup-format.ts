@@ -1,10 +1,11 @@
 import type { DateValue, Option } from "@projective/ui/fields";
 import type { IconName } from "@projective/ui/icons";
 import { countryCodeOf, countryNameOf, currencyExponent } from "@projective/types/finance";
-import { FileKind } from "@projective/types/files";
 import {
 	DEADLINE_BONUS_FUNDED,
 	DEADLINE_BONUS_RATE,
+	DELIVERY_UNITS,
+	deliveryUnitLabel,
 	STAGE_DELAY_MAX_DAYS,
 } from "../../types/projects-types.ts";
 import type {
@@ -12,6 +13,7 @@ import type {
 	PortfolioDisplayRights,
 	ProjectTypeChoice,
 	ProjectVisibility,
+	SeatBudget,
 	TimelinePreset,
 } from "../../types/projects-types.ts";
 import { type DeliveryModelChoice, PROJECT_DELIVERY_MODELS } from "@web/utils/delivery-models.ts";
@@ -111,18 +113,6 @@ export const TIMELINE_CHOICES: Record<TimelinePreset, SetupChoice> = {
 		description: "You set when each stage starts.",
 		icon: "settings",
 	},
-};
-
-const FILE_KIND_LABEL: Record<string, string> = {
-	image: "Images",
-	video: "Video",
-	audio: "Audio",
-	pdf: "PDF",
-	doc: "Documents",
-	code: "Code",
-	archive: "Archives",
-	link: "Links",
-	file: "Any other file",
 };
 
 /** Turn an exhaustive label map into the `Option[]` a `Select` takes, in declaration order. */
@@ -249,15 +239,21 @@ export const DEPENDENCY_OPTIONS: Option[] = [
 	{ value: "parallel", label: "Alongside the project" },
 ];
 
-export const CAPACITY_OPTIONS: Option[] = [
-	{ value: "unlimited", label: "Open to anyone" },
-	{ value: "limited", label: "Fixed seats" },
-];
+/** Every delivery unit as a menu row ("Weeks"). A field offers the ones its question is asked in. */
+export const DELIVERY_UNIT_OPTIONS: Option[] = DELIVERY_UNITS.map((unit) => {
+	const plural = deliveryUnitLabel(unit, 2);
+	return { value: unit, label: plural[0].toUpperCase() + plural.slice(1) };
+});
 
-export const FILE_KIND_OPTIONS: Option[] = FileKind.options.map((kind) => ({
-	value: kind,
-	label: FILE_KIND_LABEL[kind] ?? kind,
-}));
+/** Where a stage's seats stand, in one line under its switch: "1 of 3 seats unassigned". */
+export function seatsLine({ limit, unassigned }: SeatBudget): string {
+	if (limit === null || unassigned === null) return "Open to anyone";
+	const seats = limit === 1 ? "seat" : "seats";
+	if (unassigned === 0) {
+		return limit === 1 ? "The 1 seat is assigned" : `All ${limit} seats assigned`;
+	}
+	return `${unassigned} of ${limit} ${seats} unassigned`;
+}
 
 /**
  * Languages and locations are picked from curated lists rather than typed free-hand.

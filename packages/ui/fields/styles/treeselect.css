@@ -1,29 +1,39 @@
 /*
- * TreeSelect — a combobox trigger opening a floating expandable tree. The trigger composes
- * `.ui-field`; the panel is a fixed floating surface positioned by `useFloating` (`--ts-*`) and
- * projected into `document.body`, so every panel rule must stand alone (a descendant selector rooted
- * at `.ui-treeselect` would no longer reach it). Nodes indent by `--ts-level`. Token-only; full
- * outline allowed on the interactive trigger (§B.4).
+ * TreeSelect — a field that opens a searchable, windowed tree. The root composes `.ui-field`, with the
+ * trigger, the clear button and the chevron side by side in it; the panel is a fixed floating surface
+ * positioned by `useFloating` (`--ts-*`) and projected into `document.body`, so every panel rule must
+ * stand alone (a descendant selector rooted at `.ui-treeselect` would no longer reach it). Rows indent
+ * by `--ts-level`. Token-only; full outline only on the interactive trigger and boxes (§B.4).
  */
 
+/* #region Trigger */
 .ui-treeselect {
-	display: inline-block;
-	position: relative;
-}
-.ui-treeselect--fluid {
-	display: block;
-	inline-size: 100%;
+	cursor: pointer;
+	user-select: none;
 }
 
-/* #region Trigger */
 .ui-treeselect__trigger {
-	justify-content: space-between;
-	inline-size: 100%;
+	display: inline-flex;
+	flex: 1 1 auto;
+	align-items: center;
+	align-self: stretch;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	font: inherit;
+	color: inherit;
 	text-align: start;
-	cursor: pointer;
-	color: var(--field-fg);
-	background: var(--field-bg);
+	background: transparent;
+	border: none;
+	cursor: inherit;
 }
+
+.ui-treeselect__trigger:focus,
+.ui-treeselect__trigger:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
 .ui-treeselect__value {
 	flex: 1 1 auto;
 	min-inline-size: 0;
@@ -31,20 +41,45 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+
 .ui-treeselect__value--placeholder {
 	color: var(--text-secondary);
 }
+
 .ui-treeselect__arrow {
-	flex: 0 0 auto;
-	inline-size: 0.5em;
-	block-size: 0.5em;
-	border-inline-end: 2px solid var(--on-surface-variant);
-	border-block-end: 2px solid var(--on-surface-variant);
-	transform: rotate(45deg) translate(-0.1em, -0.1em);
+	flex: none;
+	display: inline-flex;
+	color: var(--on-surface-variant);
 	transition: transform var(--dur-fast) var(--ease-standard);
 }
+
 .ui-field--open .ui-treeselect__arrow {
-	transform: rotate(-135deg) translate(-0.1em, -0.1em);
+	transform: rotate(180deg);
+}
+
+.ui-treeselect__clear {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	padding: 0;
+	color: var(--on-surface-variant);
+	background: transparent;
+	border: none;
+	border-radius: var(--radius-xs);
+	cursor: pointer;
+}
+
+.ui-treeselect__clear:hover {
+	color: var(--on-surface);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
+}
+
+.ui-treeselect__clear:focus-visible {
+	outline: none;
+	box-shadow: none;
 }
 /* #endregion */
 
@@ -53,86 +88,138 @@
 	position: fixed;
 	/* Physical `left` on purpose: `--ts-left` is a viewport-left measurement, and a logical
 	   `inset-inline-start` resolves to `right` under `dir="rtl"`, mirroring an already-mirrored
-	   coordinate onto the wrong edge. The block axis does not turn with direction. The `0` fallback is
-	   harmless here only because the panel stays `visibility: hidden` until `[data-placement]`. */
-	inset-block-start: var(--ts-top, 0);
-	left: var(--ts-left, 0);
+	   coordinate onto the wrong edge. The block axis does not turn with direction. Off screen until it
+	   is placed, and not `visibility: hidden`, which would refuse the search box its focus. */
+	inset-block-start: var(--ts-top, -9999px);
+	left: var(--ts-left, -9999px);
 	inline-size: var(--ts-width, auto);
-	min-inline-size: var(--fld-panel-minw);
+	/* A row is a name and what it means, at three depths: wider than the narrowest trigger. */
+	min-inline-size: min(22rem, calc(100vw - 2 * var(--space-4)));
+	max-block-size: var(--ts-available, none);
 	z-index: var(--z-portal, var(--z-popover));
-	/* Same surface + elevation as every other field panel. */
-	visibility: hidden;
-}
-.ui-treeselect__panel[data-placement] {
-	visibility: visible;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
 }
 
 .ui-treeselect__filter {
-	padding: var(--space-2);
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding-inline: calc(var(--menu-inset) + var(--fld-opt-px));
 	border-block-end: 1px solid var(--hairline-color);
 }
-.ui-treeselect__filter-input {
-	inline-size: 100%;
-	block-size: 2rem;
-	padding-inline: var(--space-2);
-	font: inherit;
-	font-size: 0.875rem;
-	color: var(--on-surface);
-	background: var(--surface);
-	border: 1px solid var(--outline);
-	border-radius: var(--radius-sm);
+
+.ui-treeselect__filter-icon {
+	flex: none;
+	color: var(--on-surface-variant);
 }
+
+/* Flush in the panel's head: the panel is the box, so the search inside it needs none of its own. */
+.ui-treeselect__filter-input {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	block-size: var(--field-height, 2.5rem);
+	padding: 0;
+	font: inherit;
+	font-size: var(--menu-item-fs);
+	color: var(--on-surface);
+	background: transparent;
+	border: none;
+}
+
+.ui-treeselect__filter-input:focus,
 .ui-treeselect__filter-input:focus-visible {
 	outline: none;
-	border-color: var(--primary);
 	box-shadow: none;
 }
 
+.ui-treeselect__filter-input::placeholder {
+	color: var(--text-secondary);
+}
+
+/*
+ * As tall as the whole tree would be, up to the panel's cap, whatever is open or searched. The panel
+ * then never changes size under the pointer, and never outgrows the side of the field it opened on.
+ */
 .ui-treeselect__tree {
-	max-block-size: var(--fld-panel-maxh);
-	overflow-y: auto;
+	position: relative;
+	flex: 0 1 auto;
+	block-size: min(
+		var(--fld-panel-maxh),
+		calc(var(--ts-nodes, 1) * var(--fld-opt-h) + 2 * var(--menu-inset))
+	);
+	min-block-size: 0;
+	box-sizing: border-box;
 	padding: var(--menu-inset);
+	overflow-y: auto;
+	overscroll-behavior: contain;
 	outline: none;
+}
+
+.ui-treeselect__sizer {
+	box-sizing: border-box;
+	block-size: var(--ts-total, auto);
+	padding-block-start: var(--ts-offset, 0);
+}
+
+.ui-treeselect__note {
+	flex: none;
+	margin: 0;
+	padding: var(--space-2) calc(var(--menu-inset) + var(--fld-opt-px)) var(--space-3);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+}
+
+/* Kept in the page while it is empty: a live region that arrives with its text is not read out. */
+.ui-treeselect__note:empty {
+	padding: 0;
 }
 /* #endregion */
 
-/* #region Nodes */
+/* #region Rows */
 /*
  * A tree row is still an option row. The indent is the only thing that legitimately differs, so the
- * start padding carries the depth offset on top of the shared inline padding rather than replacing
- * it — this row measured 30.5px against a 43.6px Select option, with asymmetric 8px/12px insets.
+ * start padding carries the depth offset on top of the shared inline padding rather than replacing it.
+ * One fixed height, because the window above is counted in rows.
  */
 .ui-treeselect__node {
 	display: flex;
 	align-items: center;
-	gap: var(--space-1);
-	min-block-size: var(--fld-opt-h);
-	padding-block: var(--space-2);
-	padding-inline-start: calc(var(--fld-opt-px) + (var(--ts-level, 1) - 1) * var(--space-4));
+	gap: var(--space-2);
+	box-sizing: border-box;
+	block-size: var(--fld-opt-h);
+	padding-inline-start: calc(var(--space-1) + (var(--ts-level, 1) - 1) * var(--space-5));
 	padding-inline-end: var(--fld-opt-px);
 	font-size: var(--fld-opt-fs);
+	color: var(--on-surface);
 	border-radius: var(--fld-opt-radius);
 	cursor: pointer;
 }
+
 .ui-treeselect__node--active {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
+	background: var(--menu-item-tint);
 }
+
 .ui-treeselect__node--selected {
 	color: var(--primary-ink);
-	font-weight: 600;
+	font-weight: var(--fw-medium);
 }
+
 .ui-treeselect__node--disabled {
 	color: color-mix(in srgb, var(--on-surface) var(--fld-disabled-mix), var(--surface));
 	cursor: not-allowed;
 }
 
 .ui-treeselect__toggle {
+	flex: none;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	flex: 0 0 auto;
-	inline-size: 1.25em;
-	block-size: 1.25em;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
 	padding: 0;
 	color: var(--on-surface-variant);
 	background: transparent;
@@ -140,73 +227,95 @@
 	border-radius: var(--radius-xs);
 	cursor: pointer;
 }
-.ui-treeselect__toggle--leaf {
-	cursor: default;
+
+.ui-treeselect__toggle:not(.ui-treeselect__toggle--leaf):hover {
+	color: var(--on-surface);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
 }
+
+.ui-treeselect__toggle--leaf {
+	cursor: inherit;
+}
+
 .ui-treeselect__chevron {
-	inline-size: 0.4em;
-	block-size: 0.4em;
-	border-inline-end: 2px solid currentColor;
-	border-block-end: 2px solid currentColor;
-	transform: rotate(-45deg);
 	transition: transform var(--dur-fast) var(--ease-standard);
 }
+
 .ui-treeselect__chevron--open {
-	transform: rotate(45deg);
+	transform: rotate(90deg);
 }
 
 .ui-treeselect__checkbox {
-	flex: 0 0 auto;
-	inline-size: 1.05em;
-	block-size: 1.05em;
+	position: relative;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	inline-size: 1.05rem;
+	block-size: 1.05rem;
+	color: var(--on-primary);
+	background: var(--surface);
 	border: 1px solid var(--outline);
 	border-radius: var(--radius-xs);
-	background: var(--surface);
-	position: relative;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		border-color var(--dur-fast) var(--ease-standard);
 }
-.ui-treeselect__checkbox--checked,
-.ui-treeselect__checkbox--mixed {
+
+.ui-treeselect__checkbox[data-state="true"],
+.ui-treeselect__checkbox[data-state="mixed"] {
 	background: var(--primary);
 	border-color: var(--primary);
 }
-.ui-treeselect__checkbox--checked::after {
-	content: "";
-	position: absolute;
-	inset-block-start: 0.08em;
-	inset-inline-start: 0.32em;
-	inline-size: 0.28em;
-	block-size: 0.55em;
-	border-inline-end: 2px solid var(--on-primary);
-	border-block-end: 2px solid var(--on-primary);
-	transform: rotate(45deg);
+
+.ui-treeselect__checkbox svg {
+	inline-size: 0.8em;
+	block-size: 0.8em;
 }
-.ui-treeselect__checkbox--mixed::after {
+
+.ui-treeselect__checkbox[data-state="mixed"]::after {
 	content: "";
-	position: absolute;
-	inset-block-start: 50%;
-	inset-inline: 0.2em;
+	inline-size: 0.5rem;
 	block-size: 2px;
-	background: var(--on-primary);
-	transform: translateY(-50%);
+	background: currentColor;
 }
 
 .ui-treeselect__label {
-	flex: 1 1 auto;
+	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.ui-treeselect__empty {
-	padding: var(--space-3);
+
+.ui-treeselect__detail {
+	flex: 1 1 0;
+	min-inline-size: 0;
+	overflow: hidden;
+	font-size: var(--text-sm);
 	color: var(--text-secondary);
-	font-size: var(--fld-opt-fs);
-	text-align: center;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.ui-treeselect__panel {
 		animation-duration: 0ms;
+	}
+
+	.ui-treeselect__arrow,
+	.ui-treeselect__chevron,
+	.ui-treeselect__checkbox {
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] {
+	.ui-treeselect__arrow,
+	.ui-treeselect__chevron,
+	.ui-treeselect__checkbox {
+		transition: none;
 	}
 }
 /* #endregion */

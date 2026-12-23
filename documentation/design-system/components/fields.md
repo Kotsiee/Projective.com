@@ -8,7 +8,7 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
 
 Also here, with no contract beyond their types: `SplitButton` · `InputMask` · `Checkbox` ·
 `TriStateCheckbox` · `RadioButton` · `ToggleButton` · `Rating` · `MultiSelect` · `Listbox` · `Chips`
-· `TreeSelect` · `CascadeSelect` · `Knob` · `SortControl`.
+· `CascadeSelect` · `Knob` · `SortControl`.
 
 ### `Button`
 
@@ -119,10 +119,26 @@ that never hydrates still resizes — Decision #333.
 
 - Text that becomes its own field in place, at identical metrics — the owner-editing affordance.
   `display` draws rich resting content beside a stretched button rather than inside one, which would
-  hide it from assistive tech;
+  hide it from assistive tech; a consumer whose text turns straight into its input may drop the
+  pencil (a stage's amount and share, Decision #796);
 - `renderField` swaps in the caller's own control for a value a text input would damage, on the same
   Escape and focus-return rules; the resting box reserves the input's border, so a swap moves
   nothing, Decision #388.
+
+### `LineListEditor`
+
+- An ordered list of short lines, written in place (Decision #798): a stage's Default task list, a
+  one-off listing's What's included and a pipeline stage's Deliverables. Controlled by `lines` and
+  `onChange`; `keyLines` gives ids to a list that is stored as plain strings.
+- **One add field, at the end.** Enter appends and keeps the caret there, and leaving the field keeps
+  what was typed. Enter on a line opens a blank one under it, Backspace on a blank one removes it, and a
+  line left blank goes when focus leaves it. Whatever moves the list waits for the pointer to come up,
+  so the button being pressed is still under it.
+- At rest a line is a grip, a check mark and its text, with no box: the tint and the remove button
+  arrive on hover or focus, and stay on a touch screen. Reordering is the grip, by pointer or arrow
+  keys, through `@projective/ui/dnd`.
+- `max` turns the add field off, and the count shows from three quarters of it.
+- Its Enter belongs to it: a form that submits on Enter leaves `.ui-linelist` alone.
 
 ### `NumberInput`
 
@@ -360,6 +376,23 @@ reset exempts — Decision #776.
   `--fld-focus-glow` are the one indicator, inside a portal too (Decision #415);
 - `MultiSelect`'s trigger follows the same rule.
 
+### `TreeSelect`
+
+- A field over a tree of options, for one choice, several, or a branch with everything in it
+  (Decision #798). Its one use is a stage's Accepted deliverables, over more than 650 rows.
+- **`checkbox` mode stores the shortest answer**: a branch whose children are all ticked is stored as
+  the branch, a partly ticked one shows as mixed, and a key the tree does not know is kept. A node
+  marked `group` is a heading and is never stored.
+- Branches start closed each time the panel opens. The chevron opens one; the row itself ticks it.
+- **`filter`** keeps focus in a search box at the top of the panel, over every label and `detail`.
+  Results open the branches they sit in, and Enter picks the best match, never the branch around it.
+- **`createOption`** offers the search as a new value, or says why it cannot be one.
+- **Only the rows in view are drawn** (`useVirtualScroll`), so `aria-level`, `aria-setsize` and
+  `aria-posinset` carry the shape of the tree. The panel takes its height from the whole tree, capped
+  at `--fld-panel-maxh`, so it keeps its size as branches open.
+- Arrows, Home, End and Page keys move, Right and Left open and close, Escape closes and returns focus,
+  Tab closes and moves on.
+
 ### `CurrencySelect`
 
 - Decision #156 — THE currency picker: a `Select` whose trigger and every option draw the same
@@ -466,6 +499,14 @@ the LABEL, never the index.
 - Handle `i` trades integer basis points between segments `i` and `i + 1` ONLY, so the whole is
   exactly 10 000 bp by construction; a `held` segment locks both its handles and is never changed by
   a neighbour; each segment's `min` (default 0) is a floor.
+- **Stacked handles** (Decision #796). Segments at 0% leave their handles on one point, where the one
+  on top may be the one with nowhere to go. A press therefore takes the whole stack under the
+  pointer, and the direction of the drag picks the handle: left the leftmost that can move that way,
+  right the rightmost. Dragging back past the start hands over to the other end, and focus follows the
+  handle that moves. The press starts from the nearest handle that can move at all, and those are
+  drawn above the ones that cannot. The keyboard still drives one handle at a time.
+- A drag keeps the distance between the pointer and the handle it took, so pressing the edge of the
+  44px touch area moves nothing by itself.
 - Pointer 1 bp; arrows 1% (Shift 0.1%); PageUp/PageDown 10%; Home/End to the handle's reachable
   ends; horizontal arrows invert under RTL. Each handle speaks the LEFT neighbour's share as
   `aria-valuemin/max/now` in percent with two decimals, `aria-valuetext` "<left> 42.50% · <right>
@@ -826,7 +867,8 @@ property `.ui-field` or `.ui-field__input` also sets (the one-row `block-size`, 
 loses in production. Every such override is written on the two-class element,
 `.ui-field.ui-<control>` or `.ui-field__input.ui-<control>__input`, and only for the contested
 properties, so a consumer's own two-class override of anything else still wins. Textarea,
-MultiSelect, TagCombobox, Chips, AutoComplete, NumberStepper and `InputText block` follow it.
+MultiSelect, TagCombobox, Chips, AutoComplete, NumberStepper, LineListEditor's add field and
+`InputText block` follow it.
 Select, TreeSelect and CascadeSelect contest nothing, since their roots only repeat the field's own
 values.
 

@@ -78,7 +78,9 @@ import {
 } from "./live-writes.ts";
 import {
 	lockStateOf,
+	movesSeats,
 	onboardingLockRefusal,
+	SEATS_REFUSAL,
 	staleSetupRefusal,
 	touchesLockableFields,
 } from "./live-writes.ts";
@@ -99,11 +101,7 @@ import {
 	cardMoveFlags,
 	type ViewerMoveAuthority,
 } from "./live-move-authority.ts";
-import {
-	applyOnboardingSim,
-	effectiveOnboardingSim,
-	findProjectSetup,
-} from "./setup-fixtures.ts";
+import { applyOnboardingSim, effectiveOnboardingSim, findProjectSetup } from "./setup-fixtures.ts";
 import { findProjectOverview } from "./overview-fixtures.ts";
 import {
 	appendHireInvites,
@@ -242,12 +240,12 @@ import type {
 } from "@projective/types/projects";
 import {
 	type AssignTicket,
+	cardHistoryFacts,
 	claimEstimateRefusal,
 	type ClaimTicket,
 	composeWorkspace,
 	contractPublishRefusal,
 	type DeclineTicketPin,
-	cardHistoryFacts,
 	type DeleteStage,
 	type DeleteStageResult,
 	type DeleteTicket,
@@ -265,8 +263,8 @@ import {
 	ticketHasHistory,
 	ticketIncludesStage,
 	ticketLeavesStage,
-	ticketTermsLocked,
 	ticketMoveRefusal,
+	ticketTermsLocked,
 	UNCLAIMED_WORK_MESSAGE,
 	type WorkspaceViewer,
 } from "@projective/types/projects";
@@ -299,13 +297,14 @@ import {
 	inviteActionFor,
 	invitesForScope,
 	isStaleSetupWrite,
+	isTaskProject,
 	memberStagePicture,
 	NO_REMOVAL_IMPACT,
 	providerScopedPage,
-	isTaskProject,
 	reconcileSetup,
 	requestsForScope,
 	resolveHireOffer,
+	seatBudgetOf,
 	stageInviteAsHire,
 	stageInviteRefusal,
 	taskStagePriceCents,
@@ -364,14 +363,14 @@ import type {
 	ApplicationRejected,
 	ApplicationWithdrawn,
 	ApplyToProject,
-	SentApplication,
-	SentApplicationsQuery,
-	WithdrawApplication,
 	InvitationAnswered,
 	MemberRequest,
 	ProjectApplication,
 	RejectApplication,
 	RespondToInvitation,
+	SentApplication,
+	SentApplicationsQuery,
+	WithdrawApplication,
 } from "@projective/types/projects";
 import { recipientAddress } from "@projective/types/invites";
 import type {
@@ -412,8 +411,8 @@ import type {
 	ProjectOverview,
 	ProjectSetup,
 	ProjectSummary,
-	RemoveMemberInput,
 	RemovalPreview,
+	RemoveMemberInput,
 	RemoveMemberResult,
 	SendProjectMessage,
 	SentInvitesPage,
@@ -665,13 +664,28 @@ function stubJoinedMember(
 		: null;
 	const seed = bare ?? local ?? invite.id;
 	const name = bare
-		? bare.split(/[-_.]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(" ")
+		? bare.split(/[-_.]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1))
+			.join(" ")
 		: local
-		? local.split(/[-_.]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(" ")
+		? local.split(/[-_.]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1))
+			.join(" ")
 		: "New member";
 	const joinedAt = new Date(nowMs).toISOString();
 	const d = new Date(nowMs);
-	const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+	const MONTHS = [
+		"Jan",
+		"Feb",
+		"Mar",
+		"Apr",
+		"May",
+		"Jun",
+		"Jul",
+		"Aug",
+		"Sep",
+		"Oct",
+		"Nov",
+		"Dec",
+	];
 	return {
 		id: `${page.projectId}-mem-${seed}`,
 		party: { name, avatar: null, handle: bare },
@@ -859,7 +873,12 @@ function withCardDeletability(card: BoardCard): BoardCard {
  * the same two personas the stub's other flags assume.
  */
 function stubMoveAuthority(viewerIsClient: boolean): ViewerMoveAuthority {
-	return { isAdmin: false, isReviewer: viewerIsClient, isTicketManager: false, canManageProjects: viewerIsClient };
+	return {
+		isAdmin: false,
+		isReviewer: viewerIsClient,
+		isTicketManager: false,
+		canManageProjects: viewerIsClient,
+	};
 }
 
 /** The stub ids against a card: a provider is taken to be its assignee, as elsewhere here. */
@@ -960,7 +979,11 @@ function deleteTicketMessage(result: DeleteTicketResult): string {
  * The no-hold-no-work gate (`trg_ticket_escrow_sync`, Decision #165), mirrored so the stub refuses
  * what the database refuses: entering work from outside it needs a held escrow.
  */
-function needsFunding<T>(from: string | null, to: string, escrowHeld: boolean): ServiceResult<T> | null {
+function needsFunding<T>(
+	from: string | null,
+	to: string,
+	escrowHeld: boolean,
+): ServiceResult<T> | null {
 	if (escrowHeld || !isWorkStatus(to) || (from !== null && isWorkStatus(from))) return null;
 	return fail<T>(402, {
 		message: "Needs funding — work can't start on this ticket until its escrow is held.",
@@ -1749,7 +1772,16 @@ export class ProjectBackendService {
 		if (!page) {
 			return fail(404, { message: `No project found for id "${params.projectId}".` });
 		}
-		return ok({ page: overlaySubmissionPage(page, actor) });
+		const setup = storedCreatedProject(writeOwnerOf(actor), params.projectId) ??
+			findProjectSetup(params.projectId);
+		const stage = setup &&
+			overlaySetup(setup, actor).stages.find((s) => s.id === page?.stageId);
+		return ok({
+			page: overlaySubmissionPage(
+				{ ...page, acceptedKinds: [...(stage?.allowedFileKinds ?? [])] },
+				actor,
+			),
+		});
 	}
 
 	/**
@@ -2085,7 +2117,14 @@ export class ProjectBackendService {
 		const joined = input.decision === "accept"
 			? stubJoinedMember(located.page, located.invite, now)
 			: null;
-		recordInviteDecision(owner, located.page.projectId, input.inviteId, input.decision, joined, now);
+		recordInviteDecision(
+			owner,
+			located.page.projectId,
+			input.inviteId,
+			input.decision,
+			joined,
+			now,
+		);
 		invalidateProjects(actor);
 		const after = this.stubInvite(input.projectId, input.inviteId, actor);
 		return ok({ invite: after?.invite ?? null }, { message });
@@ -3460,7 +3499,9 @@ export class ProjectBackendService {
 				board: board.ok && board.data ? board.data.page : null,
 				roster: roster.ok && roster.data ? roster.data.page : null,
 				setup: setup.ok && setup.data ? setup.data.setup : null,
-				submissions: submissions && submissions.ok && submissions.data ? submissions.data.page : null,
+				submissions: submissions && submissions.ok && submissions.data
+					? submissions.data.page
+					: null,
 			}),
 		});
 	}
@@ -3569,11 +3610,17 @@ export class ProjectBackendService {
 				return fail(422, { message: refusal.message, errors: { contract: refusal.code } });
 			}
 		}
+		const patch = setupPatchFrom(input, current);
+		// The live path's seat rule, on the stages this save leaves (Decision #798).
+		const overrun = (input.stages ?? []).some((stage, index) =>
+			movesSeats(stage) && patch.stages && seatBudgetOf(patch.stages[index]).over > 0
+		);
+		if (overrun) return refused(SEATS_REFUSAL);
 		// Keyed by the project's own identity rather than by the routed segment: the same project reached
 		// through its slug and through its uuid must accumulate ONE set of edits, not two. The version
 		// moves on with every save, and strictly, so two saves in one millisecond are two versions.
 		let merged = mergeSetupPatch(owner, base, {
-			...setupPatchFrom(input, current),
+			...patch,
 			updatedAt: new Date(Math.max(Date.now(), Date.parse(current.updatedAt) + 1)).toISOString(),
 		});
 		// The live path's `sanitize_single_room_topology`, for the stub: a Task keeps its root stage
@@ -3643,7 +3690,9 @@ export class ProjectBackendService {
 			.find((s) => s.slug === input.stageId);
 		if (!stage) return fail(404, { message: "This project has no such stage." });
 		if (!stored.viewerIsClient) {
-			return fail(403, { message: "Only the side that configures this project may delete a stage." });
+			return fail(403, {
+				message: "Only the side that configures this project may delete a stage.",
+			});
 		}
 		// A touched stage is archived rather than deleted (PM-WP4b); either way it leaves the setup. The
 		// stub carries no escrow ledger, so an archive reports no figures.
@@ -3764,7 +3813,10 @@ export class ProjectBackendService {
 		// to deadline bonus terms — the ticket's own, or the latest of its stages'. Refusing with the
 		// reason is the difference between a form the owner can correct and a save that aborts with
 		// nothing to act on.
-		if ((ticketDueFromStages(input.stages) ?? input.dueDate) && setup && !setup.rules.allowDeadlineBonuses) {
+		if (
+			(ticketDueFromStages(input.stages) ?? input.dueDate) && setup &&
+			!setup.rules.allowDeadlineBonuses
+		) {
 			return fail(422, {
 				message: "Turn on deadline bonuses for this project before setting a ticket due date.",
 				errors: { dueDate: "deadline_bonuses_disabled" },
@@ -3888,7 +3940,11 @@ export class ProjectBackendService {
 		if (moveRefusal) {
 			return fail(403, { message: moveRefusal, errors: { status: "not_permitted" } });
 		}
-		const unfunded = needsFunding<{ card: BoardCard }>(current.status, input.status, current.escrowHeld);
+		const unfunded = needsFunding<{ card: BoardCard }>(
+			current.status,
+			input.status,
+			current.escrowHeld,
+		);
 		if (unfunded) return unfunded;
 		const unclaimed = unclaimedWork<{ card: BoardCard }>(
 			current.status,
@@ -4225,7 +4281,9 @@ export class ProjectBackendService {
 				await touchProjects([input.projectId]);
 				const page = await fetchBoardPage(a, { projectId: input.projectId, view: "stages" });
 				const card = page?.cards.find((c) => c.id === input.ticketId);
-				if (!card) return { refusal: { status: 502, message: "Proposed, but the ticket is not readable." } };
+				if (!card) {
+					return { refusal: { status: 502, message: "Proposed, but the ticket is not readable." } };
+				}
 				return { data: { card } };
 			},
 			"ticket",
@@ -4242,9 +4300,13 @@ export class ProjectBackendService {
 		if (!stored) return fail(404, { message: "That ticket is no longer on this board." });
 		const current = stubMoveFlags(stored, page.viewerIsClient);
 		if (!current.canProposeDueDate) {
-			return refused(current.dueDateProposal ? DUE_DATE_REFUSAL.waiting : DUE_DATE_REFUSAL.notParty);
+			return refused(
+				current.dueDateProposal ? DUE_DATE_REFUSAL.waiting : DUE_DATE_REFUSAL.notParty,
+			);
 		}
-		const stage = input.stageId === null ? null : current.stages.find((s) => s.stageId === input.stageId);
+		const stage = input.stageId === null
+			? null
+			: current.stages.find((s) => s.stageId === input.stageId);
 		if (input.stageId !== null && !stage) {
 			return fail(422, { message: "Name a stage of this ticket.", errors: { stageId: "invalid" } });
 		}
@@ -4293,7 +4355,9 @@ export class ProjectBackendService {
 				await touchProjects([input.projectId]);
 				const page = await fetchBoardPage(a, { projectId: input.projectId, view: "stages" });
 				const card = page?.cards.find((c) => c.id === input.ticketId);
-				if (!card) return { refusal: { status: 502, message: "Answered, but the ticket is not readable." } };
+				if (!card) {
+					return { refusal: { status: 502, message: "Answered, but the ticket is not readable." } };
+				}
 				return { data: { card } };
 			},
 			"ticket",
@@ -4313,7 +4377,9 @@ export class ProjectBackendService {
 		if (!proposal) return refused(DUE_DATE_REFUSAL.nothingWaiting);
 		if (!proposal.viewerAnswers) return refused(DUE_DATE_REFUSAL.notParty);
 		const stages = input.accept && proposal.stageId !== null
-			? current.stages.map((s) => s.stageId === proposal.stageId ? { ...s, dueAt: proposal.date } : s)
+			? current.stages.map((s) =>
+				s.stageId === proposal.stageId ? { ...s, dueAt: proposal.date } : s
+			)
 			: current.stages;
 		const dueDate = !input.accept
 			? current.dueDate
@@ -5343,7 +5409,11 @@ export class ProjectBackendService {
 			recordCreatedProject(
 				owner,
 				buildInstantiatedSetup(item, view, catalog.blueprintBySlug.get(item.id), result.draft),
-				{ name: item.owner.name, avatar: item.owner.avatar || null, handle: item.owner.handle || null },
+				{
+					name: item.owner.name,
+					avatar: item.owner.avatar || null,
+					handle: item.owner.handle || null,
+				},
 			);
 			invalidateProjects({
 				userId: actor.userId,

@@ -154,6 +154,7 @@ GRANT EXECUTE ON FUNCTION projects.send_submission_draft (uuid, jsonb, uuid[]) T
 -- The review door's steps: called directly they would link any file or flip any ticket into Review.
 REVOKE ALL ON FUNCTION projects.fn_assert_can_submit (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_link_submission_files (uuid, uuid[]) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_accept_tokens_of (files.file_category, text, files.file_source) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_enter_review (uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION projects.review_submission (uuid, text, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.assign_from_application (uuid) TO authenticated;

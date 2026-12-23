@@ -36,6 +36,8 @@
 /* #region Track + segments */
 .ui-split-bar__track {
 	position: relative;
+	/* The handles order themselves by z-index below; none of it reaches the page. */
+	isolation: isolate;
 	block-size: var(--split-bar-track);
 	/* Reserve the handles' vertical overhang so a hit area never sits on the legend. */
 	margin-block: calc((var(--split-bar-hit) - var(--split-bar-track)) / 2);
@@ -86,6 +88,18 @@
 	background: var(--on-surface);
 	border: var(--split-bar-grip-edge) solid var(--surface-1);
 	border-radius: var(--radius-full);
+}
+
+/*
+ * Handles beside a 0% segment share one spot, and only the topmost takes the pointer. One that can move
+ * sits over one that cannot, so the spot looks and presses like the live control it is.
+ */
+.ui-split-bar__handle:not([aria-disabled="true"]) {
+	z-index: 1;
+}
+.ui-split-bar__handle:focus-visible,
+.ui-split-bar__handle--dragging {
+	z-index: 2;
 }
 
 .ui-split-bar__handle:focus-visible {

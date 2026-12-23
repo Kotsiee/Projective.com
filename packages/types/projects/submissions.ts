@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ACCEPT_TOKEN_MAX, MAX_ACCEPT_TOKENS } from "../files/accept.ts";
 import { ProjectFormat } from "./summary.ts";
 import { MessageSenderSchema } from "./messages.ts";
 import { FileItemSchema, FileKind, FileScope, FileSortDir, FileSortKey } from "./files.ts";
@@ -416,6 +417,12 @@ export const SubmissionListPageSchema = z.object({
 	 * everywhere except the one case that matters — the FIRST submission, where the tree is empty.
 	 */
 	stageId: z.string().max(80).nullable().default(null),
+	/**
+	 * The file types the anchored stage accepts, as stored (`../files/accept.ts`): what a delivery is
+	 * told before it is sent, and what the review door judges it by. Empty accepts any, and is also what
+	 * a page with no stage carries.
+	 */
+	acceptedKinds: z.array(z.string().max(ACCEPT_TOKEN_MAX)).max(MAX_ACCEPT_TOKENS).default([]),
 	/** The full navigation tree for the scope (root nodes; the client navigates it in-memory). */
 	tree: z.array(SubmissionTreeNodeSchema),
 	/** The resolved current path (may be `[]` for the scope root). */

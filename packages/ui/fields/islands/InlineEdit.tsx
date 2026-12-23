@@ -153,6 +153,8 @@ export function InlineEdit(props: InlineEditProps): JSX.Element {
 		editing.value = true;
 	};
 	const commit = () => {
+		// A field from `renderField` can report a blur as it is taken away, after Escape cancelled.
+		if (!editing.peek()) return;
 		editing.value = false;
 		const next = draft.value.trim();
 		if (next !== value.trim()) onCommit(next);

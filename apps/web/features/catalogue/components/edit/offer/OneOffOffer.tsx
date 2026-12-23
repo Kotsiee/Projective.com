@@ -54,12 +54,13 @@ export function OneOffOffer(
 
 			<OfferGroup title="What's included" hint="One line per thing the buyer gets.">
 				<ScopeChecklist
-					label="Scope"
+					label="What's included"
+					itemLabel="item"
 					lines={offer.scope}
 					onChange={(scope) => update({ scope: [...scope] })}
 					max={SCOPE_MAX}
 					maxLength={140}
-					placeholder="Add a line, then press Enter"
+					placeholder="Add an item…"
 				/>
 			</OfferGroup>
 

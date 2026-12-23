@@ -24,6 +24,8 @@ export {
 	oauthProviderLabel,
 	resolveAvatarUrl,
 	safeOAuthAvatarUrl,
+	type SignInPictureParams,
+	SignInPictureParamsSchema,
 } from "./avatar.ts";
 export {
 	type AccountBadge,

@@ -10,7 +10,9 @@ import { z } from "zod";
  *     (`packages/backend/services/files/public-media.ts`); this module only ranks it.
  *  2. **The OAuth provider's picture** — Google's `picture` / `avatar_url`, read from the identity's
  *     user metadata. That metadata is WRITABLE by its own user, so it is accepted only as an https URL
- *     on a provider CDN ({@link safeOAuthAvatarUrl}); anything else is dropped, never rendered.
+ *     on a provider CDN ({@link safeOAuthAvatarUrl}); anything else is dropped, never rendered. A
+ *     Google picture is drawn from the platform's own address, never hotlinked: the server passes
+ *     that address in ({@link resolveAvatarUrl}'s `serveOAuth`; `media/sign-in-picture-href.ts`).
  *  3. **The default picture** — {@link DEFAULT_AVATAR_URL} for a person (a team or a business has its
  *     own, {@link defaultAvatarFor}), applied by the UI rather than the data:
  *     a projection still answers `null` for "this person has no picture", and `UserAvatar`
@@ -80,11 +82,34 @@ export interface AvatarSources {
  * The picture a person is shown with: the uploaded photo, else the OAuth picture, else `null` (the UI
  * paints {@link DEFAULT_AVATAR_URL}). With `maxLength`, a candidate longer than it is skipped rather
  * than truncated — a shortened URL is a broken image, and the next candidate (or `null`) renders.
+ *
+ * `serveOAuth` turns the accepted provider URL into the address a browser is given. The backend always
+ * passes its own (`personAvatarUrl`), so a viewer's browser never asks the provider for a face.
  */
-export function resolveAvatarUrl(sources: AvatarSources, maxLength = Infinity): string | null {
-	const candidates = [sources.uploaded?.trim() || undefined, safeOAuthAvatarUrl(sources.oauth)];
+export function resolveAvatarUrl(
+	sources: AvatarSources,
+	maxLength = Infinity,
+	serveOAuth: (url: string) => string = (url) => url,
+): string | null {
+	const oauth = safeOAuthAvatarUrl(sources.oauth);
+	const candidates = [sources.uploaded?.trim() || undefined, oauth && serveOAuth(oauth)];
 	return candidates.find((url) => url !== undefined && url.length <= maxLength) ?? null;
 }
+
+// #endregion
+
+// #region The sign-in picture as the platform serves it
+
+/**
+ * The query of `GET /api/media/sign-in-picture`: which Google account picture (`p`, its host label and
+ * path without the size, `lh3/a/ACg8…`) and the server's signature over it (`s`). The charset admits
+ * no scheme, dot, query or `=`, so `p` can only ever name a Google account picture.
+ */
+export const SignInPictureParamsSchema = z.object({
+	p: z.string().max(320).regex(/^lh\d{1,2}\/a-?(?:\/[\w-]+)+$/),
+	s: z.string().regex(/^[\w-]{22}$/),
+});
+export type SignInPictureParams = z.infer<typeof SignInPictureParamsSchema>;
 
 // #endregion
 

@@ -1,7 +1,12 @@
 import { type ComponentChildren, h, type JSX, type TargetedFocusEvent } from "preact";
 import { signal } from "@preact/signals";
 import type { FieldStatus } from "@ui/fields/types/mod.ts";
-import { type ProjectSetup, STAGE_ITEM_LABEL } from "../types/projects-types.ts";
+import {
+	type ProjectSetup,
+	ROLES_EXCEED_SEATS,
+	seatBudgetOf,
+	STAGE_ITEM_LABEL,
+} from "../types/projects-types.ts";
 
 /**
  * setup-validation — when the owner's Stage-2 workspace is allowed to tell them a field is wrong.
@@ -153,8 +158,11 @@ export function FieldGuard(
  * rather than blanking the value or omitting the key, keeps the emptied field on screen where the
  * owner can see what they cleared.
  *
- * A blank task and a blank stage role are reachable by design: both are added EMPTY, so an owner who
- * presses "Add step" and then Save without typing has produced exactly this state.
+ * A blank task and a blank stage role are reachable by design: "Add role" adds one EMPTY, and Enter in
+ * the middle of the task list opens an empty line that lasts until the caret leaves it.
+ *
+ * Roles past a stage's seats are not reachable from the form, whose steppers stop at the limit. A stage
+ * saved before that rule can still hold them, and the save refuses it ({@link seatBudgetOf}).
  */
 export function firstBlocker(setup: ProjectSetup): string | null {
 	const item = STAGE_ITEM_LABEL[setup.format];
@@ -167,6 +175,8 @@ export function firstBlocker(setup: ProjectSetup): string | null {
 		return `Every named role on a ${item} needs a name — or remove the empty one.`;
 	}
 	if (setup.roles.some((r) => r.name.trim().length === 0)) return "Every team role needs a name.";
+	const crowded = setup.stages.find((s) => seatBudgetOf(s).over > 0);
+	if (crowded) return `${crowded.name.trim()}: ${ROLES_EXCEED_SEATS}`;
 	return null;
 }
 // #endregion

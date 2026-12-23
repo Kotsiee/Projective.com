@@ -5,43 +5,36 @@ import {
 	Chips,
 	NumberInput,
 	type Option,
-	SelectButton,
 	useFieldValidation,
 } from "@projective/ui/fields";
 import { DndContext, useSortable } from "@projective/ui/dnd";
 import { Icon } from "@projective/ui/icons";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
+import { flattenRichText } from "@projective/types/richtext";
 import {
 	blankStage,
 	hasStages,
 	lockedStagePriceIds,
 	MAX_STAGE_SKILLS,
-	normaliseSeats,
 	priceLockReasonFor,
 	STAGE_ITEM_LABEL,
 	STAGE_SECTION_LABEL,
 	stagePredecessorOptions,
 	stageTimingApplies,
 } from "../../types/projects-types.ts";
-import type { ProjectSetup, StageCapacity, StageSetup } from "../../types/projects-types.ts";
+import type { ProjectSetup, StageSetup } from "../../types/projects-types.ts";
 import { staffingSectionLabel } from "../../core/setup-sections.ts";
 import { patchSetup, setupReveal } from "../../core/setup-state.ts";
 import { stageReshapeEpoch } from "../../core/setup-store.ts";
 import { archiveSetupStage, removeSetupStage } from "../../core/setup-stage-removal.ts";
 import { belowMinimumNote, belowMinimumPrice } from "@features/payments/core/service-fee.ts";
+import { type StageSplit, useStageSplit } from "../../hooks/useStageSplit.ts";
 import { StageLockedDialog } from "./StageLockedDialog.tsx";
-import {
-	arrayMove,
-	Field,
-	FieldGroup,
-	newStageId,
-	Note,
-	PairRow,
-	Section,
-} from "./setup-primitives.tsx";
-import { CAPACITY_OPTIONS, COUNT_FIELD, minorUnit, MONEY_FIELD, toMajor } from "./setup-format.ts";
-import { StageRoleList, TaskList } from "./SetupStageEditors.tsx";
+import { arrayMove, Field, newStageId, Note, Section } from "./setup-primitives.tsx";
+import { minorUnit, MONEY_FIELD, toMajor } from "./setup-format.ts";
+import { StageCapacityGroup, TaskList } from "./SetupStageEditors.tsx";
 import { StageFields } from "./SetupStageFields.tsx";
+import { StageFigures, StageHold, StagePersonalSwitch, stageTone } from "./SetupStageHeader.tsx";
 import { SetupStageSplit } from "./SetupStageSplit.tsx";
 
 /**
@@ -51,11 +44,34 @@ import { SetupStageSplit } from "./SetupStageSplit.tsx";
  */
 
 // #region Stage list
+/** How much of a scope a closed row carries: more than one line can show, and no more markup than that. */
+const SCOPE_PREVIEW_MAX = 160;
+
+/** A stage's scope as one line of plain text; empty while nobody has written any. */
+function scopeLine(description: string): string {
+	return flattenRichText(description).replace(/\s+/g, " ").trim().slice(0, SCOPE_PREVIEW_MAX);
+}
+
+/** Why this stage's own price or share was refused, beside the figure that asked. */
+function StageRefusal(
+	{ split, stageId }: { split: StageSplit; stageId: string },
+): JSX.Element | null {
+	const notice = split.notice.value;
+	if (notice?.refusedId !== stageId) return null;
+	return <p class="psu-stage__refusal" role="alert">{notice.text}</p>;
+}
+
 /**
- * One stage row: a drag handle, a summary, a disclosure, and — once open — {@link StageFields}.
+ * One stage row: a drag handle, a summary, its own controls, a disclosure, and — once open —
+ * {@link StageFields}.
  *
- * The row owns the ACCORDION and nothing else. Every control inside it belongs to `StageFields`, so
- * the standalone Stage Details tab renders the identical form with no second copy to keep in step.
+ * The row owns the ACCORDION and its header (`SetupStageHeader`): the personal switch, the stage's
+ * amount and share, and its Hold, so a stage is listed once and priced where it is listed (Decision
+ * #796). Every control in the body belongs to `StageFields`, so the standalone Stage Details tab
+ * renders the identical form with no second copy to keep in step.
+ *
+ * Closed, the line under the name is the scope; the number wears the tone of the stage's segment on
+ * the bar above, and its order is the segment's order, so the match never rests on colour alone.
  *
  * The outstanding requirements read as inline middot-separated text rather than as chips. A chip is a
  * promise of interactivity (§B.11) and "Needs pricing" cannot be pressed; the way to act on it is the
@@ -88,6 +104,8 @@ function StageRow(props: {
 	timed: boolean;
 	/** A personal project (Decision #192): the row asks for no price. */
 	personal: boolean;
+	/** The split this stage is priced in, or `null` where the owner does not price stages. */
+	split: StageSplit | null;
 	open: boolean;
 	onToggle: () => void;
 	onPatch: (patch: Partial<StageSetup>) => void;
@@ -95,21 +113,24 @@ function StageRow(props: {
 	/** A removal of this row is on its way to the server. */
 	removing: boolean;
 }): JSX.Element {
-	const { stage, itemLabel } = props;
+	const { stage, itemLabel, split } = props;
+	const name = stage.name || `Untitled ${itemLabel}`;
 	const sortable = useSortable({
 		id: `stage:${stage.id}`,
 		data: { type: "stage", accepts: ["stage"] },
 		roleDescription: itemLabel,
 	});
-	const scoped = stage.description.trim().length > 0;
+	const scope = scopeLine(stage.description);
 	const priced = stage.unitPriceCents !== null;
+	// Where the stage sits in the split: -1 for a personal one, which has no price to share.
+	const part = split ? split.stages.findIndex((s) => s.id === stage.id) : -1;
 	// A LOCKED price is not an unfinished one, so the collapsed row drops the accusation for the same
 	// reason the open body's verdict does. Without this the two halves of one row disagree: the header
 	// says "Needs pricing" beside a control that explains it can never be priced again.
 	// A personal stage (Decision #779) carries no price, so it is never short of one.
 	const paid = !props.personal && stage.personal !== true;
 	const outstandingNotes = [
-		!scoped && "Needs scope",
+		!scope && "Needs scope",
 		!priced && !props.priceLocked && paid && "Needs pricing",
 		!props.priceLocked && paid &&
 		belowMinimumPrice(stage.unitPriceCents, props.currency) && "Priced too low to fund",
@@ -143,28 +164,73 @@ function StageRow(props: {
 					aria-expanded={props.open}
 					onClick={props.onToggle}
 				>
-					<span class="psu-stage__index" aria-hidden="true">{props.index + 1}</span>
-					<span class="psu-stage__name">{stage.name || `Untitled ${itemLabel}`}</span>
-					{stage.personal === true && <span class="psu-stage__kind">Personal</span>}
-					{outstandingNotes.length > 0 && (
-						<span class="psu-stage__outstanding">{outstandingNotes.join(" · ")}</span>
-					)}
-					<span class="psu-stage__chev" aria-hidden="true">
-						<Icon name={props.open ? "chevron-up" : "chevron-down"} />
+					<span
+						class="psu-stage__index"
+						data-tone={split?.shared && part >= 0 ? stageTone(part) : undefined}
+						aria-hidden="true"
+					>
+						{props.index + 1}
+					</span>
+					<span class="psu-stage__text">
+						<span class="psu-stage__name">{name}</span>
+						{(outstandingNotes.length > 0 || (!props.open && scope)) && (
+							<span class="psu-stage__sub">
+								{outstandingNotes.length > 0 && (
+									<span class="psu-stage__outstanding">{outstandingNotes.join(" · ")}</span>
+								)}
+								{!props.open && scope && <span class="psu-stage__scope">{scope}</span>}
+							</span>
+						)}
 					</span>
 				</button>
 
-				<button
-					type="button"
-					class="psu-stage__remove"
-					aria-label={`Remove ${stage.name || itemLabel}`}
-					aria-busy={props.removing || undefined}
-					disabled={props.removing}
-					onClick={props.onRemove}
-				>
-					<Icon name="trash" />
-				</button>
+				<div class="psu-stage__tools">
+					{!props.personal && !props.session && (
+						<StagePersonalSwitch
+							stage={stage}
+							itemLabel={itemLabel}
+							onChange={(personal) => {
+								if (personal) split?.hold(stage.id, false);
+								props.onPatch(personal ? { personal, unitPriceCents: null } : { personal });
+							}}
+						/>
+					)}
+					{split && part >= 0 && (
+						<StageFigures split={split} index={part} name={name} currency={props.currency} />
+					)}
+					{split?.shared && part >= 0 && (
+						<StageHold split={split} index={part} name={name} currency={props.currency} />
+					)}
+					<span class="psu-stage__ends">
+						{
+							/*
+							 * The pointer's way to the disclosure at the far end of the row. The summary button
+							 * is the one control assistive tech and the keyboard are given for it.
+							 */
+						}
+						<button
+							type="button"
+							class="psu-stage__chev"
+							tabIndex={-1}
+							aria-hidden="true"
+							onClick={props.onToggle}
+						>
+							<Icon name={props.open ? "chevron-up" : "chevron-down"} />
+						</button>
+						<button
+							type="button"
+							class="psu-stage__remove"
+							aria-label={`Remove ${stage.name || itemLabel}`}
+							aria-busy={props.removing || undefined}
+							disabled={props.removing}
+							onClick={props.onRemove}
+						>
+							<Icon name="trash" />
+						</button>
+					</span>
+				</div>
 			</div>
+			{split && <StageRefusal split={split} stageId={stage.id} />}
 
 			{props.open && (
 				<div class="psu-stage__body">
@@ -180,6 +246,7 @@ function StageRow(props: {
 						priceLocked={props.priceLocked}
 						timed={props.timed}
 						personal={props.personal}
+						personalInHeader
 						onPatch={props.onPatch}
 					/>
 				</div>
@@ -233,6 +300,7 @@ export function StageListSection(
 	 * second call site between the rows and the SSOT.
 	 */
 	const lockedPrices = lockedStagePriceIds(setup, setup.stages);
+	const split = useStageSplit(setup, itemLabel);
 
 	const add = () => {
 		const id = newStageId();
@@ -310,7 +378,9 @@ export function StageListSection(
 
 	return (
 		<Section sectionKey="stages" title={label} hint={hint}>
-			{offersSplit && <SetupStageSplit setup={setup} itemLabel={itemLabel} />}
+			{offersSplit && split.shared && (
+				<SetupStageSplit setup={setup} itemLabel={itemLabel} split={split} />
+			)}
 			<DndContext onDragEnd={(e) => reorder(e.active.id, e.canceled ? null : e.over)}>
 				<ul class="psu-list" aria-label={label}>
 					{setup.stages.map((stage, index) => (
@@ -327,6 +397,7 @@ export function StageListSection(
 							priceLocked={lockedPrices.has(stage.id)}
 							timed={timed}
 							personal={setup.personal === true}
+							split={offersSplit ? split : null}
 							open={open.value === stage.id}
 							onToggle={() => (open.value = open.value === stage.id ? null : stage.id)}
 							onPatch={(patch) => patchRow(stage.id, patch)}
@@ -391,7 +462,6 @@ export function FlatDetailsSection(
 	const currency = setup.budget.currency;
 	const exponent = currencyExponent(currency);
 	const root = setup.stages[0];
-	const itemLabel = STAGE_ITEM_LABEL[setup.format];
 
 	/*
 	 * The flat branch of the SAME stage rule the staged list uses, not the project rule.
@@ -447,7 +517,7 @@ export function FlatDetailsSection(
 
 	return (
 		<Section sectionKey="details" title="Details">
-			<TaskList stage={root} itemLabel={itemLabel} onPatch={patchRoot} />
+			<TaskList stage={root} onPatch={patchRoot} />
 
 			{!setup.personal && (
 				<Field
@@ -493,48 +563,18 @@ export function FlatDetailsSection(
 
 			{
 				/*
-				 * The same capacity group — the same heading, the same order, `Seats` in the same row as the
-				 * control that switches it on — as {@link StageFields} renders on a staged engagement, so the
-				 * two surfaces read as one form. There is no timing group above it because a flat engagement
-				 * is ONE delivery unit: it has nothing above it to wait for, so `Starts`, `Starts with` and
+				 * The capacity group {@link StageFields} renders on a staged engagement, so the two surfaces
+				 * read as one form. There is no timing group above it because a flat engagement is ONE
+				 * delivery unit: it has nothing above it to wait for, so `Starts`, `Starts with` and
 				 * `Delay` are not fields this shape hides, they are questions it never asks.
 				 */
 			}
-			<FieldGroup id="psu-details-capacity-head" label="Capacity & resourcing">
-				<PairRow paired={root.capacity === "limited"}>
-					<Field label="Capacity">
-						<SelectButton
-							options={CAPACITY_OPTIONS}
-							value={root.capacity}
-							onValueChange={(v: string | string[]) =>
-								patchRoot(normaliseSeats(v as StageCapacity, root.seatCount))}
-							aria-label="Capacity"
-						/>
-					</Field>
-
-					{root.capacity === "limited" && (
-						<Field label="Seats" htmlFor="psu-details-seats">
-							<NumberInput
-								{...COUNT_FIELD}
-								icon="members"
-								id="psu-details-seats"
-								value={root.seatCount}
-								onValueChange={(v: number | null) =>
-									patchRoot(
-										normaliseSeats(
-											"limited",
-											v === null ? null : Math.max(1, Math.min(99, Math.round(v))),
-										),
-									)}
-								min={1}
-								max={99}
-							/>
-						</Field>
-					)}
-				</PairRow>
-
-				<StageRoleList stage={root} currency={currency} onPatch={patchRoot} />
-			</FieldGroup>
+			<StageCapacityGroup
+				id="psu-details"
+				stage={root}
+				currency={currency}
+				onPatch={patchRoot}
+			/>
 		</Section>
 	);
 }
