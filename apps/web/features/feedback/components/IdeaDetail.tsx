@@ -102,7 +102,7 @@ export function IdeaDetail(props: IdeaDetailProps): JSX.Element {
 									<UserAvatar image={idea.author.avatar} label={idea.author.name} size="sm" />
 									<span>
 										Suggested by{" "}
-										<a class="fb-idea__author" href={`/${idea.author.handle}`}>
+										<a class="fb-idea__author ui-hit-line" href={`/${idea.author.handle}`}>
 											{idea.isOwn ? "you" : idea.author.name}
 										</a>
 									</span>

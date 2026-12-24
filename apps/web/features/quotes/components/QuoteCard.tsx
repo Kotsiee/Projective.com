@@ -90,7 +90,7 @@ export function QuoteCard(props: QuoteCardProps): JSX.Element {
 		<article class="qte" aria-labelledby={titleId}>
 			<header class="qte__head">
 				<h4 class="qte__title" id={titleId}>
-					<a class="qte__link" href={q.listing.href}>{q.listing.title}</a>
+					<a class="qte__link ui-hit-line" href={q.listing.href}>{q.listing.title}</a>
 				</h4>
 				<Tag
 					class="qte__status"
@@ -123,7 +123,7 @@ export function QuoteCard(props: QuoteCardProps): JSX.Element {
 								{file.question ? `${file.question}: ` : ""}
 								{file.href
 									? (
-										<a class="qte__link" href={file.href} target="_blank" rel="noopener">
+										<a class="qte__link ui-hit-line" href={file.href} target="_blank" rel="noopener">
 											{file.name}
 										</a>
 									)

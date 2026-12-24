@@ -33,7 +33,7 @@
 }
 .ui-dataview__sort {
 	appearance: none;
-	block-size: 2.25rem;
+	block-size: max(2.25rem, var(--fld-hit));
 	padding-inline: var(--space-3);
 	font: inherit;
 	font-size: 0.875rem;
@@ -58,8 +58,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 1.75rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	padding: 0;
 	color: var(--on-surface-variant);
 	background: transparent;
@@ -120,8 +120,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-inline-size: 2rem;
-	block-size: 2rem;
+	min-inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	font: inherit;
 	font-size: 0.875rem;

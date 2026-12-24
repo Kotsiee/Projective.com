@@ -5,6 +5,7 @@ import "../styles/create-stage-popover.css";
 import { Popover, type PopoverProps, type PopoverTriggerApi } from "@projective/ui/feedback";
 import { Button, FormControl, InputText, MoneyInput, Select } from "@projective/ui/fields";
 import { BodyPortal } from "@projective/ui/overlay";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { styleVars } from "@ui/core/style.ts";
 import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import type { PressPoint } from "@web/features/files/core/press-point.ts";
@@ -76,6 +77,7 @@ const RATE_HINT =
 
 export function CreateStagePopover(props: CreateStagePopoverProps): JSX.Element {
 	const { open, projectId, currency } = props;
+	const mask = useMaskFigures();
 	const nameScope = useRef<HTMLDivElement>(null);
 	const name = useSignal("");
 	const category = useSignal<string>(NO_STAGE_CATEGORY);
@@ -173,7 +175,7 @@ export function CreateStagePopover(props: CreateStagePopoverProps): JSX.Element 
 							label="Baseline rate (optional)"
 							hint={RATE_HINT}
 							collapseHint
-							note={belowMinimumNote(rate.value, currency) ?? undefined}
+							note={mask(belowMinimumNote(rate.value, currency) ?? "") || undefined}
 						>
 							{({ id, describedBy }) => (
 								<MoneyInput

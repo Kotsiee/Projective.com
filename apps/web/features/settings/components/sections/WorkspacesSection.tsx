@@ -106,7 +106,7 @@ export function WorkspacesSection(props: WorkspacesSectionProps): JSX.Element {
 		return (
 			<li class="stg-ws__item" key={row.id}>
 				<div class="stg-ws__main">
-					<a class="stg-ws__name" href={row.href}>{row.name}</a>
+					<a class="stg-ws__name ui-hit-line" href={row.href}>{row.name}</a>
 					<span class="stg-ws__meta">{row.meta}</span>
 				</div>
 				{acting ? <StatusMark tone="neutral" glyph="check" label="Acting as" /> : (

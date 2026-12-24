@@ -3,6 +3,8 @@ import type {
 	JSX,
 	TargetedFocusEvent,
 	TargetedKeyboardEvent,
+	TargetedMouseEvent,
+	TargetedPointerEvent,
 	VNode,
 } from "preact";
 import { useSignal } from "@preact/signals";
@@ -16,6 +18,17 @@ import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
 import { useId } from "../../hooks/useId.ts";
 import { pushEscapeLayer } from "../../hooks/escape-stack.ts";
 import { useSyncCleanupEffect } from "../../hooks/useSyncCleanupEffect.ts";
+import {
+	HINT_HOLD_MS,
+	HINT_HOLD_SLOP,
+	hintExplains,
+	hintName,
+	type HintPress,
+	hintPress,
+	hintTitle,
+	onPhone,
+} from "../core/hint-press.ts";
+import { HintSheet } from "./HintSheet.tsx";
 import type { Placement } from "../../types/mod.ts";
 
 // #region Props
@@ -56,9 +69,15 @@ export interface TooltipProps {
 	 * A press on the anchor (click, tap, Enter/Space on the button it holds) opens it at once and pins
 	 * it until a second press, Escape, blur, or a press outside the anchor and the tooltip — so a touch
 	 * reader, who never hovers, can read it. While pinned it is the top Escape layer, so Escape closes
-	 * it and not the dialog it sits in. The anchor must hold a focusable `<button>`.
+	 * it and not the dialog it sits in. The anchor must hold a focusable `<button>`. On a phone the press
+	 * opens the sheet.
 	 */
 	toggleOnPress?: boolean;
+	/**
+	 * The control inside does something of its own while it is held (hold to talk, hold to repeat), so
+	 * holding it on a phone never opens this label.
+	 */
+	ownsHold?: boolean;
 	/**
 	 * The anchor carries `aria-describedby` to the tooltip while it shows (default `true`). Pass `false`
 	 * when the control inside already names the same text through its own `aria-describedby` and
@@ -82,6 +101,9 @@ const DELAY_MS = { none: 0, fast: 150, slow: 350 } as const;
 /** Time an `interactive` tooltip stays up while the pointer crosses the `offset` gap onto it. */
 const INTERACTIVE_GRACE_MS = 150;
 
+/** A press of Enter or Space on it already arrives as a click. */
+const isButton = (el: Element) => el.closest("button, a[href], summary") !== null;
+
 /** Some box in the anchor (itself included) is narrower than its content and clips it. */
 function clipsText(anchor: HTMLElement): boolean {
 	return [anchor, ...anchor.querySelectorAll("*")].some((el) => el.scrollWidth > el.clientWidth);
@@ -96,7 +118,15 @@ function clipsText(anchor: HTMLElement): boolean {
  * moves on; a pointer move outside the anchor and the panel closes a hover-opened one whose leave was
  * missed (an anchor re-rendered, hidden or moved under a still pointer); and leaving the window or the
  * tab closes it. `toggleOnPress` adds a pinned state a press opens and closes, for touch, instead of
- * the press dismissal. Presence keeps it mounted through a short exit fade that collapses under
+ * the press dismissal.
+ *
+ * On a phone (below 768px) it never floats: there is no hover there, and a box beside a thumb is under it.
+ * The hint opens as the shell's small bottom sheet ({@link HintSheet}) instead, by the rules in
+ * `core/hint-press.ts`: a tap where the hint is all a press can mean (words, a badge, `toggleOnPress`, a
+ * refusing button with a reason), a held press on a button that works, never on a link or a field. A tap on
+ * a working control stays the control's.
+ *
+ * Presence keeps it mounted through a short exit fade that collapses under
  * reduced motion. The pending timer is cancelled on every re-schedule and on unmount.
  *
  * The panel renders through {@link BodyPortal} — a real `document.body` DOM portal — so a Tooltip
@@ -118,6 +148,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 		interactive = false,
 		whenTruncated = false,
 		toggleOnPress = false,
+		ownsHold = false,
 		describes = true,
 		offset = 6,
 		class: className,
@@ -134,9 +165,14 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 	// keyboard focus opened stays until blur or Escape (WCAG 1.4.13 "persistent").
 	const via = useRef<"pointer" | "focus">("pointer");
 	const releaseEscape = useRef<(() => void) | null>(null);
+	/** Lets go of a press being followed on a phone; absent when there is none. */
+	const dropHold = useRef<(() => void) | null>(null);
 	const tipId = useId(undefined, "tooltip");
 
 	const open = useSignal(false);
+	/** The phone's sheet: whether it is up, and what it is titled. `null` until it is first asked for. */
+	const sheetOpen = useSignal(false);
+	const sheet = useSignal<{ title: string | null } | null>(null);
 	// Exempt from `useOverlayStack` (§B.10.3): a tooltip sits in the static `--z-tooltip` band at the
 	// top of the z-scale, above every class the stack allocates, takes no focus and never nests another
 	// overlay — a claim would only steal `isTop`, and with it Escape, from the dialog it is shown inside.
@@ -154,7 +190,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 	};
 	// An empty `content` never opens, so a caller can switch a hint off without unwrapping its anchor.
 	const show = (from: "pointer" | "focus") => {
-		if (content === "" || pressed.current) return;
+		if (content === "" || pressed.current || onPhone()) return;
 		if (whenTruncated && triggerRef.current && !clipsText(triggerRef.current)) return;
 		via.current = from;
 		schedule(true, typeof delay === "number" ? delay : DELAY_MS[delay]);
@@ -194,8 +230,15 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 		pressed.current = true;
 		close();
 	};
-	const dismissOnKey = (e: TargetedKeyboardEvent<HTMLSpanElement>) => {
-		if (e.key === "Enter" || e.key === " ") dismissOnPress();
+	const onKey = (e: TargetedKeyboardEvent<HTMLSpanElement>) => {
+		if (e.key !== "Enter" && e.key !== " ") return;
+		// A focusable badge is not a button, so nothing turns its key press into a click.
+		if (onPhone() && pressOf(e.target as Element) === "tap" && !isButton(e.target as Element)) {
+			e.preventDefault();
+			openSheet();
+			return;
+		}
+		dismissOnPress();
 	};
 	const togglePinned = () => {
 		if (pinned.current) return close();
@@ -210,8 +253,98 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 		open.value = true;
 	};
 
+	// #endregion
+
+	// #region The phone's sheet
+	const pressOf = (target: Element): HintPress => {
+		const anchor = triggerRef.current;
+		if (!anchor || content === "") return "none";
+		if (toggleOnPress) return "tap";
+		if (whenTruncated && !clipsText(anchor)) return "none";
+		return hintPress(target, anchor, hintExplains(content, hintName(anchor)));
+	};
+	const openSheet = () => {
+		if (!triggerRef.current) return;
+		sheet.value = { title: hintTitle(content, hintName(triggerRef.current)) };
+		sheetOpen.value = true;
+	};
+	const onClick = (e: TargetedMouseEvent<HTMLSpanElement>) => {
+		if (!onPhone()) {
+			if (toggleOnPress) togglePinned();
+		} else if (pressOf(e.target as Element) === "tap") openSheet();
+	};
+
+	/*
+	 * Follow a press on a phone until it is let go, moves, or has lasted long enough to ask for the label.
+	 * The listeners are on the window: the release can land anywhere, and the sheet that opens under a held
+	 * finger makes the page beneath it inert, control and all.
+	 */
+	const followPress = (e: TargetedPointerEvent<HTMLSpanElement>) => {
+		dropHold.current?.();
+		const target = e.target as Element;
+		const how = e.isPrimary && e.button === 0 ? pressOf(target) : "none";
+		// A disabled button sends no click, so its tap is read from the release.
+		const spent = how === "tap" && target.matches(":disabled, :disabled *");
+		const held = how === "hold" && !ownsHold && getComputedStyle(target).touchAction !== "none";
+		if (!spent && !held) return;
+
+		const from = { x: e.clientX, y: e.clientY };
+		const listeners = new AbortController();
+		const on = { capture: true, signal: listeners.signal };
+		const drop = () => {
+			clearTimeout(timeout);
+			listeners.abort();
+			dropHold.current = null;
+		};
+		const timeout = setTimeout(() => {
+			if (!held) return;
+			drop();
+			muteClick();
+			openSheet();
+		}, HINT_HOLD_MS);
+		dropHold.current = drop;
+
+		globalThis.addEventListener("pointermove", (move) => {
+			if (Math.hypot(move.clientX - from.x, move.clientY - from.y) > HINT_HOLD_SLOP) drop();
+		}, on);
+		globalThis.addEventListener("pointerup", () => {
+			drop();
+			if (spent) openSheet();
+		}, on);
+		globalThis.addEventListener("pointercancel", drop, on);
+		globalThis.addEventListener("scroll", drop, on);
+		// Not captured: this is the window losing focus, not the field that had it before the press.
+		globalThis.addEventListener("blur", drop, { signal: listeners.signal });
+		// Bubbling, so a control or a row with a menu of its own has said so by now, and it wins.
+		globalThis.addEventListener("contextmenu", (menu) => {
+			if (menu.defaultPrevented) drop();
+		}, { signal: listeners.signal });
+	};
+
+	/** The press that opened the sheet has been spent: letting go must not also work the control. */
+	const muteClick = () => {
+		const listeners = new AbortController();
+		const swallow = (e: Event) => {
+			if (!triggerRef.current?.contains(e.target as Node | null)) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+		};
+		const on = { capture: true, signal: listeners.signal };
+		globalThis.addEventListener("click", swallow, on);
+		// The mouse press a browser makes up when the finger lifts lands on the scrim by then, and would
+		// take focus out of the sheet.
+		globalThis.addEventListener("mousedown", (e) => e.preventDefault(), on);
+		globalThis.addEventListener("contextmenu", swallow, on);
+		// The next press is a new one, wherever it lands and whatever makes it.
+		globalThis.addEventListener("pointerdown", () => listeners.abort(), on);
+		globalThis.addEventListener("keydown", () => listeners.abort(), on);
+	};
+	// #endregion
+
+	// #region Teardown and outside dismissal
 	useSyncCleanupEffect(() => () => {
 		clearTimer();
+		dropHold.current?.();
 		releaseEscape.current?.();
 	}, []);
 	useEffect(() => {
@@ -278,13 +411,17 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 			onPointerEnter={() => show("pointer")}
 			onPointerLeave={leave}
 			// Capture phase: a control inside that stops its press from bubbling still ends the hint.
-			onPointerDownCapture={dismissOnPress}
-			onKeyDownCapture={dismissOnKey}
+			onPointerDownCapture={(e) => {
+				dismissOnPress();
+				if (onPhone()) followPress(e);
+			}}
+			onKeyDownCapture={onKey}
 			onFocusIn={showOnFocus}
 			onFocusOut={hideOnBlur}
-			onClick={toggleOnPress ? togglePinned : undefined}
+			onClick={onClick}
 		>
 			{children}
+			{sheet.value && <HintSheet open={sheetOpen} title={sheet.value.title}>{content}</HintSheet>}
 			{mounted && (
 				<BodyPortal>
 					<div

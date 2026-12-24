@@ -15,6 +15,8 @@
 
 .ui-page-canvas {
     --frame-radius: var(--radius-container-xl);
+    /* The one line every edge of the canvas card is drawn with; the mobile block below withdraws it. */
+    --canvas-seam: var(--hairline);
     --canvas-cue-w: 2px;
     --canvas-cue-arc: max(var(--frame-radius), var(--space-3));
     --canvas-cue-start: left;
@@ -34,10 +36,11 @@
     display: block;
     position: fixed;
     inset-block-start: var(--shell-frame-inset-block, var(--shell-topbar-h));
-    inset-inline-start: var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w));
+    inset-inline-start: calc(var(--safe-inline-start, 0px) + var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w)));
     block-size: calc(100% - var(--shell-frame-inset-block, var(--shell-topbar-h)));
     inline-size: calc(
-        100% - var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w)) - var(--shell-panel-cur-w, 0px)
+        100% - var(--safe-inline-start, 0px) - var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w)) -
+            var(--shell-panel-cur-w, 0px)
     );
     border-start-start-radius: var(--frame-radius);
     z-index: 0;
@@ -45,8 +48,8 @@
 }
 
 .ui-page-canvas::before {
-    border-block-start: var(--hairline);
-    border-inline-start: var(--hairline);
+    border-block-start: var(--canvas-seam);
+    border-inline-start: var(--canvas-seam);
     background: var(--frame-surface, var(--surface));
 }
 
@@ -115,26 +118,29 @@
 }
 
 .ui-shell-frame:has(.ui-middle-nav__footer:not(:empty)):not(:has(.ui-middle-nav__footer > [data-band-empty])) .ui-page-canvas::before {
-    border-block-end: var(--hairline);
+    border-block-end: var(--canvas-seam);
 }
 
 .ui-shell-frame:has(.ui-middle-nav__footer:not(:empty)):not(:has(.ui-middle-nav__footer > [data-band-empty])) .ui-page-canvas::after {
     border-block-end-width: var(--canvas-cue-w);
 }
 
+/* Mobile viewport isolation (Part D.3): the canvas is a flat full-width column, not a card. This sheet
+   loads after shell-frame.css, so that sheet's flattening loses to the radius declared above and the
+   canvas has to flatten itself. `0px`, never `0`: the cue arc reads the radius inside a `max()`. The
+   cue goes too, since neither a lane nor a panel has an edge to drag here. */
 @media (max-width: 767px) {
-    .ui-shell-frame:has(.ui-middle-nav__footer > [data-band-empty="beside-lane"]) .ui-page-canvas::before,
-    .ui-shell-frame:has(.ui-middle-nav__footer > [data-band-empty="beside-lane"]) .ui-page-canvas::after {
-        block-size: calc(100% - var(--shell-frame-inset-block, var(--shell-topbar-h)) - var(--shell-midnav-footer-cur-h, var(--shell-midnav-footer-h)) - var(--ribbon-inset, 0px));
-        border-end-start-radius: var(--frame-radius);
+    .ui-page-canvas {
+        --frame-radius: 0px;
+        --canvas-seam: 0;
+    }
+
+    .ui-page-canvas::after {
+        display: none;
     }
 
     .ui-shell-frame:has(.ui-middle-nav__footer > [data-band-empty="beside-lane"]) .ui-page-canvas::before {
-        border-block-end: var(--hairline);
-    }
-
-    .ui-shell-frame:has(.ui-middle-nav__footer > [data-band-empty="beside-lane"]) .ui-page-canvas::after {
-        border-block-end-width: var(--canvas-cue-w);
+        block-size: calc(100% - var(--shell-frame-inset-block, var(--shell-topbar-h)) - var(--shell-midnav-footer-cur-h, var(--shell-midnav-footer-h)) - var(--ribbon-inset, 0px));
     }
 }
 
@@ -211,32 +217,17 @@
 /* Mobile: reserve space so the fixed BottomNav (Part D.3) never covers the tail of the content. */
 @media (max-width: 767px) {
     .ui-page-canvas__body {
-        padding-block-end: calc(
-            var(--shell-bottomnav-h) + env(safe-area-inset-bottom, 0px) + var(--ribbon-inset, 0px)
-        );
-    }
-
-    /* Focus chrome renders no `BottomNav`, so the reservation above would waste 56px at the foot of
-	   the step's body. Paired with the matching rule in middle-nav.css — the two must move together
-	   or the band and the body disagree about where the viewport bottom is. */
-    .ui-app-shell[data-chrome="focus"] .ui-page-canvas__body {
-        padding-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--ribbon-inset, 0px));
+        padding-block-end: var(--shell-bottom-clearance);
     }
 
     /* With a footer slot the reservation moves to it — the canvas's last box — so the gap sits under
 	   the footer, where it sat when the footer was the body's last child, rather than between the page
-	   and its footer. Declared after the focus rule so the two agree in either chrome. */
+	   and its footer. */
     .ui-page-canvas:has(> .ui-page-canvas__footer) > .ui-page-canvas__body {
         padding-block-end: 0;
     }
 
     .ui-page-canvas__footer {
-        padding-block-end: calc(
-            var(--shell-bottomnav-h) + env(safe-area-inset-bottom, 0px) + var(--ribbon-inset, 0px)
-        );
-    }
-
-    .ui-app-shell[data-chrome="focus"] .ui-page-canvas__footer {
-        padding-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--ribbon-inset, 0px));
+        padding-block-end: var(--shell-bottom-clearance);
     }
 }

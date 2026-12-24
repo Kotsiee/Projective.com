@@ -81,7 +81,7 @@ export function RelatedSection(
 
 function SeeAll({ href }: { href: string }): JSX.Element {
 	return (
-		<a class="ex-viewall ex-rail__action" href={href}>
+		<a class="ex-viewall ex-rail__action ui-hit" href={href}>
 			<span>See all</span>
 			<Icon name="arrow-right" aria-hidden />
 		</a>

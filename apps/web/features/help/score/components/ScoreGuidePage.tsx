@@ -69,7 +69,7 @@ export function ScoreGuidePage({ guide, query, signedIn }: ScoreGuidePageProps):
 					<ul class="hc-score__toc-list">
 						{sections.map((s) => (
 							<li key={s.id}>
-								<a class="hc-link" href={`#${s.id}`}>{s.label}</a>
+								<a class="hc-link ui-hit-line" href={`#${s.id}`}>{s.label}</a>
 							</li>
 						))}
 					</ul>

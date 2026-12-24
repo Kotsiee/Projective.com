@@ -71,7 +71,7 @@ export function PricingPrinciples(): JSX.Element {
 			<p class="pricing-trust__products">
 				If you sell products, the commission is {formatPercentBp(PRODUCT_COMMISSION_BP)}{" "}
 				of each sale, whatever your plan or your Standing.{" "}
-				<a class="pricing-trust__link" href={FEES_HELP_HREF}>
+				<a class="pricing-trust__link ui-hit" href={FEES_HELP_HREF}>
 					How fees work
 					<Icon name="arrow-right" size="xs" class="pricing-trust__arrow" />
 				</a>

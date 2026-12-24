@@ -92,7 +92,7 @@ export function WorkInspector(props: WorkInspectorProps): JSX.Element {
 			closable={false}
 			labelledBy={titleId}
 			width="min(80rem, calc(100vw - var(--space-7)))"
-			height="min(55rem, calc(100vh - var(--space-7)))"
+			height="min(55rem, calc(100dvb - var(--space-7)))"
 			class="pf-insp"
 			initialFocusRef={scope}
 		>

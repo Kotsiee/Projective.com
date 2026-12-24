@@ -1239,7 +1239,9 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 							{copied.value.href && (
 								<>
 									{" "}
-									<a class="subm-copied__link" href={copied.value.href}>Open the ticket</a>
+									<a class="subm-copied__link ui-hit-line" href={copied.value.href}>
+										Open the ticket
+									</a>
 								</>
 							)}
 						</Message>

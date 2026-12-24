@@ -20,6 +20,12 @@
 	block-size: auto;
 }
 
+@media (max-width: 767px) {
+	.ui-field.ui-chips {
+		row-gap: var(--space-3);
+	}
+}
+
 /* #region Tokens */
 .ui-chips__token {
 	display: inline-flex;

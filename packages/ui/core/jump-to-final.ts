@@ -27,7 +27,7 @@
 export function prefersJumpToFinal(): boolean {
 	if (typeof document !== "undefined") {
 		if (document.hidden) return true;
-		if (document.documentElement?.dataset.motion === "reduced") return true;
+		if (document.documentElement?.dataset?.motion === "reduced") return true;
 	}
 	return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 }

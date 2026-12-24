@@ -347,7 +347,7 @@ export function TreeTable<T>(props: TreeTableProps<T>): JSX.Element {
 								? (
 									<button
 										type="button"
-										class="ui-treetable__toggle"
+										class="ui-treetable__toggle ui-hit"
 										aria-label={fn.expanded ? "Collapse" : "Expand"}
 										aria-expanded={fn.expanded}
 										onClick={(e) => {

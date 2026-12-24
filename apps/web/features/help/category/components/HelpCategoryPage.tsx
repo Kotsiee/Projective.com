@@ -50,7 +50,7 @@ export function HelpCategoryPage(props: HelpCategoryPageProps): JSX.Element {
 					return (
 						<li key={article.slug} class="hc-articles__item">
 							<h2 class="hc-articles__title">
-								<a class="hc-link" href={helpArticlePath(article)}>{article.title}</a>
+								<a class="hc-link ui-hit-line" href={helpArticlePath(article)}>{article.title}</a>
 							</h2>
 							<p class="hc-articles__summary">{article.summary}</p>
 							<p class="hc-articles__meta">{minutes} min read</p>

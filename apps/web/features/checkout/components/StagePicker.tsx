@@ -3,6 +3,7 @@ import { type Signal, useComputed } from "@preact/signals";
 import "../styles/stage-picker.css";
 import { Checkbox } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import {
 	PREPAY_TERMS,
 	TICKET_FUNDING_BLOCK_SENTENCE,
@@ -49,6 +50,7 @@ export function StagePicker(props: StagePickerProps): JSX.Element {
 	const chosen = selected.value;
 	const all = selectAllState(quote, chosen);
 	const feeRule = stageFeeRule(rows);
+	const mask = useMaskFigures();
 
 	return (
 		<div class="stp">
@@ -83,7 +85,7 @@ export function StagePicker(props: StagePickerProps): JSX.Element {
 				))}
 			</ul>
 
-			{feeRule ? <p class="stp__terms">{feeRule}</p> : null}
+			{feeRule ? <p class="stp__terms">{mask(feeRule)}</p> : null}
 			{selectsLaterStage(quote, chosen) ? <p class="stp__terms">{PREPAY_TERMS}</p> : null}
 		</div>
 	);
@@ -122,6 +124,7 @@ function StageRow(props: {
 	const { row, id } = props;
 	const checked = useComputed(() => props.selected.value.includes(row.stageId));
 	const noteId = `${id}-note`;
+	const mask = useMaskFigures();
 	const marked = row.phase === "funded" || row.phase === "prepaid" || row.phase === "done";
 
 	return (
@@ -146,7 +149,7 @@ function StageRow(props: {
 					? <label class="stp__name" for={id}>{row.name}</label>
 					: <span class="stp__name">{row.name}</span>}
 				<span class="stp__note" id={noteId}>
-					{row.belowMinimum ?? stagePhaseNote(row.phase, checked.value)}
+					{row.belowMinimum ? mask(row.belowMinimum) : stagePhaseNote(row.phase, checked.value)}
 				</span>
 			</span>
 			<span class="stp__price">

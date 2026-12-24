@@ -243,7 +243,7 @@ export function LaneStages(
 			{hidden > 0 && (
 				<button
 					type="button"
-					class="evp-stages__more"
+					class="evp-stages__more ui-hit"
 					onClick={() => jumpToStage(stages[shown.length].id)}
 				>
 					{hidden} more {hidden === 1 ? "stage" : "stages"}

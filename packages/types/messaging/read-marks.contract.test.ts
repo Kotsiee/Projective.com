@@ -59,6 +59,31 @@ test("mark_room_read is the one writer: a definer on an empty search_path that c
 	assertStringIncludes(block, "VALUES (p_channel_id, v_me, pg_catalog.now())");
 });
 
+test("both read doors read the chat's message notices, once the caller is checked (Decision #803)", () => {
+	for (
+		const [door, table, id] of [
+			["comms.mark_dm_read", "comms.dm_threads", "p_thread_id"],
+			["comms.mark_room_read", "comms.project_channels", "p_channel_id"],
+		]
+	) {
+		const block = functionBlock(door);
+		const call = `PERFORM comms.fn_read_message_notices(v_me, '${table}', ${id});`;
+		assertStringIncludes(block, call, door);
+		assert(block.lastIndexOf("RAISE EXCEPTION") < block.indexOf(call), `${door} checks first`);
+		// PERFORM sets FOUND too, so the answer is taken before it.
+		assert(block.indexOf("v_moved := FOUND;") < block.indexOf(call), `${door} keeps its answer`);
+		assertStringIncludes(block, "RETURN v_moved;", door);
+	}
+	const helper = functionBlock("comms.fn_read_message_notices");
+	assertStringIncludes(helper, "SECURITY INVOKER");
+	assertStringIncludes(helper, "SET search_path = ''");
+	assertStringIncludes(helper, "n.user_id = p_user_id");
+	assert(
+		!/GRANT EXECUTE ON FUNCTION comms\.fn_read_message_notices/.test(FN_GRANTS),
+		"it takes the person as an argument, so no client may call it",
+	);
+});
+
 test("the two reads are invokers on an empty search_path, so RLS decides what they answer", () => {
 	for (const name of ["comms.unread_rooms", "comms.project_dm_threads"]) {
 		const block = functionBlock(name);

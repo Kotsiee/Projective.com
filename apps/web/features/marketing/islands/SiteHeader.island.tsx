@@ -162,7 +162,7 @@ export default function SiteHeader(
 		>
 			<div class="site-header__bar" ref={barRef}>
 				{/* Named on the link itself: below --bp-md the wordmark is hidden and the mark is aria-hidden. */}
-				<a class="site-header__brand" href="/" aria-label="Projective">
+				<a class="site-header__brand ui-hit" href="/" aria-label="Projective">
 					<Logo class="site-header__mark" />
 					<Wordmark class="site-header__wordmark" />
 				</a>

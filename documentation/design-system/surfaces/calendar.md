@@ -10,7 +10,9 @@ _`RoutineSection`, `EventsSection`, `RoutineSummary`, `RoutineEntriesDialog`; De
 
 The `/calendar` lane is a `MiddleLane` (Decision #785): the Events · Availability page tabs, which the
 header band draws only below 768px, then the search and its filter, and a footer of New event (New template
-on Availability) · Invitations · Scheduling settings. Its Events body holds two folding `LaneSection`s,
+on Availability) · Invitations · Scheduling settings. Below 30rem that band takes two rows, the period and
+the tabs over the search and the actions, and the footer's actions take a second row under the zoom ruler
+where one row cannot seat both. Its Events body holds two folding `LaneSection`s,
 **Routines** (one collapsible row per routine, and New routine as the header's action) and **Events** (every
 entry in no routine), in ONE scroller, the lane's body, between the pinned header and the pinned footer:
 one scrollbar, the two sections scrolling together, each header sticking to the scroller's top on the

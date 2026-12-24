@@ -201,7 +201,7 @@ export default define.page(async function ProfileLayout(ctx) {
 						? "Profiles can't be loaded right now. Try again in a moment."
 						: `“/${handleParam}” isn’t a profile on Projective.`}
 				</p>
-				<a class="pf-notfound__link" href="/explore">Explore Projective</a>
+				<a class="pf-notfound__link ui-hit" href="/explore">Explore Projective</a>
 			</div>,
 		);
 	}

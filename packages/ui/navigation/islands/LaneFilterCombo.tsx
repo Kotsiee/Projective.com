@@ -73,7 +73,7 @@ export function LaneFilterCombo(props: LaneFilterComboProps): JSX.Element {
 							{o.label}
 							<button
 								type="button"
-								class="ui-lane-filter-combo__remove"
+								class="ui-lane-filter-combo__remove ui-hit"
 								aria-label={`Remove ${o.label}`}
 								onClick={() => remove(o.id)}
 							>

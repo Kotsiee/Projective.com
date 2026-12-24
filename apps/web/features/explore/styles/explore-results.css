@@ -203,8 +203,8 @@
  * the results bar starts so the head above it spans the page — a lane whose placement is a
  * function of the page's own layout is the page's to render (the `/view` conversion rail
  * precedent). The dashboard renders it for a guest only (the authenticated frame keeps its
- * middle-nav lane, fed by the `ExploreFilterLane` island) and on desktop only (the bottom sheet is
- * the phone's filter surface).
+ * middle-nav lane, fed by the `ExploreFilterLane` island) and on desktop only: a tablet opens the
+ * filters over the page in a drawer and a phone in the bottom sheet (`core/filter-surface.ts`).
  *
  * Flex rather than grid, deliberately: the hidden state below pulls the content column over the
  * collapsed gap with a NEGATIVE inline-end margin, which flex honours on the item's outer size
@@ -303,14 +303,17 @@
 /*
  * Signed in, the same toggle hides the shell's filter lane (Decision #359). The lane leaves the grid
  * outright and the frame drops the lane term from its seam accumulator, so it lays out as the
- * lane-less frame `middle-nav.css` already supports.
+ * lane-less frame `middle-nav.css` already supports. From the desktop width only: a tablet's lane is
+ * already closed to its rail, and the toggle opens it over the page there (Decision #806).
  */
-:root[data-explore-filters="hidden"] .ui-middle-nav:has(> .ui-middle-nav__lane [data-explore-filter-lane]) {
-	--shell-frame-inset-inline: var(--shell-sidebar-cur-w);
-}
+@media (min-width: 1024px) {
+	:root[data-explore-filters="hidden"] .ui-middle-nav:has(> .ui-middle-nav__lane [data-explore-filter-lane]) {
+		--shell-frame-inset-inline: var(--shell-sidebar-cur-w);
+	}
 
-:root[data-explore-filters="hidden"] .ui-middle-nav__lane:has([data-explore-filter-lane]) {
-	display: none;
+	:root[data-explore-filters="hidden"] .ui-middle-nav__lane:has([data-explore-filter-lane]) {
+		display: none;
+	}
 }
 /* #endregion */
 
@@ -1098,14 +1101,61 @@
 }
 /* #endregion */
 
+/* #region Side drawer (a guest's filters on a tablet) */
+/* The panel scrolls in the drawer's own body, whose title row is pinned above it. */
+.ex-filterdrawer .ex-filters {
+	--ex-filters-surface: var(--surface);
+}
+
+.ui-drawer.ex-filterdrawer .ui-drawer__header {
+	padding-inline: var(--space-4);
+}
+
+.ui-drawer.ex-filterdrawer .ui-drawer__body {
+	padding: 0 var(--space-4) max(var(--space-4), env(safe-area-inset-bottom, 0px));
+}
+/* #endregion */
+
+/* #region Filters on a phone */
+/* The controls take their 44px from the design system's phone rule; what is here is the room around them. */
+@media (max-width: 767px) {
+	.ex-filters__checks {
+		gap: 0;
+	}
+
+	/* The head and the section rows keep their height when "Clear all" or "Reset" appears in them. */
+	.ex-filters__clear {
+		margin-block: calc(-1 * var(--space-2));
+	}
+
+	.ex-filters__rating {
+		gap: var(--space-2);
+	}
+
+	.ex-filters__ratingval {
+		white-space: nowrap;
+	}
+
+	.ex-sheet__done {
+		min-inline-size: var(--fld-hit);
+		min-block-size: var(--fld-hit);
+		margin-block: calc(-1 * var(--space-2));
+		margin-inline-end: calc(-1 * var(--space-2));
+		padding-inline: var(--space-2);
+	}
+}
+/* #endregion */
+
 /* #region Responsive */
 @media (max-width: 767.98px) {
 	.ex-dash__grid {
 		grid-template-columns: 1fr;
 	}
+}
 
-	/* The guest filter column is a desktop surface (the bottom sheet is the phone's). The island stops
-	   rendering it once hydrated; this covers the SSR HTML in the moment before. */
+/* The guest filter column is a desktop surface. The island stops rendering it once hydrated; this covers
+   the SSR HTML in the moment before. */
+@media (max-width: 1023.98px) {
 	.ex-dash__aside {
 		display: none;
 	}

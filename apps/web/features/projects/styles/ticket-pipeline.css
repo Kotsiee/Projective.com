@@ -249,6 +249,7 @@
 	font: inherit;
 	font-size: var(--text-sm);
 	color: var(--on-surface);
+	min-block-size: var(--fld-hit);
 }
 
 .tkc-tasks__newinput::placeholder {
@@ -684,8 +685,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: max(1.75rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	padding: 0;
 	border: none;
 	border-radius: var(--radius-full);
@@ -850,8 +851,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: max(1.75rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	padding: 0;
 	border: none;
 	border-radius: var(--radius-full);

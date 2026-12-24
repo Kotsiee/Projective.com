@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { FormControl, NumberInput } from "@projective/ui/fields";
 import type { FieldStatus } from "@projective/ui/fields";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import { BASELINE_PRICE_HINT, BASELINE_PRICE_LABEL } from "../types/projects-types.ts";
@@ -60,6 +61,7 @@ export interface ProjectCreatePricingFieldsProps {
  */
 export function ProjectCreatePricingFields(props: ProjectCreatePricingFieldsProps): JSX.Element {
 	const { format, currency, amount } = props;
+	const mask = useMaskFigures();
 	const exponent = currencyExponent(currency);
 	return (
 		<div {...props.field("baselineAmountCents")}>
@@ -71,11 +73,13 @@ export function ProjectCreatePricingFields(props: ProjectCreatePricingFieldsProp
 				 * (`aria-describedby`); a price below what it can be funded at says that instead, with
 				 * the currency still on the figure itself.
 				 */
-				note={belowMinimumNote(
-					toMinorUnits(amount, currency),
-					currency,
-					format === "pipeline" ? "ticket" : "project",
-				) ?? createCurrencyLine(currency, props.currencySource)}
+				note={mask(
+					belowMinimumNote(
+						toMinorUnits(amount, currency),
+						currency,
+						format === "pipeline" ? "ticket" : "project",
+					) ?? createCurrencyLine(currency, props.currencySource),
+				)}
 				status={props.amountStatus}
 				error={props.amountError}
 			>

@@ -104,10 +104,16 @@ body {
 	 * The fixed bottom nav owns the bottom edge on a phone; the strip stacks on top of it rather than
 	 * over it, so no destination is covered. Keyed on the nav's presence rather than on the viewport
 	 * alone because the focus chrome (Part D.6) withholds the nav and the strip must drop back down.
+	 * The clearance counts the strip's own height, which is what stands ON this edge.
 	 */
 	:root:has(.ui-bottom-nav) .ui-ribbon {
-		inset-block-end: calc(var(--shell-bottomnav-h) + env(safe-area-inset-bottom, 0px));
+		inset-block-end: calc(var(--shell-bottom-clearance) - var(--ribbon-inset));
 		padding-block-end: var(--space-2);
+	}
+
+	/* The page canvas ends clear of the strip here (`page-canvas.css`), so the body adds no room of its own. */
+	body:has(.ui-page-canvas) {
+		padding-block-end: 0;
 	}
 }
 /* #endregion */

@@ -68,7 +68,7 @@ export function SceneAside({ variant }: { variant: SceneVariant }): JSX.Element 
 	const c = COPY[variant];
 	return (
 		<div class="join-aside">
-			<a class="join-aside__brand" href="/" aria-label="Projective — home">
+			<a class="join-aside__brand ui-hit" href="/" aria-label="Projective — home">
 				<Logo class="join-aside__mark" />
 				<Wordmark class="join-aside__word" />
 			</a>

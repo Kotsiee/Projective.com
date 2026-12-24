@@ -155,7 +155,7 @@ export function ProjectPortfolio(
 			{visible.length === 0 && (
 				<p class="prj-port__none">
 					No {PORTFOLIO_FILTER_LABEL[filter].toLowerCase()} projects.{" "}
-					<a class="prj-port__inline" href={portfolioHref("all", order)}>Show all</a>
+					<a class="prj-port__inline ui-hit-line" href={portfolioHref("all", order)}>Show all</a>
 				</p>
 			)}
 			<PortfolioList

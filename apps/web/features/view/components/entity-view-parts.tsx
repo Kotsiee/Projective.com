@@ -332,8 +332,9 @@ export function ServiceFeeNote(
 		class?: string;
 	},
 ): JSX.Element {
+	const mask = useMaskFigures();
 	return (
-		<span class={cls} title={clientFeeRule(fee.currency)}>
+		<span class={cls} title={mask(clientFeeRule(fee.currency))}>
 			Includes <MoneyView minor={fee.minor} currency={fee.currency} size="micro" hideOrigin />{" "}
 			service fee
 		</span>
@@ -415,7 +416,7 @@ export function SellerLine(
 
 	return (
 		<div class="evp-seller">
-			<a class="evp-seller__link" href={`/${item.owner.handle}`}>
+			<a class="evp-seller__link ui-hit" href={`/${item.owner.handle}`}>
 				{avatar && (
 					<Avatar
 						image={item.owner.avatar}
@@ -441,7 +442,7 @@ export function SellerLine(
 			{score && (reviewsHref
 				? (
 					<a
-						class="evp-seller__rating"
+						class="evp-seller__rating ui-hit"
 						href={reviewsHref}
 						aria-label={`Rated ${rating!.value.toFixed(1)} out of 5 from ${rating!.count} ${
 							rating!.count === 1 ? "review" : "reviews"

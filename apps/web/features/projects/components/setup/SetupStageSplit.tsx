@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useComputed } from "@preact/signals";
 import { NumberInput, SplitBar } from "@projective/ui/fields";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import type { ProjectSetup } from "../../types/projects-types.ts";
 import { setupDraft } from "../../core/setup-store.ts";
@@ -40,10 +41,11 @@ export function SetupStageSplit(
 	const currency = setup.budget.currency;
 	const exponent = currencyExponent(currency);
 	const label = setup.format === "pipeline" ? "Total per ticket" : "Total budget";
+	const mask = useMaskFigures();
 	const notice = split.notice.value;
 	// A refusal of one stage's own figure is said in that stage's row instead.
 	const said = notice && notice.refusedId === null
-		? notice.text
+		? mask(notice.text)
 		: split.total === 0
 		? "Type a total to share it out."
 		: "";

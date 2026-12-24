@@ -8,6 +8,7 @@ import {
 	commitReviewRefocusIndex,
 } from "../core/commit-review.ts";
 import { test } from "@projective/testing";
+import { setScreenShareActive } from "../../utils/core/screen-share.ts";
 import { readFileSync } from "node:fs";
 
 const css = readFileSync(new URL("../styles/commit-review.css", import.meta.url), "utf8");
@@ -50,6 +51,24 @@ test("the body is the figure, the facts as label · value pairs, then the conseq
 test("an absent figure, fact list or consequence renders nothing in its place", () => {
 	const html = renderToString(<CommitReviewBody rows={[]} notice={<p>Refused</p>} />);
 	assertEquals(html, '<div class="ui-commit-review"><p>Refused</p></div>');
+});
+
+test("while sharing, a string total and the commit's amount are masked; a row's time is left alone", () => {
+	setScreenShareActive(true);
+	try {
+		const body = renderToString(
+			<CommitReviewBody
+				total="US$640.00"
+				rows={[{ label: "Opens", value: "Mon 4 Jan, 14:00 UTC", tabular: true }]}
+			/>,
+		);
+		assert(body.includes('<p class="ui-commit-review__total">US$••••••</p>'));
+		assert(body.includes("14:00 UTC"));
+		const label = renderToString(<CommitLabel label="Pay" figure="US$640.00" />);
+		assert(label.includes("Pay") && label.includes("US$••••••") && !label.includes("640"));
+	} finally {
+		setScreenShareActive(false);
+	}
 });
 // #endregion
 

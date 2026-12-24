@@ -65,7 +65,7 @@
    whole message in the upper sixth of an otherwise blank canvas; it now sits where the eye rests. */
 .vw--empty {
     justify-content: center;
-    min-block-size: min(70vh, 34rem);
+    min-block-size: min(70svb, 34rem);
 }
 
 .vw__back {
@@ -97,34 +97,6 @@
 /* An SVG arrow does not mirror itself — the glyph is drawn, so flip it in the mirrored direction. */
 [dir="rtl"] .vw__back-arrow {
     transform: scaleX(-1);
-}
-
-/* #endregion */
-
-/* #region Tablet lane density (768–1023px) */
-/*
- * Between 768 and ~1023 the lane held a fixed 280px while the content region dropped to 409px: 45% of
- * the viewport spent on nav chrome to show a phone-width page, and the surface's most cramped state was
- * the one where it still drew full chrome. The lane has a purpose-built icon rail — it was simply never
- * engaged automatically — so at this range it collapses to it, returning ~216px to the body.
- *
- * Scoped with `:has()` to THIS surface's one remaining shell lane (`.art-toclane`), so /projects,
- * /messages, /wallet and the profile keep whatever density their own users chose. It mirrors
- * the `[data-mode="collapsed"]` rules rather than replacing them; a user who expands the lane at this
- * width is overridden, which is the correct trade at a width where 409px of content is unreadable.
- */
-@media (min-width: 768px) and (max-width: 1023px) {
-    .ui-splitter:has(.art-toclane) {
-        inline-size: calc(var(--shell-sidebar-w) + 6px);
-    }
-
-    .ui-splitter:has(.art-toclane) .pf-lane__full {
-        display: none;
-    }
-
-    .ui-splitter:has(.art-toclane) .pf-lane__rail {
-        display: flex;
-    }
 }
 
 /* #endregion */
@@ -228,7 +200,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    scroll-margin-block-start: calc(var(--shell-topbar-h, 3rem) + var(--shell-midnav-header-h, 3rem) + var(--space-4));
+    scroll-margin-block-start: calc(var(--shell-topbar-h, 3rem) + var(--shell-topbar-away-h) + var(--shell-midnav-header-h, 3rem) + var(--space-4));
 }
 
 .vw-reviews__title {
@@ -311,6 +283,14 @@
 
 [data-motion="reduced"] .vw-revagg {
     transition: none;
+}
+
+/* Pinning is for the two-column shape. In one column the summary would stay over the list below it. */
+@container evp-body (max-width: 44rem) {
+    .vw-revagg,
+    .guest-shell .vw-revagg {
+        position: static;
+    }
 }
 
 .vw-revagg__group {

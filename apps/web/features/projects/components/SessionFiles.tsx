@@ -76,7 +76,7 @@ export function SessionFiles(props: SessionFilesProps): JSX.Element | null {
 								{f.open
 									? (
 										<a
-											class="sess-files__link"
+											class="sess-files__link ui-hit"
 											href={sessionFileHref(ws.slug, f.fileId)}
 											download={f.name}
 											{...downloadRiskAttributes(downloadRisk({ name: f.name }))}

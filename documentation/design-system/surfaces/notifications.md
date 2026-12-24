@@ -106,11 +106,13 @@ dismiss (restore is not built).
 
 **D.9.8 Seen vs read, and the header dot.** The header trigger keeps its **dot, never a count**
 (§D.1). It shows while `/summary.unseen > 0`. Opening the drawer (or the page) calls `POST /seen`,
-which clears the dot without marking anything read; reading is per row or per mark-all.
+which clears the dot without marking anything read; reading is per row, per mark-all, or by reading the
+chat a message notice is about (Decision #803).
 
 **D.9.9 Realtime behaviour.** The shell **polls `GET /api/notifications/summary`** (Decision #173):
-every 30 s while the tab is visible, at once when it becomes visible again, never while hidden. ONE
-poller runs per page — started by `UserActions`, so the dot never waits on the drawer's chunk — and
+every 30 s while the tab is visible, at once when it becomes visible again and when a chat on the page
+is marked read (`chat-reads.ts`), never while hidden. An answer older than the one shown is dropped. ONE
+poller runs per page — started by `ShellHost`, so the dot never waits on the drawer's chunk — and
 publishes the summary on a shared signal; the dot, the drawer's options, the lane's figures and the
 page's unread figure read it. When `total` or `unseen` **rises**, an open list re-reads its first page
 and **prepends only rows newer than its head** (known rows take their fresh state; nothing the reader
@@ -156,7 +158,7 @@ Retry · empty state · hairline rows · Load more · the polite live region), `
 (the drawer's feed UI: category `Select` · All/Unread `SelectButton` · Mark all as read),
 `NotificationsPageHeader`, `InboxFilterBar` (the page's phone filter row), `InboxFilterNav` +
 `InboxLaneRail` (the lane's `NavItem` groups and its collapsed rail), and three islands:
-`NotificationDrawer` (the drawer's light host, mounted by `UserActions`, which runs the page's ONE
+`NotificationDrawer` (the drawer's light host, mounted by `ShellHost`, which runs the page's ONE
 `/summary` poller), `NotificationsLane` (the `/notifications` lane, from `notificationsLaneFor`) and
 `NotificationsPage`. State and rules live in `core/` (`NotificationService`, `notification-model`,
 `notification-state`, `inbox-filter-state`, `useNotificationFeed`, `notification-sim`) and

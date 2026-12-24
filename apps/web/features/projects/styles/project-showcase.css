@@ -241,8 +241,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: 1.6rem;
-    block-size: 2rem;
+    inline-size: max(1.6rem, var(--fld-hit));
+    block-size: max(2rem, var(--fld-hit));
     padding: 0;
     border: none;
     background: transparent;
@@ -331,8 +331,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: 1.9rem;
-    block-size: 1.9rem;
+    inline-size: max(1.9rem, var(--fld-hit));
+    block-size: max(1.9rem, var(--fld-hit));
     padding: 0;
     border: none;
     border-radius: var(--radius-sm);

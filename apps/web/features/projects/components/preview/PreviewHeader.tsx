@@ -158,7 +158,7 @@ export function PreviewHeader(props: PreviewHeaderProps): JSX.Element {
 							<button
 								ref={nameRef}
 								type="button"
-								class="fx-modal__name"
+								class="fx-modal__name ui-hit"
 								data-editable="true"
 								aria-label={`${file.name}, rename`}
 								onClick={startEdit}

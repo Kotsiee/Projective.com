@@ -15,7 +15,7 @@ export function SetupProtections(
 		<div class="psu-protect">
 			<p class="psu-protect__agreement">
 				{agreement}.{" "}
-				<button type="button" class="psu-inline-action" onClick={onViewTerms}>View terms</button>
+				<button type="button" class="psu-inline-action ui-hit" onClick={onViewTerms}>View terms</button>
 			</p>
 			<ul class="psu-protect__lines">
 				{lines.map((line) => <li key={line}>{line}</li>)}

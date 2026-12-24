@@ -7,7 +7,7 @@ import { ViewIcon } from "../components/view-glyphs.tsx";
 import type { ArticleComment } from "@projective/types/explore";
 import { Avatar } from "@projective/ui/display";
 import { kindFallbackImage, UserAvatar } from "@web/components/UserAvatar.tsx";
-import { Textarea } from "@projective/ui/fields";
+import { Button, Textarea } from "@projective/ui/fields";
 
 /**
  * ArticleComments — the discussion section at the foot of the Articles view. Renders the composed
@@ -60,7 +60,7 @@ export default function ArticleComments(
 		return (
 			<button
 				type="button"
-				class="art-cmt__like"
+				class="art-cmt__like ui-hit"
 				data-on={on ? "true" : undefined}
 				aria-pressed={on}
 				aria-label={on ? "Remove like" : "Like"}
@@ -93,15 +93,13 @@ export default function ArticleComments(
 						fluid
 					/>
 					<div class="art-composer__foot">
-						<button
-							type="button"
-							class="vw-cta vw-cta--primary art-composer__post"
+						<Button
+							size="sm"
+							icon={<Icon name="send" />}
+							label={authed ? "Post comment" : "Sign in to post"}
 							disabled={authed && draft.value.trim().length === 0}
 							onClick={post}
-						>
-							<Icon name="send" />
-							<span>{authed ? "Post comment" : "Sign in to post"}</span>
-						</button>
+						/>
 					</div>
 				</div>
 			</div>
@@ -121,13 +119,15 @@ export default function ArticleComments(
 						</a>
 						<div class="art-cmt__main">
 							<div class="art-cmt__head">
-								<a class="art-cmt__author" href={profileHref(c.author.handle)}>{c.author.name}</a>
+								<a class="art-cmt__author ui-hit-line" href={profileHref(c.author.handle)}>
+									{c.author.name}
+								</a>
 								<span class="art-cmt__date">{c.dateLabel}</span>
 							</div>
 							<p class="art-cmt__body">{c.body}</p>
 							<div class="art-cmt__actions">
 								{likeBtn(c.id, c.likes)}
-								<button type="button" class="art-cmt__reply">
+								<button type="button" class="art-cmt__reply ui-hit">
 									<ViewIcon name="reply" />
 									<span>Reply</span>
 								</button>
@@ -153,7 +153,10 @@ export default function ArticleComments(
 												</a>
 												<div class="art-cmt__main">
 													<div class="art-cmt__head">
-														<a class="art-cmt__author" href={profileHref(r.author.handle)}>
+														<a
+															class="art-cmt__author ui-hit-line"
+															href={profileHref(r.author.handle)}
+														>
 															{r.author.name}
 														</a>
 														<span class="art-cmt__date">{r.dateLabel}</span>

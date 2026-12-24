@@ -131,7 +131,7 @@
 	flex-direction: column;
 	inline-size: var(--cal-pop-w, auto);
 	max-inline-size: min(var(--container-sm), calc(100vw - var(--space-8)));
-	max-block-size: min(var(--cal-pop-max-h, 100vh), var(--float-available-h, 100vh));
+	max-block-size: min(var(--cal-pop-max-h, 100dvb), var(--float-available-h, 100dvb));
 	position: relative;
 	overflow: hidden;
 	font-family: var(--font-sans);
@@ -186,8 +186,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: max(1.75rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	flex: none;
 	border: none;
 	border-radius: var(--radius-full);
@@ -541,7 +541,7 @@
 	gap: var(--space-2);
 	align-self: flex-start;
 	margin-block-start: var(--space-1);
-	block-size: 2.25rem;
+	block-size: max(2.25rem, var(--fld-hit));
 	padding-inline: var(--space-4);
 	border: 1px solid color-mix(in srgb, var(--primary) var(--tint-heavy), transparent);
 	border-radius: var(--radius-base);
@@ -586,7 +586,7 @@
 	gap: var(--space-2);
 	align-self: flex-start;
 	/* The 24px pointer-target floor (WCAG 2.2 SC 2.5.8) on a control whose ink is only 14px tall. */
-	min-block-size: 1.5rem;
+	min-block-size: max(1.5rem, var(--fld-hit));
 	padding: var(--space-1) 0;
 	border: none;
 	background: none;

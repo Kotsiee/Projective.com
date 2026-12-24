@@ -231,7 +231,7 @@ function OrderEntry(
 		<li class="cko-orders__entry">
 			<div class="cko-orders__entryhead">
 				<a
-					class="cko-orders__ref"
+					class="cko-orders__ref ui-hit"
 					href={receipt}
 					aria-label={`Order ${entry.reference}, open the receipt`}
 				>

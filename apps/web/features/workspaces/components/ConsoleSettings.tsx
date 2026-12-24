@@ -66,7 +66,7 @@ function Attention({ items }: { items: readonly SettingsAttentionItem[] }): JSX.
 							<span class="stg-attention__title">{item.title}</span>
 							<span class="stg-attention__detail">{item.detail}</span>
 						</div>
-						<a class="stg-attention__action" href={item.href}>
+						<a class="stg-attention__action ui-hit-line" href={item.href}>
 							{item.action}
 							<span class="ui-visually-hidden">: {item.title}</span>
 						</a>
@@ -208,14 +208,16 @@ function Verification({ ws }: { ws: WorkspaceDetail }): JSX.Element {
 			{!done && owner
 				? (
 					<p class="wsp-settings__lead">
-						<a href="/settings/verification">Finish your identity check</a>
+						<a class="ui-hit-line" href="/settings/verification">Finish your identity check</a>
 					</p>
 				)
 				: null}
 			{ws.payout
 				? (
 					<p class="wsp-settings__lead">
-						<a href={workspaceHref("team", ws.handle, "payouts")}>The payout split</a>
+						<a class="ui-hit-line" href={workspaceHref("team", ws.handle, "payouts")}>
+							The payout split
+						</a>
 					</p>
 				)
 				: null}
@@ -233,7 +235,9 @@ function Billing({ ws }: { ws: WorkspaceDetail }): JSX.Element {
 					lead="The plan, its invoices and the card it is paid with."
 				/>
 				<p class="wsp-settings__lead">
-					<a href={workspaceHref("business", ws.handle, "billing")}>Open billing</a>
+					<a class="ui-hit-line" href={workspaceHref("business", ws.handle, "billing")}>
+						Open billing
+					</a>
 				</p>
 			</div>
 		);
@@ -263,7 +267,7 @@ function Billing({ ws }: { ws: WorkspaceDetail }): JSX.Element {
 			{owner
 				? (
 					<p class="wsp-settings__lead">
-						<a href="/settings/billing#plan">Your plan</a>
+						<a class="ui-hit-line" href="/settings/billing#plan">Your plan</a>
 					</p>
 				)
 				: null}

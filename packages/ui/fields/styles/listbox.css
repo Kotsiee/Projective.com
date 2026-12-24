@@ -169,3 +169,16 @@
 	}
 }
 /* #endregion */
+
+/* #region Phone */
+/* A dropdown's rows on a phone, at the same 44px. This list stands in the page, so it names the size. */
+@media (max-width: 767px) {
+	.ui-listbox__filter-input {
+		block-size: 2.75rem;
+	}
+
+	.ui-listbox__option {
+		min-block-size: 2.75rem;
+	}
+}
+/* #endregion */

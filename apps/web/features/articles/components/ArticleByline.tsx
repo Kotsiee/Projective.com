@@ -30,7 +30,9 @@ export function ArticleByline({ author, size = "md" }: ArticleBylineProps): JSX.
 			/>
 			<span class="artl-byline__text">
 				<span class="artl-byline__name">
-					{author.href ? <a href={author.href} rel="author">{author.name}</a> : author.name}
+					{author.href
+						? <a class="ui-hit-line" href={author.href} rel="author">{author.name}</a>
+						: author.name}
 				</span>
 				<span class="artl-byline__role">{author.role}</span>
 			</span>

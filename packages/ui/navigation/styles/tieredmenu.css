@@ -18,8 +18,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-block-size: 2.25rem;
-	min-inline-size: 2.25rem;
+	min-block-size: max(2.25rem, var(--fld-hit));
+	min-inline-size: max(2.25rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	font: inherit;
 	color: var(--on-surface);
@@ -52,7 +52,7 @@
 	padding: var(--menu-inset);
 	list-style: none;
 	min-inline-size: 12rem;
-	max-block-size: min(24rem, 70vh);
+	max-block-size: min(24rem, 70dvb);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }

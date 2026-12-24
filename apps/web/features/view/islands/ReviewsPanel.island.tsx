@@ -186,7 +186,7 @@ function ReviewCard({ review }: { review: EntityReview }): JSX.Element {
 		<li class="vw-review">
 			<div class="vw-review__head">
 				<a
-					class="vw-review__author"
+					class="vw-review__author ui-hit"
 					href={profileHref(a.handle)}
 					aria-label={`${a.name} — view profile`}
 				>

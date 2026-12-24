@@ -54,7 +54,7 @@ export function FxBreakdown(props: FxBreakdownProps): JSX.Element {
 			<Tooltip content={pending ? "" : panel} placement="top" variant="surface" toggleOnPress>
 				<button
 					type="button"
-					class="cko-fx-trigger"
+					class="cko-fx-trigger ui-hit"
 					aria-label="View currency and exchange rate breakdown"
 					aria-describedby={pending ? undefined : props.id}
 					aria-disabled={pending ? "true" : undefined}

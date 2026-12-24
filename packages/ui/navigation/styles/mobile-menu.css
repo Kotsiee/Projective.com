@@ -3,8 +3,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 40px;
-	block-size: 40px;
+	inline-size: max(40px, var(--fld-hit));
+	block-size: max(40px, var(--fld-hit));
 	border: 0;
 	background: transparent;
 	color: var(--on-surface);

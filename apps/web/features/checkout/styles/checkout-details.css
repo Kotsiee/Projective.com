@@ -606,6 +606,13 @@
 	list-style: none;
 }
 
+/* On a phone each link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.ckod-missing__list {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 /*
  * Each outstanding field is a real control that moves focus to the input responsible — naming what
  * is missing without offering a way to reach it makes the reader hunt for it.

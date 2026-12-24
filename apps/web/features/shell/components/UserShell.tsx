@@ -5,7 +5,6 @@ import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
 import "../styles/user-shell.css";
 import {
 	AppShell,
-	BottomNav,
 	MiddleNav,
 	type MiddleNavSplitterProps,
 	PageCanvas,
@@ -15,16 +14,21 @@ import ShellSidebar from "@web/features/shell/islands/ShellSidebar.island.tsx";
 import MiddleNavSplitter from "@web/features/shell/islands/MiddleNavSplitter.island.tsx";
 import MiddleNavPanel from "@web/features/shell/islands/MiddleNavPanel.island.tsx";
 import FooterBandBridge from "@web/features/shell/islands/FooterBandBridge.island.tsx";
+import FoldableBridge from "@web/features/shell/islands/FoldableBridge.island.tsx";
 import NavSearchBar from "@web/features/shell/islands/NavSearchBar.island.tsx";
-import UserActions from "@web/features/shell/islands/UserActions.island.tsx";
+import HeaderTray from "@web/features/shell/islands/HeaderTray.island.tsx";
+import MobileNav from "@web/features/shell/islands/MobileNav.island.tsx";
+import ShellHost from "@web/features/shell/islands/ShellHost.island.tsx";
 import ShareHost from "@web/features/share/islands/ShareHost.island.tsx";
 import SettingsModalHost from "@web/features/settings/islands/SettingsModalHost.island.tsx";
 import CreateHost from "@web/features/shell/islands/CreateHost.island.tsx";
 import MilestoneCelebration from "@web/features/shell/islands/MilestoneCelebration.island.tsx";
-import { bottomNavItems } from "@web/features/shell/core/bottom-nav-model.tsx";
 import type { ContextPanelDockOptions } from "@web/features/shell/core/context-panel-state.ts";
+import { type PhoneHeader, topPhoneHeader } from "@web/features/shell/core/phone-header.ts";
 import { NO_ENTRANCE, type RouteEntrance } from "@web/features/shell/core/surface-entrance.ts";
+import { LANE_PREPAINT_SCRIPT } from "@web/utils/shell-tier-prepaint.ts";
 import { BrandMark } from "./BrandMark.tsx";
+import { PhoneHeaderLead } from "./PhoneHeaderLead.tsx";
 
 export interface UserShellProps {
 	/**
@@ -42,7 +46,7 @@ export interface UserShellProps {
 	showSearch?: boolean;
 	/**
 	 * Whether this shell renders a PROTECTED route (a `(dashboard)` surface). Threaded to
-	 * {@link UserActions} to drive the smart-logout redirect (leave the private area for `/` on a
+	 * {@link HeaderTray} to drive the smart-logout redirect (leave the private area for `/` on a
 	 * protected route; reload in place as a guest on a public route). Defaults to public — only the
 	 * `(dashboard)` layout sets it true.
 	 */
@@ -81,6 +85,12 @@ export interface UserShellProps {
 	 * ring, stamp and pip in the first byte. `null` when the server could not include it in time.
 	 */
 	identity?: ShellIdentity | null;
+	/**
+	 * What the top bar and the bottom bar are on a phone for this page (DESIGN_SYSTEM.md §D.3), with the
+	 * control that stands in for its title where it has one. The `(dashboard)` layout resolves it per URL
+	 * (`resolvePhoneHeader`); a layout that passes none gets its address's top-level header.
+	 */
+	phoneHeader?: { header: PhoneHeader; switcher?: ComponentChildren };
 	/**
 	 * Optional route-configured header for the middle-nav frame — mounted as the {@link MiddleNav}
 	 * `header` band, a sticky top strip flush against the lane so it reads as one connected header across
@@ -163,7 +173,7 @@ export interface UserShellProps {
 	 *   and the sticky header/footer bands are the middle-nav frame's grid rows 1 and 3 with the canvas
 	 *   in row 2, so the footer scrolls beneath both instead of colliding with either.
 	 *
-	 * Withheld in `focus` chrome for the same reason {@link BottomNav} is: that mode exists to remove
+	 * Withheld in `focus` chrome for the same reason {@link MobileNav} is: that mode exists to remove
 	 * every navigational exit from a linear, committing flow, and a footer is a wall of them.
 	 */
 	pageFooter?: ComponentChildren;
@@ -187,13 +197,21 @@ export interface UserShellProps {
  *
  * Header flow is left→right (Part D.1): the brand mark, the integrated {@link NavSearchBar} (the
  * same modular scope-selector + typewriter search the guest header uses) on the bar's midline, and
- * a **Right block** — {@link UserActions} — with Create · Notifications · Basket · Profile.
+ * a **Right block** — {@link HeaderTray} — with Create · Notifications · Basket · Profile. The drawers
+ * those open, and the poller their dots move on, are {@link ShellHost}'s: mounted once beside the frame,
+ * so they run at every width whatever the tray draws.
+ *
+ * Tablet (768–1023px, Part D.3): the rail is always its icon column and the lane its 56px rail, which
+ * opens over the page as a drawer, so the page has the rest of the width.
  *
  * Mobile viewport isolation (Part D.3): the desktop mechanics — global sidebar, middle-nav lane, and
  * nested-frame chrome — are stripped by CSS at ≤ --bp-md, leaving only the glass mobile header, a
- * full-width native-scrolling body, and the fixed {@link BottomNav}. There is **no burger menu** on
- * mobile: the header's profile avatar (in {@link UserActions}) opens the account side-sheet, and the
- * bottom bar carries the primaries.
+ * full-width native-scrolling body, and the fixed bottom bar ({@link MobileNav}). The bar carries four
+ * places and a Menu sheet holding the rest; the header's profile avatar (in {@link HeaderTray}) opens
+ * the account side sheet. The header itself has two modes there, resolved per page
+ * ({@link UserShellProps.phoneHeader}): a top-level page's title beside the global controls, or a
+ * drill-down page's way back, name and own actions. The bottom bar leaves where the page needs the foot
+ * of the screen; wherever it stays, the header scrolls away on the way down and returns on the way up.
  */
 export function UserShell(
 	{
@@ -205,6 +223,7 @@ export function UserShell(
 		laneOptions,
 		laneWidth = null,
 		identity = null,
+		phoneHeader,
 		middleNavHeader,
 		middleNavFooter,
 		middleNavPanel,
@@ -233,15 +252,23 @@ export function UserShell(
 	const activeLane = focus ? undefined : lane;
 	const activePanel = focus ? undefined : middleNavPanel;
 	const framed = !bare && (activeLane || middleNavHeader || middleNavFooter);
+	const { header, switcher } = phoneHeader ?? { header: topPhoneHeader(path), switcher: undefined };
+	// Home and every page with no section of its own wear the brand mark, which is `brand` already.
+	const phoneLead = header.mode === "top" && header.title === null
+		? undefined
+		: <PhoneHeaderLead header={header} switcher={switcher} />;
+	const bottomBar = !focus && header.bottomBar;
 	return (
 		<>
 			<AppShell
 				persona="user"
 				chrome={chrome}
 				brand={<BrandMark />}
+				phone={{ mode: header.mode, lead: phoneLead, scrollAway: bottomBar }}
+				bottomBar={bottomBar}
 				search={focus ? focusTrail : showSearch ? <NavSearchBar /> : undefined}
 				utilityBar={focus ? null : (
-					<UserActions
+					<HeaderTray
 						path={path}
 						context={context}
 						protectedRoute={protectedRoute}
@@ -255,9 +282,13 @@ export function UserShell(
 						<MiddleNav
 							lane={activeLane
 								? (
-									<MiddleNavSplitter serverWidth={laneWidth} {...laneOptions}>
-										{activeLane}
-									</MiddleNavSplitter>
+									<>
+										<MiddleNavSplitter serverWidth={laneWidth} {...laneOptions}>
+											{activeLane}
+										</MiddleNavSplitter>
+										{/* A tablet's lane is its rail, and a fold's is open, from the first paint. */}
+										<script dangerouslySetInnerHTML={{ __html: LANE_PREPAINT_SCRIPT }} />
+									</>
 								)
 								: undefined}
 							header={middleNavHeader}
@@ -280,16 +311,18 @@ export function UserShell(
 					: canvas}
 			</AppShell>
 			{framed && middleNavFooter ? <FooterBandBridge /> : null}
+			{/* How a foldable is being held, on the shell root (§D.16). */}
+			{bare ? null : <FoldableBridge />}
 			{
 				/* Ergonomic mobile thumb-nav (Part D.3) — fixed, mobile-only (hidden ≥ --bp-md by CSS).
 				   Withheld in focus chrome: on mobile it IS the side navigation, so leaving it would
-				   reinstate on a phone every exit the mode removes on a desktop.
-				   NOTE: withholding it does NOT by itself free the bottom edge. `middle-nav.css` lifts
-				   the footer band by `--shell-bottomnav-h` unconditionally at ≤767px, so removing the
-				   bar leaves a 56px dead gap under the step's commit action until the paired focus
-				   rules in `middle-nav.css` / `page-canvas.css` drop the reservation too. */
+				   reinstate on a phone every exit the mode removes on a desktop. Withheld too where the
+				   page's own controls take the foot of the screen (`PhoneHeader.bottomBar`); the shell's
+				   `bottomBar={false}` then frees the height every bottom-pinned band clears it by. */
 			}
-			{focus ? null : <BottomNav items={bottomNavItems(path, context)} label="Primary" />}
+			{bottomBar ? <MobileNav path={path} context={context} /> : null}
+			{/* What the chrome needs running at every width: the inbox poller, the two drawers. */}
+			{focus ? null : <ShellHost context={context} />}
 			{/* The one share modal every Share control on the page opens (share-request bridge). */}
 			<ShareHost authed />
 			{/* The contextual Settings modal: owns `?settings=` and every gear's `openSettings()` (Decision #150). */}

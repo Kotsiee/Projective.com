@@ -109,7 +109,7 @@ export default function EntityStickyHeader(
 			*/
 			}
 			<div class="evp-stickyhead__end">
-				<a class="evp-stickyhead__seller" href={`/${owner.handle}`}>
+				<a class="evp-stickyhead__seller ui-hit" href={`/${owner.handle}`}>
 					<Avatar
 						image={owner.avatar}
 						fallbackImage={kindFallbackImage(owner.kind)}
@@ -128,7 +128,7 @@ export default function EntityStickyHeader(
 
 				{rating && (
 					<a
-						class="evp-stickyhead__rating"
+						class="evp-stickyhead__rating ui-hit"
 						href="#evp-reviews"
 						onClick={(e) => {
 							if (scrollToId("evp-reviews")) e.preventDefault();

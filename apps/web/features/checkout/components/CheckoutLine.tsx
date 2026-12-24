@@ -163,7 +163,7 @@ function StageRouting(props: { item: BasketItem; included: boolean }): JSX.Eleme
 					{item.stageLabel ?? "Stage not chosen yet"}
 					{href && (
 						<a
-							class="cko-stage__link"
+							class="cko-stage__link ui-hit"
 							href={href}
 							target="_blank"
 							rel="noopener noreferrer"
@@ -250,7 +250,7 @@ function Booking(props: {
 				)}
 
 				{href && (
-					<a class="cko-when__link" href={href} target="_blank" rel="noopener noreferrer">
+					<a class="cko-when__link ui-hit" href={href} target="_blank" rel="noopener noreferrer">
 						Change the time
 						<Icon name="external-link" />
 						<span class="ui-visually-hidden">(opens in a new tab)</span>

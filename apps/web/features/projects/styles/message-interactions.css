@@ -58,8 +58,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2.1rem;
-	block-size: 2.1rem;
+	inline-size: max(2.1rem, var(--fld-hit));
+	block-size: max(2.1rem, var(--fld-hit));
 	padding: 0;
 	color: var(--on-surface);
 	background: transparent;
@@ -127,8 +127,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2.6rem;
-	block-size: 2.6rem;
+	inline-size: max(2.6rem, var(--fld-hit));
+	block-size: max(2.6rem, var(--fld-hit));
 	padding: 0;
 	font-size: 1.35rem;
 	background: transparent;
@@ -178,8 +178,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	font-size: 1.1rem;
 	background: transparent;
@@ -270,7 +270,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	block-size: 1.9rem;
+	block-size: max(1.9rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	font: inherit;
 	font-size: 0.78rem;
@@ -285,7 +285,7 @@
 }
 
 .msg-selbar__btn--icon {
-	inline-size: 1.9rem;
+	inline-size: max(1.9rem, var(--fld-hit));
 	justify-content: center;
 	padding: 0;
 	color: var(--text-secondary);
@@ -333,6 +333,13 @@
 	animation: msg-mbar-in var(--dur-medium) var(--ease-emphasized);
 }
 
+/* Beside a fold it takes the page's half of the bar (§D.16), the half the messages being picked are under. */
+@media (horizontal-viewport-segments: 2) {
+	.msg-mbar {
+		inset-inline-start: var(--fold-far);
+	}
+}
+
 .msg-mbar__count {
 	min-inline-size: 1.5rem;
 	font-size: 1.05rem;
@@ -348,8 +355,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2.6rem;
-	block-size: 2.6rem;
+	inline-size: max(2.6rem, var(--fld-hit));
+	block-size: max(2.6rem, var(--fld-hit));
 	padding: 0;
 	font-size: 1.2rem;
 	color: var(--on-surface);

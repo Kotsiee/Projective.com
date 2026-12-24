@@ -66,6 +66,12 @@ export interface DrawerProps {
 	 * Omit it: the default is the `--drawer-w` / `--drawer-h` contract every drawer shares (§B.10.1).
 	 */
 	size?: string;
+	/**
+	 * Draw it as the phone's small sheet (§D.3): glass, rounded at the top, as tall as what it holds up to
+	 * a cap, clear of the notch and the home indicator, with a 44px close. For `position="bottom"` with
+	 * `size="auto"`.
+	 */
+	sheet?: boolean;
 	/** Fired whenever visibility changes. */
 	onVisibleChange?: (visible: boolean) => void;
 	/** Extra class(es) merged onto the panel. */
@@ -86,6 +92,10 @@ export interface DrawerProps {
  * Escape/outside dismissal (top-most only). `role="dialog"` with `aria-modal` + `aria-labelledby`
  * (when a header is given). Slide direction and resting axis follow `position`; `full` fills the
  * viewport. Token-duration enter/exit that collapses under reduced motion.
+ *
+ * It lets go of the page the moment it is told to close, not when it has finished leaving: focus, scroll
+ * and presses go back to the page, and the panel on its way out takes none. So the control that opened it
+ * can be pressed again at once, and the panel turns round from where it is.
  */
 export function Drawer(props: DrawerProps): JSX.Element | null {
 	const {
@@ -103,6 +113,7 @@ export function Drawer(props: DrawerProps): JSX.Element | null {
 		blockScroll = true,
 		closeOnEscape = true,
 		size,
+		sheet = false,
 		onVisibleChange,
 		class: className,
 		children,
@@ -112,20 +123,21 @@ export function Drawer(props: DrawerProps): JSX.Element | null {
 	const ctrl = useControllable<boolean>(visible, false, onVisibleChange);
 	const isOpen = ctrl.signal.value;
 	const { mounted, state } = usePresence(isOpen);
+	const live = mounted && isOpen;
 
 	const panelRef = useRef<HTMLDivElement>(null);
 	const rootId = useId(undefined, "drawer");
 	const titleId = `${rootId}-title`;
 
 	const stack = useOverlayStack({
-		active: mounted,
+		active: live,
 		lockScroll: blockScroll && modal,
 		layer: "modal",
 	});
 	const close = () => ctrl.set(false);
 
 	useFocusTrap({
-		active: mounted && modal,
+		active: live && modal,
 		containerRef: panelRef,
 		initialFocusRef,
 		initialFocusSelf: true,
@@ -133,7 +145,7 @@ export function Drawer(props: DrawerProps): JSX.Element | null {
 		inertBackground: modal,
 	});
 	useDismiss({
-		open: mounted,
+		open: live,
 		enabled: stack.isTop,
 		onDismiss: close,
 		panelRef,
@@ -157,7 +169,13 @@ export function Drawer(props: DrawerProps): JSX.Element | null {
 				aria-modal={modal || undefined}
 				aria-labelledby={labelledBy ?? (header !== undefined ? titleId : undefined)}
 				data-state={state}
-				class={cx("ui-drawer", `ui-drawer--${position}`, className)}
+				inert={!isOpen}
+				class={cx(
+					"ui-drawer",
+					`ui-drawer--${position}`,
+					sheet && "ui-drawer--sheet",
+					className,
+				)}
 				style={sizeVars}
 				tabIndex={-1}
 			>

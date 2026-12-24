@@ -48,7 +48,7 @@ export function VaultAccessList(props: VaultAccessListProps): JSX.Element {
 				)}
 
 			{props.rolesHref && (
-				<Link class="wsp-payout__link" href={props.rolesHref}>
+				<Link class="wsp-payout__link ui-hit-line" href={props.rolesHref}>
 					Edit in Roles
 				</Link>
 			)}

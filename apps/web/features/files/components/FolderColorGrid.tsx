@@ -60,7 +60,7 @@ export function FolderColorGrid({ target, onDone }: FolderColorGridProps): JSX.E
 				<button
 					key={hex}
 					type="button"
-					class="fh-swatch"
+					class="fh-swatch ui-hit"
 					role="menuitemradio"
 					aria-checked={hex === target.color}
 					aria-label={colorName(hex)}
@@ -72,7 +72,7 @@ export function FolderColorGrid({ target, onDone }: FolderColorGridProps): JSX.E
 			))}
 			<button
 				type="button"
-				class="fh-swatch fh-swatch--add"
+				class="fh-swatch fh-swatch--add ui-hit"
 				role="menuitem"
 				aria-label="Choose a custom colour"
 				tabIndex={-1}

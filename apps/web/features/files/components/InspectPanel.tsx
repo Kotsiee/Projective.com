@@ -275,7 +275,10 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 							text: asset.sender.name,
 							node: asset.sender.handle
 								? (
-									<a class="fh-inspect__personlink" href={profileHref(asset.sender.handle)}>
+									<a
+										class="fh-inspect__personlink ui-hit-line"
+										href={profileHref(asset.sender.handle)}
+									>
 										{asset.sender.name}
 									</a>
 								)
@@ -330,7 +333,9 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 				{provenance
 					? (
 						<Fact label="Shared in" mark={<Icon name="message" size="2xs" />}>
-							<a class="fh-inspect__personlink" href={provenance.href}>{provenance.label}</a>
+							<a class="fh-inspect__personlink ui-hit-line" href={provenance.href}>
+								{provenance.label}
+							</a>
 						</Fact>
 					)
 					: null}

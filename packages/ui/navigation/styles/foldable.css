@@ -1,0 +1,282 @@
+/*
+ * foldable — the shell on a screen a fold divides in two (DESIGN_SYSTEM.md §D.16). The geometry tokens and
+ * the layers over the page are in `packages/ui/styles/fold.css`; so is why none of this can reach a browser
+ * without the feature.
+ *
+ * ONE PANE IS THE PAGE AND THE OTHER IS WHAT LEADS TO IT.
+ *
+ *   beside each other  │ rail · lane │ page │      stacked   │ page        │
+ *                                                            ├─────────────┤
+ *                                                            │ rail · lane │
+ *
+ * The page keeps its own bands, its scroll and its width-by-width layout inside its pane, so no page needs a
+ * rule for a fold. The other pane is filled by the lane where the page has one that opens, and by the rail
+ * with its words where it has not: a phone draws no lane, and `/wallet`'s is an icon rail. Script opens
+ * the markup inside each (`useFoldPane`, `useRailPane`, `shell-tier-prepaint`); their boxes are right
+ * without it.
+ *
+ * Every selector starts `:root .ui-app-shell`, which outranks the width tiers' own rules wherever in the
+ * bundle this lands. Surfaces are the solid tones the frame already stands on, never glass, so there is
+ * nothing here for reduced transparency to take away.
+ */
+
+/* #region Beside each other */
+@media (horizontal-viewport-segments: 2) {
+	/* The rail fills the pane, less a lane that is only ever its icon rail. */
+	:root .ui-app-shell:not(.ui-app-shell--no-sidebar) {
+		--fold-nav: calc(var(--fold-lead) - var(--safe-inline-start, 0px));
+		--fold-lane: 0px;
+		--shell-sidebar-cur-w: calc(var(--fold-nav) - var(--fold-lane));
+		--shell-frame-inset-inline: calc(var(--fold-far) - var(--safe-inline-start, 0px));
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas:
+			"topbar topbar"
+			"sidebar content";
+	}
+
+	:root .ui-app-shell .ui-app-shell__sidebar {
+		display: block;
+	}
+
+	/* The rail's rounded inner corner belongs beside the page's own, which is across the crease now. */
+	:root .ui-app-shell .ui-app-shell__sidebar::after {
+		content: none;
+	}
+
+	:root .ui-app-shell:not(.ui-app-shell--no-sidebar) .ui-middle-nav.ui-middle-nav {
+		--shell-frame-inset-inline: calc(var(--fold-far) - var(--safe-inline-start, 0px));
+	}
+
+	/* What a hinge hides, where nothing but the rail is before the page. */
+	:root .ui-app-shell:not(.ui-app-shell--no-sidebar) .ui-app-shell__content {
+		padding-inline-start: calc(var(--fold-far) - var(--fold-lead));
+	}
+
+	/* A step of a checkout has no navigation to put beside it (§D.6): the page keeps its pane and the other
+	   one is left empty, in the page's own tone. */
+	:root .ui-app-shell--no-sidebar:not([data-chrome="bare"]) .ui-app-shell__content {
+		padding-inline-start: calc(var(--fold-far) - var(--safe-inline-start, 0px));
+	}
+
+	/* The bar crosses both panes. The way in and the search are in the first, the controls in the second. */
+	:root .ui-app-shell--user .ui-shell-topbar {
+		grid-template-columns:
+			minmax(0, calc(var(--fold-lead) - var(--space-3) - var(--fold-clearance)))
+			minmax(0, 1fr);
+		column-gap: calc(var(--fold-far) - var(--fold-lead) + 2 * var(--fold-clearance));
+	}
+
+	:root .ui-app-shell--user .ui-shell-topbar :is(.ui-shell-topbar__lead, .ui-shell-topbar__center) {
+		grid-column: 1;
+		grid-row: 1;
+	}
+
+	:root .ui-app-shell--user .ui-shell-topbar .ui-shell-topbar__lead {
+		justify-self: start;
+		min-inline-size: 0;
+	}
+
+	:root .ui-app-shell--user .ui-shell-topbar .ui-shell-topbar__center {
+		margin-inline-start: calc(var(--shell-sidebar-w) - var(--space-3));
+	}
+
+	:root .ui-app-shell--user .ui-shell-topbar .ui-shell-topbar__actions {
+		grid-column: 2;
+		min-inline-size: 0;
+	}
+}
+
+@media (min-width: 768px) and (horizontal-viewport-segments: 2) {
+	:root .ui-app-shell:has(.ui-middle-nav__lane .ui-splitter[data-lane-mode="fixed-rail"]) {
+		--fold-lane: var(--shell-lane-rail-w, 56px);
+	}
+
+	/* A lane that opens takes the pane, beside the rail at the width the reader keeps it. */
+	:root .ui-app-shell:has(.ui-middle-nav__lane .ui-splitter[data-lane-mode="resizable"]) {
+		--shell-sidebar-cur-w: var(--shell-sidebar-w);
+		--fold-lane: calc(var(--fold-nav) - var(--shell-sidebar-cur-w));
+	}
+
+	:root[data-sidebar="expanded"] .ui-app-shell:has(.ui-middle-nav__lane .ui-splitter[data-lane-mode="resizable"]) {
+		--shell-sidebar-cur-w: var(--shell-sidebar-w-expanded);
+	}
+
+	/* The crease is between the lane and the page, inside this frame, so its width is this column's. */
+	:root .ui-app-shell:not(.ui-app-shell--no-sidebar):has(.ui-middle-nav__lane) .ui-app-shell__content {
+		padding-inline-start: 0;
+	}
+
+	:root .ui-app-shell .ui-middle-nav:has(> .ui-middle-nav__lane) {
+		grid-template-columns: calc(var(--fold-lane) + var(--fold-far) - var(--fold-lead)) minmax(0,
+			1fr) auto;
+	}
+
+	:root .ui-app-shell .ui-middle-nav__lane {
+		inline-size: var(--fold-lane);
+	}
+}
+
+/* A phone that opens like a book. Its bars are the phone's own, each control in one pane. */
+@media (max-width: 767px) and (horizontal-viewport-segments: 2) {
+	:root .ui-app-shell .ui-shell-topbar :is(.ui-shell-topbar__lead, .ui-shell-topbar__phone) {
+		flex: 0 0 calc(var(--fold-lead) - var(--space-2) - var(--fold-clearance));
+		margin-inline-start: 0;
+	}
+
+	:root .ui-app-shell .ui-shell-topbar .ui-shell-topbar__center {
+		margin-inline-start: auto;
+	}
+
+	:root .ui-app-shell .ui-shell-topbar .shell-search[data-expanded] {
+		inset-inline-start: var(--fold-far);
+	}
+
+	:root .ui-bottom-nav {
+		inset-inline-start: var(--fold-far);
+		padding-inline-start: 0;
+	}
+}
+/* #endregion */
+
+/* #region Stacked */
+@media (vertical-viewport-segments: 2) {
+	/* What is pinned to the foot of the screen is under the lower pane, and the page's own foot is the
+	   crease: the page and its bands clear that instead (`--shell-bottom-clearance`), and its last line can
+	   be scrolled up to it. */
+	:root .ui-app-shell {
+		--fold-foot: var(--shell-bottom-clearance);
+		--shell-frame-inset-inline: 0px;
+	}
+
+	:root .ui-app-shell:not([data-chrome="bare"]) .ui-app-shell__content {
+		--shell-bottom-clearance: calc(100dvb - var(--fold-lead));
+	}
+
+	:root .ui-app-shell .ui-middle-nav.ui-middle-nav {
+		--shell-frame-inset-inline: 0px;
+	}
+
+	/* The page reaches both sides of the screen, so its frame has no corner to round. */
+	:root .ui-app-shell :is(.ui-app-shell__content, .ui-shell-frame, .ui-page-canvas) {
+		--frame-radius: 0px;
+	}
+
+	:root .ui-app-shell .ui-app-shell__content::before {
+		border-start-start-radius: 0;
+	}
+
+	:root .ui-app-shell .ui-page-canvas:not(:has(> .ui-page-canvas__footer)) > .ui-page-canvas__body,
+	:root .ui-app-shell .ui-page-canvas__footer {
+		padding-block-end: var(--shell-bottom-clearance);
+	}
+
+	:root .ui-app-shell .ui-middle-nav__footer {
+		--band-clearance: 0px;
+		inset-block-end: var(--shell-bottom-clearance);
+	}
+
+	:root .ui-app-shell .ui-middle-nav__panel {
+		max-block-size: calc(var(--fold-lead) - var(--shell-frame-inset-block, var(--shell-topbar-h)));
+	}
+
+	/* The ground of the lower pane, over the page as it scrolls beneath and under the navigation on it. */
+	:root .ui-app-shell:not([data-chrome="bare"]) .ui-app-shell__content::after {
+		content: "";
+		position: fixed;
+		inset-block: var(--fold-lead) 0;
+		inset-inline: 0;
+		z-index: calc(var(--z-sticky) + 1);
+		background: var(--surface-2);
+	}
+
+	/* The rail has the pane to itself, less a lane that is only ever its icon rail. */
+	:root .ui-app-shell:not(.ui-app-shell--no-sidebar) {
+		--fold-lane: 0px;
+		--shell-sidebar-cur-w: calc(
+			100vi - var(--safe-inline-start, 0px) - var(--safe-inline-end, 0px) - var(--fold-lane)
+		);
+	}
+
+	:root .ui-app-shell .ui-app-shell__sidebar {
+		display: block;
+		position: fixed;
+		inset-block: var(--fold-far) var(--fold-foot);
+		inset-inline-start: var(--safe-inline-start, 0px);
+		z-index: calc(var(--z-sticky) + 2);
+		/* Its sticky form hugs the top of its track, which a fixed box would read as "as tall as my rows". */
+		align-self: stretch;
+		block-size: auto;
+		padding-block-end: 0;
+	}
+
+	:root .ui-app-shell .ui-app-shell__sidebar::after {
+		content: none;
+	}
+}
+
+@media (min-width: 768px) and (vertical-viewport-segments: 2) {
+	:root .ui-app-shell:has(.ui-middle-nav__lane .ui-splitter[data-lane-mode="fixed-rail"]) {
+		--fold-lane: var(--shell-lane-rail-w, 56px);
+	}
+
+	:root .ui-app-shell:has(.ui-middle-nav__lane .ui-splitter[data-lane-mode="resizable"]) {
+		--shell-sidebar-cur-w: var(--shell-sidebar-w);
+	}
+
+	:root[data-sidebar="expanded"] .ui-app-shell:has(.ui-middle-nav__lane .ui-splitter[data-lane-mode="resizable"]) {
+		--shell-sidebar-cur-w: var(--shell-sidebar-w-expanded);
+	}
+
+	:root .ui-app-shell .ui-middle-nav__lane {
+		position: fixed;
+		inset-block: var(--fold-far) var(--fold-foot);
+		inset-inline: calc(var(--safe-inline-start, 0px) + var(--shell-sidebar-cur-w))
+			var(--safe-inline-end, 0px);
+		z-index: calc(var(--z-sticky) + 2);
+		inline-size: auto;
+		max-block-size: none;
+		padding-block-end: 0;
+		background: var(--surface-1);
+	}
+}
+/* #endregion */
+
+/* #region The lane as a pane */
+@media (min-width: 768px) and (horizontal-viewport-segments: 2),
+	(min-width: 768px) and (vertical-viewport-segments: 2) {
+	/* Its pane is its width: nothing to drag and nothing to shut. `auto` rather than a length, which leaves the
+	   splitter's transition nothing to run between, so the lane is there or gone as the device is folded. */
+	:root .ui-app-shell .ui-middle-nav__lane .ui-splitter {
+		inline-size: auto;
+	}
+
+	:root .ui-app-shell .ui-middle-nav__lane :is(.ui-splitter__handle, .ui-lane-collapse-slot, [data-lane-toggle]) {
+		display: none;
+	}
+}
+/* #endregion */
+
+/* #region The rail as a pane */
+@media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+	/* The box around the rail has the width, for the reason the lane's has. */
+	:root .ui-app-shell .ui-app-shell__sidebar {
+		inline-size: var(--shell-sidebar-cur-w);
+	}
+
+	:root .ui-app-shell .ui-shell-sidebar {
+		inline-size: auto;
+	}
+
+	:root .ui-app-shell:not(:has(.ui-middle-nav__lane .ui-splitter[data-lane-mode="resizable"])) .ui-shell-sidebar__toggle {
+		display: none;
+	}
+}
+
+/* A phone draws no lane, so there the pane is always the rail's. */
+@media (max-width: 767px) and (horizontal-viewport-segments: 2),
+	(max-width: 767px) and (vertical-viewport-segments: 2) {
+	:root .ui-app-shell .ui-shell-sidebar__toggle {
+		display: none;
+	}
+}
+/* #endregion */

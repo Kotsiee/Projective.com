@@ -59,7 +59,10 @@ const GATES: ReadonlyArray<readonly [string, readonly Ban[]]> = [
 	["projects/components/MessageActions.tsx", [MENU, ROWS]],
 	["projects/components/composer/ComposerActions.tsx", [MENU, ROWS]],
 	["projects/components/SidebarHeader.tsx", [MENU, ROWS]],
-	["shell/islands/UserActions.island.tsx", [MENU]],
+	["shell/islands/HeaderTray.island.tsx", [MENU, ROWS]],
+	["shell/components/AccountPanel.tsx", [MENU]],
+	["shell/components/HeaderContextMenu.tsx", [MENU, ROWS]],
+	["shell/components/MenuSheet.tsx", [MENU]],
 	["projects/components/ticket/TicketView.tsx", [MENU, ROWS]],
 	["view/islands/ContactPopover.island.tsx", [MENU]],
 	// SC-2 — the money choices, the selects and the header's megamenu.

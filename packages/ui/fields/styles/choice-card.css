@@ -1,9 +1,9 @@
 /*
  * ChoiceCard — one option of a small, consequential choice (a delivery model), drawn as a tile on a
- * shared recessed tray: a large glyph, the option's name, and one short line saying what picking it
+ * shared quiet tray: a large glyph, the option's name, and one short line saying what picking it
  * means. ChoiceRow (choice-row.css) is the same treatment for options that need a sentence.
  *
- * Nothing here is outlined and nothing carries a mark. The tray (`--track-recessed`) is the group, an
+ * Nothing here is outlined and nothing carries a mark. The tray (`--choice-tray`) is the group, an
  * unselected tile is only its muted ink on that tray, and the selected tile rises out of it. Selection
  * therefore has three channels that are not hue (§A.5): the raised `--choice-raised` surface with its
  * `--choice-lift` shadow, full-strength ink against muted ink, and a heavier name. High contrast adds a
@@ -33,7 +33,7 @@
 	padding: calc(var(--space-1) - var(--fld-bw));
 	border: var(--fld-bw) solid transparent;
 	border-radius: calc(var(--card-radius) + var(--space-1));
-	background: var(--track-recessed);
+	background: var(--choice-tray);
 }
 
 @container choice-cards (min-width: 20rem) {
@@ -113,7 +113,7 @@
 }
 
 .ui-choice-card:hover:not(:disabled):not([aria-disabled="true"]) {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--track-recessed));
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--choice-tray));
 }
 
 .ui-choice-card:active:not(:disabled):not([aria-disabled="true"]) {
@@ -217,7 +217,7 @@
 }
 
 .ui-choice-card:is(:disabled, [aria-disabled="true"]):not([aria-checked="true"]):not([aria-pressed="true"]):not([aria-current="true"]) :is(.ui-choice-card__icon, .ui-choice-card__label, .ui-choice-card__description) {
-	color: color-mix(in srgb, var(--text-secondary) var(--fld-disabled-mix), var(--track-recessed));
+	color: color-mix(in srgb, var(--text-secondary) var(--fld-disabled-mix), var(--choice-tray));
 }
 /* #endregion */
 

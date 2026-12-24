@@ -11,8 +11,22 @@ import { SettingsService } from "./SettingsService.ts";
  * paints the next page from, then the account.
  */
 
+/** The keyboard keys of `ui_settings` — all this section reads or writes. */
+export type ShortcutPrefs = Pick<
+	ResolvedUiSettings,
+	"show_tooltip_shortcuts" | "disabled_shortcuts"
+>;
+
+/** The keyboard keys of a whole `ui_settings` answer, so a save here never re-sends another section's. */
+export function shortcutPrefsOf(ui: ResolvedUiSettings): ShortcutPrefs {
+	return {
+		show_tooltip_shortcuts: ui.show_tooltip_shortcuts,
+		disabled_shortcuts: ui.disabled_shortcuts,
+	};
+}
+
 /** The keyboard prefs this device is painted with right now. */
-export function currentShortcutPrefs(): ResolvedUiSettings {
+export function currentShortcutPrefs(): ShortcutPrefs {
 	return {
 		show_tooltip_shortcuts: document.documentElement.dataset.tooltipShortcuts === "on",
 		disabled_shortcuts: disabledShortcuts() as ToggleableShortcutId[],
@@ -20,7 +34,7 @@ export function currentShortcutPrefs(): ResolvedUiSettings {
 }
 
 /** Paint `next` onto the document and store it as this device's copy. */
-export function paintShortcutPrefs(next: ResolvedUiSettings): void {
+export function paintShortcutPrefs(next: ShortcutPrefs): void {
 	const root = document.documentElement.dataset;
 	if (next.show_tooltip_shortcuts) root.tooltipShortcuts = "on";
 	else delete root.tooltipShortcuts;
@@ -34,12 +48,12 @@ export type ShortcutsSaved = "account" | "device" | "failed";
 
 /** Apply on this device, then save to the account; repaints if the account answers differently. */
 export async function commitShortcutPrefs(
-	next: ResolvedUiSettings,
-): Promise<{ saved: ShortcutsSaved; prefs: ResolvedUiSettings; message?: string }> {
+	next: ShortcutPrefs,
+): Promise<{ saved: ShortcutsSaved; prefs: ShortcutPrefs; message?: string }> {
 	paintShortcutPrefs(next);
 	const res = await SettingsService.savePreferences({ uiSettings: next });
 	if (!res.ok) return { saved: "failed", prefs: next, message: res.message };
-	const stored = res.data.uiSettings ?? next;
+	const stored = res.data.uiSettings ? shortcutPrefsOf(res.data.uiSettings) : next;
 	if (JSON.stringify(stored) !== JSON.stringify(next)) paintShortcutPrefs(stored);
 	return { saved: res.data.uiSettingsPersisted ? "account" : "device", prefs: stored };
 }

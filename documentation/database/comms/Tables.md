@@ -171,7 +171,7 @@ the rule is additive.
 | `title`/`body`  | text                           | Rendered copy. A message notice (`message.*`) carries a title only: its body is `''` and its payload `{}`, so no message text reaches a transport (EPI §3.5 rule 4). |
 | `entity_table`  | text                           | Source table for the event.                                                |
 | `entity_id`     | uuid                           | Specific row ID related to the alert.                                      |
-| `read_at`       | timestamptz                    | Null if unread.                                                            |
+| `read_at`       | timestamptz                    | Null if unread. Set by the inbox RPCs, and for a chat's message notices by reading that chat (`comms.fn_read_message_notices`, #803). |
 | —               |                                | _additive from `20260724090000`_                                           |
 | `category`      | `comms.notification_category`  | Denormalised at write time, so a re-classification never rewrites history. |
 | `urgency`       | `comms.notification_urgency`   | Denormalised likewise.                                                     |

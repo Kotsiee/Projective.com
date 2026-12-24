@@ -29,7 +29,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: clamp(0px, 2vw, 28px);
+	padding: clamp(0px, 2vi, 28px);
 }
 
 .tkv__panel {
@@ -312,7 +312,7 @@
    bar does not grow taller the moment one value is being changed. */
 .tkv-meta__select,
 .tkv-meta__date {
-	--fld-h-sm: 1.75rem;
+	--fld-h-sm: max(1.75rem, var(--fld-hit));
 	min-inline-size: 8.5rem;
 }
 
@@ -378,6 +378,9 @@
 	white-space: nowrap;
 	cursor: pointer;
 	transition: color var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
+	min-inline-size: var(--fld-hit);
+	justify-content: center;
 }
 
 .tkv-tabs__tab::after {
@@ -1472,7 +1475,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	block-size: 2rem;
+	block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-3);
 	border: none;
 	border-radius: var(--radius-full);
@@ -1552,6 +1555,10 @@
 		inline-size: 100%;
 		block-size: 100%;
 		border-radius: 0;
+	}
+
+	.tkv__foot {
+		padding-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
 	}
 
 	.tkv__who {

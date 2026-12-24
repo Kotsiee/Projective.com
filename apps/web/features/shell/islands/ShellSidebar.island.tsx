@@ -1,5 +1,5 @@
 import { Fragment, type JSX, type VNode } from "preact";
-import { useComputed, useSignal } from "@preact/signals";
+import { effect, useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { UserContext } from "@projective/types/auth";
 import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
@@ -11,6 +11,7 @@ import {
 	type MenuItem,
 	NavItem,
 	ShellSidebar,
+	useTabletShell,
 } from "@projective/ui/navigation";
 import type { NavPreviewKind } from "@projective/types/user";
 import { Tooltip } from "@projective/ui/feedback";
@@ -30,6 +31,7 @@ import {
 	type NavModelItem,
 	type NavSublink,
 } from "@web/features/shell/core/nav-model.ts";
+import { navBadges } from "@web/features/shell/core/nav-badges.ts";
 import { useEffectiveContext } from "@web/features/shell/core/effective-context.ts";
 import { isEditableTarget, isToggleSidebarShortcut } from "@web/features/shell/core/shortcuts.ts";
 import { navEntityActions } from "@web/features/shell/core/nav-entity-actions-lazy.ts";
@@ -49,6 +51,7 @@ import {
 	NavSectionRows,
 } from "@web/features/shell/components/NavSectionRows.tsx";
 import { useLivePath } from "@web/features/shell/hooks/useLivePath.ts";
+import { useRailPane } from "@web/features/shell/hooks/useRailPane.ts";
 import { loadNavPreview, navPreviews } from "@web/features/shell/core/nav-preview-state.ts";
 import { PREVIEW_KIND, previewRows } from "@web/features/shell/core/nav-preview-menu.ts";
 import { noteCopied } from "@web/features/shell/core/copy-note.ts";
@@ -92,6 +95,10 @@ export interface ShellSidebarIslandProps {
  * Ctrl+B / Cmd+B toggles the rail from anywhere except while typing (fields, editable regions, the
  * rich-text editor keep the chord).
  *
+ * On a tablet (768–1023px) the rail is always the icon column: no toggle, no row for it on the empty
+ * rail's menu, and the chord is left to the browser. The preference is kept and applies again from 1024px.
+ * Where a fold gives the rail a pane of its own (`useRailPane`) it is always open, on the same terms.
+ *
  * Right-click (or the ContextMenu key / Shift+F10) opens one menu (Decision #370): on Messages ·
  * Projects · Catalogue · Teams · Businesses, first the viewer's top three there, saved and starred
  * first, read only when that menu opens; then, on any rail link, its Open row (press to open; hover
@@ -111,25 +118,28 @@ export default function ShellSidebarIsland(
 	const items = useComputed<NavModelItem[]>(() => globalNav(initialPath, effective.value.context));
 	const path = useLivePath(initialPath);
 
-	// SSR default = collapsed (matches the _app.tsx pre-paint script's default); reconciled to the
-	// cached preference on mount to avoid a hydration mismatch.
-	const collapsed = useSignal(true);
+	// The reader's own choice, which a tablet has no room for. SSR default = the slim rail (matches the
+	// _app.tsx pre-paint script's default); reconciled to the cached preference on mount.
+	const expanded = useSignal(false);
+	const tablet = useTabletShell();
+	const pane = useRailPane();
+	const collapsed = useComputed(() => !pane.value && (tablet.value || !expanded.value));
+	/** The rail has one width here, so there is nothing to toggle. */
+	const held = useComputed(() => tablet.value || pane.value);
 	const sections = useSignal<OpenSections>({});
 	const handles = useRef(new Map<NavReadSection, NavSectionHandle>());
 
 	useEffect(() => {
-		const stored = readStored("local", LocalKeys.SIDEBAR_COLLAPSED);
-		const isCollapsed = stored !== "0"; // unset or "1" → collapsed (default slim rail)
-		collapsed.value = isCollapsed;
-		document.documentElement.dataset.sidebar = isCollapsed ? "collapsed" : "expanded";
+		expanded.value = readStored("local", LocalKeys.SIDEBAR_COLLAPSED) === "0";
 		sections.value = parseOpenSections(readStored("local", LocalKeys.SIDEBAR_SECTIONS));
+		return effect(() => {
+			document.documentElement.dataset.sidebar = collapsed.value ? "collapsed" : "expanded";
+		});
 	}, []);
 
 	const toggleCollapsed = () => {
-		const next = !collapsed.value;
-		collapsed.value = next;
-		writeStored("local", LocalKeys.SIDEBAR_COLLAPSED, next ? "1" : "0");
-		document.documentElement.dataset.sidebar = next ? "collapsed" : "expanded";
+		expanded.value = !expanded.value;
+		writeStored("local", LocalKeys.SIDEBAR_COLLAPSED, expanded.value ? "0" : "1");
 	};
 
 	// #region Sections
@@ -154,7 +164,7 @@ export default function ShellSidebarIsland(
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
-			if (!isToggleSidebarShortcut(e)) return;
+			if (held.peek() || !isToggleSidebarShortcut(e)) return;
 			if (isEditableTarget(e.target instanceof Element ? e.target : null)) return;
 			e.preventDefault();
 			toggleCollapsed();
@@ -218,6 +228,7 @@ export default function ShellSidebarIsland(
 	const railMenu = (): MenuItem[] => {
 		const link = railLink.value;
 		if (!link) {
+			if (held.value) return [];
 			const apple = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 			return [{
 				key: "rail-toggle",
@@ -270,17 +281,21 @@ export default function ShellSidebarIsland(
 	const renderLeaf = (
 		item: NavModelItem,
 		active: boolean | "true" | undefined = item.active,
-	): VNode => (
-		<Tooltip content={item.label} placement="right" delay="none">
-			<NavItem
-				href={item.href}
-				label={item.label}
-				icon={<NavIcon name={item.icon} />}
-				active={active}
-				dot={item.dot}
-			/>
-		</Tooltip>
-	);
+	): VNode => {
+		const badge = item.badge ? navBadges[item.badge].value : null;
+		return (
+			<Tooltip content={item.label} placement="right" delay="none">
+				<NavItem
+					href={item.href}
+					label={item.label}
+					icon={<NavIcon name={item.icon} />}
+					active={active}
+					dot={badge !== null}
+					dotLabel={badge ?? undefined}
+				/>
+			</Tooltip>
+		);
+	};
 
 	const renderPages = (pages: readonly NavSublink[]): VNode[] =>
 		pages.map((page) => {

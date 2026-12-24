@@ -153,7 +153,7 @@ export function ClientDrawerBody(props: ClientDrawerBodyProps): JSX.Element {
 					{data && <span class="cat-cdrawer__meta-part">{LANE_LABELS[data.lane]}</span>}
 					{data && <span class="cat-cdrawer__meta-part cat-cdrawer__gross">{data.grossLabel}</span>}
 				</p>
-				<a class="cat-cdrawer__link" href={`/${handle}`}>View profile</a>
+				<a class="cat-cdrawer__link ui-hit-line" href={`/${handle}`}>View profile</a>
 			</div>
 			{props.onClose && (
 				<Button
@@ -250,7 +250,7 @@ export function ClientDrawerBody(props: ClientDrawerBodyProps): JSX.Element {
 						<div class="cat-cdrawer__thread">
 							<PopoutChat key={conversationId} state={chat} />
 						</div>
-						<a class="cat-cdrawer__link" href={chat.href}>Open in Messages</a>
+						<a class="cat-cdrawer__link ui-hit-line" href={chat.href}>Open in Messages</a>
 					</>
 				)}
 			</section>
@@ -264,7 +264,7 @@ export function ClientDrawerBody(props: ClientDrawerBodyProps): JSX.Element {
 				{data.reschedules.map((r) => (
 					<div key={r.eventId} class="cat-cdrawer__round">
 						<p class="cat-cdrawer__round-title">
-							<a class="cat-cdrawer__link" href={r.href}>{r.title}</a>
+							<a class="cat-cdrawer__link ui-hit-line" href={r.href}>{r.title}</a>
 							<span class="cat-cdrawer__meta-part">{when(r.start, hour12)}</span>
 						</p>
 						<EventRescheduleTab
@@ -311,7 +311,7 @@ function EngagementRow(
 					<span class="cat-cdrawer__meta-part">{e.listingTitle}</span>
 				</p>
 			)}
-			<a class="cat-cdrawer__link" href={e.href}>{HANDOFF_LABELS[e.kind]}</a>
+			<a class="cat-cdrawer__link ui-hit-line" href={e.href}>{HANDOFF_LABELS[e.kind]}</a>
 		</li>
 	);
 }

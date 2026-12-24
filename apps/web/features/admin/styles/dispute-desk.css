@@ -232,6 +232,13 @@
 	list-style: none;
 }
 
+/* On a phone each link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.ddesk-dlg__files {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 .ddesk-dlg__file {
 	font-size: var(--text-sm);
 	color: var(--primary);

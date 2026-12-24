@@ -40,7 +40,12 @@
 	position: sticky;
 	inset-block-start: var(--ffr-chrome);
 	align-self: start;
-	block-size: calc(100dvh - var(--ffr-chrome) - var(--shell-midnav-footer-h));
+	/* The band's MEASURED height, the token only until it is published: the band grows by a tablet's
+	   home-indicator inset, and a panel deducting the token would end beneath it. */
+	block-size: calc(
+		100dvb - var(--ffr-chrome) -
+		var(--shell-midnav-footer-cur-h, var(--shell-midnav-footer-h))
+	);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	padding-block: var(--space-2);
@@ -65,7 +70,7 @@
 }
 /* #endregion */
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.ffr,
 	.ffr[data-aside="true"],
 	.ffr[data-trailing="true"],

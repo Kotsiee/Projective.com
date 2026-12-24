@@ -14,6 +14,7 @@
 .fx-toolbar {
 	position: sticky;
 	inset-block-start: calc(var(--fx-chrome) + var(--space-2));
+	transition: var(--transition-pinned);
 	z-index: var(--z-sticky);
 	display: flex;
 	align-items: center;

@@ -37,7 +37,7 @@ export function AnchorHeading(
 	const Tag = level === 2 ? "h2" : "h3";
 	return (
 		<Tag id={id} class={cx("ui-anchor-heading", `ui-anchor-heading--${level}`, className)}>
-			<a class="ui-anchor-heading__link" href={`#${id}`}>
+			<a class="ui-anchor-heading__link ui-hit-line" href={`#${id}`}>
 				{number ? <span class="ui-anchor-heading__num">{number}</span> : null}
 				<span class="ui-anchor-heading__text">{children}</span>
 				{glyphs.anchor

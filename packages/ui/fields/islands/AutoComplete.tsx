@@ -455,7 +455,7 @@ export function AutoComplete(props: AutoCompleteProps): JSX.Element {
 					<Tooltip content={removeLabel(opt)}>
 						<button
 							type="button"
-							class="ui-autocomplete__remove"
+							class="ui-autocomplete__remove ui-hit"
 							tabIndex={-1}
 							aria-hidden="true"
 							onPointerDown={(e) => {
@@ -494,7 +494,7 @@ export function AutoComplete(props: AutoCompleteProps): JSX.Element {
 									aria-selected={actionIndex === activeIndex}
 									aria-label={s.action.item.label}
 									class={cx(
-										"ui-autocomplete__action",
+										"ui-autocomplete__action ui-hit",
 										actionIndex === activeIndex && "ui-autocomplete__action--active",
 									)}
 									onPointerDown={(e) => {
@@ -544,7 +544,7 @@ export function AutoComplete(props: AutoCompleteProps): JSX.Element {
 						<span class="ui-autocomplete__token-label">{labelOf(t)}</span>
 						<button
 							type="button"
-							class="ui-autocomplete__token-remove"
+							class="ui-autocomplete__token-remove ui-hit"
 							aria-label={`Remove ${labelOf(t)}`}
 							disabled={disabled}
 							onClick={() => removeToken(i)}

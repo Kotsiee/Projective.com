@@ -98,7 +98,11 @@ export default function CheckoutConfirmationScreen(
 								<li key={line.id} class="cko-order__line">
 									<div class="cko-order__body">
 										{line.engagementHref
-											? <a class="cko-order__linetitle" href={line.engagementHref}>{line.title}</a>
+											? (
+												<a class="cko-order__linetitle ui-hit" href={line.engagementHref}>
+													{line.title}
+												</a>
+											)
 											: <p class="cko-order__linetitle">{line.title}</p>}
 										<p class="cko-order__linesub">{nextFor(line)}</p>
 									</div>
@@ -126,7 +130,7 @@ export default function CheckoutConfirmationScreen(
 							{others.map((entry) => (
 								<li key={entry.id} class="cko-order__recentitem">
 									<a
-										class="cko-order__recentlink"
+										class="cko-order__recentlink ui-hit"
 										href={checkoutStepHref(
 											"confirmation",
 											null,

@@ -82,7 +82,7 @@ export function IdeaRow(props: IdeaRowProps): JSX.Element {
 			/>
 			<div class="fb-row__body">
 				<a
-					class="fb-row__title"
+					class="fb-row__title ui-hit-line"
 					href={href}
 					onClick={(event) => {
 						if (!isPlainClick(event)) return;

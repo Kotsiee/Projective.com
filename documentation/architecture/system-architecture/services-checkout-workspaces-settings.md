@@ -284,7 +284,8 @@ close, `fClientNav: false` on every entry) is in `ROUTING.md` §Settings engine.
 `motion` (the theme column already existed). The durable copy is the row; the **`pj.a11y` cookie**
 (`utils/a11y-context.ts`, not HttpOnly — it carries no authority) is its per-device mirror, read by
 `routes/_middleware.ts` into `ctx.state.a11y` and written by `_app.tsx` onto `<html>`
-(`data-contrast` · `data-font` · `data-cvd` · `data-motion`, plus `dir` — the document direction rides
+(`data-contrast` · `data-font` · `data-cvd` · `data-motion` · `data-transparency` from
+`ui_settings.reduce_transparency`, Decision #804, plus `dir` — the document direction rides
 the same cookie because a mirrored relayout after paint is a full reflow — plus the keyboard half of
 `ui_settings`, Decision #371: `data-tooltip-shortcuts="on"`, which `@projective/ui` Tooltip reads before
 drawing a shortcut, and `data-shortcuts-off`, the space-separated ids every shortcut listener checks

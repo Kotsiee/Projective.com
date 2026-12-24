@@ -452,7 +452,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 								<span class="pf-hero__dot" aria-hidden="true">·</span>
 								<button
 									type="button"
-									class="pf-hero__count"
+									class="pf-hero__count ui-hit"
 									onClick={() => showConnections("followers")}
 								>
 									{followers} {followers === 1 ? "follower" : "followers"}
@@ -462,7 +462,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 										<span class="pf-hero__dot" aria-hidden="true">·</span>
 										<button
 											type="button"
-											class="pf-hero__count"
+											class="pf-hero__count ui-hit"
 											onClick={() => showConnections("following")}
 										>
 											{profile.following} following

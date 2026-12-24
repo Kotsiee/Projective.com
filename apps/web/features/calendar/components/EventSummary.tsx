@@ -470,7 +470,9 @@ export function EventSummary({ event, tz, answerTarget }: EventSummaryProps): JS
 						/>
 					)
 					: null}
-				{event.href ? <a class="cal-sum__link" href={event.href}>Go to its project</a> : null}
+				{event.href
+					? <a class="cal-sum__link ui-hit-line" href={event.href}>Go to its project</a>
+					: null}
 			</div>
 		</article>
 	);

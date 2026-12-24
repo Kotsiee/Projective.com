@@ -32,7 +32,7 @@ export default function InviteMailPanel(props: InviteMailPageData): JSX.Element 
 						<form method="post" class="invite-mail__press">
 							<Button type="submit">{view.button}</Button>
 							{view.other && props.otherHref
-								? <a class="invite-mail__other" href={props.otherHref}>{view.other}</a>
+								? <a class="invite-mail__other ui-hit-line" href={props.otherHref}>{view.other}</a>
 								: null}
 						</form>
 					)

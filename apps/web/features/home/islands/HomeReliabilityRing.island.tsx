@@ -92,7 +92,7 @@ export default function HomeReliabilityRing(
 						</ul>
 					)}
 				<a
-					class="home-reliability-pop__help"
+					class="home-reliability-pop__help ui-hit"
 					href={RELIABILITY_HELP_PATH}
 					target="_blank"
 					rel="noopener"

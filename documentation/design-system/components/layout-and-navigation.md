@@ -35,14 +35,38 @@ coarse pointer, an arrow that vanishes while focused hands focus to the end item
 ## `@projective/ui/navigation`
 
 Also here, with no contract beyond their types: `ShellFrame` · `ShellTopBar` · `ShellSidebar` ·
-`BottomNav` · `Link` · `TreeNav` · `Menubar` · `MegaMenu` · `TieredMenu` · `PanelMenu` · `SlideMenu`
-· `Breadcrumb` · `Steps`.
+`Link` · `TreeNav` · `Menubar` · `MegaMenu` · `TieredMenu` · `PanelMenu` · `SlideMenu` ·
+`Breadcrumb` · `Steps`.
+
+### `BottomNav`
+
+The phone's fixed bar, hidden from `--bp-md` up — §D.3. An item is one of two:
+
+- `BottomNavLink` (`href`), a link, `aria-current="page"` while `active`;
+- `BottomNavTrigger` (`onPress`, `expanded`), a button that opens a dialog over the page
+  (`aria-haspopup="dialog"`), `aria-current="true"` while the page is one it leads to.
+
+Both draw their `icon` alone. `label` is the item's name, kept as visually hidden text (Decision #805).
+Both take `dot` with `dotLabel`, the phrase it is announced with (default "has updates"), and
+`activeIcon`, the filled glyph drawn in place of `icon` while `active`, so the state never rests on
+colour (Decision #804). A bar with a trigger or live dots is drawn from an app island.
+
+### `ShellTopBar`
+
+`phone` (`ShellPhoneBar`, Decision #804) is what the bar shows below `--bp-md`: `mode: "top"` keeps the
+bar's actions, `mode: "drill"` swaps them for an empty slot with the id `PHONE_ACTIONS_ID`, which the page
+fills through `BodyPortal`'s `slotId`. `lead` stands at the start in place of `brand`. `scrollAway` lets the
+bar leave as the reader goes down the page and return on the first move up; the app binds it once with
+`bindScrollAwayBar` (`core/scroll-away.ts`), and `bindFocusClear` (`core/focus-clear.ts`) keeps keyboard
+focus out from under the pinned bars (Decision #805). Without `phone` the bar is the desktop's at every
+width — §D.3.
 
 ### `AppShell`
 
 No skip link since Decision #776 (the guest shell keeps its own, `GuestShell`); `chrome`
 `"full" | "focus" | "bare"` — `bare` renders no top bar or rail for a page another surface frames,
-the catalogue buyer simulation, §D.6 / Decision #217 (j).
+the catalogue buyer simulation, §D.6 / Decision #217 (j). `phone` is passed to the `ShellTopBar`;
+`bottomBar={false}` renders no `BottomNav` and releases the space kept for it — §D.3, Decision #804.
 
 ### `MiddleNav`
 
@@ -61,7 +85,9 @@ dashboard layout only when the request arrives from another of the six split sur
   Businesses (`routeEntranceFor`, Decision #775), never in focus mode;
 - optional `footer` slot — a positioned `.ui-page-canvas__footer` sibling AFTER `</main>` inside the
   frame, so the site footer it holds is the page's `contentinfo`, and below `--bp-md` it takes over
-  the body's BottomNav clearance — §D.1 / Decision #295.
+  the body's clearance — §D.1 / Decision #295;
+- it ends `--shell-bottom-clearance` above the foot of a phone's screen, so the page inside it adds only
+  its own spacing — §D.3, Decision #806.
 
 ### `NavItem`
 
@@ -165,6 +191,13 @@ Score's accordion step header and each of its parts; `aria-hidden`, the row spea
 - `mode`: `resizable` (default) or `fixed-rail`, a lane that is only ever the 56px rail — no handle, no
   toggle, and the reader's stored width neither read nor written (`data-lane-mode`). A route sets it
   through `UserShell`'s `laneOptions`;
+- on a tablet (768–1023px, Decision #806) a `resizable` lane is a drawer: the 56px rail at rest, and
+  `data-lane-drawer="open"` over the page at the reader's own width (`laneDrawerWidth`), above the shared
+  `Backdrop`, with no handle and nothing stored. `useLaneDrawer` opens it on `collapseEventName` and closes
+  it; a lane with a toggle of its own marks it `data-lane-toggle`, so focus can return there. The frame's
+  half is `--shell-lane-rail-w` in `middle-nav.css` — §D.2, "On a tablet";
+- on a folded screen (`useFoldPane`) a `resizable` lane stands open and fills one pane, with no handle, no
+  toggle and nothing stored — §D.16;
 - the trailing-edge `role="separator"` handle: Arrow keys step and always cross a gap, Home/End go to
   the ends, Enter or a double-click shuts and reopens the lane, `aria-valuetext` speaks the state; each
   is persisted like a drag — Teams Z2;
@@ -252,6 +285,9 @@ Overlay body-portalled at its `modal` stack slot.
 - for a `MiddleLane`, Decision #782: an item's `shortLabel` is the word its compact state shows, `tips`
   names a tab in a portal `Tooltip` while its words are folded away, and a strip the stylesheet stacks
   into a column never collapses, takes the up and down arrows and sets `aria-orientation`;
+- on a phone a tab is at least 44px wide, and a lane tab answers a 44px-tall area round its word; a
+  crowded band may drop the chevrons there, as the project setup and workspace bands do, because the
+  dropdown and its swipe reach every tab;
 - a horizontal swipe on the dropdown steps too; a lane strip under 8rem drops the chevrons; one tab
   shows nothing; an item's `lockedReason` keeps a tab visible but locked — an `aria-disabled` button
   in the `--fld-disabled-mix` ink, no underline, its glyph shown at every width, its reason in a
@@ -269,6 +305,8 @@ for the lanes that have not moved.
   never sideways. The footer is `footnote` (one block that is not a control, the Files storage meter),
   then the actions: `collapse` and `settings` at the start, `secondary` and `primary` at the end (Decision
   #785). The rail stands that row on its end, the primary on top. A zone with nothing in it is not drawn.
+  In a window at most 640px tall the rail scrolls as one column with its footer held in view, because the
+  toggle there is the one way to open the lane (Decision #806).
 - **Tabs** are links (`href`) or in-place (`onSelect`); with a `panelId` the body becomes the
   `role="tabpanel"`, and with `controls` they switch the region of that id beside the lane instead
   (Decision #785). Every tab needs an `icon`, which is all the rail shows of it. Past three tabs the open
@@ -375,7 +413,10 @@ the shared middle-nav lane control set every lane surface composes.
   LaneFilterChoices — worded multi-select, or `single` as a radiogroup; LaneFilterCombo — the team /
   workspace tag selector;
 - every change applies live and no facet carries a count — the one filter popover `/catalogue`,
-  `/projects` and `/messages` open.
+  `/projects` and `/messages` open;
+- on a phone (`max-width: 767px`) every control in it is 44px each way (§A.7.3), and the panel ends at the foot of
+  the screen and scrolls inside, where from 768px up it may run past the foot (`allowOverflow`). The
+  calendar's own filter and "Show on the calendar" panels wear `.ui-lane-filter`, so they follow.
 
 ### `Menu`
 
@@ -501,7 +542,8 @@ roster wears the surface — Popover, HoverCard, ConfirmPopup, ActionMenu, Menu,
 CascadeSelect, DatePicker, DateTimePicker, MonthPicker, ColorPicker (floating), SortControl,
 SplitButton, LaneFilterCombo, the calendar and Gantt popovers — and the action rows of ActionMenu,
 Menu, TieredMenu, Menubar, ContextMenu, MegaMenu, SplitButton, TabStrip's picker and LaneCreateMenu
-are `.ui-menu-item`s. A new dropdown takes both classes and declares no surface or row of its own.
+are `.ui-menu-item`s. A new dropdown takes both classes and declares no surface or row of its own; a
+row is 44px on a phone from the same two classes (§A.7.4).
 
 ## Implementation status: layout
 
@@ -519,8 +561,8 @@ a `--glass-blur` glass header). `MiddleNav` is a three-row frame carrying option
 `--shell-midnav-header-h`) and **`footer`** (`.ui-middle-nav__footer`, sticky at `bottom: 0`) bands
 flush against the lane; each collapses to zero when unset (see §D.4, Decisions #29/#31). Plus
 ShellTopBar, ShellSidebar, NavItem, Link, the `MiddleNavSplitter` and `MobileMenu` islands, and the
-`useSplitter`/`useFlushBottom`/`useMediaQuery` hooks (`packages/ui/navigation/`, wired into the
-app's group layouts). Shell tokens (`--radius-container-lg`, `--glass-blur`, `--shell-*`) added to
+`useSplitter`/`useFlushBottom`/`useMediaQuery`/`useTabletShell`/`useFoldPane` hooks (`packages/ui/navigation/`, wired
+into the app's group layouts). Shell tokens (`--radius-container-lg`, `--glass-blur`, `--shell-*`) added to
 `styles/index.css`. The **wayfinding atoms** now ship alongside the shell (`navigation/islands/` +
 `components/`): Menu, Menubar, MegaMenu, TieredMenu, PanelMenu, SlideMenu, ContextMenu (cascading
 submenus over the shared `MenuItem` model + `navigation/core/menu.ts` helpers), ActionMenu (the
@@ -542,7 +584,8 @@ _Part D four-profile matrix._
 frame
 
 - `NavItem` + `Tooltip` + sub-menus — it owns the cached collapse preference (via the app's
-  `storage-keys.ts`, pre-painted through `:root[data-sidebar]`) and the Projects, Catalogue, Teams,
+  `storage-keys.ts`, pre-painted through `:root[data-sidebar]`; a tablet always draws the slim rail,
+  with no toggle, Decision #806) and the Projects, Catalogue, Teams,
   Businesses and Wallet sub-menus (Decision #786, `shell/shell.md`). The package draws them from
   `.ui-sidebar-group` (`__row` · `__caret` · `__panel`) and `.ui-sidebar-sublink` (`__mark` · `__dot`,
   `--active`, `--quiet`); the `--ui-sidebar-group-*` properties open one. New shell tokens: `--radius-2xl/-3xl`, fluid `--radius-container-lg/-xl`,

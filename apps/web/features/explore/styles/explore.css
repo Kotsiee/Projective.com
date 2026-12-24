@@ -57,7 +57,7 @@
 
 .ex {
 	display: block;
-	min-block-size: 100vh;
+	min-block-size: 100svb;
 	color: var(--on-surface);
 	font-family: var(--font-sans);
 	-webkit-font-smoothing: antialiased;
@@ -1310,16 +1310,19 @@
 
 /* #region Card actions (Share · Save · More) */
 .ex-actions {
-	--ex-actions-step: calc(2rem + var(--space-1));
+	/* What a finger needs round the 2rem disc: 6px on a phone, nothing from 768px up. */
+	--ex-actions-rim: calc((max(2rem, var(--fld-hit)) - 2rem) / 2);
+	--ex-actions-gap: max(0px, calc(var(--space-1) - 2 * var(--ex-actions-rim)));
+	--ex-actions-step: calc(2rem + 2 * var(--ex-actions-rim) + var(--ex-actions-gap));
 	--ex-saved-ink: color-mix(in srgb, var(--warning) 72%, var(--on-surface));
 
 	position: absolute;
-	inset-block-start: var(--space-3);
-	inset-inline-end: var(--space-3);
+	inset-block-start: calc(var(--space-3) - var(--ex-actions-rim));
+	inset-inline-end: calc(var(--space-3) - var(--ex-actions-rim));
 	z-index: 3;
 	display: flex;
 	align-items: center;
-	gap: var(--space-1);
+	gap: var(--ex-actions-gap);
 }
 
 .ex-actions__btn {
@@ -1398,15 +1401,15 @@
 	--ex-actions-fill: var(--ex-glass);
 	--btn-accent: var(--on-surface);
 	--btn-ink: var(--text-secondary);
-	--btn-height: 2rem;
+	--btn-height: calc(2rem + 2 * var(--ex-actions-rim));
 
 	position: relative;
 	isolation: isolate;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: var(--btn-height);
+	block-size: var(--btn-height);
 	padding: 0;
 	border: 1px solid transparent;
 	border-radius: var(--radius-full);
@@ -1423,7 +1426,7 @@
 .ex-actions__btn::before {
 	content: "";
 	position: absolute;
-	inset: -1px;
+	inset: calc(var(--ex-actions-rim) - 1px);
 	z-index: -1;
 	border-radius: inherit;
 	background: var(--ex-actions-fill);
@@ -2440,8 +2443,7 @@
 /* The guest's fold: the page's full width and two-thirds of the first viewport, so the first rail's
    heading and the top of its cards show above the fold on a desktop viewport. */
 .ex-hero--gateway {
-	min-block-size: 68vh;
-	min-block-size: 68svh;
+	min-block-size: 68svb;
 	padding-block: var(--space-8) var(--space-7);
 }
 

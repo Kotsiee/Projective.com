@@ -36,7 +36,7 @@ export function HelpTip(props: HelpTipProps): JSX.Element {
 		>
 			<button
 				type="button"
-				class={props.class ? `help-tip ${props.class}` : "help-tip"}
+				class={props.class ? `help-tip ui-hit ${props.class}` : "help-tip ui-hit"}
 				aria-label={props.label}
 			>
 				<Icon name="help" class="help-tip__icon" aria-hidden="true" />

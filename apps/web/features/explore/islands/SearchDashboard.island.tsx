@@ -6,6 +6,9 @@ import { displayCurrency, hydrateFromDom, useCurrencyView } from "@projective/ui
 import { EmptyState } from "@projective/ui/utils";
 import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { useMediaQuery } from "@projective/ui/hooks";
+import { useFoldPane } from "@ui/navigation/hooks/useFoldPane.ts";
+import { useTabletShell } from "@ui/navigation/hooks/useTabletShell.ts";
+import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import { logger } from "@web/utils/logger.ts";
 import { readCache, writeCache } from "@web/utils/query-cache.ts";
@@ -28,6 +31,7 @@ import { activeFilterConfigs, rebaseMoneyFilters } from "../core/filter-config.t
 import { ExploreService } from "../core/ExploreService.ts";
 import { EXPLORE_SEARCH_TTL_MS, exploreSearchKey } from "../core/explore-cache.ts";
 import { bridgeCommit, bridgeFacets, bridgeParams } from "../core/filter-bridge.ts";
+import { type FilterSurface, filterSurfaceFor } from "../core/filter-surface.ts";
 import { filtersHidden, setFiltersHidden, syncFiltersHidden } from "../core/filter-visibility.ts";
 import {
 	activeFilterCount,
@@ -78,8 +82,9 @@ const CATEGORY_TITLE: Record<ExploreCategory, string> = {
 /**
  * SearchDashboard — the State B orchestrator (the one heavy island). Owns the results dashboard: a
  * `params` signal synced to the URL (`history.pushState` + `popstate`, so refining is instant and
- * shareable), the filter surface (a guest's pinned filter column beside the results, an iOS
- * bottom-sheet on mobile, and — for a signed-in viewer — the bridge to the shell's middle-nav lane),
+ * shareable), the filter surface (a guest's pinned filter column beside the results, a drawer over
+ * them on a tablet, an iOS bottom-sheet on mobile, and — for a signed-in viewer — the bridge to the
+ * shell's middle-nav lane),
  * the two feed modes (grouped rows, or a window-scrolled infinite feed for an isolated category),
  * and the split-pane detail drawer. THIN: it holds no discovery logic — first paint comes from the
  * SSR `initial` {@link SearchPayload}, and every refinement/page is fetched from `/api/explore/*`
@@ -109,6 +114,13 @@ const FIGURE_LOCALE = "en-US";
 // the bootstrap that follows reads as a currency SWITCH, re-scaling a price the URL already carried in
 // the viewer's own currency. A no-op on the server.
 hydrateFromDom();
+
+/** Open the signed-in shell's filter lane over the page, where the lane is a drawer (§D.2). */
+function openFilterLane(): void {
+	globalThis.dispatchEvent(
+		new CustomEvent(MIDDLE_LANE_TOGGLE_EVENT, { detail: { collapsed: false } }),
+	);
+}
 
 /** A safe empty payload when SSR data is unexpectedly absent (keeps the island renderable). */
 const EMPTY_PAYLOAD: SearchPayload = {
@@ -180,7 +192,8 @@ function SearchDashboardView(
 	const payload = useSignal<SearchPayload>(seed.current?.data ?? EMPTY_PAYLOAD);
 	/** Isolated-feed accumulated items (the first page painted, appended as pages load). */
 	const items = useSignal<ExploreItem[]>(seed.current?.data.items ?? []);
-	const mobileFilters = useSignal(false);
+	/** Whether the filters opened on demand are open: the phone's sheet, or a guest's tablet drawer. */
+	const filtersOpen = useSignal(false);
 	/** True only while a feed page is actively being appended — gates the infinite-scroll spinner. */
 	const loadingMore = useSignal(false);
 	/** The last refinement's failure; the results area shows it in place of stale results. */
@@ -199,6 +212,8 @@ function SearchDashboardView(
 	const searchAbort = useRef<AbortController | null>(null);
 
 	const isMobile = useMediaQuery("(max-width: 767.98px)");
+	const tablet = useTabletShell();
+	const paned = useFoldPane();
 	// The viewer's display currency (SSR scope on the server, the shared store in the browser): the
 	// money ranges are drawn — and their URL figures read by the query — in it.
 	const currency = useCurrencyView({}, PLATFORM_BASE_CURRENCY);
@@ -499,32 +514,57 @@ function SearchDashboardView(
 	// Every filter surface needs a SCOPE: "All" carries only the shared reputation pair and no
 	// vocabulary of its own, so it renders no column, no lane, no sheet and no toggle — the rule the
 	// signed-in lane has followed since Decision #359, now the guest's too. The guest column and its
-	// toggle exist together or not at all (ONE predicate), so the toggle can never point
-	// (`aria-controls`) at a column that is not there. Guest-only — the authed lane belongs to the shell
-	// — and desktop-only, where the bottom sheet is the phone's surface. `isMobile` is `false` on the
-	// server, so the column SSRs and the sheet does not; the stylesheet hides the column below the
-	// phone cusp for the moment before hydration removes it.
+	// toggle exist together or not at all (ONE rule, `filterSurfaceFor`), so the toggle can never point
+	// (`aria-controls`) at a column that is not there. The column is guest-only — the authed lane belongs
+	// to the shell — and desktop-only: a tablet and a phone open their filters over the page. Every width
+	// is `false` on the server, so the column SSRs and the panels do not; the stylesheet hides the column
+	// below the desktop cusp for the moment before hydration removes it.
 	const scoped = isIsolatedCategory(p);
-	const guestSidebar = !authed && !isMobile && scoped;
-	const sidebarHidden = filtersHidden.value;
-	const filterToggle: ResultsBarFilters | undefined = !scoped ? undefined : isMobile
-		? {
-			mode: "sheet",
-			open: mobileFilters.value,
-			activeCount,
-			onToggle: () => (mobileFilters.value = true),
+	const surface = filterSurfaceFor({
+		scoped,
+		authed,
+		phone: isMobile,
+		tablet: tablet.value,
+		paned: paned.value,
+	});
+	const onDemand = surface === "sheet" || surface === "drawer";
+	// A panel left open does not come back when the window returns to its width.
+	useEffect(() => {
+		if (!onDemand) filtersOpen.value = false;
+	}, [onDemand]);
+	const filterToggle = toggleFor(surface);
+
+	/** What the results bar's filter button does here, or nothing where there is nothing to open. */
+	function toggleFor(at: FilterSurface): ResultsBarFilters | undefined {
+		switch (at) {
+			case "column": {
+				const hidden = filtersHidden.value;
+				return {
+					mode: "column",
+					open: !hidden,
+					activeCount,
+					onToggle: () => setFiltersHidden(!hidden),
+				};
+			}
+			case "lane":
+				return { mode: "lane", open: false, activeCount, onToggle: openFilterLane };
+			case "sheet":
+			case "drawer":
+				return {
+					mode: "dialog",
+					open: filtersOpen.value,
+					activeCount,
+					onToggle: () => (filtersOpen.value = true),
+				};
+			default:
+				return undefined;
 		}
-		: {
-			mode: "column",
-			open: !sidebarHidden,
-			activeCount,
-			onToggle: () => setFiltersHidden(!sidebarHidden),
-		};
+	}
 
 	// A fresh element per call — never share one VNode instance across render locations, or Preact skips
-	// the second render (the mobile drawer body would come up empty). Used by the guest column AND
-	// the mobile filter sheet; the signed-in desktop filters render in the shell's middle-nav lane via
-	// the separate ExploreFilterLane island.
+	// the second render (the mobile drawer body would come up empty). Used by the guest column, the
+	// guest's tablet drawer AND the mobile filter sheet; the signed-in filters render in the shell's
+	// middle-nav lane via the separate ExploreFilterLane island.
 	const renderFilters = (titled = true) => (
 		<FilterPanel
 			facets={facets}
@@ -561,7 +601,7 @@ function SearchDashboardView(
 				    inner box owns the scroll while the aside clips and rounds (explore-results.css). The id
 				    is what the toggle's `aria-controls` names. */
 				}
-				{guestSidebar && (
+				{!authed && surface === "column" && (
 					<aside class="ex-dash__aside" id="explore-filter-lane" aria-label="Search filters">
 						<div class="ex-filters-lane">{renderFilters()}</div>
 					</aside>
@@ -649,17 +689,29 @@ function SearchDashboardView(
 				</div>
 			</div>
 
-			{isMobile && scoped && (
+			{surface === "drawer" && (
 				<Drawer
-					visible={mobileFilters}
+					visible={filtersOpen}
+					position="left"
+					header="Filters"
+					size="var(--ex-aside-w)"
+					class="ex-filterdrawer"
+				>
+					{renderFilters(false)}
+				</Drawer>
+			)}
+
+			{surface === "sheet" && (
+				<Drawer
+					visible={filtersOpen}
 					position="bottom"
 					closable={false}
-					size="min(82vh, 40rem)"
+					size="min(82dvb, 40rem)"
 					class="ex-sheet"
-					onVisibleChange={(v) => (mobileFilters.value = v)}
+					onVisibleChange={(v) => (filtersOpen.value = v)}
 				>
 					{/* The sheet's own header already says "Filters"; the panel keeps only its count + Clear all. */}
-					<FilterSheet onClose={() => (mobileFilters.value = false)}>
+					<FilterSheet onClose={() => (filtersOpen.value = false)}>
 						{renderFilters(false)}
 					</FilterSheet>
 				</Drawer>

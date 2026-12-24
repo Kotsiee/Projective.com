@@ -115,6 +115,7 @@ export function BasketRow(props: BasketRowProps): JSX.Element {
 			{!parked && (
 				<div class="bsk-row__select">
 					<Checkbox
+						class="ui-hit"
 						value={signals.selected}
 						disabled={!item.available || busy}
 						aria-label={`Include ${item.title} in this checkout`}

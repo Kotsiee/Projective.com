@@ -81,7 +81,8 @@ export function QuotaRing(
 					{upgradeHref && !view.unlimited
 						? (
 							<p class="fh-qring__upsell">
-								Need more storage? <a class="fh-qring__upgrade" href={upgradeHref}>Upgrade plan</a>
+								Need more storage?{" "}
+								<a class="fh-qring__upgrade ui-hit-line" href={upgradeHref}>Upgrade plan</a>
 							</p>
 						)
 						: null}

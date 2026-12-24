@@ -60,7 +60,7 @@ export function MetaFacts({ items }: { items: readonly string[] }): JSX.Element 
 	return (
 		<span class="pjd-meta">
 			{items.map((item, i) => (
-				<span class="pjd-meta__item" key={`${i}:${mask(item)}`}>
+				<span class="pjd-meta__item" key={i}>
 					{i > 0 && <span class="pjd-meta__sep" aria-hidden="true">·</span>}
 					<span>{mask(item)}</span>
 				</span>
@@ -104,7 +104,9 @@ export function Block({ title, moreHref, moreLabel, region, children }: BlockPro
 		<section class="pjd-block" data-pjd-region={region}>
 			<div class="pjd-block__head">
 				<h2 class="pjd-block__title">{title}</h2>
-				{moreHref && <a class="pjd-block__more" href={moreHref}>{moreLabel ?? "View all"}</a>}
+				{moreHref && (
+					<a class="pjd-block__more ui-hit-line" href={moreHref}>{moreLabel ?? "View all"}</a>
+				)}
 			</div>
 			{children}
 		</section>

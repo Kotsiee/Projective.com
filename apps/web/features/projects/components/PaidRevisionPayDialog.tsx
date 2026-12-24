@@ -251,7 +251,7 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 					/>
 				)
 				: null}
-			{error.value ? <Alert severity="danger">{error.value}</Alert> : null}
+			{error.value ? <Alert severity="danger">{mask(error.value)}</Alert> : null}
 			{card
 				? (
 					<StripeElementPanel

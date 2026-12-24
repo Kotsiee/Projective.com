@@ -51,7 +51,7 @@ export function ModulePlaceholder(props: ModulePlaceholderProps): JSX.Element {
 						{props.href
 							? (
 								<p class="wsp-moneyhead">
-									<a class="wsp-moneyhead__link" href={props.href}>
+									<a class="wsp-moneyhead__link ui-hit" href={props.href}>
 										{props.linkLabel ?? `Open ${module.label.toLowerCase()}`}
 									</a>
 								</p>

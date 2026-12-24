@@ -21,7 +21,7 @@ type Listener = (e: unknown) => void;
 interface FakeDocument {
 	activeElement: null;
 	body: { children: never[]; style: { overflow: string; paddingInlineEnd: string } };
-	documentElement: { clientWidth: number };
+	documentElement: { clientWidth: number; dataset?: { motion?: string } };
 	keydown: Set<Listener>;
 	/** Every other listener type, by name, to prove what is NOT listened for. */
 	other: Map<string, Set<Listener>>;
@@ -262,6 +262,52 @@ test("useAppModal: presence enters on the next frame and leaves after the exit",
 		assertEquals([p.modal.mounted, p.modal.state], [true, "closed"]);
 		env.tick(250);
 		assertEquals(p.modal.mounted, false);
+	} finally {
+		env.restore();
+	}
+});
+
+test("useAppModal: opened again on its way out, it turns round and stays", () => {
+	const env = setUp();
+	const p = probe();
+	const open = signal(true);
+	const Modal = host(p, { open, label: "Menu" });
+	try {
+		render(h(Modal, null), root);
+		env.settle();
+		env.frame();
+		open.value = false;
+		env.settle();
+		env.tick(120);
+		assertEquals([p.modal?.mounted, p.modal?.state], [true, "closed"]);
+
+		open.value = true;
+		env.settle();
+		env.frame();
+		assertEquals([p.modal?.mounted, p.modal?.state], [true, "open"]);
+		env.tick(1000);
+		assertEquals(p.modal?.mounted, true, "the first exit's timer is dropped");
+	} finally {
+		env.restore();
+	}
+});
+
+test("useAppModal: the app's own reduced-motion switch leaves no travel to wait for", () => {
+	const env = setUp();
+	env.doc.documentElement.dataset = { motion: "reduced" };
+	const p = probe();
+	const open = signal(false);
+	const Modal = host(p, { open, label: "Menu" });
+	try {
+		render(h(Modal, null), root);
+		env.settle();
+		open.value = true;
+		env.settle();
+		assertEquals([p.modal?.mounted, p.modal?.state], [true, "open"], "open with no frame");
+		open.value = false;
+		env.settle();
+		env.tick(0);
+		assertEquals(p.modal?.mounted, false, "gone with no exit");
 	} finally {
 		env.restore();
 	}

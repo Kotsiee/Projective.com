@@ -14,6 +14,7 @@ import { ProgressiveImage } from "@projective/ui/display/image";
 import { MetaLine } from "@projective/ui/display";
 import { ConfirmPopup, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { assetMediaSrc, assetPlaceholder } from "@features/files/core/asset-media.ts";
 import type {
 	FileItem,
@@ -166,6 +167,7 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 	});
 
 	// #region Review state
+	const mask = useMaskFigures();
 	const local = useMemo(() => createModalStack<string, unknown>(), []);
 	const cache = frame?.stack ?? local;
 	const uid = frame?.uid ?? 0;
@@ -235,7 +237,9 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 	// what the button asks for, and the line beside it names the fee inside it.
 	const roundPrice = revisions?.priceMinor ?? 0;
 	const roundCurrency = revisions?.currency ?? "USD";
-	const roundTotal = formatMoney(buyerTotalFor(roundPrice, roundCurrency), roundCurrency);
+	const roundTotal = mask(
+		formatMoney(buyerTotalFor(roundPrice, roundCurrency), roundCurrency),
+	);
 	const roundFee = clientFeeFor(roundPrice, roundCurrency);
 	const allotment = revisions ? revisionAllowanceLabel(revisions) : null;
 	const canRequestRevision = decidable && (!exhausted || buyable) &&
@@ -315,7 +319,7 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 									<div class="subm-ctx__card">
 										{unit.submitter.handle
 											? (
-												<a class="subm-ctx__who" href={profileHref(unit.submitter.handle)}>
+												<a class="subm-ctx__who ui-hit" href={profileHref(unit.submitter.handle)}>
 													<UserAvatar
 														image={unit.submitter.avatar ?? undefined}
 														label={unit.submitter.name}
@@ -688,7 +692,7 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 						{allotment && <p class="subm-review__allotment">{allotment}</p>}
 						{buyable && roundFee > 0 && (
 							<p class="subm-review__allotment">
-								{roundTotal} includes {formatMoney(roundFee, roundCurrency)} service fee
+								{roundTotal} includes {mask(formatMoney(roundFee, roundCurrency))} service fee
 							</p>
 						)}
 						<div class="subm-review__actions" aria-busy={busy}>

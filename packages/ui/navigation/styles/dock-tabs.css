@@ -55,7 +55,7 @@
 	margin-inline: calc(-1 * var(--ui-docktabs-bleed));
 	background: transparent;
 	border-block-end: var(--hairline);
-	transition: border-color var(--dur-medium) var(--ease-standard);
+	transition: var(--transition-pinned), border-color var(--dur-medium) var(--ease-standard);
 }
 
 /* Stuck: the strip's hairline goes, and the strip stops catching the pointer around the pill. */
@@ -175,6 +175,8 @@
 	text-decoration: none;
 	white-space: nowrap;
 	transition: color var(--dur-fast) var(--ease-standard);
+	justify-content: center;
+	min-inline-size: var(--fld-hit);
 }
 
 .ui-docktab::after {

@@ -4,6 +4,7 @@ import "../../styles/contract-terms.css";
 import { Dialog } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { MoneyView } from "@projective/ui/display/money";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { MEDIA_PROXY_ROUTE } from "@projective/types/files";
 import type { ProjectSetup } from "../../types/projects-types.ts";
 import { type EscrowPreview, fundingLine } from "../../core/escrow-preview-model.ts";
@@ -63,6 +64,7 @@ function Line(
  */
 function Breakdown({ money, feeRule }: { money: EscrowPreview; feeRule: string }): JSX.Element {
 	const { currency } = money;
+	const mask = useMaskFigures();
 	// A personal stage (Decision #779) is never paid, so it never makes a Pay later line on its own.
 	const hasLater = money.stages.some((s) =>
 		s.funding !== "before_start" && s.funding !== "personal"
@@ -96,7 +98,7 @@ function Breakdown({ money, feeRule }: { money: EscrowPreview; feeRule: string }
 				<Line label="Base price you set" minor={money.baseTotalCents} currency={currency} />
 				<Line
 					label="Service fees"
-					note={`${feeRule}, inside every price.${capped}`}
+					note={`${mask(feeRule)}, inside every price.${capped}`}
 					minor={money.clientFeeTotalCents}
 					currency={currency}
 				/>
@@ -124,6 +126,7 @@ export interface ContractPreviewDialogProps {
 }
 
 export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProps): JSX.Element {
+	const mask = useMaskFigures();
 	const summary = contractSummaryOf(setup);
 	const money = summary.money;
 	const title = money.title || "this project";
@@ -207,7 +210,7 @@ export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProp
 												: null}
 										</span>
 										{stage.belowMinimum && (
-											<span class="psu-terms__stage-meta">{stage.belowMinimum}</span>
+											<span class="psu-terms__stage-meta">{mask(stage.belowMinimum)}</span>
 										)}
 									</li>
 								))}
@@ -222,12 +225,11 @@ export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProp
 				<section class="psu-terms__part">
 					<h3 class="psu-terms__heading">Payment</h3>
 					<p class="psu-terms__text">
-						You fund each stage's price into escrow with a service fee of {summary.serviceFeeRule},
-						{" "}
-						and no stage starts until its money is held. When its work is approved, the payee is
-						released the price less their commission:{" "}
-						{summary.commission}. Work you neither approve nor send back for changes is approved
-						automatically {summary.autoApproveDays} days after it is submitted.
+						You fund each stage's price into escrow with a service fee of{" "}
+						{mask(summary.serviceFeeRule)}, and no stage starts until its money is held. When its
+						work is approved, the payee is released the price less their commission:{" "}
+						{mask(summary.commission)}. Work you neither approve nor send back for changes is
+						approved automatically {summary.autoApproveDays} days after it is submitted.
 					</p>
 				</section>
 
@@ -259,7 +261,7 @@ export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProp
 							? (
 								<p class="psu-terms__text">
 									<a
-										class="psu-terms__link"
+										class="psu-terms__link ui-hit-line"
 										href={`${MEDIA_PROXY_ROUTE}/${encodeURIComponent(file.id)}`}
 										target="_blank"
 										rel="noopener noreferrer"
@@ -287,7 +289,7 @@ export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProp
 						{summary.documents.map((doc) => (
 							<li key={doc.slug} class="psu-terms__doc">
 								<a
-									class="psu-terms__link"
+									class="psu-terms__link ui-hit-line"
 									href={doc.href}
 									target="_blank"
 									rel="noopener noreferrer"

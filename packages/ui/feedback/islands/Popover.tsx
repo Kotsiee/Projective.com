@@ -223,6 +223,9 @@ export function Popover(props: PopoverProps): JSX.Element {
 							"--float-top": floating ? `${floating.top}px` : undefined,
 							"--float-left": floating ? `${floating.left}px` : undefined,
 							"--float-width": floating && matchWidth ? `${floating.width}px` : undefined,
+							"--float-available-h": floating?.availableHeight != null
+								? `${floating.availableHeight}px`
+								: undefined,
 							"--z-portal": String(stack.zIndex),
 						})}
 						tabIndex={-1}

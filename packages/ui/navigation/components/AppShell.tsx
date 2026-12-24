@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import "../styles/app-shell.css";
 import { cx } from "../../core/cx.ts";
-import { ShellTopBar } from "./ShellTopBar.tsx";
+import { type ShellPhoneBar, ShellTopBar } from "./ShellTopBar.tsx";
 import type { Persona } from "../types/mod.ts";
 
 export interface AppShellProps {
@@ -35,6 +35,14 @@ export interface AppShellProps {
 	 * so the content is the whole viewport with no rails, no shell bands and no frame seam.
 	 */
 	chrome?: ShellChrome;
+	/** What the top bar shows on a phone (§D.3). Omitted, a phone draws the same slots a desktop does. */
+	phone?: ShellPhoneBar;
+	/**
+	 * Whether the caller draws a `BottomNav` with this shell (default true). `false` stamps
+	 * `data-bottom-bar="none"`, which zeroes `--shell-bottomnav-h` on a phone, so every band and page
+	 * end that clears the bar reaches the foot of the screen instead of leaving a gap where it was.
+	 */
+	bottomBar?: boolean;
 	/** Nested content — a MiddleNav (Blue) or a PageCanvas (Green). */
 	children?: ComponentChildren;
 }
@@ -56,6 +64,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
 		utilityBar,
 		sidebar,
 		chrome = "full",
+		phone,
+		bottomBar = true,
 		children,
 	} = props;
 	// The rail is shown when the persona has one AND there is something to put in it. Keying on the
@@ -72,6 +82,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
 				!showSidebar && "ui-app-shell--no-sidebar",
 			)}
 			data-chrome={chrome === "full" ? undefined : chrome}
+			data-bottom-bar={bottomBar ? undefined : "none"}
 		>
 			{bare ? null : (
 				<ShellTopBar
@@ -83,6 +94,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
 						</>
 					}
 					center={search}
+					phone={phone}
 				>
 					{utilityBar}
 				</ShellTopBar>

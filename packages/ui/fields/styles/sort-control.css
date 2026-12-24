@@ -4,7 +4,7 @@
  * open/active affordance). Compact, tight radii for the enterprise toolbar. Token-only.
  */
 .ui-sort {
-	--sort-h: 2rem;
+	--sort-h: max(2rem, var(--fld-hit));
 	--sort-radius: var(--radius-sm);
 	position: relative;
 	display: inline-flex;
@@ -13,10 +13,10 @@
 	block-size: var(--sort-h);
 }
 .ui-sort--size-md {
-	--sort-h: 2.25rem;
+	--sort-h: max(2.25rem, var(--fld-hit));
 }
 .ui-sort--size-lg {
-	--sort-h: 2.5rem;
+	--sort-h: max(2.5rem, var(--fld-hit));
 }
 
 /* Shared borderless button treatment for the trigger + the direction toggle. */

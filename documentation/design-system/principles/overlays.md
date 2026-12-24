@@ -24,10 +24,10 @@ the geometry:
 | **Workspace** | Dialog, Drawer sheet, DraggablePopover, the app modals | `--overlay-radius-lg` | `--hairline` |
 
 Size comes from `--overlay-w-sm/md/lg/xl/full` and `--overlay-h-md/lg`, **each carrying a viewport
-term** so a panel can never exceed the window — the old `attachment-modal.css` shipped
+term** (`vi` across, `dvb` down, §C.3) so a panel can never exceed the window — the old `attachment-modal.css` shipped
 `block-size: min(860px, 100%)` with no viewport term and stood taller than an 800px laptop window
 (the rebuilt preview modal is `--overlay-w-full` × `--overlay-h-lg`, Decision #162; below `--bp-md`
-it goes fullscreen at `100dvh` with radius 0, a scoped and flagged exception to this token set on
+it goes fullscreen at `100dvb` with radius 0, a scoped and flagged exception to this token set on
 the #161(C) inspector precedent — Decision #162 flag (e)).
 `--drawer-w`/`--drawer-h` are the drawer's, and the Drawer now actually consumes them (it hardcoded
 `min(22rem, 92vw)` while orphaning the defined token). **Seams are `--hairline` everywhere** — the
@@ -97,6 +97,9 @@ opened _inside_ a modal still stacks above it. Two rules keep it true:
   class the stack allocates, never nest another overlay and never own Escape, so `toast.css`,
   `tooltip.css` and the board/timeline notice strips keep a literal band, each with a comment saying
   so. A claim would only steal `isTop` from the dialog a tooltip is shown inside.
+- **On a phone neither is where the desktop puts it** (Decision #809). A toast comes from the top, under
+  the header. A hint is a modal `Drawer` rather than a tooltip, so it claims the stack, holds focus and
+  answers Escape like any other, and closing it leaves the dialog it was opened in open.
 
 **B.10.4 Every panel must render through `BodyPortal`.** A `position: fixed` panel that merely stays
 in the tree is not safe: the sticky middle-nav lane is a **stacking context** that caps its
@@ -168,7 +171,7 @@ indicators (`.ui-carousel__nav`, `.ui-carousel__indicator`). A card link sits in
 that clips vertically, so its ring is drawn inside the card edge (`--overlay-focus-offset × −2`).
 
 **B.10.7 Non-modal overlays are held to the parts that apply.** A `Tooltip` takes no focus
-(correct); a `HoverCard` still needs **Escape** (WCAG 1.4.13) and must not point `aria-describedby`
+(correct; on a phone it is a modal sheet, which does, Decision #809); a `HoverCard` still needs **Escape** (WCAG 1.4.13) and must not point `aria-describedby`
 at a node it also marks `aria-hidden="true"`. A `Toast` that carries an action needs a keyboard path
 to it before auto-dismissal — see the deferred list, Part F.
 
@@ -306,7 +309,8 @@ section, the non-modal desktop `DraggablePopover`) keeps the global `openPicker`
 
 ## Package-level overlay hooks
 
-Cross-cutting behaviour lives in a new **package-level `packages/ui/hooks/`** (`useFloating`,
+Cross-cutting behaviour lives in a new **package-level `packages/ui/hooks/`** (`useFloating`
+[on a folded screen, inside the trigger's own pane; §D.16],
 `useEdgeDetection` [alias `usePopoverPosition`], `useDismiss`, `useFocusTrap`, `useOverlayStack`
 [z-index stacking + ref-counted scroll lock], `useVirtualScroll`, `useIntersectionObserver`,
 `useMediaQuery`, `useRipple`, `useSyncCleanupEffect` [an effect whose last cleanup runs in the commit

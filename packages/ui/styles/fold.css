@@ -1,0 +1,173 @@
+/*
+ * fold — a screen a fold or a hinge divides in two (DESIGN_SYSTEM.md §D.16).
+ *
+ * PROGRESSIVE ENHANCEMENT, and the whole of it. Everything here sits inside a media query for two viewport
+ * segments, which Chromium alone reports and only on a device folded across the page. A browser that does
+ * not know the feature reads the query as no match and is laid out as if this sheet were not here. So no
+ * rule may be written the other way round: `not (horizontal-viewport-segments: 2)` is no match there either.
+ *
+ * This half is the geometry and what lies over the page. The shell's own two panes are in
+ * `navigation/styles/foldable.css`.
+ *
+ *   --fold-lead       the leading pane, along the axis the fold divides: from the edge of the screen to the
+ *                     crease. Beside each other the leading pane is the one reading starts in; stacked it is
+ *                     the upper one
+ *   --fold-trail      the other pane
+ *   --fold-far        where the other pane starts: past the crease, and past whatever a hinge hides
+ *   --fold-clearance  the air a control keeps from the crease
+ *
+ * The page goes in the trailing pane of two side by side and in the upper pane of two stacked. A layer over
+ * the page goes in the pane the page is in.
+ */
+
+/* #region Geometry */
+@media (horizontal-viewport-segments: 2) {
+	:root {
+		--fold-lead: env(viewport-segment-width 0 0, 50vi);
+		--fold-trail: env(viewport-segment-width 1 0, 50vi);
+		--fold-far: calc(100vi - var(--fold-trail));
+		--fold-clearance: var(--space-2);
+	}
+
+	/* The segments are counted from the left whichever way the page reads. */
+	:root[dir="rtl"] {
+		--fold-lead: env(viewport-segment-width 1 0, 50vi);
+		--fold-trail: env(viewport-segment-width 0 0, 50vi);
+	}
+}
+
+@media (vertical-viewport-segments: 2) {
+	:root {
+		--fold-lead: env(viewport-segment-height 0 0, 50dvb);
+		--fold-trail: env(viewport-segment-height 0 1, 50dvb);
+		--fold-far: env(viewport-segment-top 0 1, 50dvb);
+		--fold-clearance: var(--space-2);
+	}
+}
+
+/* Bent, the screen turns away from the reader at the crease, so what is nearest it is the hardest to see and
+   to press. Two screens lying flat either side of a hinge need no more than any other edge. */
+@media (device-posture: folded) and (horizontal-viewport-segments: 2),
+	(device-posture: folded) and (vertical-viewport-segments: 2) {
+	:root {
+		--fold-clearance: var(--space-4);
+	}
+}
+/* #endregion */
+
+/* #region Modals
+ *
+ * `Portal` and every app modal (`useAppModal`) lay their panel out in one fixed box the size of the screen.
+ * That box becomes the page's pane, so a panel is centred, docked and capped by the pane with no rule of its
+ * own. The scrim is what still covers both.
+ */
+@media (horizontal-viewport-segments: 2) {
+	:root :is(.ui-portal, .ui-cmdk),
+	:root [data-ui-portal] > :has(> [aria-modal="true"]) {
+		inset-inline-start: var(--fold-far);
+	}
+
+	:root [data-ui-portal] [aria-modal="true"] {
+		max-inline-size: 100%;
+	}
+
+	:root [data-ui-portal] .ui-dialog__panel {
+		max-inline-size: min(100%, var(--overlay-w-lg));
+	}
+}
+
+@media (vertical-viewport-segments: 2) {
+	:root :is(.ui-portal, .ui-cmdk),
+	:root [data-ui-portal] > :has(> [aria-modal="true"]) {
+		inset-block-end: calc(100dvb - var(--fold-lead));
+	}
+
+	:root [data-ui-portal] [aria-modal="true"] {
+		max-block-size: 100%;
+	}
+
+	:root .ui-cmdk {
+		padding-block-start: var(--space-4);
+	}
+
+	:root .ui-cmdk__panel {
+		max-block-size: calc(100% - var(--space-4));
+	}
+
+	/* A sheet comes up from the foot of the screen, under the thumbs, so it is the lower pane's. */
+	:root .ui-portal:has(> .ui-drawer--bottom) {
+		inset-block: var(--fold-far) 0;
+	}
+}
+
+@media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+	:root [data-ui-portal] .ui-backdrop {
+		position: fixed;
+	}
+}
+/* #endregion */
+
+/* #region Popovers and floating windows
+ *
+ * Script places these inside one pane (`useFloating`, `keepOffFold`), so each has to be no larger than one.
+ * A popover's content is capped less the bar it most often hangs from.
+ */
+@media (vertical-viewport-segments: 2) {
+	:root .ui-popover .ui-popover__content {
+		overflow-y: auto;
+		max-block-size: calc(min(var(--fold-lead), var(--fold-trail)) - var(--shell-topbar-row-h) -
+			var(--space-4));
+	}
+
+	:root .ui-draggable-popover {
+		max-block-size: calc(min(var(--fold-lead), var(--fold-trail)) - var(--space-6));
+	}
+
+	:root .ui-scroll-top--fixed {
+		inset-block-end: calc(100dvb - var(--fold-lead) + var(--space-5));
+	}
+}
+
+@media (horizontal-viewport-segments: 2) {
+	:root .ui-draggable-popover {
+		max-inline-size: calc(min(var(--fold-lead), var(--fold-trail)) - var(--space-5));
+	}
+}
+/* #endregion */
+
+/* #region Notices */
+@media (horizontal-viewport-segments: 2) {
+	:root .ui-toast {
+		inline-size: min(24rem, var(--fold-lead), var(--fold-trail));
+	}
+
+	:root :is(.ui-toast--top-center, .ui-toast--center, .ui-toast--bottom-center) {
+		inset-inline-start: var(--fold-far);
+	}
+
+	/* The strip runs under both panes; its sentence and its button are in one. */
+	:root .ui-ribbon {
+		padding-inline-start: calc(var(--fold-far) + var(--space-4));
+	}
+}
+
+/* On a phone all nine anchors are one, the top of the screen (`toast.css`), so beside a fold all nine are the
+   page's pane's. Stacked, the top of the screen is that pane's already. */
+@media (max-width: 767px) and (horizontal-viewport-segments: 2) {
+	:root .ui-toast {
+		inset-inline-start: var(--fold-far);
+	}
+}
+
+@media (vertical-viewport-segments: 2) {
+	:root .ui-toast {
+		max-block-size: calc(min(var(--fold-lead), var(--fold-trail)) - var(--space-6));
+	}
+}
+
+@media (min-width: 768px) and (vertical-viewport-segments: 2) {
+	:root :is(.ui-toast--center-left, .ui-toast--center, .ui-toast--center-right) {
+		inset-block-start: calc(var(--fold-lead) / 2);
+	}
+}
+/* #endregion */

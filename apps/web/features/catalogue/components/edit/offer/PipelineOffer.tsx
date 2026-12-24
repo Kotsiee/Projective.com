@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { buyerTotalFor, formatMoney } from "@projective/types/finance";
 import type {
 	ListingDetail,
@@ -17,6 +18,7 @@ import { TeamRolesEditor } from "./TeamRolesEditor.tsx";
 
 function BaselineLine(props: { listing: ListingDetail; minor: number | null }): JSX.Element {
 	const { listing, minor } = props;
+	const mask = useMaskFigures();
 	const go = () => {
 		revealSection("pricing");
 		setWorkspaceUrl({ section: "pricing" }, "replace");
@@ -25,10 +27,10 @@ function BaselineLine(props: { listing: ListingDetail; minor: number | null }): 
 		<p class="cat-offer__baseline">
 			{minor === null
 				? "No baseline ticket yet · "
-				: `Baseline ticket ${formatMoney(minor, listing.currency)} · buyers see ${
-					formatMoney(buyerTotalFor(minor, listing.currency), listing.currency)
+				: `Baseline ticket ${mask(formatMoney(minor, listing.currency))} · buyers see ${
+					mask(formatMoney(buyerTotalFor(minor, listing.currency), listing.currency))
 				} · `}
-			<button type="button" class="cat-offer__link" onClick={go}>
+			<button type="button" class="cat-offer__link ui-hit" onClick={go}>
 				{minor === null ? "Set it in Pricing" : "Change in Pricing"}
 			</button>
 		</p>

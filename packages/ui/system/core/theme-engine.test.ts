@@ -838,7 +838,8 @@ const TINT_STATES = [
 /** Every flat rule in the sheet (media-nested rules included) as selector → declarations, first wins. */
 async function cssRules(): Promise<Map<string, Map<string, string>>> {
 	const css = (await readFile(new URL("../../styles/index.css", import.meta.url), "utf8"))
-		.replace(/\/\*[\s\S]*?\*\//g, "");
+		.replace(/\/\*[\s\S]*?\*\//g, "")
+		.replace(/@import [^;]+;/g, "");
 	const rules = new Map<string, Map<string, string>>();
 	for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
 		const key = selector.trim();

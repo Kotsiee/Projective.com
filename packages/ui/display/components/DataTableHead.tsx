@@ -96,7 +96,7 @@ function FilterTrigger<T>(
 				<button
 					ref={api.ref as Ref<HTMLButtonElement>}
 					type="button"
-					class="ui-dt__filter"
+					class="ui-dt__filter ui-hit"
 					data-active={active ? "true" : undefined}
 					aria-label={active ? `Filter ${column.header} (active)` : `Filter ${column.header}`}
 					aria-haspopup="dialog"
@@ -271,7 +271,7 @@ function ReorderableHeaderCell<T>(props: HeaderCellProps<T>): JSX.Element {
 		<button
 			ref={drag.setNodeRef}
 			type="button"
-			class="ui-dt__grip"
+			class="ui-dt__grip ui-hit"
 			aria-label={`Move ${column.header} column`}
 			data-dragging={drag.isDragging.value ? "true" : undefined}
 			{...drag.attributes}

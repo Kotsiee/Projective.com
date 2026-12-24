@@ -13,6 +13,7 @@ import {
 	type UploadFile,
 } from "@projective/ui/fields";
 import { MetaLine, MoneyView, Tag } from "@projective/ui/display";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import {
 	type DisputeCase,
 	disputeOfferSplit,
@@ -96,6 +97,7 @@ function partyName(d: DisputeCase, party: DisputeParty): string {
 
 export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 	const { open, onChanged } = props;
+	const mask = useMaskFigures();
 	const dispute = useSignal<DisputeCase | null>(null);
 	const raisedId = useSignal<string | null>(null);
 	const reason = useSignal("");
@@ -520,7 +522,8 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 									<section class="dispute-dlg__section" aria-label="Agreed terms">
 										<h3 class="dispute-dlg__heading">Agreed terms</h3>
 										<p class="dispute-dlg__meta">
-											{d.agreedTerms.priceLabel} · delivered in {d.agreedTerms.turnaroundDays}{" "}
+											{mask(d.agreedTerms.priceLabel)} · delivered in {d.agreedTerms.turnaroundDays}
+											{" "}
 											{d.agreedTerms.turnaroundDays === 1 ? "day" : "days"}
 											{d.agreedTerms.acceptedAt
 												? ` · accepted ${disputeTimeLabel(d.agreedTerms.acceptedAt)}`
@@ -561,7 +564,11 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 												},
 											]}
 										/>
-										<a class="dispute-dlg__file" href={disputeSummaryHref(d.id)} download>
+										<a
+											class="dispute-dlg__file ui-hit-line"
+											href={disputeSummaryHref(d.id)}
+											download
+										>
 											Download the case summary (PDF)
 										</a>
 									</section>
@@ -607,7 +614,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 																{m.files.map((f) => (
 																	<li key={f.id}>
 																		<a
-																			class="dispute-dlg__file"
+																			class="dispute-dlg__file ui-hit-line"
 																			href={mediaProxyHref(f.id)}
 																			target="_blank"
 																			rel="noopener"

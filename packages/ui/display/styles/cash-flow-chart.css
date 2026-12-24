@@ -95,6 +95,7 @@
 	color: var(--on-surface);
 	cursor: pointer;
 	transition: transform var(--dur-fast) var(--spring-standard);
+	min-block-size: var(--fld-hit);
 }
 
 .ui-cashflow__toggle:active:not([aria-disabled="true"]) {

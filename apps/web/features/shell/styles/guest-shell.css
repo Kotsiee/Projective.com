@@ -73,7 +73,7 @@
 /*
  * Lane routes switch to a flex column so the aside + body share a growing `.guest-shell__region` ABOVE
  * a full-width footer. The footer is a sibling of that region (GuestShell.tsx), so it spans the whole
- * window instead of inheriting the aside's inline gutter, and `min-block-size: 100dvh` (from `.site`) +
+ * window instead of inheriting the aside's inline gutter, and `min-block-size: 100svb` (from `.site`) +
  * the region's `flex: 1 0 auto` pin it to the bottom on short pages. Lane-less routes keep the plain
  * `.site` block flow (the footer after `<main>`, already full-width).
  */
@@ -96,7 +96,7 @@
 	align-self: flex-start;
 	flex: 0 0 var(--guest-aside-cur-w);
 	inline-size: var(--guest-aside-cur-w);
-	block-size: calc(100dvh - var(--guest-pin-top) - var(--guest-inset));
+	block-size: calc(100dvb - var(--guest-pin-top) - var(--guest-inset));
 	z-index: var(--z-sticky);
 	display: flex;
 	flex-direction: column;
@@ -144,6 +144,53 @@
 	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 	pointer-events: none;
 }
+
+/*
+ * On a tablet the panel is a drawer (DESIGN_SYSTEM.md §D.2, Decision #806). The body stands beside the rail
+ * at every moment: the open panel grows over it and gives the extra width back as a negative margin, so
+ * nothing in the page moves. Keyed on the attribute the pre-paint writes, because a page whose scripts
+ * never ran cannot open a closed panel, and keeps its column.
+ */
+@media (min-width: 768px) and (max-width: 1023px) {
+	:root[data-guest-nav] .guest-shell {
+		--guest-aside-cur-w: var(--guest-aside-w-collapsed);
+	}
+
+	/* The width is `inline-size` alone here, so that it is what the transition runs on. The layer is let go
+	   once the dimming has faded, so the header does not light up ahead of the page. */
+	.ui-guest-aside {
+		flex-basis: auto;
+		transition:
+			inline-size var(--dur-medium) var(--spring-standard),
+			margin-inline-end var(--dur-medium) var(--spring-standard),
+			z-index 0s linear var(--dur-medium);
+	}
+
+	:root[data-guest-nav="expanded"] .ui-guest-aside {
+		z-index: calc(var(--z-nav) + 1);
+		inline-size: var(--guest-aside-w-expanded);
+		margin-inline-end: calc(var(--guest-aside-cur-w) - var(--guest-aside-w-expanded));
+		box-shadow: var(--elevation-high);
+		transition-delay: 0s;
+	}
+
+	/* Over a dimmed page the veil would be a grey one. */
+	:root[data-guest-nav="expanded"] .ui-guest-aside::before {
+		background: var(--surface);
+	}
+
+	/* A shadow says nothing at high contrast, so the drawer's edge is drawn. */
+	:root[data-contrast="high"][data-guest-nav="expanded"] .ui-guest-aside {
+		outline: var(--hairline-strong);
+	}
+
+	/* The shared `Backdrop`, beneath the panel's own ground, whose layer it is in. */
+	.ui-guest-aside .ui-guest-aside__scrim {
+		position: fixed;
+		z-index: -2;
+		touch-action: none;
+	}
+}
 /* #endregion */
 
 /* #region Floating middle sub-header (the route sticky header) — glass on a ::before underlay */
@@ -154,8 +201,8 @@
 .guest-shell__subheader {
 	position: fixed;
 	inset-block-start: var(--guest-pin-top);
-	inset-inline-start: var(--guest-body-inset-inline);
-	inset-inline-end: var(--guest-inset);
+	inset-inline-start: calc(var(--safe-inline-start) + var(--guest-body-inset-inline));
+	inset-inline-end: calc(var(--safe-inline-end) + var(--guest-inset));
 	z-index: var(--z-sticky);
 	min-block-size: 0;
 	border-radius: var(--radius-container-lg);

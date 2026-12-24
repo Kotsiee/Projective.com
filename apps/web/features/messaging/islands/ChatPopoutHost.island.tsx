@@ -101,7 +101,7 @@ export default function ChatPopoutHost({ path }: { path: string }): JSX.Element 
 					? <UserAvatar image={state.avatar} label={state.title} size={20} shape="circle" />
 					: <MessagingIcon name="chat" />}
 				width="24rem"
-				height="min(60vh, 34rem)"
+				height="min(60dvb, 34rem)"
 				anchor={fromProfile ? "bottom-end" : undefined}
 				defaultPosition={hasPos ? { x: state.x!, y: state.y! } : undefined}
 				defaultSize={hasSize ? { w: state.w!, h: state.h! } : undefined}

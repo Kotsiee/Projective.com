@@ -107,7 +107,7 @@ export function ProductCard(
 				<h3 class="ex-prod__title">{item.title}</h3>
 
 				<p class="ex-prod__meta">
-					<a class="ex-prod__owner" href={profileHref(item.owner.handle)}>
+					<a class="ex-prod__owner ui-hit-line" href={profileHref(item.owner.handle)}>
 						{item.owner.name}
 					</a>
 					{item.category && (

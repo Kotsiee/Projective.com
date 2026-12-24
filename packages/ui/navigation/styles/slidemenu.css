@@ -31,8 +31,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	font-size: 1.25rem;
 	color: var(--on-surface);
 	background: transparent;
@@ -79,7 +79,7 @@
 	margin: 0;
 	padding: var(--space-1);
 	list-style: none;
-	max-block-size: min(24rem, 70vh);
+	max-block-size: min(24rem, 70dvb);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }

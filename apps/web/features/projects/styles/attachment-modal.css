@@ -5,7 +5,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: clamp(0px, 2vw, var(--space-6));
+	padding: clamp(0px, 2vi, var(--space-6));
 }
 
 .fx-modal__panel {
@@ -561,7 +561,7 @@
 	}
 	.fx-modal__panel {
 		inline-size: 100%;
-		block-size: 100dvh;
+		block-size: 100dvb;
 		border-radius: 0;
 		box-shadow: none;
 	}
@@ -575,6 +575,7 @@
 	}
 	.fx-tray {
 		padding-inline: var(--space-1);
+		padding-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
 	}
 	.fx-tray__thumb {
 		inline-size: var(--fld-h-md);

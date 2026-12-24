@@ -1,5 +1,6 @@
 /*
- * Tooltip (ui-tooltip) — hover/focus micro-popup positioned by --float-* custom properties. Anchored
+ * Tooltip (ui-tooltip) — hover/focus micro-popup positioned by --float-* custom properties, from --bp-md
+ * up; on a phone the hint is a bottom sheet instead (`hint-sheet.css`), and none of this is drawn. Anchored
  * tier (§B.10.1): `--overlay-radius-sm`, `--hairline` seam. `--inverted` (default) is the
  * high-contrast chip on the --on-surface/--surface pair; `--surface` is a raised --surface-3 panel.
  * A tone re-fills either: a filled status pair on inverted, an opaque status tint on surface — both
@@ -19,6 +20,15 @@
 .ui-tooltip__anchor--truncate {
 	min-inline-size: 0;
 	max-inline-size: 100%;
+}
+/* On a phone a held button opens its label (`core/hint-press.ts`), so holding it neither selects the word
+   on it nor raises the browser's own callout. */
+@media (max-width: 767px) {
+	.ui-tooltip__anchor button {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
 }
 .ui-tooltip {
 	position: fixed;

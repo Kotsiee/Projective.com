@@ -3,10 +3,9 @@ import { normalizeHandle } from "@projective/types/profile";
 import { profileHandleOf } from "@features/explore/core/routing.ts";
 
 /**
- * explore-surface — the ONE answer to "is the reader on Explore's territory", read by the desktop
- * rail (`nav-model.ts`) and the mobile bottom bar (`bottom-nav-model.tsx`) so the two can never
- * light Explore on different pages. Kept apart from both because both build glyph VNodes, which
- * puts a CSS import in their graph; this module is pure, so it is the one a test can reach.
+ * explore-surface — the ONE answer to "is the reader on Explore's territory", which the one
+ * nav model (`nav-model.ts`) lights Explore on, so the rail and the phone's bottom bar can never
+ * disagree. Kept apart from it so a surface that asks only this question loads no destination list.
  */
 
 /** True when `path` is `base` or a descendant of it. */

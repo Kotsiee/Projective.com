@@ -68,7 +68,7 @@ export function ArticleViewScreen(
 				<div class="art-header__byline">
 					<span class="art-header__topic">{ENTITY_LABEL.articles} · {article.topic}</span>
 					<span class="art-header__sep" aria-hidden="true" />
-					<a class="art-author" href={profileHref(owner.handle)}>
+					<a class="art-author ui-hit" href={profileHref(owner.handle)}>
 						<Avatar
 							image={owner.avatar}
 							fallbackImage={kindFallbackImage(owner.kind)}

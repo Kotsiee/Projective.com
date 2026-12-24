@@ -1,0 +1,135 @@
+/*
+ * The signed-in top bar on a phone (DESIGN_SYSTEM.md §D.3): the lead's title or way back, and the page
+ * actions a drill-down page projects beside it. The bar's own row (what is drawn, in what order) is the
+ * package's (`navigation/styles/top-bar.css`); this is what stands in it.
+ *
+ * Widths, at 320px: 8px at each side and four 44px controls with 4px between them leave a top-level
+ * title 116px. It ellipsises past that; no control ever shrinks for it.
+ */
+
+/* #region Lead */
+.shell-phone__title,
+.shell-phone__context {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.shell-phone__title {
+	padding-inline-start: var(--space-2);
+	font-size: var(--text-lg);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-tight);
+	letter-spacing: var(--tracking-tight);
+	color: var(--on-surface);
+}
+
+.shell-phone__name,
+.shell-phone__switch {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+.shell-phone__name .shell-phone__title,
+.shell-phone__switch .shell-phone__title {
+	padding-inline-start: 0;
+	font-size: var(--text-base);
+}
+
+/* `--on-surface-variant`, not `--text-secondary`: this line stands on glass. */
+.shell-phone__context {
+	font-size: var(--text-xs);
+	line-height: var(--leading-tight);
+	color: var(--on-surface-variant);
+}
+
+.shell-phone__back {
+	flex: none;
+}
+
+[dir="rtl"] .shell-phone__back svg {
+	transform: scaleX(-1);
+}
+/* #endregion */
+
+/* #region Project switcher */
+.shell-phone__switch {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-block-size: 44px;
+	padding: 0 var(--space-2);
+	margin-inline-start: calc(-1 * var(--space-2));
+	border: 0;
+	border-radius: var(--radius-base);
+	background: transparent;
+	color: var(--on-surface);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	transition: background-color var(--dur-fast) var(--ease-standard);
+}
+
+.shell-phone__switch:hover,
+.shell-phone__switch[aria-expanded="true"] {
+	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), transparent);
+}
+
+.shell-phone__switch:active {
+	transform: scale(var(--btn-press-scale));
+}
+
+.shell-phone__switch-text {
+	display: block;
+	min-inline-size: 0;
+}
+
+.shell-phone__switch-text > * {
+	display: block;
+}
+
+.shell-phone__switch-cue {
+	position: relative;
+	flex: none;
+	display: inline-flex;
+	color: var(--on-surface-variant);
+}
+
+.shell-phone__switch-cue svg {
+	inline-size: var(--icon-sm);
+	block-size: var(--icon-sm);
+}
+
+/* Something waits in another view or room. Still, like a sheet row's: the bar pulses one dot at most. */
+.shell-phone__switch-dot {
+	position: absolute;
+	inset-block-start: calc(-1 * var(--space-1));
+	inset-inline-end: calc(-1 * var(--space-px));
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	border-radius: var(--radius-full);
+	background: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.shell-phone__switch:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .shell-phone__switch:active {
+	transform: none;
+}
+/* #endregion */
+
+/* #region Page actions */
+/* Each page keeps its own action buttons; in the bar they take the bar's size and ink. */
+@media (max-width: 767px) {
+	.ui-shell-topbar__context .chan-action {
+		inline-size: 44px;
+		block-size: 44px;
+		color: var(--on-surface-variant);
+	}
+}
+/* #endregion */

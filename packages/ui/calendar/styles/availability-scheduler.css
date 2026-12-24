@@ -182,6 +182,13 @@
 		var(--spring-snappy);
 }
 
+@media (max-width: 767px) {
+	.ui-avsched__menu-item {
+		justify-content: center;
+		min-block-size: 2.75rem;
+	}
+}
+
 .ui-avsched__menu-item:hover,
 .ui-avsched__menu-item:focus-visible {
 	background: var(--surface-2);

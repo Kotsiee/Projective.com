@@ -4,6 +4,7 @@ import { useSignal } from "@preact/signals";
 import "../styles/contextmenu.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
+import { keepOffFold } from "../../core/viewport-segments.ts";
 import { useId } from "../../hooks/useId.ts";
 import { useFloating } from "../../hooks/useFloating.ts";
 import { useDismiss } from "../../hooks/useDismiss.ts";
@@ -287,9 +288,16 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
 				const pad = 8;
 				const w = panel.offsetWidth;
 				const h = panel.offsetHeight;
-				const x = Math.min(pos.value.x, globalThis.innerWidth - w - pad);
-				const y = Math.min(pos.value.y, globalThis.innerHeight - h - pad);
-				pos.value = { x: Math.max(pad, x), y: Math.max(pad, y) };
+				const { x, y } = pos.value;
+				pos.value = keepOffFold(
+					{
+						x: Math.max(pad, Math.min(x, globalThis.innerWidth - w - pad)),
+						y: Math.max(pad, Math.min(y, globalThis.innerHeight - h - pad)),
+					},
+					{ width: w, height: h },
+					pad,
+					{ left: x, top: y, right: x, bottom: y },
+				);
 				panel.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
 			});
 		};

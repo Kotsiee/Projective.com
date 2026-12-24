@@ -13,10 +13,14 @@
  * them; `allowOverflow` edges are lower-level regions the panel MAY spill into (a header search
  * dropping into the body), relaxing the viewport clamp on those sides. The ergonomic, ref-owning
  * facade over this engine is {@link useEdgeDetection}.
+ *
+ * On a screen a fold divides in two, the panel is placed inside its trigger's pane as if that were the
+ * whole viewport ({@link withinPane}), so no menu or picker lies across the crease.
  */
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { RefObject } from "preact";
 import type { Placement } from "../types/mod.ts";
+import { segmentAround, viewportSegments } from "../core/viewport-segments.ts";
 
 export type { Placement };
 
@@ -136,6 +140,46 @@ export interface UseFloatingOptions {
 
 type Align = "start" | "center" | "end";
 
+/** What of a trigger's `DOMRect` is read. */
+export type TriggerRect = BoundaryRect & { width: number; height: number };
+
+/** The measurements {@link computePosition} takes, and where their origin is on the screen. */
+export interface PlacementFrame {
+	trigger: TriggerRect;
+	viewport: { width: number; height: number };
+	avoid: readonly BoundaryRect[];
+	allowOverflow: readonly Side[];
+	origin: { top: number; left: number };
+}
+
+/**
+ * The same measurements taken from the corner of `pane`, so the geometry that keeps a panel inside a
+ * viewport keeps it inside one half of a folded screen. An edge the panel may overflow stays open only
+ * where it is the screen's own: past the crease is not a lower layer of the page, it is the other pane.
+ * With no `pane` the frame is the whole viewport, unchanged.
+ */
+export function withinPane(
+	pane: BoundaryRect | null,
+	{ trigger, viewport, avoid, allowOverflow }: Omit<PlacementFrame, "origin">,
+): PlacementFrame {
+	if (!pane) return { trigger, viewport, avoid, allowOverflow, origin: { top: 0, left: 0 } };
+	const { top, left } = pane;
+	const from = (r: BoundaryRect): BoundaryRect => ({
+		top: r.top - top,
+		right: r.right - left,
+		bottom: r.bottom - top,
+		left: r.left - left,
+	});
+	const edge: BoundaryRect = { top: 0, right: viewport.width, bottom: viewport.height, left: 0 };
+	return {
+		trigger: { ...from(trigger), width: trigger.width, height: trigger.height },
+		viewport: { width: pane.right - left, height: pane.bottom - top },
+		avoid: avoid.map(from),
+		allowOverflow: allowOverflow.filter((side) => Math.abs(pane[side] - edge[side]) < 1),
+		origin: { top, left },
+	};
+}
+
 function parse(p: Placement): { side: Side; align: Align } {
 	const [side, align] = p.split("-") as [Side, Align | undefined];
 	return { side, align: align ?? "center" };
@@ -153,7 +197,7 @@ const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "righ
  * behaviour exactly.
  */
 export function computePosition(
-	trigger: DOMRect,
+	trigger: TriggerRect,
 	panelW: number,
 	panelH: number,
 	viewport: { width: number; height: number },
@@ -297,22 +341,31 @@ export function useFloating(opts: UseFloatingOptions): FloatingState | null {
 		// settles — it simply may settle on the side with marginally less room.
 		const naturalH = panel ? Math.max(panelH, panel.scrollHeight) : 0;
 		const naturalW = panel ? Math.max(panelW, panel.scrollWidth) : panelW;
-		setState(
-			computePosition(
-				t,
-				panelW,
-				panelH,
-				{ width: globalThis.innerWidth, height: globalThis.innerHeight },
-				placement,
-				offset,
-				padding,
-				resolveBoundaries(avoid),
-				allowOverflow ?? [],
-				collisionPadding,
-				naturalH,
-				naturalW,
-			),
+		const frame = withinPane(segmentAround(viewportSegments(), t), {
+			trigger: t,
+			viewport: { width: globalThis.innerWidth, height: globalThis.innerHeight },
+			avoid: resolveBoundaries(avoid),
+			allowOverflow: allowOverflow ?? [],
+		});
+		const placed = computePosition(
+			frame.trigger,
+			panelW,
+			panelH,
+			frame.viewport,
+			placement,
+			offset,
+			padding,
+			frame.avoid,
+			frame.allowOverflow,
+			collisionPadding,
+			naturalH,
+			naturalW,
 		);
+		setState({
+			...placed,
+			top: placed.top + frame.origin.top,
+			left: placed.left + frame.origin.left,
+		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		triggerRef,

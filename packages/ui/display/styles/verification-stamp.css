@@ -36,6 +36,13 @@
 	font-weight: var(--fw-medium);
 }
 
+/* On a phone the tip is a sheet titled with the stamp's own name, so the label would be there twice. */
+@media (max-width: 767px) {
+	.ui-stamp__tip-label {
+		display: none;
+	}
+}
+
 @keyframes ui-stamp-set {
 	from {
 		transform: scale(1.6);

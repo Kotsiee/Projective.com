@@ -71,6 +71,7 @@
 	cursor: pointer;
 	transition:
 		background-color var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
 }
 
 /* A node wrapped in a Tooltip keeps the full row width its unwrapped siblings have. */
@@ -157,7 +158,7 @@
 
 /* #endregion */
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.fx-tree {
 		flex-flow: row wrap;
 	}

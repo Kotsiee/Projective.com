@@ -247,7 +247,7 @@ export default function VerifyForm(
 			<CaptchaField controller={captcha} siteKey={captchaSiteKey} action="resend" />
 
 			<p class="auth-alt">
-				Wrong address? <a class="auth-link" href="/join">Start over</a>
+				Wrong address? <a class="auth-link ui-hit-line" href="/join">Start over</a>
 			</p>
 		</>
 	);

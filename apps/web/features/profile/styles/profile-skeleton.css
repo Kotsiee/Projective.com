@@ -88,8 +88,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	border: var(--hairline);
 	border-radius: var(--radius-full);
 	background: var(--surface);
@@ -192,7 +192,7 @@
 	.pf-actions > .pf-btn {
 		flex: 1 1 0;
 		justify-content: center;
-		min-block-size: 40px;
+		min-block-size: max(40px, var(--fld-hit));
 	}
 }
 
@@ -457,8 +457,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	color: var(--text-secondary);
 	background: transparent;
 	border: none;
@@ -520,7 +520,7 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--space-1);
-	min-block-size: 40px;
+	min-block-size: max(40px, var(--fld-hit));
 	padding: 0 var(--space-2);
 	font: inherit;
 	font-size: 0.85rem;
@@ -661,7 +661,7 @@
 	align-items: center;
 	gap: var(--space-3);
 	inline-size: 100%;
-	min-block-size: 40px;
+	min-block-size: max(40px, var(--fld-hit));
 	padding: 0 var(--space-2);
 	font: inherit;
 	font-size: 0.85rem;

@@ -1,8 +1,17 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { GUEST_CONTEXT, PERSONAL_MEMBER_CONTEXT, type UserContext } from "@projective/types/auth";
 import { isExploreSurface, isForeignProfilePath } from "./explore-surface.ts";
-import { globalNav } from "./nav-model.ts";
+import {
+	globalNav,
+	menuNav,
+	NAV_DESTINATIONS,
+	type NavMenuGroup,
+	type NavSlot,
+	navSlot,
+} from "./nav-model.ts";
 import { NAV_SECTIONS } from "./nav-sections.ts";
+import { isRestrictedHref } from "./restricted-surfaces.ts";
+import { staticRouteServes } from "./route-tree.ts";
 import { test } from "@projective/testing";
 
 const me = { ...PERSONAL_MEMBER_CONTEXT, handle: "@juno" };
@@ -28,8 +37,7 @@ test("isForeignProfilePath — a non-profile path is never foreign", () => {
 // #endregion
 
 // #region The one predicate both bars read
-// `globalNav` and `bottomNavItems` both build glyph VNodes (a CSS import away from a plain test), so
-// the predicate they share is pinned here — each lights Explore on exactly `isExploreSurface`.
+// The nav model lights Explore on exactly `isExploreSurface`, on the rail and the bottom bar alike.
 test("isExploreSurface — the search, the viewer and a stranger's profile", () => {
 	assertEquals(isExploreSurface("/explore", me), true);
 	assertEquals(isExploreSurface("/explore/anything", me), true);
@@ -130,7 +138,7 @@ test("globalNav — no Analytics entry for any context (Decision #360)", () => {
 		]
 	) {
 		const items = globalNav("/home", ctx);
-		assertEquals(items.some((i) => i.key === "analytics" || i.href.includes("analytics")), false);
+		assertEquals(items.some((i) => i.href.includes("analytics")), false);
 	}
 });
 
@@ -152,6 +160,128 @@ test("globalNav — only Wallet carries fixed rows; every other section's are re
 			item.key === "wallet" ? ["/wallet/transactions", "/wallet/analytics"] : undefined,
 			item.key,
 		);
+	}
+});
+
+test("globalNav — an entry names its badge and never claims it is lit", () => {
+	const items = globalNav("/home", freelancer);
+	assertEquals(items.filter((i) => i.badge).map((i) => [i.key, i.badge]), [[
+		"messages",
+		"messages",
+	]]);
+	assertEquals(items.some((i) => "dot" in i), false, "nav-badges.ts answers that");
+});
+// #endregion
+
+// #region One list, every surface (Decision #802)
+const SLOTS: readonly NavSlot[] = [
+	"rail",
+	"footer",
+	"menu:work",
+	"menu:entities",
+	"menu:commerce",
+];
+/** Everyone who draws this chrome, one of each kind the access rules tell apart. */
+const READERS: Readonly<Record<string, UserContext>> = {
+	client,
+	freelancer: { ...client, isClient: false, isFreelancer: true },
+	operator: { ...client, isFreelancer: true, isOperator: true },
+	team: { ...client, contextType: "team", handle: "northwind", belongsToTeam: true },
+	business: { ...client, contextType: "business", handle: "atlaslabs", belongsToBusiness: true },
+	enterprise: { ...client, contextType: "enterprise", role: "admin" },
+	restricted: { ...client, restricted: true },
+};
+const groupsOf = (groups: readonly NavMenuGroup[]): Record<string, string[]> =>
+	Object.fromEntries(groups.map((g) => [g.label, g.items.map((i) => i.key)]));
+
+test("nav list: keys are unique, every address is served, every entry is drawn somewhere", () => {
+	assertEquals(new Set(NAV_DESTINATIONS.map((d) => d.key)).size, NAV_DESTINATIONS.length);
+	for (const d of NAV_DESTINATIONS) {
+		assert(staticRouteServes(d.href), `${d.key} → ${d.href}`);
+		assert(Object.keys(d.slots).length > 0, `${d.key} is drawn nowhere`);
+	}
+});
+
+test("nav list: positions run 1…n in every slot, with no gap and no tie", () => {
+	for (const slot of SLOTS) {
+		const at = NAV_DESTINATIONS.flatMap((d) => d.slots[slot] ?? []).sort((a, b) => a - b);
+		assertEquals(at, at.map((_, i) => i + 1), slot);
+	}
+});
+
+test("nav list: a phone reaches everything the rail does, from one place each", () => {
+	for (const d of NAV_DESTINATIONS) {
+		const phone = SLOTS.filter((slot) => slot !== "rail" && d.slots[slot] !== undefined);
+		assertEquals(phone.length, 1, `${d.key} is on ${phone.join(", ") || "no phone surface"}`);
+	}
+});
+
+test("nav list: every reader is shown the same places on a phone as on the rail", () => {
+	for (const [name, context] of Object.entries(READERS)) {
+		const phone = SLOTS.slice(1).flatMap((slot) => navSlot(slot, "/home", context));
+		const keys = new Set(phone.map((i) => i.key));
+		for (const item of globalNav("/home", context)) {
+			assert(keys.has(item.key), `${name}: ${item.key} is on the rail alone`);
+			const twin = phone.find((i) => i.key === item.key)!;
+			assertEquals([twin.href, twin.icon, twin.badge], [item.href, item.icon, item.badge]);
+		}
+		// What only a phone lists is what the desktop header and account panel carry.
+		const railKeys = new Set(globalNav("/home", context).map((i) => i.key));
+		const extra = phone.map((i) => i.key).filter((key) => !railKeys.has(key));
+		assertEquals(extra, context.restricted ? ["saved"] : ["basket", "saved"], name);
+	}
+});
+
+test("menuNav: Work, Entities and Commerce, each holding what the reader may use", () => {
+	assertEquals(groupsOf(menuNav("/home", READERS.freelancer)), {
+		Work: ["calendar", "files", "catalogue"],
+		Entities: ["teams", "business"],
+		Commerce: ["wallet", "basket", "saved"],
+	});
+	assertEquals(groupsOf(menuNav("/home", READERS.client)), {
+		Work: ["calendar", "files"],
+		Entities: ["business"],
+		Commerce: ["wallet", "basket", "saved"],
+	});
+});
+
+test("menuNav: a group with nothing in it is left out, heading and all", () => {
+	assertEquals(groupsOf(menuNav("/home", READERS.enterprise)), {
+		Work: ["calendar", "files"],
+		Commerce: ["wallet", "basket", "saved"],
+	});
+});
+
+test("a restricted account is shown no money, selling or workspace entry on any surface", () => {
+	for (const over of [{}, { isFreelancer: true }, { belongsToBusiness: true }]) {
+		const minor = { ...READERS.restricted, ...over };
+		for (const slot of SLOTS) {
+			for (const item of navSlot(slot, "/home", minor)) {
+				assertEquals(isRestrictedHref(item.href), false, `${slot}: ${item.key}`);
+			}
+		}
+		assertEquals(groupsOf(menuNav("/home", minor)), {
+			Work: ["calendar", "files"],
+			Commerce: ["saved"],
+		});
+	}
+});
+
+test("one page lights one place, and the rail and the phone agree which", () => {
+	const lit = (path: string): string[] => [
+		...new Set(
+			SLOTS.flatMap((slot) => navSlot(slot, path, { ...READERS.freelancer, handle: "juno" }))
+				.filter((i) => i.active).map((i) => i.key),
+		),
+	];
+	assertEquals(lit("/home"), ["home"]);
+	assertEquals(lit("/@kenji"), ["explore"]);
+	assertEquals(lit("/@juno"), []);
+	assertEquals(lit("/projects/prj-abc/overview"), ["projects"]);
+	assertEquals(lit("/wallet/transactions"), ["wallet"]);
+	assertEquals(lit("/saved"), ["saved"]);
+	for (const path of ["/checkout", "/checkout/details", "/checkout/payment"]) {
+		assertEquals(lit(path), ["basket"], path);
 	}
 });
 // #endregion

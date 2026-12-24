@@ -1,15 +1,23 @@
 import { signal } from "@preact/signals";
 import type { NotificationSummary } from "@projective/types/comms";
 import { subscribeDevSeam } from "@web/utils/dev-seam.ts";
+import { chatReads } from "./chat-reads.ts";
 import { BURST_POLL_MS, hasArrivals, POLL_MS } from "./notification-model.ts";
 import { NotificationService } from "./NotificationService.ts";
 
 /**
  * notification-state — the inbox state every surface on a page shares: the badge summary (the header
  * dot, the tab counts) and an arrival pulse the open lists refresh on. ONE poller feeds both, started
- * by the always-present header island, so a page with the drawer and `/notifications` open still makes
- * one `/summary` read per tick (Decision #173: poll the summary, no Realtime socket in the client).
+ * by the shell's persistent host (`ShellHost`), so a page with the drawer and `/notifications` open
+ * still makes one `/summary` read per tick (Decision #173: poll the summary, no Realtime socket in the
+ * client).
  */
+
+/**
+ * Whether the notifications drawer is open. Shared because its openers (the header's bell, the header's
+ * right-click menu) and the drawer itself (`ShellHost`) are in different islands.
+ */
+export const notificationDrawerOpen = signal(false);
 
 /** The latest badge summary, `null` until the first read lands. */
 export const inboxSummary = signal<NotificationSummary | null>(null);
@@ -26,15 +34,39 @@ export function publishSummary(next: NotificationSummary): void {
 	inboxSummary.value = next;
 }
 
-/** Re-read the summary now — after a write, on focus, on every tick. */
+/** Summary reads sent, answered, and the newest one published. */
+let sent = 0;
+let answered = 0;
+let published = 0;
+
+/**
+ * Re-read the summary now — after a write, on focus, on every tick. An answer that lands after a later
+ * read's is dropped: it was taken before the write the later one followed, and would undo it.
+ */
 export async function refreshSummary(): Promise<void> {
+	const turn = ++sent;
 	const next = await NotificationService.summary();
-	if (next) publishSummary(next);
+	answered++;
+	if (!next || turn < published) return;
+	published = turn;
+	publishSummary(next);
+}
+
+/**
+ * A chat was just read, and its message notices with it (`chat-reads`): put the Messages dot out now
+ * rather than on the next tick. Nothing to re-read when the summary held already has no unread message
+ * notice and no older read is still on its way with one.
+ */
+async function refreshAfterChatRead(): Promise<void> {
+	const held = inboxSummary.peek();
+	if (held && !held.byCategory.messages && sent === answered) return;
+	await refreshSummary();
 }
 
 /**
  * Poll `/summary` while the tab is visible: every {@link POLL_MS}, at once on becoming visible again,
- * and every {@link BURST_POLL_MS} while the dev burst runs. Returns the stop function.
+ * and every {@link BURST_POLL_MS} while the dev burst runs. Re-reads it at once when a chat on the page
+ * is read. Returns the stop function.
  */
 export function startInboxPolling(): () => void {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,12 +91,20 @@ export function startInboxPolling(): () => void {
 		inboxEpoch.value++;
 		void tick();
 	});
+	// `subscribe` also answers at once with the current count, which is not a read.
+	let reads = chatReads.peek();
+	const unsubscribeReads = chatReads.subscribe((count) => {
+		if (count === reads) return;
+		reads = count;
+		void refreshAfterChatRead();
+	});
 	document.addEventListener("visibilitychange", onVisible);
 	void tick();
 	return () => {
 		stopped = true;
 		clearTimeout(timer);
 		unsubscribe();
+		unsubscribeReads();
 		document.removeEventListener("visibilitychange", onVisible);
 	};
 }

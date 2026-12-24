@@ -14,7 +14,7 @@
 	flex-direction: column;
 	gap: var(--space-2);
 	inline-size: min(24rem, calc(100vw - var(--space-6)));
-	max-block-size: calc(100vh - var(--space-6));
+	max-block-size: calc(100dvb - var(--space-6));
 	padding: var(--space-4);
 	pointer-events: none;
 	overflow: visible;
@@ -73,7 +73,7 @@
 	transform: translateY(-50%);
 	align-items: flex-end;
 }
-/* The three bottom anchors clear an open status Ribbon (`--ribbon-inset`) and any band that owns the
+/* Seen from --bp-md up. The three bottom anchors clear an open status Ribbon (`--ribbon-inset`) and any band that owns the
    viewport's bottom edge (`--toast-inset-block-end` — the middle-nav footer band's live height, which
    `publishFooterBandHeight` writes on the root), so a toast rises above a chat composer or a footer
    rig instead of covering the control it is about. Both are 0 when absent. */
@@ -289,38 +289,52 @@
 }
 /* #endregion */
 
-/* #region Responsive */
-@media (max-width: 480px) {
+/* #region On a phone, always at the top */
+/*
+ * Below --bp-md every anchor is the same place: the top of the screen, coming down into view. The foot
+ * of a phone is where the thumbs, the bottom bar, the composer and every sheet are, so a toast there
+ * covers what is being used and is itself covered by the hand. One rule on the stack itself, after the
+ * nine, so a mount passes whichever position suits a desktop and needs no second one.
+ *
+ * It sits under the bar that is pinned there now: the signed-in header (0 while it is scrolled away) or
+ * a host's own, and clear of a notch where neither is drawn. It moves with that bar.
+ */
+@media (max-width: 767px) {
 	.ui-toast {
-		inline-size: calc(100vw - var(--space-4));
-		padding: var(--space-3);
-	}
-	/*
-	 * Below 480px the horizontal half of an anchor stops meaning anything: the stack is near
-	 * full-bleed, so start, centre and end all resolve to the same band and the only honest thing to
-	 * do is centre it. `margin-inline: auto` is what does that — without it the box is
-	 * over-constrained (both insets zero AND a definite width), and an over-constrained box resolves
-	 * by dropping ONE inset, which is `right` in LTR and `left` in RTL. The gutter would sit on
-	 * opposite sides in the two directions for no reason the reader could see.
-	 *
-	 * No `transform: none` reset: after the RTL fix above, not one anchor in these two lists sets a
-	 * transform to reset.
-	 */
-	.ui-toast--top-left,
-	.ui-toast--top-right,
-	.ui-toast--top-center {
+		inset-block: max(
+			env(safe-area-inset-top, 0px),
+			var(--shell-topbar-h, 0px),
+			var(--chrome-pinned-h, 0px)
+		) auto;
 		inset-inline: 0;
-		inset-block-start: 0;
 		margin-inline: auto;
+		flex-direction: column;
 		align-items: stretch;
+		inline-size: min(28rem, 100%);
+		padding: var(--space-2);
+		transform: none;
+		transition: var(--transition-pinned);
 	}
-	.ui-toast--bottom-left,
-	.ui-toast--bottom-right,
-	.ui-toast--bottom-center {
-		inset-inline: 0;
-		inset-block-end: calc(var(--ribbon-inset, 0px) + var(--toast-inset-block-end, 0px));
-		margin-inline: auto;
-		align-items: stretch;
+
+	/* A stack may be mounted outside the shell, where the bar's own number does not reach it. */
+	:root:has(.ui-app-shell[data-topbar-away]) .ui-toast {
+		--shell-topbar-h: 0px;
+	}
+
+	/* From above its place and back up again, whichever edge the anchor names. */
+	.ui-toast .ui-toast__item--enter {
+		transform: translateY(calc(-100% - var(--space-4)));
+	}
+	.ui-toast .ui-toast__item--exit {
+		transform: translate(var(--toast-drag, 0px), calc(-1 * var(--space-4))) scale(0.96);
+	}
+
+	/* A thumb's target that takes no more room than the glyph did: it spends the card's own padding. */
+	.ui-toast__close {
+		inline-size: 44px;
+		block-size: 44px;
+		margin-block: calc(-1 * var(--space-3));
+		margin-inline-end: calc(-1 * var(--space-4));
 	}
 }
 /* #endregion */

@@ -62,7 +62,7 @@
 	block-size: var(--dlg-h, auto);
 	min-inline-size: min(20rem, 100%);
 	max-inline-size: var(--overlay-w-lg);
-	max-block-size: calc(100vh - var(--space-6));
+	max-block-size: calc(100dvb - var(--space-6));
 	color: var(--on-surface);
 	background: var(--surface);
 	border: var(--hairline);

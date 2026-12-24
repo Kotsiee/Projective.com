@@ -305,6 +305,7 @@
 	gap: var(--space-3);
 	inline-size: 100%;
 	min-inline-size: 0;
+	min-block-size: var(--fld-hit);
 	padding-block: var(--pjd-gap-row);
 	padding-inline: var(--space-2);
 	margin-inline: calc(var(--space-2) * -1);
@@ -1047,6 +1048,11 @@ a.pjd-track__name:hover {
 	.pjd-head__cancel,
 	.pjd-head__moved {
 		display: inline-flex;
+	}
+
+	/* The phone's top bar names the project (DESIGN_SYSTEM.md §D.3). */
+	.pjd-head__title {
+		display: none;
 	}
 }
 

@@ -146,7 +146,7 @@ function Review({ review }: { review: ReviewEntry }): JSX.Element {
 			/>
 			<div class="pf-review__body">
 				<div class="pf-review__who">
-					<a class="pf-review__author" href={profileHref(review.authorHandle)}>
+					<a class="pf-review__author ui-hit-line" href={profileHref(review.authorHandle)}>
 						{review.authorName}
 					</a>
 					<MetaLine size="xs" class="pf-review__role" items={[side]} />

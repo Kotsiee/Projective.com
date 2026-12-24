@@ -3784,12 +3784,58 @@ $$;
 COMMENT ON FUNCTION comms.set_dm_deleted(uuid, boolean) IS
 'Delete a conversation for the caller only (true: their own participant deleted_at = now(), idempotent) or restore a one-to-one one (false: NULL). Refuses an entity channel and restoring a group (22023: a group comes back only through comms.add_dm_thread_members), and a caller with no participant row (42501). COMMS MS5. SECURITY DEFINER because dm_participants carries no client UPDATE policy.';
 
+-- Reading a conversation reads what the engine said about it (Decision #803): the person's unread
+-- message.new for it, and the message.mention and message.reaction notices about messages in it, which
+-- name the message and so are matched through it. The rest of the `messages` category is not about what
+-- was said there (an invitation to a channel, a conversation brought into a project) and stays unread.
+-- Seen as well as read, as comms.mark_notifications_read has it; a later message inside the collapse
+-- window makes the same row unread again (comms.fn_notify). SECURITY INVOKER: it runs as whichever of
+-- the two doors below calls it, once that door has checked the caller. No client grant, because it takes
+-- the person as an argument.
+CREATE OR REPLACE FUNCTION comms.fn_read_message_notices(
+    p_user_id uuid,
+    p_conversation_table text,
+    p_conversation uuid
+) RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+    UPDATE comms.notifications n
+       SET read_at = pg_catalog.now(),
+           seen_at = COALESCE(n.seen_at, pg_catalog.now())
+     WHERE n.user_id = p_user_id
+       AND n.category = 'messages'
+       AND n.read_at IS NULL
+       AND n.archived_at IS NULL
+       AND CASE
+               WHEN n.type = 'message.new' THEN
+                   n.entity_table = p_conversation_table AND n.entity_id = p_conversation
+               WHEN n.type NOT IN ('message.mention', 'message.reaction') THEN false
+               WHEN n.entity_table = 'comms.dm_messages' AND p_conversation_table = 'comms.dm_threads' THEN
+                   EXISTS (SELECT 1 FROM comms.dm_messages m
+                            WHERE m.id = n.entity_id AND m.thread_id = p_conversation)
+               WHEN n.entity_table = 'comms.project_messages' AND p_conversation_table = 'comms.project_channels' THEN
+                   EXISTS (SELECT 1 FROM comms.project_messages m
+                            WHERE m.id = n.entity_id AND m.channel_id = p_conversation)
+               ELSE false
+           END;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.fn_read_message_notices(uuid, text, uuid) IS
+'Marks read (and seen) one person''s unread message.new, message.mention and message.reaction notices about one conversation (comms.dm_threads) or project room (comms.project_channels), so reading it clears the Messages dot. Called by comms.mark_dm_read and comms.mark_room_read, as them. No client grant.';
+
 -- Mark a conversation read for the caller only (CAS M10): the participant row's `last_read_at`, the
 -- watermark the inbox compares the latest message against. Before this door the column had no writer,
 -- so every live thread with a message in it was unread forever. The watermark moves only when there is
 -- something to read past it — never opened, or a message newer than the mark — so opening a read
--- thread writes nothing. Returns whether it moved, which is what tells the caller its cached inbox is
--- stale. Refuses a caller who is not an undeleted participant, in the shape of the folder doors.
+-- thread writes nothing. The caller's unread message notices about the thread are read with it, moved or
+-- not: a reaction lands without a new message, and a notice can outlive the mark. Returns whether the
+-- watermark moved, which is what tells the caller its cached inbox is stale. Refuses a caller who is not
+-- an undeleted participant, in the shape of the folder doors.
 CREATE OR REPLACE FUNCTION comms.mark_dm_read(p_thread_id uuid)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -3798,6 +3844,7 @@ SET search_path = ''
 AS $$
 DECLARE
     v_me uuid := auth.uid();
+    v_moved boolean;
 BEGIN
     IF v_me IS NULL THEN
         RAISE EXCEPTION 'mark_dm_read: no acting user' USING ERRCODE = '42501';
@@ -3815,13 +3862,15 @@ BEGIN
           SELECT 1 FROM comms.dm_messages m
            WHERE m.thread_id = p_thread_id AND m.created_at > p.last_read_at
       ));
+    v_moved := FOUND;
 
-    RETURN FOUND;
+    PERFORM comms.fn_read_message_notices(v_me, 'comms.dm_threads', p_thread_id);
+    RETURN v_moved;
 END;
 $$;
 
 COMMENT ON FUNCTION comms.mark_dm_read(uuid) IS
-'Advance the caller''s own read watermark (dm_participants.last_read_at) on a thread they are an undeleted participant of; true when it moved. SECURITY DEFINER because dm_participants carries no client UPDATE policy.';
+'Advance the caller''s own read watermark (dm_participants.last_read_at) on a thread they are an undeleted participant of; true when it moved. Reads the caller''s message notices about the thread too (comms.fn_read_message_notices). SECURITY DEFINER because dm_participants carries no client UPDATE policy.';
 
 -- #region Room read marks and the project's Private Messages (PROJECTS CH3; PRD-E13, PRD-E17)
 -- A project room's read watermark (comms.project_channel_reads): the room twin of mark_dm_read
@@ -3829,7 +3878,7 @@ COMMENT ON FUNCTION comms.mark_dm_read(uuid) IS
 -- (CAS M10, PRD-C11; a GET writes nothing). The mark moves only when there is something to read past
 -- it — never opened, or a message newer than the mark — so re-opening a read room writes nothing, and
 -- the answer says whether it moved, which is what tells the caller its cached project tree is stale.
--- A caller who cannot read the room is refused 42501, in the shape of mark_dm_read. SECURITY DEFINER
+-- The caller's message notices about the room are read with it, as on a thread. A caller who cannot read the room is refused 42501, in the shape of mark_dm_read. SECURITY DEFINER
 -- because the table carries no client write policy or grant: this is its one writer.
 CREATE OR REPLACE FUNCTION comms.mark_room_read(p_channel_id uuid)
 RETURNS boolean
@@ -3839,6 +3888,7 @@ SET search_path = ''
 AS $$
 DECLARE
     v_me uuid := auth.uid();
+    v_moved boolean;
 BEGIN
     IF v_me IS NULL THEN
         RAISE EXCEPTION 'mark_room_read: no acting user' USING ERRCODE = '42501';
@@ -3855,13 +3905,15 @@ BEGIN
             SELECT 1 FROM comms.project_messages m
              WHERE m.channel_id = p_channel_id AND m.created_at > r.last_read_at
         );
+    v_moved := FOUND;
 
-    RETURN FOUND;
+    PERFORM comms.fn_read_message_notices(v_me, 'comms.project_channels', p_channel_id);
+    RETURN v_moved;
 END;
 $$;
 
 COMMENT ON FUNCTION comms.mark_room_read(uuid) IS
-'Advance the caller''s own read watermark in a project room they can read (comms.project_channel_reads); true when it moved. The room twin of mark_dm_read. SECURITY DEFINER because the table carries no client write policy or grant.';
+'Advance the caller''s own read watermark in a project room they can read (comms.project_channel_reads); true when it moved. The room twin of mark_dm_read, reading the caller''s message notices about the room too. SECURITY DEFINER because the table carries no client write policy or grant.';
 
 -- The rooms of one project the caller can read that hold news for them: a message by somebody else,
 -- not deleted, newer than their mark in the room, or, in a room they never opened, newer than their

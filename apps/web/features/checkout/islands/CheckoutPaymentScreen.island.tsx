@@ -846,7 +846,7 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 								</a>
 							)}
 							{result.status === "pending" && (
-								<a class="cko-result__link" href="/wallet/invoices">See your invoices</a>
+								<a class="cko-result__link ui-hit-line" href="/wallet/invoices">See your invoices</a>
 							)}
 						</p>
 					</div>

@@ -136,7 +136,9 @@ export default function ProfileAvailability(props: ProfileAvailabilityProps): JS
 							Edit hours
 						</Button>
 					)}
-					{calendarHref && <a class="pf-avail__link" href={calendarHref}>Full calendar</a>}
+					{calendarHref && (
+						<a class="pf-avail__link ui-hit-line" href={calendarHref}>Full calendar</a>
+					)}
 				</div>
 			)}
 		</div>

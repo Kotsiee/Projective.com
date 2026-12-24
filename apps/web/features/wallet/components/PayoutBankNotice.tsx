@@ -33,7 +33,7 @@ export function PayoutBankNotice({ overview }: { overview: WalletOverview }): JS
 			{href && (
 				<>
 					{" "}
-					<a class="wlt-textlink" href={href}>Payout details</a>
+					<a class="wlt-textlink ui-hit" href={href}>Payout details</a>
 				</>
 			)}
 		</InlineNotice>

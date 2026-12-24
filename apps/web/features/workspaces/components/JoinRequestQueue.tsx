@@ -46,7 +46,7 @@ function RequestRow(props: {
 		<li class="wsp-requests__item">
 			<UserAvatar image={request.avatar || null} label={who} size="sm" />
 			<div class="wsp-requests__body">
-				<a class="wsp-requests__name" href={`/@${request.handle}`}>{who}</a>
+				<a class="wsp-requests__name ui-hit-line" href={`/@${request.handle}`}>{who}</a>
 				<MetaLine
 					size="xs"
 					items={[

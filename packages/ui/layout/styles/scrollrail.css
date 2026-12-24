@@ -1,5 +1,5 @@
 .ui-scrollrail {
-	--scrollrail-step: 2rem;
+	--scrollrail-step: max(2rem, var(--fld-hit));
 	--scrollrail-step-bg: var(--surface);
 	display: grid;
 	grid-template-areas: "track";

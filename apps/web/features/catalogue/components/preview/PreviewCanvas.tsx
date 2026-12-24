@@ -129,7 +129,7 @@ export function PreviewCanvas(props: PreviewCanvasProps): JSX.Element {
 						}
 					}}
 				/>
-				<a class="cat-preview__open" href={src} target="_blank" rel="noopener">
+				<a class="cat-preview__open ui-hit" href={src} target="_blank" rel="noopener">
 					<span>Open in a new tab</span>
 					<Icon name="external-link" size="sm" aria-hidden />
 				</a>

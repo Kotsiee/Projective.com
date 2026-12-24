@@ -103,7 +103,7 @@ function AttentionQueue(
 										</span>
 										<div class="home-row__text">
 											<p class="home-row__title">
-												<a href={unread.href}>
+												<a class="ui-hit-line" href={unread.href}>
 													{unread.unread === 1
 														? "1 unread notification"
 														: `${unread.unread} unread notifications`}
@@ -127,7 +127,7 @@ function AttentionQueue(
 										</span>
 										<div class="home-row__text">
 											<p class="home-row__title">
-												<a href={item.href}>{mask(item.title)}</a>
+												<a class="ui-hit-line" href={item.href}>{mask(item.title)}</a>
 											</p>
 											<MetaLine
 												items={[
@@ -217,7 +217,7 @@ function HomeProjectRow({ project }: { project: HomeActiveProject }) {
 			</span>
 			<div class="home-row__text">
 				<p class="home-row__title">
-					<a href={project.links.overview}>{project.title}</a>
+					<a class="ui-hit-line" href={project.links.overview}>{project.title}</a>
 				</p>
 				<MetaLine
 					items={[
@@ -309,7 +309,7 @@ function ProposalsInFlight(
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											<a href={p.href}>{p.projectTitle}</a>
+											<a class="ui-hit-line" href={p.href}>{p.projectTitle}</a>
 										</p>
 										<MetaLine
 											items={[
@@ -414,7 +414,7 @@ function Drafts(
 							</span>
 							<div class="home-row__text">
 								<p class="home-row__title">
-									<a href={draft.href}>{draft.title}</a>
+									<a class="ui-hit-line" href={draft.href}>{draft.title}</a>
 								</p>
 								<MetaLine
 									items={[
@@ -477,7 +477,7 @@ function MatchedBriefs(
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											<a href={brief.href}>{brief.title}</a>
+											<a class="ui-hit-line" href={brief.href}>{brief.title}</a>
 										</p>
 										<MetaLine items={[brief.client, brief.classification]} />
 									</div>
@@ -655,7 +655,7 @@ function TeamsPanel({ read }: { read: HomeRead<HomeTeams> }) {
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											<a href={team.href}>{team.name}</a>
+											<a class="ui-hit-line" href={team.href}>{team.name}</a>
 										</p>
 										<MetaLine
 											items={[
@@ -723,7 +723,7 @@ function UpcomingSchedule(
 										</time>
 										<div class="home-row__text">
 											<p class="home-row__title">
-												{item.href ? <a href={item.href}>{item.title}</a> : item.title}
+												{item.href ? <a class="ui-hit-line" href={item.href}>{item.title}</a> : item.title}
 											</p>
 											<MetaLine
 												items={[

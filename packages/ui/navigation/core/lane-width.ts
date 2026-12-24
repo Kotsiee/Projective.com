@@ -38,6 +38,14 @@ export const LANE_WIDTH_RANGE = {
 
 /** The lane width when nothing says otherwise — the `--shell-lane-w` token default. */
 export const LANE_DEFAULT_WIDTH = 280;
+
+/**
+ * How wide the lane opens over a tablet's page: the width the reader keeps it at on a desktop, or the
+ * default when that is its rail or its compact form, neither of which is worth opening a drawer for.
+ */
+export function laneDrawerWidth(width: number): number {
+	return width >= LANE_BANDS.open.min ? width : LANE_DEFAULT_WIDTH;
+}
 // #endregion
 
 // #region Snapping

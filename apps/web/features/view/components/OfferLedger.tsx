@@ -3,6 +3,7 @@ import { ProgressiveImage } from "@projective/ui/display/image";
 import { VerificationStampBadge } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { clientFeeRule } from "@projective/types/finance/fee-label";
 import { ownerVerificationStamp } from "@projective/types/org";
 import type { ConversionLedger, LedgerLine } from "../core/conversion-ledger.ts";
@@ -22,6 +23,7 @@ export interface OfferLedgerProps {
 }
 
 export function OfferLedger({ summary, ledger, protection }: OfferLedgerProps): JSX.Element {
+	const mask = useMaskFigures();
 	const handle = summary.owner.handle.replace(/^@/, "");
 	return (
 		<div class="sbk-ledger">
@@ -69,7 +71,7 @@ export function OfferLedger({ summary, ledger, protection }: OfferLedgerProps): 
 								size="micro"
 								hideOrigin
 							/>{" "}
-							service fee · {clientFeeRule(ledger.total.fee.currency)}
+							service fee · {mask(clientFeeRule(ledger.total.fee.currency))}
 						</p>
 					)}
 				</div>

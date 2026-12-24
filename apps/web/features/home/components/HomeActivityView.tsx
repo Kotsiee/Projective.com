@@ -172,7 +172,9 @@ export function HomeActivityView({ home }: { home: Activity }) {
 													</span>
 													<div class="home-row__text">
 														<p class="home-row__title">
-															{event.href ? <a href={event.href}>{event.title}</a> : event.title}
+															{event.href
+																? <a class="ui-hit-line" href={event.href}>{event.title}</a>
+																: event.title}
 														</p>
 														<MetaLine
 															items={[
@@ -237,7 +239,7 @@ export function HomeActivityView({ home }: { home: Activity }) {
 								</span>
 								<div class="home-row__text">
 									<p class="home-row__title">
-										<a href={record.href}>{record.label}</a>
+										<a class="ui-hit-line" href={record.href}>{record.label}</a>
 									</p>
 									<MetaLine items={[record.note]} />
 								</div>

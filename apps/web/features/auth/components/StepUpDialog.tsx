@@ -147,7 +147,7 @@ export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 								severity="secondary"
 								onClick={() => controller.settle(false)}
 							/>
-							<a class="two-step__link" href={TWO_STEP_SETTINGS_HREF}>
+							<a class="two-step__link ui-hit-line" href={TWO_STEP_SETTINGS_HREF}>
 								Open two-step settings
 							</a>
 						</div>
@@ -189,7 +189,11 @@ export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 							/>
 						</div>
 						{error.value ? <p class="two-step__error" role="alert">{error.value}</p> : null}
-						<button type="button" class="two-step__lost" onClick={() => (view.value = "recovery")}>
+						<button
+							type="button"
+							class="two-step__lost ui-hit"
+							onClick={() => (view.value = "recovery")}
+						>
 							Lost your authenticator?
 						</button>
 					</div>

@@ -305,6 +305,12 @@ test("MiddleNavSplitter: the first byte names the width state and the legacy den
 	}
 });
 
+test("MiddleNavSplitter: the server draws no drawer, which only a tablet's browser can ask for", () => {
+	const html = renderToString(<MiddleNavSplitter initial={280} collapseEventName="lane" />);
+	assertFalse(html.includes("data-lane-drawer"));
+	assertFalse(html.includes("ui-splitter__scrim"));
+});
+
 test("MiddleNavSplitter: a fixed rail is 56px whatever was stored, with nothing to drag", () => {
 	const html = renderToString(<MiddleNavSplitter mode="fixed-rail" initial={300} />);
 	assertStringIncludes(html, 'data-lane-state="rail"');

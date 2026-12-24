@@ -1,5 +1,6 @@
 import { signal } from "@preact/signals";
 import { isDiscussionRef } from "@projective/types/projects";
+import { chatWasRead } from "@web/features/notifications/core/chat-reads.ts";
 import type { ProjectChannel, ProjectChannels, ProjectDetail } from "../types/projects-types.ts";
 import { MessagesService } from "./MessagesService.ts";
 
@@ -73,13 +74,17 @@ export function detailWithChatReads(
 
 /**
  * Mark the chat at `(projectId, channelId)` read: the tree drops its dot at once, and a refusal or a
- * network failure puts it back and says nothing, because unread is the safe direction. Resolves to
- * whether the server took the mark.
+ * network failure puts it back and says nothing, because unread is the safe direction. The server reads
+ * the chat's message notices with it, so the Messages dot is re-read too. Resolves to whether the server
+ * took the mark.
  */
 export async function markChatSeen(projectId: string, channelId: string): Promise<boolean> {
 	chatReadMarks.value = { ...chatReadMarks.value, [channelId]: true };
 	const res = await MessagesService.markRead(projectId, channelId);
-	if (res.ok) return true;
+	if (res.ok) {
+		chatWasRead();
+		return true;
+	}
 	const rest = { ...chatReadMarks.value };
 	delete rest[channelId];
 	chatReadMarks.value = rest;

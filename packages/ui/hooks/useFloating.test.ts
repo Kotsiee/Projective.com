@@ -12,7 +12,7 @@
  * for the rect without a DOM implementation.
  */
 import { assertEquals } from "@std/assert";
-import { computePosition } from "./useFloating.ts";
+import { computePosition, type Side, withinPane } from "./useFloating.ts";
 import { test } from "@projective/testing";
 
 // #region Fixtures
@@ -166,3 +166,63 @@ test("computePosition: clamps into the viewport inset by the collision padding",
 	const r = place(t, 200, 200);
 	assertEquals(r.left, VIEWPORT.width - 240 - PAD);
 });
+
+// #region A folded screen
+const FOLDED = { width: 780, height: 820 };
+const TRAILING = { left: 400, top: 0, right: 780, bottom: 820 };
+const UPPER = { left: 0, top: 0, right: 780, bottom: 410 };
+
+/** Where a panel lands on the screen when its trigger is in `pane`. */
+function placeIn(
+	pane: typeof TRAILING | null,
+	at: Rect,
+	panel: { width: number; height: number },
+	allowOverflow: Side[] = [],
+) {
+	const frame = withinPane(pane, { trigger: at, viewport: FOLDED, avoid: [], allowOverflow });
+	const placed = computePosition(
+		frame.trigger,
+		panel.width,
+		panel.height,
+		frame.viewport,
+		"bottom-end",
+		OFFSET,
+		PAD,
+		frame.avoid,
+		frame.allowOverflow,
+	);
+	return {
+		...placed,
+		top: placed.top + frame.origin.top,
+		left: placed.left + frame.origin.left,
+	};
+}
+
+test("fold: a menu wider than the room before the crease stays in its trigger's pane", () => {
+	const at = trigger(20, 40, 420, 40);
+	const panel = { width: 300, height: 200 };
+	assertEquals(placeIn(null, at, panel).left, 160);
+	assertEquals(placeIn(TRAILING, at, panel).left, TRAILING.left + PAD);
+});
+
+test("fold: a menu opened low in the upper pane goes up, not across the crease", () => {
+	const at = trigger(350, 40);
+	const panel = { width: 200, height: 200 };
+	assertEquals(placeIn(null, at, panel).placement, "bottom-end");
+	const placed = placeIn(UPPER, at, panel);
+	assertEquals(placed.placement, "top-end");
+	assertEquals(placed.top + panel.height <= UPPER.bottom, true);
+});
+
+test("fold: a panel may spill past an edge of the screen, never past the crease", () => {
+	const at = trigger(20, 40, 420, 40);
+	const frame = withinPane(TRAILING, {
+		trigger: at,
+		viewport: FOLDED,
+		avoid: [{ left: 0, top: 0, right: 64, bottom: 820 }],
+		allowOverflow: ["left", "bottom"],
+	});
+	assertEquals(frame.allowOverflow, ["bottom"]);
+	assertEquals(frame.avoid[0].right, 64 - TRAILING.left);
+});
+// #endregion

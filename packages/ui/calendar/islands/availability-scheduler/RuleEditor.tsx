@@ -699,7 +699,7 @@ function Advanced(
 							</p>
 							{rruleHelpHref && (
 								<p>
-									<a href={rruleHelpHref}>Learn how to set RRULEs →</a>
+									<a class="ui-hit-line" href={rruleHelpHref}>Learn how to set RRULEs →</a>
 								</p>
 							)}
 						</HintPopover>

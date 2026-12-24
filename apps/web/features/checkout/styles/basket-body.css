@@ -5,7 +5,8 @@
  *
  * 1. **Every width rule is a `@container` query.** The shell eats roughly 344px, so at a 768px viewport
  *    the content region is about 424px and a viewport media query would size these rows against a box
- *    they never occupy. `.bsk` names the container and everything measures against it.
+ *    they never occupy. `.bsk` names the container and everything measures against it. Two rules also
+ *    ask about the viewport, and each says why: the child row's phone fold, and the touch sizes.
  * 2. **No `max-inline-size` on anything carrying a figure, a row or a total** (Decision #60). The
  *    measure exists in exactly one place here — `.bsk-empty__note`, running prose — and nothing with a
  *    price in it may ever be its descendant.
@@ -668,6 +669,42 @@ a.bsk-eng__seller:focus-visible {
     font-variant-numeric: tabular-nums;
     text-align: end;
     white-space: nowrap;
+}
+
+/*
+ * On a phone the figure moves under the text and shares a line with the row's two moves. A converted
+ * price does not give way, so beside it the text column fell to 20px and broke inside its own words.
+ *
+ * The viewport guard keeps this to phones. Beside a wide lane the body on a larger screen can be as
+ * narrow as a phone's, and the container alone cannot tell the two apart.
+ */
+@media (max-width: 767px) {
+    @container bsk (max-width: 34rem) {
+        .bsk-sub {
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            grid-template-areas:
+                "select body body"
+                "select price actions";
+        }
+
+        .bsk-sub__select {
+            grid-area: select;
+        }
+
+        .bsk-sub__body {
+            grid-area: body;
+        }
+
+        .bsk-sub__actions {
+            grid-area: actions;
+        }
+
+        .bsk-sub__price {
+            grid-area: price;
+            min-inline-size: 0;
+            text-align: start;
+        }
+    }
 }
 
 /* #endregion */
@@ -2103,6 +2140,101 @@ a.bsk-row__fact-value:focus-visible {
 :root[data-motion="reduced"] .bsk-row:hover .bsk-row__media img,
 :root[data-motion="reduced"] .bsk-card:hover .bsk-card__media img {
     transform: none;
+}
+
+/* #endregion */
+
+/* #region Touch sizes */
+/*
+ * On a phone every control in the body is at least 44px each way, whatever the body's width: a finger is
+ * the device's. `--fld-hit` is the one size, and the checkboxes, the chips and `.ui-hit` all read it.
+ *
+ * A control with another above or below it takes the height as its OWN box. Two grown hit areas would
+ * overlap, and a tap between "Remove" and the seller would land on whichever was painted last.
+ */
+@media (max-width: 767px) {
+    .bsk {
+        --fld-hit: 2.75rem;
+    }
+
+    .bsk .bsk-act {
+        min-inline-size: var(--fld-hit);
+        min-block-size: var(--fld-hit);
+    }
+
+    .ui-button.bsk-sub__btn,
+    .bsk-card__buy .ui-button {
+        --btn-height: var(--fld-hit);
+    }
+
+    .bsk-eng__link,
+    a.bsk-eng__seller,
+    .bsk-row__title,
+    a.bsk-row__fact-value {
+        display: inline-flex;
+        align-items: center;
+        min-inline-size: var(--fld-hit);
+        min-block-size: var(--fld-hit);
+    }
+
+    /* The first link of a block grows upward, into the space already above it. */
+    .bsk-eng__link {
+        align-items: flex-end;
+        margin-block-start: calc(var(--space-4) * -1);
+    }
+
+    .bsk-eng__actions {
+        margin-block-start: 0;
+    }
+
+    /* One line box and no flex, so a long seller name still ends in an ellipsis. */
+    .bsk-row__seller-link {
+        display: inline-block;
+        overflow: hidden;
+        min-inline-size: var(--fld-hit);
+        max-inline-size: 100%;
+        line-height: var(--fld-hit);
+        text-overflow: ellipsis;
+        vertical-align: top;
+    }
+
+    .bsk-row__seller:has(> a) {
+        margin-block-start: calc(var(--space-4) * -1);
+    }
+
+    .bsk-row__seller:has(> a) + .bsk-row__heading {
+        margin-block-start: calc(var(--space-2) * -1);
+    }
+
+    /* Nothing else is pressed beside a card's title, so its hit area can grow without its box. The heading
+       holds it, because the title clips at two lines. */
+    .bsk-card__heading {
+        position: relative;
+    }
+
+    .bsk-card__title::before {
+        content: "";
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline: 0;
+        block-size: max(100%, var(--fld-hit));
+        transform: translateY(-50%);
+    }
+
+    /* Two 44px rows do not fit the shelf's fixed height, so on a phone that height is a floor. */
+    .bsk-saved__items,
+    .bsk[data-shelf="true"] .bsk-cat__lines {
+        grid-auto-rows: minmax(var(--bsk-shelf-card-h), auto);
+    }
+
+    .bsk-card__body {
+        flex-shrink: 0;
+    }
+
+    /* With no fixed height to keep, a price with no room beside the button takes the next line. */
+    .bsk-card__buy {
+        flex-wrap: wrap;
+    }
 }
 
 /* #endregion */

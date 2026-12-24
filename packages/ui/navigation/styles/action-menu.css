@@ -9,7 +9,7 @@
 	gap: calc(var(--space-1) / 2);
 	min-inline-size: 12rem;
 	max-inline-size: min(20rem, calc(100vw - 2 * var(--space-4)));
-	max-block-size: min(24rem, var(--float-available-h, calc(100vh - 2 * var(--space-4))));
+	max-block-size: min(24rem, var(--float-available-h, calc(100dvb - 2 * var(--space-4))));
 	padding: var(--menu-inset);
 	overflow-y: auto;
 	overscroll-behavior: contain;

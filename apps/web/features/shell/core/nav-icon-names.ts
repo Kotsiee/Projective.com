@@ -39,5 +39,6 @@ export type IconName =
 	| "monitor"
 	| "clock"
 	| "saved"
-	| "feedback";
+	| "feedback"
+	| "menu";
 // #endregion

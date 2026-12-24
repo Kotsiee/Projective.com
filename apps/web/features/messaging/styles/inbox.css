@@ -526,7 +526,7 @@
 }
 .inbox-head__search-input {
 	inline-size: 100%;
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	padding-block: var(--space-1);
 	padding-inline: calc(var(--space-5) + var(--space-2)) var(--space-3);
 	font-family: var(--font-sans);
@@ -695,14 +695,9 @@
 }
 
 @media (max-width: 767px) {
-	/*
-	 * The tail clears BOTH pinned layers: the footer band (lifted above the bottom nav by
-	 * `middle-nav.css`) and the bottom nav itself. Without it the last conversation sits under the
-	 * New-message button — the one row a viewer is most likely to be reaching for.
-	 */
+	/* The page canvas already ends clear of the bottom bar, so the tail is this list's own space alone. */
 	.inbox {
-		padding: var(--space-3) var(--space-2)
-			calc(var(--shell-bottomnav-h) + var(--space-6) + env(safe-area-inset-bottom, 0px));
+		padding: var(--space-3) var(--space-2) var(--space-6);
 	}
 
 	/* The header band stacks its identity above its controls so neither is squeezed out. */

@@ -75,7 +75,7 @@
  * chart or table at full width (Decision #337, ruling E3 FA (h)).
  */
 .wlt-inspect {
-	--wlt-area-h: min(26rem, 48vh);
+	--wlt-area-h: min(26rem, 48dvb);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-6);
@@ -89,11 +89,11 @@
 	.wlt-inspect {
 		grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
 		gap: var(--space-7);
-		min-block-size: min(32rem, 70vh);
+		min-block-size: min(32rem, 70dvb);
 	}
 
 	.wlt-inspect__aside {
-		max-block-size: 70vh;
+		max-block-size: 70dvb;
 		overflow-y: auto;
 	}
 }

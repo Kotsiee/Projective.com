@@ -137,7 +137,7 @@ export function ConsoleHero({ ws, home }: { ws: WorkspaceDetail; home: AnyTab })
 				<h1 class="home-band__name">
 					{link
 						? (
-							<a class="home-band__name-link" href={link.href}>
+							<a class="home-band__name-link ui-hit-line" href={link.href}>
 								{ws.name}
 								<span class="ui-visually-hidden">. {link.hint}</span>
 							</a>
@@ -226,7 +226,7 @@ function RosterSplit({ panel }: { panel: RosterPanel }): JSX.Element {
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											<a href={`/@${row.handle}`}>{row.name}</a>
+											<a class="ui-hit-line" href={`/@${row.handle}`}>{row.name}</a>
 										</p>
 										<MetaLine
 											items={[
@@ -324,7 +324,9 @@ function RecentSpend(
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											{row.href ? <a href={row.href}>{mask(row.text)}</a> : mask(row.text)}
+											{row.href
+												? <a class="ui-hit-line" href={row.href}>{mask(row.text)}</a>
+												: mask(row.text)}
 										</p>
 										<MetaLine items={[row.actor, formatDate(row.at, locale, timeZone)]} />
 									</div>

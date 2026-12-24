@@ -87,8 +87,8 @@
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	border: none;
 	border-radius: var(--radius-full);
@@ -120,7 +120,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	background: transparent;
 	border: none;
@@ -133,6 +133,7 @@
 		transform var(--dur-fast) var(--ease-standard),
 		background-color var(--dur-fast) var(--ease-standard),
 		color var(--dur-fast) var(--ease-standard);
+	min-inline-size: var(--fld-hit);
 }
 
 .psu-progress__button:hover {
@@ -191,7 +192,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	min-inline-size: 0;
 	max-inline-size: 100%;
 	padding-inline: var(--space-2);
@@ -296,6 +297,18 @@
 	color: color-mix(in srgb, var(--surface) 72%, var(--on-surface));
 }
 
+/* On a phone these words stand on the hint sheet, not the inverted chip, and there is nothing in it to
+   click. */
+@media (max-width: 767px) {
+	.psu-progress-tip__meta {
+		color: var(--text-secondary);
+	}
+
+	.psu-progress-tip__foot {
+		display: none;
+	}
+}
+
 .psu-progress-tip__meta {
 	font-size: var(--text-xs);
 }
@@ -323,6 +336,37 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
+	}
+}
+
+/*
+ * On a phone's band the shell's top bar already names the project, so the title goes and the status
+ * stays; the fixes keep their mark; and the tabs keep their menu and its swipe but drop the two step
+ * buttons. Every one of them stays in the page for a screen reader, except the steps, which the menu
+ * repeats.
+ */
+@media (max-width: 767px) {
+	@container pvhead (max-width: 30rem) {
+		.proj-pvhead .proj-pvhead__title,
+		.proj-pvhead .psu-fixes__label {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			margin: -1px;
+			padding: 0;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.proj-pvhead .psu-fixes {
+			justify-content: center;
+			min-inline-size: var(--fld-hit);
+		}
+
+		.proj-pvhead .ui-tabstrip__step {
+			display: none;
+		}
 	}
 }
 
@@ -521,8 +565,8 @@
  */
 .psu-section {
 	padding-block-start: var(--space-7);
-	scroll-margin-block-start: calc(var(--shell-topbar-h) + var(--shell-midnav-header-h) +
-		var(--space-4));
+	scroll-margin-block-start: calc(var(--shell-topbar-h) + var(--shell-topbar-away-h) +
+		var(--shell-midnav-header-h) + var(--space-4));
 }
 
 .psu-section:first-of-type {
@@ -742,7 +786,7 @@
 
 /* Centred on the first line of the row, whatever a problem under the name adds below it. */
 .psu-srole__row > .psu-stage__remove {
-	margin-block-start: calc((var(--fld-h-md) - 2rem) / 2);
+	margin-block-start: calc((var(--fld-h-md) - max(2rem, var(--fld-hit))) / 2);
 }
 
 @media (max-width: 720px) {
@@ -867,8 +911,8 @@
 	justify-content: center;
 	flex: none;
 	/* At or above the 24px hit-target floor (WCAG 2.2 AA 2.5.8) before the coarse-pointer bump. */
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	background: transparent;
 	border: none;
@@ -1217,7 +1261,7 @@
 	align-items: center;
 	gap: var(--space-2);
 	/* Above the 24px hit-target floor (WCAG 2.2 AA 2.5.8) before the coarse-pointer bump. */
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-1);
 	border-radius: var(--radius-sm);
 	font-size: var(--text-sm);
@@ -1444,12 +1488,12 @@
 	.psu-stage__grip,
 	.psu-stage__chev,
 	.psu-stage__remove {
-		inline-size: 2.5rem;
-		block-size: 2.5rem;
+		inline-size: max(2.5rem, var(--fld-hit));
+		block-size: max(2.5rem, var(--fld-hit));
 	}
 
 	.psu-adv__summary {
-		min-block-size: 2.5rem;
+		min-block-size: max(2.5rem, var(--fld-hit));
 	}
 }
 

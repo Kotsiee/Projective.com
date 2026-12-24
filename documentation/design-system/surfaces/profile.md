@@ -19,7 +19,7 @@ _`features/profile`. Decision #688._
   `mode="editing"` takes the owner's chrome per tile.
 - **WorkTileMedia** — one tile's still ⁄ video ⁄ model, the model drawn on a canvas.
   **WorkInspector** — the widescreen piece viewer in the stack-managed `Dialog`,
-  `min(1280px, 100vw − 48px)` × `min(880px, 100vh − 48px)`: a `--surface-1` stage of about 68% (a
+  `min(1280px, 100vw − 48px)` × `min(880px, 100dvb − 48px)`: a `--surface-1` stage of about 68% (a
   video with its sound toggle, a model to orbit and zoom, a still to zoom into, ← ⁄ → and a
   thumbnail strip) beside a 32% rail (author, title, category, client, date, About, item count, then
   Hire · Message or the owner's Edit piece pushed to the rail's foot);

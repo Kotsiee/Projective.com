@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import type { Signal } from "@preact/signals";
 import { NumberInput, ToggleSwitch } from "@projective/ui/fields";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { formatMoney } from "@projective/types/finance";
 import {
 	extraRevisionCap,
@@ -39,6 +40,7 @@ export interface RevisionFieldsProps {
  */
 export function RevisionFields(props: RevisionFieldsProps): JSX.Element {
 	const { listing, archetype, extraField } = props;
+	const mask = useMaskFigures();
 	const pricing = listing.pricing;
 	const unlimited = revisionsUnlimited(pricing);
 	const current = (): ListingPricing => draft.peek()?.pricing ?? pricing;
@@ -131,7 +133,7 @@ export function RevisionFields(props: RevisionFieldsProps): JSX.Element {
 							<p class="cat-sec__hint" id={EXTRA_CAP_ID} role={refusal ? "status" : undefined}>
 								{capMinor === null
 									? "Price the listing first; a round can cost up to half of it."
-									: `Up to ${formatMoney(capMinor, listing.currency)}, half ${priceNoun}.`}
+									: `Up to ${mask(formatMoney(capMinor, listing.currency))}, half ${priceNoun}.`}
 							</p>
 						</div>
 					</div>

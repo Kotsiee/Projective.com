@@ -77,7 +77,7 @@
 .wlt-pagestrip__link {
 	display: grid;
 	place-items: center;
-	min-block-size: 2.25rem;
+	min-block-size: max(2.25rem, var(--fld-hit));
 	padding-inline: var(--space-3);
 	border-radius: var(--radius-full);
 	color: var(--on-surface-variant);
@@ -194,7 +194,8 @@
 	gap: var(--space-3);
 	min-inline-size: 0;
 	/* Clears the pinned top bar, so an in-page jump lands the heading in view. */
-	scroll-margin-block-start: calc(var(--shell-topbar-h) + var(--space-4));
+	scroll-margin-block-start: calc(var(--shell-topbar-h) + var(--shell-topbar-away-h) +
+		var(--space-4));
 }
 
 /* A heading focused by an in-page jump shows no ring (it is not a control); the scroll is the cue. */
@@ -207,6 +208,19 @@
 	align-items: center;
 	gap: var(--space-3);
 	min-block-size: 2rem;
+}
+
+/* On a phone a head's controls take a row of their own, at its end, before they cover one another. */
+@media (max-width: 767px) {
+	.wlt-section__head {
+		flex-wrap: wrap;
+		row-gap: var(--space-1);
+	}
+
+	.wlt-section__tools {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
 }
 
 .wlt-section__title {

@@ -6,7 +6,7 @@ import { styleVars } from "@ui/core/style.ts";
  * ScoreSparks — the celebration's brief burst (Decision #687): twelve small sparks in the brand teal
  * (`--primary`) and a warm gold (`--warning`) that fly out from one point and fade, once. The point is
  * the score's own ring when one is on screen (the `/home` strip, the `/[handle]` utility bar), else
- * just above the toast stack. Purely decorative (`aria-hidden`); the toast carries the words.
+ * the inner edge of the toast stack. Purely decorative (`aria-hidden`); the toast carries the words.
  *
  * Body-portalled, so no transformed or blurred ancestor (the top bar's glass) can capture its fixed
  * position. Never rendered under reduced motion — the host checks both channels before mounting it,
@@ -47,7 +47,7 @@ export function ScoreSparks({ x, y, seq }: ScoreSparksProps): JSX.Element {
 	);
 }
 
-/** Where a burst should start: the score ring on screen, else just above the toast stack. */
+/** Where a burst should start: the score ring on screen, else the side of the toast stack with room. */
 export function sparkOrigin(): { x: number; y: number } {
 	const vw = globalThis.innerWidth || 0;
 	const vh = globalThis.innerHeight || 0;
@@ -63,7 +63,8 @@ export function sparkOrigin(): { x: number; y: number } {
 	const stack = document.querySelector<HTMLElement>(".ui-toast");
 	if (stack) {
 		const r = stack.getBoundingClientRect();
-		if (r.width > 0) return { x: r.left + r.width / 2, y: r.top };
+		// A phone's stack is at the top of the screen (`toast.css`), so its free side is below it.
+		if (r.width > 0) return { x: r.left + r.width / 2, y: r.top < vh / 2 ? r.bottom : r.top };
 	}
 	return { x: vw / 2, y: vh - 96 };
 }

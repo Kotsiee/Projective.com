@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { InputText, NumberInput, SelectButton } from "@projective/ui/fields";
 import { RichTextEditor } from "@projective/ui/editor";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import {
 	columnsForProjectType,
@@ -208,6 +209,7 @@ export function DescriptionSection(
 export function BudgetSection(
 	{ setup, hint }: { setup: ProjectSetup; hint?: string },
 ): JSX.Element | null {
+	const mask = useMaskFigures();
 	// Defensive, not the rule: `setupSections` is what decides, and it withholds both this section and
 	// its nav row from one predicate. The guard is here so the component cannot be mounted directly
 	// into a shape it would give a second, uncharged price to.
@@ -273,7 +275,7 @@ export function BudgetSection(
 				/>
 			</Field>
 
-			{!priceLocked && tooLow && <Note>{tooLow}</Note>}
+			{!priceLocked && tooLow && <Note>{mask(tooLow)}</Note>}
 
 			{setup.budget.budgetType === "hourly_cap" && <Note>{LEGACY_HOURLY_NOTE}</Note>}
 

@@ -3,7 +3,8 @@ import { readStored, removeStored, SessionKeys, writeStored } from "@web/utils/s
 
 /**
  * shell-identity-snapshot — the tab's copy of the signed-in header's {@link ShellIdentity}
- * (`SessionKeys.SHELL_USER`), read SYNCHRONOUSLY when `UserActions` initialises.
+ * (`SessionKeys.SHELL_USER`), read SYNCHRONOUSLY when `HeaderTray` initialises
+ * (`useShellAccount`).
  *
  * The server paints the identity into the first byte whenever it can (`shell-identity-ssr.ts`); this
  * copy covers the pages where it could not (a cold read past its time budget), so the revived header

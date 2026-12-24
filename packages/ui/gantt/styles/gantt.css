@@ -335,7 +335,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	block-size: 2rem;
+	block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-3);
 	border: 1px solid var(--border-subtle);
 	border-radius: var(--radius-full);
@@ -449,7 +449,7 @@
 	gap: var(--space-3);
 	inline-size: var(--gantt-pop-w);
 	max-inline-size: min(var(--container-sm), calc(100vw - var(--space-8)));
-	max-block-size: min(var(--gantt-pop-max-h), var(--float-available-h, 100vh));
+	max-block-size: min(var(--gantt-pop-max-h), var(--float-available-h, 100dvb));
 	overflow: auto;
 	padding: var(--space-4);
 	/* The `.ui-menu-surface` glass; `.gantt-pop` carries the entry. */
@@ -463,8 +463,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: max(1.75rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	border: none;
 	border-radius: var(--radius-full);
 	background: transparent;

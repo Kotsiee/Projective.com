@@ -3,9 +3,12 @@
 .ui-shell-topbar {
 	grid-area: topbar;
 	position: sticky;
-	inset-block-start: 0;
+	/* Zero, until a phone's bar scrolls away and stands its own height above the screen. A sticky offset
+	   rather than a transform: near the top of the page the bar rests in its row, so it can never leave a
+	   gap there, and the popovers a control of it opens keep the viewport as their containing block. */
+	inset-block-start: calc(var(--shell-topbar-h) - var(--shell-topbar-row-h));
 	z-index: var(--z-nav);
-	block-size: var(--shell-topbar-h);
+	block-size: var(--shell-topbar-row-h);
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
@@ -21,6 +24,12 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
+}
+
+/* The phone's own parts (Part D.3): its lead, and the slot a page projects its actions into. */
+.ui-shell-topbar__phone,
+.ui-shell-topbar__context {
+	display: none;
 }
 
 /* User shell (Part D.1): brand · search · action tray. The two outer tracks are equal `1fr`s, so the
@@ -59,7 +68,7 @@
 }
 
 .ui-shell-topbar__center {
-	flex: 0 1 min(420px, 100%);
+	flex: 0 1 min(26.25rem, 100%);
 	margin-inline: auto;
 }
 
@@ -79,9 +88,11 @@
 	display: block;
 	position: fixed;
 	inset-block-start: var(--shell-frame-inset-block, var(--shell-topbar-h));
-	inset-inline-start: var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w));
+	inset-inline-start: calc(var(--safe-inline-start, 0px) + var(--shell-frame-inset-inline,
+		var(--shell-sidebar-cur-w)));
 	block-size: calc(100% - var(--shell-frame-inset-block, var(--shell-topbar-h)));
-	inline-size: calc(100% - var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w)));
+	inline-size: calc(100% - var(--safe-inline-start, 0px) - var(--shell-frame-inset-inline,
+		var(--shell-sidebar-cur-w)));
 	border-block-start: var(--hairline);
 	border-inline-start: var(--hairline);
 	border-start-start-radius: var(--frame-radius);
@@ -110,7 +121,7 @@
    Drawers/Popovers to the header height). See app-shell.css for the full rationale. */
 .ui-shell-topbar--glass {
 	background: transparent;
-	border-block-end: var(--hairline);
+	border-block-end: var(--glass-edge);
 }
 
 .ui-shell-topbar--glass::before {
@@ -118,9 +129,9 @@
 	position: absolute;
 	inset: 0;
 	z-index: -1;
-	background: color-mix(in srgb, var(--surface) var(--glass-veil-chrome), transparent);
-	backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+	background: var(--glass-chrome-bg);
+	backdrop-filter: var(--glass-filter);
+	-webkit-backdrop-filter: var(--glass-filter);
 	pointer-events: none;
 }
 
@@ -131,21 +142,62 @@
 		display: none;
 	}
 
-	.ui-shell-topbar {
-		position: sticky;
-		inset-block-start: 0;
-		z-index: var(--z-nav, 200);
-		background: transparent;
+	/* A phone's bar is one row read from the start: the lead takes what the controls leave and
+	   ellipsises. No midline to hold, so no equal tracks. The bar is a grid item of the shell, whose one
+	   column would otherwise grow to the bar's unwrapped title and widen the whole page with it. */
+	.ui-shell-topbar,
+	.ui-app-shell--user .ui-shell-topbar {
+		display: flex;
+		min-inline-size: 0;
+		gap: var(--space-1);
+		padding-inline: var(--space-2);
 	}
 
-	.ui-shell-topbar::before {
-		content: "";
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		background: color-mix(in srgb, var(--surface) var(--glass-veil-chrome), transparent);
-		backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-		-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-		pointer-events: none;
+	.ui-shell-topbar__lead,
+	.ui-shell-topbar__phone {
+		flex: 1 1 0;
+		min-inline-size: 0;
+	}
+
+	.ui-shell-topbar__center {
+		flex: none;
+		margin-inline: 0;
+	}
+
+	.ui-shell-topbar__actions {
+		flex: none;
+		gap: var(--space-1);
+		margin-inline-start: 0;
+	}
+
+	.ui-shell-topbar[data-phone-lead] .ui-shell-topbar__lead {
+		display: none;
+	}
+
+	.ui-shell-topbar__phone,
+	.ui-shell-topbar__context {
+		display: flex;
+		align-items: center;
+	}
+
+	.ui-shell-topbar__context {
+		flex: none;
+		gap: var(--space-1);
+	}
+
+	/* The page's portal container is not a box, so the buttons in it take the slot's own row and gap. */
+	.ui-shell-topbar__context > [data-ui-slot-portal] {
+		display: contents;
+	}
+
+	/* Focus chrome: the trail is what the bar says, so it takes the row and the way back only its own
+	   width. */
+	.ui-app-shell[data-chrome="focus"] .ui-shell-topbar__phone {
+		flex: none;
+	}
+
+	.ui-app-shell[data-chrome="focus"] .ui-shell-topbar__center {
+		flex: 1 1 0;
+		min-inline-size: 0;
 	}
 }

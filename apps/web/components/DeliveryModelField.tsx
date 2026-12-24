@@ -48,7 +48,7 @@ export function DeliveryModelField<T extends string>(
 					<p>{help.overview}</p>
 					<p>{help.change}</p>
 					<p>
-						<a href={help.href} target="_blank" rel="noopener">
+						<a class="ui-hit-line" href={help.href} target="_blank" rel="noopener">
 							{help.linkLabel}
 							<span class="ui-visually-hidden">(opens in a new tab)</span>
 						</a>

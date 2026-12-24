@@ -3,6 +3,7 @@ import { type Signal, useSignal, useSignalEffect } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
 import { Button, FormControl, NumberInput, Select, Textarea } from "@projective/ui/fields";
 import { MoneyView } from "@projective/ui/display/money";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import {
 	buyerTotalFor,
 	displayPrice,
@@ -54,6 +55,7 @@ function deliverablesOf(text: string): string[] {
  */
 export function QuoteOfferDialog(props: QuoteOfferDialogProps): JSX.Element {
 	const { quote, issue } = props;
+	const mask = useMaskFigures();
 	const current = quote?.offer?.state === "pending" ? quote.offer : null;
 	const listing = useSignal<string>("");
 	const scope = useSignal("");
@@ -228,8 +230,8 @@ export function QuoteOfferDialog(props: QuoteOfferDialogProps): JSX.Element {
 					<FormControl
 						label="Price"
 						required
-						hint={priceHint}
-						error={error("priceMinor")}
+						hint={mask(priceHint)}
+						error={mask(error("priceMinor") ?? "") || undefined}
 						status={status("priceMinor")}
 					>
 						{({ id, describedBy }) => (

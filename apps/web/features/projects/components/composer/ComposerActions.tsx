@@ -210,6 +210,7 @@ export function ComposerTrailingAction(
 				shortcut={micBlocked || !shortcutOn("voice-message") ? undefined : "Ctrl+Space"}
 				delay="fast"
 				placement="top"
+				ownsHold
 			>
 				<button
 					type="button"

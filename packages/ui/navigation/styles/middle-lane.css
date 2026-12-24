@@ -607,6 +607,33 @@
 	margin: 0;
 }
 
+/*
+ * A short window, such as a phone held sideways, has no room for the whole column, and the toggle at its
+ * end is the one way to open the lane. So the column scrolls as one there, and its footer stays in view.
+ */
+@media (max-height: 640px) {
+	[data-lane-state="rail"] .ui-middle-lane {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: none;
+	}
+
+	[data-lane-state="rail"] .ui-middle-lane::-webkit-scrollbar {
+		display: none;
+	}
+
+	[data-lane-state="rail"] .ui-middle-lane__body {
+		flex-shrink: 0;
+		overflow: visible;
+	}
+
+	[data-lane-state="rail"] .ui-middle-lane__footer {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: 1;
+	}
+}
+
 /* The toggle's divider sits closed from the first byte, before the script names the state on it. */
 [data-lane-state="rail"] .ui-middle-lane .ui-lane-collapse.ui-lane-collapse .shell-toggle__bar {
 	transform: translateX(0);

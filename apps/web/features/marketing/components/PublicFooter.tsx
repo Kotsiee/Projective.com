@@ -97,7 +97,7 @@ export function PublicFooter(
 			<div class="lp-footer__inner">
 				{/* #region Lane 1 — brand */}
 				<div class="lp-footer__brand-col">
-					<a class="lp-footer__brand" href="/" aria-label="Projective — home">
+					<a class="lp-footer__brand ui-hit" href="/" aria-label="Projective — home">
 						<Logo class="lp-footer__brand-mark" />
 						<Wordmark class="lp-footer__brand-word" />
 					</a>

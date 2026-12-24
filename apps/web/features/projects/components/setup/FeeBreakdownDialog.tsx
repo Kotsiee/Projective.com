@@ -5,6 +5,7 @@ import { Dialog } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { MoneyView } from "@projective/ui/display/money";
 import { useId, useIsMobile } from "@projective/ui/hooks";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { feeWords, publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { COMMISSION_HELP_HREF } from "@web/utils/help-links.ts";
 import { STAGE_SECTION_LABEL } from "../../types/projects-types.ts";
@@ -60,6 +61,7 @@ export function FeeBreakdownDialog({ open, setup: seed }: FeeBreakdownDialogProp
 	const covering = useComputed(() => view.value.cover.on);
 	const { setup, preview, cover, sums } = view.value;
 	const { currency } = preview;
+	const mask = useMaskFigures();
 	const { minimum } = feeWords(publishedFees(currency));
 	const money = (minor: number) => <MoneyView minor={minor} currency={currency} exact />;
 
@@ -129,7 +131,7 @@ export function FeeBreakdownDialog({ open, setup: seed }: FeeBreakdownDialogProp
 							label="Taken at release"
 							help={
 								<HelpTip label="About the commission" href={COMMISSION_HELP_HREF}>
-									{commissionWords(currency)}, at least {minimum}{" "}
+									{mask(commissionWords(currency))}, at least {mask(minimum)}{" "}
 									a stage. It comes out of their payout. To cover it, you raise your price.
 								</HelpTip>
 							}

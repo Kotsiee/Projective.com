@@ -412,7 +412,7 @@ export function EscalationNotice(
 /** A plain link out of settings to the surface that owns a setting. */
 export function OutLink(props: { href: string; children: ComponentChildren }): JSX.Element {
 	return (
-		<a class="stg-outlink" href={props.href}>
+		<a class="stg-outlink ui-hit" href={props.href}>
 			{props.children}
 			<Icon name="arrow-right" size="xs" aria-hidden="true" />
 		</a>

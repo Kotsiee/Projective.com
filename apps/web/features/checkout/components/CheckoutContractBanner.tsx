@@ -66,7 +66,7 @@ export function CheckoutContractBanner(props: CheckoutContractBannerProps): JSX.
 		<section class="cko-contract" aria-labelledby="cko-contract-head">
 			<div class="cko-contract__headrow">
 				<h2 class="cko-contract__head" id="cko-contract-head">Billing &amp; delivery</h2>
-				<a class="cko-contract__change" href={props.detailsHref}>
+				<a class="cko-contract__change ui-hit" href={props.detailsHref}>
 					Change Details
 					<Icon name="arrow-right" size="2xs" />
 				</a>

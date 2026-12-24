@@ -6,6 +6,7 @@ import { Button, FormControl, MoneyInput, Select, SelectButton } from "@projecti
 import { type DataColumn, DataTable, MetaLine } from "@projective/ui/display";
 import { CommitReview, InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures, useScreenShareActive } from "@projective/ui/utils/screen-share";
 import type { MenuItem } from "@ui/types/mod.ts";
 import type {
 	AutoFundMode,
@@ -105,14 +106,19 @@ const STATUS_LABEL = {
 // #region Tables
 /** A money figure in a cell: the table's own tabular class, isolated left-to-right (§A Figures). */
 function figure(text: string): JSX.Element {
-	return <span class="ui-dt__num wsp-billing__num">{text}</span>;
+	return <Figure text={text} />;
+}
+
+function Figure({ text }: { text: string }): JSX.Element {
+	const mask = useMaskFigures();
+	return <span class="ui-dt__num wsp-billing__num">{mask(text)}</span>;
 }
 
 /** The PDF link, a plain anchor (the row is not a link, so nothing nests). */
 function pdfLink(href: string, period: string): JSX.Element {
 	return (
 		<a
-			class="wsp-moneyhead__link"
+			class="wsp-moneyhead__link ui-hit"
 			href={href}
 			download
 			aria-label={`Download the PDF for ${period}`}
@@ -125,11 +131,12 @@ function pdfLink(href: string, period: string): JSX.Element {
 /**
  * The invoice columns. Period, amount due and Pay never hide; issued, due, status and PDF give way
  * first on a narrow table (the PDF stays in the row menu), so a phone's 358 px holds period · amount ·
- * Pay · the kebab. Rebuilt only when which rows carry a row Pay changes.
+ * Pay · the kebab. Rebuilt only when which rows carry a row Pay changes, or screen sharing mode does.
  */
 function invoiceColumns(
 	rowPay: ReadonlySet<string>,
 	onPay: (row: BillingInvoiceRow) => void,
+	mask: (text: string) => string,
 ): DataColumn<BillingInvoiceRow>[] {
 	const columns: DataColumn<BillingInvoiceRow>[] = [
 		{
@@ -205,7 +212,7 @@ function invoiceColumns(
 							variant="text"
 							size="sm"
 							label="Pay"
-							aria-label={`Pay ${r.amountDueLabel} for ${r.periodLabel}`}
+							aria-label={`Pay ${mask(r.amountDueLabel)} for ${r.periodLabel}`}
 							onClick={() => onPay(r)}
 						/>
 					)
@@ -449,7 +456,12 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 	const canTopUp = ws.viewerCapabilities.includes("contribute_funds");
 	const commits = billingCommits({ canPay, rows: v.invoices, belowFloor, canTopUp });
 	const rowPayKey = [...commits.rowPay].join(",");
-	const columns = useMemo(() => invoiceColumns(commits.rowPay, openReview), [rowPayKey]);
+	const sharing = useScreenShareActive();
+	const mask = useMaskFigures();
+	const columns = useMemo(() => invoiceColumns(commits.rowPay, openReview, mask), [
+		rowPayKey,
+		sharing,
+	]);
 	const dayOptions = useMemo(billingDayOptions, []);
 	const self = ws.members.find((m) => m.id === ws.viewerMemberId);
 	const planWay = planWayForward(self?.rolePreset === "owner");
@@ -504,7 +516,8 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 										icon={<Icon name="warning" />}
 									>
 										The {currency} wallet holds{" "}
-										<span class="wsp-billing__num">{v.balanceLabel}</span>, below the floor you set.
+										<span class="wsp-billing__num">{mask(v.balanceLabel)}</span>, below the floor
+										you set.
 									</InlineNotice>
 									{commits.topUp
 										? (
@@ -566,7 +579,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 										aria-describedby="wsp-billing-next"
 										onClick={() => openReview(commits.pay!)}
 									>
-										Pay <span class="wsp-billing__num">{commits.pay.amountDueLabel}</span>
+										Pay <span class="wsp-billing__num">{mask(commits.pay.amountDueLabel)}</span>
 									</Button>
 								</div>
 							)}
@@ -597,7 +610,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 									class="wsp-billing__notice"
 									align="start"
 									icon={<Icon name="check" />}
-									text={notice.value}
+									text={mask(notice.value)}
 								/>
 							)}
 						</div>
@@ -755,8 +768,8 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 					visible={reviewOpen}
 					title={review.title}
 					total={review.total}
-					rows={review.rows}
-					consequence={review.consequence}
+					rows={review.rows.map((row) => ({ ...row, value: mask(row.value) }))}
+					consequence={review.consequence && mask(review.consequence)}
 					commitLabel={review.commitLabel ?? undefined}
 					commitFigure={review.commitFigure}
 					onCommit={review.mode === "action" && reviewRow ? () => pay(reviewRow) : undefined}

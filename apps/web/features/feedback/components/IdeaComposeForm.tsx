@@ -252,7 +252,7 @@ export function IdeaComposeForm(props: IdeaComposeFormProps): JSX.Element {
 									<li class="fb-dupes__item" key={idea.slug}>
 										<div class="fb-dupes__text">
 											<a
-												class="fb-dupes__title"
+												class="fb-dupes__title ui-hit-line"
 												href={props.hrefOf(idea.slug)}
 												onClick={(event) => {
 													if (!isPlainClick(event)) return;

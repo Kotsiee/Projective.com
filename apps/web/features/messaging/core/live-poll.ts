@@ -288,6 +288,21 @@ function inDrawnOrder(
 	return [...kept, ...next.filter((r) => !seen.has(r.emoji))];
 }
 
+/**
+ * Whether a poll's reaction changes can have told the viewer something: one is on a message of theirs,
+ * since only a message's author is told about a reaction (`comms.tg_notify_reaction`), or on a message
+ * not loaded here, whose author this page cannot know. The open chat is then marked read again, as it is
+ * for a message that lands.
+ */
+export function reactionsReachViewer(
+	current: readonly ChatMessage[],
+	changes: readonly ReactionChange[],
+): boolean {
+	if (changes.length === 0) return false;
+	const own = new Map(current.map((message) => [message.id, message.isOwn]));
+	return changes.some((change) => own.get(change.id) ?? true);
+}
+
 /** Whether two bucket lists draw the same chips. */
 function sameBuckets(a: readonly MessageReaction[], b: readonly MessageReaction[]): boolean {
 	return a.length === b.length &&

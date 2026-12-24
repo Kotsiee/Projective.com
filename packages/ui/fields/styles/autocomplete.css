@@ -26,6 +26,12 @@
 .ui-field.ui-autocomplete__control {
 	gap: var(--space-1);
 }
+
+@media (max-width: 767px) {
+	.ui-field.ui-autocomplete__control {
+		row-gap: var(--space-3);
+	}
+}
 .ui-autocomplete--multiple .ui-autocomplete__control {
 	block-size: auto;
 	min-block-size: var(--field-height);

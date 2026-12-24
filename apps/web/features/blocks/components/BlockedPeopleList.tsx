@@ -60,7 +60,7 @@ export function BlockedPeopleList(): JSX.Element {
 					<li key={person.userId} class="blk-list__row">
 						<Avatar image={person.avatar} label={person.name} size="sm" />
 						<span class="blk-list__who">
-							<a class="blk-list__name" href={`/${person.handle}`}>{person.name}</a>
+							<a class="blk-list__name ui-hit-line" href={`/${person.handle}`}>{person.name}</a>
 							<span class="blk-list__meta">
 								@{person.handle} · Blocked {blockedOn(person.blockedAt)}
 							</span>

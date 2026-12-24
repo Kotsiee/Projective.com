@@ -49,7 +49,7 @@ export function FolderColorField({ value, labelledBy }: FolderColorFieldProps): 
 				<button
 					key={hex ?? "none"}
 					type="button"
-					class={hex ? "fh-swatch" : "fh-swatch fh-swatch--none"}
+					class={hex ? "fh-swatch ui-hit" : "fh-swatch fh-swatch--none ui-hit"}
 					role="radio"
 					aria-checked={hex === value.value}
 					aria-label={hex ? colorName(hex) : "No colour"}
@@ -71,7 +71,7 @@ export function FolderColorField({ value, labelledBy }: FolderColorFieldProps): 
 					<button
 						type="button"
 						ref={api.ref as Ref<HTMLButtonElement>}
-						class="fh-swatch fh-swatch--add"
+						class="fh-swatch fh-swatch--add ui-hit"
 						aria-label="Choose a custom colour"
 						aria-haspopup="dialog"
 						aria-expanded={api.expanded ? "true" : "false"}

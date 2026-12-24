@@ -1,0 +1,85 @@
+/*
+ * The phone's sheets (DESIGN_SYSTEM.md §D.3): Menu, Create and the project switcher, all grouped
+ * destinations on the shared bottom Drawer. The sheet itself, glass and all, is the Drawer's own `sheet`
+ * look (`packages/ui/feedback/styles/drawer.css`); this is what stands in it. Groups separate by space
+ * and their section headers alone; nothing in here is boxed (§B.4). Rides `ShellSheet`, the one component
+ * that draws it.
+ */
+
+/* A row brings its own inset, so its glyph starts where the sheet's title does. */
+.ui-drawer.shell-sheet .ui-drawer__body {
+	padding-inline: calc(var(--safe-inline-start, 0px) + var(--space-2))
+		calc(var(--safe-inline-end, 0px) + var(--space-2));
+}
+
+/* #region The account panel */
+/* Docked to the side rather than the foot, and glass like the sheets, on the same kind of underlay
+   (§B.4.3): the panel itself holds menus and modals of its own. */
+.ui-drawer.shell-drawer--account {
+	isolation: isolate;
+	background: transparent;
+}
+
+.ui-drawer.shell-drawer--account::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: var(--glass-sheet-bg);
+	backdrop-filter: var(--glass-filter);
+	-webkit-backdrop-filter: var(--glass-filter);
+	pointer-events: none;
+}
+
+.ui-drawer.shell-drawer--account .ui-drawer__close {
+	inline-size: 44px;
+	block-size: 44px;
+}
+/* #endregion */
+
+.shell-sheet__groups {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+/* The section-header register (§A.4), on the same start edge as the rows' glyphs. */
+.shell-sheet__heading {
+	margin: 0;
+	padding: 0 var(--space-3) var(--space-1);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+.shell-sheet__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* A thumb's row, not a pointer's: 44px at the default text size, and it grows with the text. */
+.ui-menu-item.shell-sheet__item {
+	min-block-size: 2.75rem;
+	gap: var(--space-3);
+}
+
+/* You are here: a tint and heavier text, so it survives greyscale and a colour-vision overlay. */
+.ui-menu-item.shell-sheet__item--active {
+	background: color-mix(in srgb, var(--on-surface) var(--tint), transparent);
+	font-weight: var(--fw-semibold);
+}
+
+/* A row's update dot is still, like a rail sub-menu row's (§D.1); the bar's own dot is the one that
+   pulses. */
+.shell-sheet__dot {
+	flex: none;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	margin-inline-start: auto;
+	border-radius: var(--radius-full);
+	background: var(--primary);
+}

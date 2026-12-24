@@ -17,12 +17,12 @@
 	   bar, because it reserves room for the floating one. */
 	--site-header-pinned-h: var(--site-bar-h-docked);
 	/* The docked row's side gutters (the floating bar pads by `--space-5`). */
-	--site-gutter: clamp(var(--space-5), 4vw, 2.5rem);
+	--site-gutter: clamp(var(--space-5), 4vi, 2.5rem);
 	/* The pill search's width at rest, and while it is focused or holding a query. */
 	--site-search-w: 15rem;
 	--site-search-w-open: 22rem;
 	/* The bar's hit-target floor (links, icon buttons, the search pill). */
-	--site-ctl-h: 2.25rem;
+	--site-ctl-h: max(2.25rem, var(--fld-hit));
 	--site-press-scale: 0.96;
 	/* The glass veil (both states) — see `.site-header__bar::before` for why it is not lighter. */
 	--site-glass-veil: 85%;
@@ -33,7 +33,7 @@
 	:root {
 		--site-bar-h: var(--space-8); /* 4rem */
 		--site-gutter: var(--space-4);
-		--site-ctl-h: 2.5rem;
+		--site-ctl-h: max(2.5rem, var(--fld-hit));
 	}
 }
 
@@ -41,7 +41,7 @@
 .site {
 	inline-size: 100%;
 	max-inline-size: 100%;
-	min-block-size: 100dvh;
+	min-block-size: 100svb;
 	background: var(--surface);
 	color: var(--on-surface);
 	/* Guard the guest surface against any single element bleeding past the viewport edge (the mobile
@@ -82,6 +82,7 @@
 	display: flex;
 	justify-content: center;
 	padding-block-start: var(--site-header-gap);
+	padding-inline: var(--safe-inline-start) var(--safe-inline-end);
 	/* The landing renders this bar inside `.lp-root`, whose type the bar must not inherit. */
 	font-family: var(--font-sans);
 	font-size: var(--text-base);
@@ -347,7 +348,7 @@
 	position: absolute;
 	inset-block-start: 100%;
 	inset-inline-start: 0;
-	inline-size: min(52rem, calc(100vw - 3rem));
+	inline-size: min(52rem, calc(100vi - 3rem));
 	padding-block-start: calc((var(--site-bar-cur-h) - var(--site-ctl-h)) / 2 + var(--space-2));
 	z-index: 50;
 	opacity: 0;

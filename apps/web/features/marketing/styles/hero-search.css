@@ -149,8 +149,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	border: 0;
 	border-radius: var(--radius-full);
@@ -205,6 +205,7 @@
 	transition:
 		border-color var(--dur-fast) var(--ease-standard),
 		color var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
 }
 
 .hero-search__tag:hover {

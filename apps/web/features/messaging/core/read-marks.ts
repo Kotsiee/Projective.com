@@ -1,4 +1,5 @@
 import { signal } from "@preact/signals";
+import { chatWasRead } from "@web/features/notifications/core/chat-reads.ts";
 import type { ConversationSummary } from "../types/messaging-types.ts";
 import { MessagingService } from "./MessagingService.ts";
 
@@ -67,14 +68,18 @@ export function withRead(c: ConversationSummary, marks: ReadMarks): Conversation
 
 /**
  * Mark a conversation the person has seen as read. The lane drops its dot at once; a refusal or a
- * network failure puts it back and says nothing, because unread is the safe direction. Resolves to
+ * network failure puts it back and says nothing, because unread is the safe direction. The server reads
+ * the conversation's message notices with it, so the Messages dot is re-read too. Resolves to
  * whether the server took the mark. `at` is the row's `updatedAt` when a list's menu marks it, since
  * nobody is watching the thread for what comes next.
  */
 export async function markConversationSeen(id: string, at?: string): Promise<boolean> {
 	readMarks.value = { ...readMarks.value, [id]: at ?? true };
 	const res = await MessagingService.markRead(id);
-	if (res.ok) return true;
+	if (res.ok) {
+		chatWasRead();
+		return true;
+	}
 	const rest = { ...readMarks.value };
 	delete rest[id];
 	readMarks.value = rest;

@@ -136,6 +136,24 @@
     background: var(--surface-1);
 }
 
+/* On a phone the marks stay one row that scrolls, rather than push the text down by three or four. */
+@media (max-width: 767px) {
+    .ui-rte__toolbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+
+    .ui-rte__toolbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .ui-rte__toolbar > * {
+        flex: none;
+    }
+}
+
 .ui-rte__group {
     display: inline-flex;
     align-items: center;
@@ -153,8 +171,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-inline-size: 1.75rem;
-    block-size: 1.75rem;
+    min-inline-size: max(1.75rem, var(--fld-hit));
+    block-size: max(1.75rem, var(--fld-hit));
     padding-inline: var(--space-1);
     color: var(--text-secondary);
     background: transparent;

@@ -142,7 +142,7 @@
  * grid area rather than sitting at `align-self: start`. This is load-bearing, not a style preference.
  * The lane spans `1 / -1`, so a DEFINITE height on it is an input to sizing the tracks it crosses, and
  * a spanning item's contribution lands on the flexible `1fr` content row WITHOUT the auto-sized header
- * and footer bands being deducted first. So `block-size: calc(100dvh - topbar)` sized the content row
+ * and footer bands being deducted first. So `block-size: calc(100dvb - topbar)` sized the content row
  * to the WHOLE viewport remainder and then the bands stacked on top of it, making the frame taller than
  * the viewport by exactly (header band + footer band) and putting a document scrollbar on every laned
  * route whose body is meant to fit the screen. Measured at 720px on `/projects/{id}/{channel}/tasks`:
@@ -181,7 +181,7 @@
     inset-block-start: var(--shell-topbar-h);
     z-index: var(--z-raised);
     align-self: stretch;
-    max-block-size: calc(100dvh - var(--shell-topbar-h));
+    max-block-size: calc(100dvb - var(--shell-topbar-h));
     min-inline-size: 0;
     min-block-size: 0;
     overflow: hidden;
@@ -209,7 +209,7 @@
     inset-block-start: var(--shell-topbar-h);
     z-index: var(--z-raised);
     align-self: stretch;
-    max-block-size: calc(100dvh - var(--shell-topbar-h));
+    max-block-size: calc(100dvb - var(--shell-topbar-h));
     min-inline-size: 0;
     min-block-size: 0;
     overflow: hidden;
@@ -223,7 +223,7 @@
 .ui-middle-nav--has-header > .ui-middle-nav__panel {
     grid-row: 2 / -1;
     inset-block-start: calc(var(--shell-topbar-h) + var(--shell-midnav-header-h));
-    max-block-size: calc(100dvh - var(--shell-topbar-h) - var(--shell-midnav-header-h));
+    max-block-size: calc(100dvb - var(--shell-topbar-h) - var(--shell-midnav-header-h));
 }
 
 @media (max-width: 1279px) {
@@ -314,8 +314,9 @@
  * content turns out to hold nothing — an island that renders `null`, or a rig whose every control
  * belongs to the lane on this layout — and the frame would otherwise paint a bar of nothing. A band
  * hides when it is `:empty` (an island's comment markers do not count), or when its content root says so
- * with `data-band-empty`: `"always"`, or `"beside-lane"` for content that only exists while the frame
- * hides the lane (this file's own `767px` query). Everything that keys on a band's presence —
+ * with `data-band-empty`: `"always"`, `"beside-lane"` for content that only exists while the frame
+ * hides the lane (this file's own `767px` query), or `"on-phone"` for the reverse, a band whose whole
+ * content the phone's top bar already carries (§D.3). Everything that keys on a band's presence —
  * `--has-header`'s offsets here, the canvas's footer corner in `page-canvas.css` — reverts with it.
  */
 .ui-middle-nav__header:empty,
@@ -334,7 +335,26 @@
 .ui-middle-nav--has-header:has(> .ui-middle-nav__header > [data-band-empty="always"]) > .ui-middle-nav__panel {
     grid-row: 1 / -1;
     inset-block-start: var(--shell-topbar-h);
-    max-block-size: calc(100dvh - var(--shell-topbar-h));
+    max-block-size: calc(100dvb - var(--shell-topbar-h));
+}
+
+/*
+ * The home indicator of a tablet, or of a phone held sideways. The lane, the panel and the footer band
+ * all end on the viewport's bottom edge here, so each grows by the inset and its last row clears it.
+ * The band takes only what an open Ribbon has not already lifted it by. Below this width the band
+ * stands on the BottomNav, which owns the inset (the mobile block at the foot of this file).
+ */
+@media (min-width: 768px) {
+    .ui-middle-nav__lane,
+    .ui-middle-nav__panel {
+        padding-block-end: env(safe-area-inset-bottom, 0px);
+    }
+
+    .ui-middle-nav__footer {
+        --band-clearance: max(0px, env(safe-area-inset-bottom, 0px) - var(--ribbon-inset, 0px));
+        min-block-size: calc(var(--shell-midnav-footer-h) + var(--band-clearance));
+        padding-block-end: var(--band-clearance);
+    }
 }
 
 @media (min-width: 768px) {
@@ -351,7 +371,34 @@
         > .ui-middle-nav__panel {
         grid-row: 1 / -1;
         inset-block-start: var(--shell-topbar-h);
-        max-block-size: calc(100dvh - var(--shell-topbar-h));
+        max-block-size: calc(100dvb - var(--shell-topbar-h));
+    }
+}
+
+/*
+ * On a tablet the lane's column is the rail's width and nothing else (Part D.3): the lane opens over the
+ * page as a drawer (`splitter.css`), so the canvas, its corner and its bands never move.
+ *
+ * Every lane's rail is 56px here, including those that ask for a wider one on a desktop. The doubled class
+ * is what outranks their `:has()` rules, wherever in the bundle they land.
+ */
+@media (min-width: 768px) and (max-width: 1023px) {
+    .ui-middle-nav.ui-middle-nav:has(> .ui-middle-nav__lane) {
+        --shell-lane-rail-w: 56px;
+        --shell-frame-inset-inline: calc(var(--shell-sidebar-cur-w) + var(--shell-lane-rail-w));
+    }
+
+    .ui-middle-nav__lane {
+        inline-size: var(--shell-lane-rail-w);
+        overflow: visible;
+        /* Closing, the drawer keeps its layer until it has narrowed back to the rail. */
+        transition: z-index 0s linear var(--dur-medium);
+    }
+
+    /* Over the canvas and both bands, and still under the top bar. */
+    .ui-middle-nav__lane:has([data-lane-drawer="open"]) {
+        z-index: calc(var(--z-sticky) + 1);
+        transition-delay: 0s;
     }
 }
 
@@ -404,26 +451,23 @@
 
     /*
 	* The footer band pins to `inset-block-end: 0`, which on mobile is exactly where the fixed
-	* `.ui-bottom-nav` already sits — measured at 390px, the two occupied the identical 390×56 rect,
+	* `.ui-bottom-nav` already sits — measured at 390px, the two occupied one and the same rect,
 	* so a footer action and a nav destination shared every pixel. Lift the band clear of the bottom
 	* nav (and the home indicator beneath it); the page canvas already reserves the same offset for
 	* the scrolling content — on `.ui-page-canvas__body`, or on the `.ui-page-canvas__footer` slot
 	* when a page footer follows `<main>` (page-canvas.css) — so this only aligns the pinned band
-	* with that reservation.
+	* with that reservation. On a page drawn without the bar the token is 0 (`AppShell` `bottomBar`),
+	* so the band stands on the viewport's own edge.
 	*/
     .ui-middle-nav__footer {
-        inset-block-end: calc(
-            var(--shell-bottomnav-h) + env(safe-area-inset-bottom, 0px) + var(--ribbon-inset, 0px)
-        );
+        inset-block-end: var(--shell-bottom-clearance);
     }
 
-    /*
-	 * Focus chrome (Part D.6) withholds `BottomNav` — on mobile it IS the side navigation, so leaving
-	 * it would reinstate on a phone every exit the mode removes on a desktop. With nothing occupying
-	 * the bottom 56px, the clearance above becomes a DEAD GAP under the step's commit action: the
-	 * band floats 56px off the viewport bottom and the buyer's thumb lands on empty canvas.
-	 */
-    .ui-app-shell[data-chrome="focus"] .ui-middle-nav__footer {
-        inset-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--ribbon-inset, 0px));
+    .ui-middle-nav__header:has(> [data-band-empty="on-phone"]) {
+        display: none;
+    }
+
+    .ui-middle-nav--has-header:has(> .ui-middle-nav__header > [data-band-empty="on-phone"]) {
+        --shell-frame-inset-block: var(--shell-topbar-h);
     }
 }

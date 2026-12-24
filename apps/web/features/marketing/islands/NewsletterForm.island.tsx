@@ -123,7 +123,7 @@ export default function NewsletterForm(
 				/>
 				<button
 					type="submit"
-					class="lp-footer__news-submit"
+					class="lp-footer__news-submit ui-hit"
 					aria-label="Subscribe"
 					disabled={submitting.value}
 				>

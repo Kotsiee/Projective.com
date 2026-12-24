@@ -353,7 +353,7 @@ export default function ProjectAssignModal(
 						This project has no stages yet, so there is nothing to attach {seller.name}{" "}
 						to. Add at least one on the project page, then come back.
 					</p>
-					<a class="pf-split__sent-link" href={`/projects/${picked.slug}`}>
+					<a class="pf-split__sent-link ui-hit-line" href={`/projects/${picked.slug}`}>
 						Open the project setup
 					</a>
 				</section>

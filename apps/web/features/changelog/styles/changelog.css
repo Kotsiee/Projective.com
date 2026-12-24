@@ -116,6 +116,7 @@
 		background-color var(--dur-fast) var(--ease-standard),
 		color var(--dur-fast) var(--ease-standard),
 		transform var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
 }
 
 .chl-filter:hover {
@@ -174,7 +175,8 @@
 	 */
 	.chl-timeline .chl-entry__title[id] {
 		scroll-margin-block-start: calc(
-			var(--doc-sticky-top) + var(--text-sm) * var(--leading-normal) + var(--space-2)
+			var(--doc-sticky-top) + var(--shell-topbar-away-h) + var(--text-sm) *
+			var(--leading-normal) + var(--space-2)
 		);
 	}
 }
@@ -283,7 +285,8 @@
 
 .chl-entry__main {
 	min-inline-size: 0;
-	margin-block-start: var(--space-2);
+	/* Room for the version link above and the title link below to be a finger's height each. */
+	margin-block-start: max(var(--space-2), calc(var(--fld-hit) - 1.25em));
 }
 
 /* The title takes the document family's h2 step: size, not weight, separates it from the body. */

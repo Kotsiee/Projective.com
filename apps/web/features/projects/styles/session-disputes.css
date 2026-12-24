@@ -160,6 +160,13 @@
 	list-style: none;
 }
 
+/* On a phone each link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.dispute-dlg__files {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 .dispute-dlg__file {
 	font-size: var(--text-sm);
 	color: var(--primary);

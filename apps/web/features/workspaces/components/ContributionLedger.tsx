@@ -69,7 +69,7 @@ export function ContributionLedger(props: ContributionLedgerProps): JSX.Element 
 
 						<span class="wsp-pool__body">
 							<span class="wsp-pool__who">
-								{entry.handle ? <a href={`/@${entry.handle}`}>{who}</a> : who}
+								{entry.handle ? <a class="ui-hit-line" href={`/@${entry.handle}`}>{who}</a> : who}
 							</span>
 							<span class="wsp-pool__reason">{entry.reason}</span>
 							{entry.approvedBy && (

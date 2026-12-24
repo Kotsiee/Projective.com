@@ -75,7 +75,12 @@ export function ClientTrustDialog(): JSX.Element {
 					send a proposal or join the project.
 				</p>
 				{warning?.reviewsHref && (
-					<a class="ct-dialog__link" href={warning.reviewsHref} target="_blank" rel="noopener">
+					<a
+						class="ct-dialog__link ui-hit-line"
+						href={warning.reviewsHref}
+						target="_blank"
+						rel="noopener"
+					>
 						Read this client's reviews
 					</a>
 				)}

@@ -20,8 +20,8 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--space-2);
-	min-block-size: 2.25rem;
-	min-inline-size: 2.25rem;
+	min-block-size: max(2.25rem, var(--fld-hit));
+	min-inline-size: max(2.25rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	font: inherit;
 	color: var(--on-surface);
@@ -47,7 +47,7 @@
 	outline: none;
 }
 .ui-menu--popup .ui-menu__list {
-	max-block-size: min(20rem, 60vh);
+	max-block-size: min(20rem, 60dvb);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }

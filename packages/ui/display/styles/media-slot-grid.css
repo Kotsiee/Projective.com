@@ -41,6 +41,15 @@
 	}
 }
 
+/* A phone too narrow for a card's grip and actions at `--fld-hit` two-up gives each card the row. */
+@media (max-width: 767.98px) {
+	@container (max-width: 26rem) {
+		.ui-mediagrid[data-layout="grid"]:has(.ui-mediagrid__actions > :nth-child(3)) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+}
+
 /* Rows of three, the short last row centred under them; every card is one third of the row. */
 .ui-mediagrid[data-layout="centered"] {
 	display: flex;
@@ -268,8 +277,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	border: 0;
 	border-radius: var(--radius-full);

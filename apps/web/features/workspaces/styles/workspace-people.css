@@ -41,7 +41,7 @@
  */
 .wsp-members[data-reading="chart"] {
 	block-size: calc(
-		100dvh - var(--shell-frame-inset-block, var(--shell-topbar-h)) -
+		100dvb - var(--shell-frame-inset-block, var(--shell-topbar-h)) -
 		var(--shell-midnav-footer-cur-h, var(--shell-midnav-footer-h)) - var(--ribbon-inset, 0px)
 	);
 	min-block-size: 0;
@@ -873,12 +873,11 @@
 
 /* #region Responsive */
 @media (max-width: 47.9375rem) {
-	/* The fixed BottomNav takes the viewport's foot as well (`page-canvas.css` reserves it the same way). */
+	/* The bottom bar takes the viewport's foot as well (`page-canvas.css` reserves the same length). */
 	.wsp-members[data-reading="chart"] {
 		block-size: calc(
-			100dvh - var(--shell-frame-inset-block, var(--shell-topbar-h)) -
-			var(--shell-midnav-footer-cur-h, var(--shell-midnav-footer-h)) - var(--shell-bottomnav-h) -
-			env(safe-area-inset-bottom, 0px) - var(--ribbon-inset, 0px)
+			100dvb - var(--shell-frame-inset-block, var(--shell-topbar-h)) -
+			var(--shell-midnav-footer-cur-h, var(--shell-midnav-footer-h)) - var(--shell-bottom-clearance)
 		);
 	}
 

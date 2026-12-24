@@ -1731,6 +1731,8 @@ GRANT EXECUTE ON FUNCTION comms.set_dm_deleted(uuid, boolean) TO authenticated;
 
 GRANT EXECUTE ON FUNCTION comms.mark_dm_read(uuid) TO authenticated;
 
+-- comms.fn_read_message_notices, which the two read doors call, takes the person as an argument and
+-- carries no client grant (Decision #803).
 -- Room read marks and the project's Private Messages (PROJECTS CH3): the room twin of mark_dm_read,
 -- and the two reads the project tree makes under the caller's own RLS.
 REVOKE ALL ON FUNCTION comms.mark_room_read(uuid) FROM public, anon;

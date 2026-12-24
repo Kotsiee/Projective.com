@@ -9,6 +9,7 @@ import { useId } from "../hooks/useId.ts";
 import { useFloating } from "../hooks/useFloating.ts";
 import { useDismiss } from "../hooks/useDismiss.ts";
 import { useListNavigation } from "../hooks/useListNavigation.ts";
+import { useOptionRowHeight } from "../hooks/useOptionRowHeight.ts";
 import { useOverlayStack } from "../../hooks/useOverlayStack.ts";
 import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
 import { ariaInvalid, fieldModifiers } from "../core/field.ts";
@@ -36,7 +37,7 @@ export interface SelectProps extends BaseFieldProps {
 	grouping?: boolean;
 	/** Windowed rendering for large flat lists (renders only visible rows). */
 	virtualScroll?: boolean;
-	/** Row height in px used by the windowed renderer (required for accurate `virtualScroll`). */
+	/** The windowed renderer's row height, px. A taller `--fld-opt-h`, such as a phone's 44px, wins. */
 	virtualItemSize?: number;
 	/**
 	 * Custom content for one option row, rendered in place of its label.
@@ -290,15 +291,16 @@ export function Select(props: SelectProps): JSX.Element {
 	const [scrollTop, setScrollTop] = useState(0);
 	const [viewportH, setViewportH] = useState(0);
 	const useVirtual = virtualScroll && groups.length <= 1;
+	const rowHeight = useOptionRowHeight(listRef, virtualItemSize, open && useVirtual);
 	useEffect(() => {
 		if (open && useVirtual) setViewportH(listRef.current?.clientHeight ?? 0);
 	}, [open, useVirtual, flat.length]);
 
-	const vp = viewportH || virtualItemSize * 8;
+	const vp = viewportH || rowHeight * 8;
 	const overscan = 4;
-	const winStart = useVirtual ? Math.max(0, Math.floor(scrollTop / virtualItemSize) - overscan) : 0;
+	const winStart = useVirtual ? Math.max(0, Math.floor(scrollTop / rowHeight) - overscan) : 0;
 	const winEnd = useVirtual
-		? Math.min(flat.length, Math.ceil((scrollTop + vp) / virtualItemSize) + overscan)
+		? Math.min(flat.length, Math.ceil((scrollTop + vp) / rowHeight) + overscan)
 		: flat.length;
 	// #endregion
 
@@ -384,8 +386,8 @@ export function Select(props: SelectProps): JSX.Element {
 			const pad = sizer
 				? sizer.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
 				: 0;
-			top = pad + index * virtualItemSize;
-			size = virtualItemSize;
+			top = pad + index * rowHeight;
+			size = rowHeight;
 		} else {
 			const row = typeof document === "undefined"
 				? null
@@ -407,27 +409,27 @@ export function Select(props: SelectProps): JSX.Element {
 	};
 
 	/**
-	 * The list height the opening centre was computed against, or `-1` while closed.
+	 * The list and row heights the opening centre was computed against, or `""` while closed.
 	 *
 	 * Two things make one shot insufficient. The centring runs BEFORE paint — a `useEffect` is
 	 * deferred past it, so a hundred-year year picker visibly painted on 1926 and snapped 3,762px to
 	 * 2026 — and `--float-available-h` only lands on the commit AFTER open, so on a short viewport the
 	 * first pass centres against a list that is about to get shorter. Re-running when the list's own
 	 * height actually changes fixes both without re-centring on every reposition, which would fight a
-	 * reader who has started scrolling.
+	 * reader who has started scrolling. A row's own height is only known once one is drawn.
 	 */
-	const centredFor = useRef(-1);
+	const centredFor = useRef("");
 
 	useLayoutEffect(() => {
 		if (!open) {
-			centredFor.current = -1;
+			centredFor.current = "";
 			return;
 		}
-		const h = listRef.current?.clientHeight ?? 0;
-		if (h === centredFor.current) return;
-		centredFor.current = h;
+		const measured = `${listRef.current?.clientHeight ?? 0}/${rowHeight}`;
+		if (measured === centredFor.current) return;
+		centredFor.current = measured;
 		scrollRowIntoView(flat.findIndex((o) => o.value === ctrl.get()), true);
-	}, [open, floating?.availableHeight]);
+	}, [open, floating?.availableHeight, rowHeight]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -451,8 +453,8 @@ export function Select(props: SelectProps): JSX.Element {
 			)}
 			style={virtual
 				? styleVars({
-					"--v-top": `${index * virtualItemSize}px`,
-					"--v-size": `${virtualItemSize}px`,
+					"--v-top": `${index * rowHeight}px`,
+					"--v-size": `${rowHeight}px`,
 				})
 				: undefined}
 			onPointerDown={(e) => e.preventDefault()}
@@ -541,7 +543,7 @@ export function Select(props: SelectProps): JSX.Element {
 			</button>
 			{name && <input type="hidden" name={name} value={selected} />}
 			{showClear && selectedOption && !disabled && !readOnly && (
-				<button type="button" class="ui-select__clear" aria-label="Clear selection" onClick={clear}>
+				<button type="button" class="ui-select__clear ui-hit" aria-label="Clear selection" onClick={clear}>
 					<Icon name="close" />
 				</button>
 			)}
@@ -609,7 +611,7 @@ export function Select(props: SelectProps): JSX.Element {
 								? (
 									<div
 										class="ui-select__sizer"
-										style={styleVars({ "--v-total": `${flat.length * virtualItemSize}px` })}
+										style={styleVars({ "--v-total": `${flat.length * rowHeight}px` })}
 									>
 										{flat.slice(winStart, winEnd).map((opt, k) =>
 											renderOption(opt, winStart + k, true)

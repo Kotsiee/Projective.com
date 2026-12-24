@@ -270,7 +270,7 @@ CONTEXT:
   - Ruling: an ETag long-poll first (SSE later); caches invalidate through KV version keys bumped by
     the writing service, with TTL as the backstop (Decision #339, ruling N2). O·WP13's step 4, the
     badge, moved here because MS3's long-poll serves chats only (Decision #726).
-  - Today: UserActions.island.tsx starts startInboxPolling
+  - Today: ShellHost.island.tsx starts startInboxPolling
     (apps/web/features/notifications/core/notification-state.ts), a setTimeout chain that GETs
     /api/notifications/summary every POLL_MS (30 s) while the tab is visible, at once on becoming
     visible, and every BURST_POLL_MS under the dev burst. The route answers at once, with no ETag

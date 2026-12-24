@@ -71,7 +71,7 @@ export function MessageBody(
 				</p>
 				<button
 					type="button"
-					class="msg-bubble__more"
+					class="msg-bubble__more ui-hit"
 					aria-expanded={expanded.value}
 					aria-controls={bodyId}
 					onClick={() => (expanded.value = !expanded.value)}

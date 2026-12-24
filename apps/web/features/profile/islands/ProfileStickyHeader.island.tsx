@@ -179,7 +179,7 @@ export default function ProfileStickyHeader(props: ProfileStickyHeaderProps): JS
 					</span>
 				)}
 				{rating && rating.count > 0 && (
-					<a class="pf-band__rating" href={reviewsHref(profile.handle)}>
+					<a class="pf-band__rating ui-hit" href={reviewsHref(profile.handle)}>
 						<RatingStars
 							value={rating.value}
 							count={rating.count}

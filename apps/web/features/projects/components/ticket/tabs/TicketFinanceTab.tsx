@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { Icon, type IconName } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { BoardCard, TicketPaymentKind } from "../../../types/projects-types.ts";
 import {
 	formatTicketMoney,
@@ -27,6 +28,8 @@ import { ticketServiceFeeCents } from "../../../core/ticket-view.ts";
  *
  * Above both sits the ticket's funding line — is the money held, and may work start — with its one
  * action, so the tab that explains the money is also where it can be paid.
+ *
+ * Every figure here is formatted text, so each goes through the screen sharing mask (§B.14 tier A).
  */
 export interface TicketFinanceTabProps {
 	card: BoardCard;
@@ -58,6 +61,8 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 	const lines = ticketCostLines(card.stages);
 	const unpriced = lines.filter((l) => l.costCents === null).length;
 	const serviceFee = props.payer ? ticketServiceFeeCents(card) : 0;
+	const mask = useMaskFigures();
+	const money = (cents: number) => mask(formatTicketMoney(cents, card.currency));
 
 	return (
 		<div class="tkv-fin">
@@ -94,7 +99,7 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 										<td class="tkv-table__num tkv-table__total">
 											{l.costCents === null
 												? <span class="tkv-table__none">No rate</span>
-												: formatTicketMoney(l.costCents, card.currency)}
+												: money(l.costCents)}
 										</td>
 									</tr>
 								))}
@@ -103,9 +108,7 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 								<tr>
 									<th scope="row">Ticket total</th>
 									<td class="tkv-table__num tkv-table__grand">
-										{card.budgetCents === null
-											? "Not priced"
-											: formatTicketMoney(card.budgetCents, card.currency)}
+										{card.budgetCents === null ? "Not priced" : money(card.budgetCents)}
 									</td>
 								</tr>
 								{card.budgetCents !== null && serviceFee > 0
@@ -113,14 +116,12 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 										<>
 											<tr>
 												<th scope="row">Service fee</th>
-												<td class="tkv-table__num">
-													{formatTicketMoney(serviceFee, card.currency)}
-												</td>
+												<td class="tkv-table__num">{money(serviceFee)}</td>
 											</tr>
 											<tr>
 												<th scope="row">You pay</th>
 												<td class="tkv-table__num tkv-table__grand">
-													{formatTicketMoney(card.budgetCents + serviceFee, card.currency)}
+													{money(card.budgetCents + serviceFee)}
 												</td>
 											</tr>
 										</>
@@ -134,11 +135,13 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 					? (
 						<p class="tkv-note">
 							<Icon name="info" size="2xs" />
-							{props.payer
-								? `The service fee is ${clientFeeRule(card.currency)}.`
-								: `Commission comes out of each payment: ${
-									commissionWords(card.currency, "this client releases to you")
-								}.`}
+							{mask(
+								props.payer
+									? `The service fee is ${clientFeeRule(card.currency)}.`
+									: `Commission comes out of each payment: ${
+										commissionWords(card.currency, "this client releases to you")
+									}.`,
+							)}
 						</p>
 					)
 					: null}
@@ -205,7 +208,7 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 									</span>
 									<span class="tkv-ledger__state" data-state={p.state}>{p.state}</span>
 									<span class="tkv-ledger__amount" data-negative={p.amountCents < 0 || undefined}>
-										{signedMoney(p.amountCents, card.currency)}
+										{mask(signedMoney(p.amountCents, card.currency))}
 									</span>
 								</li>
 							))}

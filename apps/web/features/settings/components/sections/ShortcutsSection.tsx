@@ -5,7 +5,7 @@ import { InputText, ToggleSwitch } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { Kbd } from "@projective/ui/utils";
-import type { ResolvedUiSettings, ToggleableShortcutId } from "@projective/types/org";
+import type { ToggleableShortcutId } from "@projective/types/org";
 import type { SettingsSectionDataOf } from "@projective/types/settings";
 import {
 	filterShortcuts,
@@ -28,6 +28,8 @@ import {
 	commitShortcutPrefs,
 	currentShortcutPrefs,
 	paintShortcutPrefs,
+	type ShortcutPrefs,
+	shortcutPrefsOf,
 } from "../../core/shortcuts-state.ts";
 import { sectionMeta } from "../../core/settings-registry.ts";
 import "../../styles/settings-shortcuts.css";
@@ -46,7 +48,7 @@ export interface ShortcutsSectionProps {
 export function ShortcutsSection(props: ShortcutsSectionProps): JSX.Element {
 	const meta = sectionMeta("shortcuts");
 	const { mode } = useContext(SettingsSurfaceContext);
-	const prefs = useSignal<ResolvedUiSettings>(props.data.uiSettings);
+	const prefs = useSignal<ShortcutPrefs>(shortcutPrefsOf(props.data.uiSettings));
 	const status = useSignal<SaveState>(IDLE);
 	const query = useSignal("");
 	const apple = useSignal(false);
@@ -55,12 +57,12 @@ export function ShortcutsSection(props: ShortcutsSectionProps): JSX.Element {
 	useEffect(() => {
 		apple.value = isApplePlatform();
 		const device = currentShortcutPrefs();
-		const next = props.data.live ? props.data.uiSettings : device;
+		const next = props.data.live ? shortcutPrefsOf(props.data.uiSettings) : device;
 		if (JSON.stringify(device) !== JSON.stringify(next)) paintShortcutPrefs(next);
 		prefs.value = next;
 	}, [props.data]);
 
-	async function change(next: ResolvedUiSettings): Promise<void> {
+	async function change(next: ShortcutPrefs): Promise<void> {
 		prefs.value = next;
 		status.value = { tone: "busy", text: "Saving…" };
 		const res = await commitShortcutPrefs(next);

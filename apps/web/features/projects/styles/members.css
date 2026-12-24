@@ -27,6 +27,7 @@
 .mem-bar {
 	position: sticky;
 	inset-block-start: calc(var(--fx-chrome) + var(--space-2));
+	transition: var(--transition-pinned);
 	z-index: var(--z-sticky);
 	display: flex;
 	flex-direction: column;
@@ -355,8 +356,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	border: none;
 	border-radius: var(--radius-full);
@@ -822,6 +823,12 @@ a.mem-person__name:focus-visible {
 @media (max-width: 767.98px) {
 	.mem-explorer {
 		padding-inline: var(--space-2);
+	}
+
+	/* The filters wrap to three rows here, which pinned would cover a third of the screen: they scroll away. */
+	.mem-bar {
+		position: relative;
+		inset-block-start: auto;
 	}
 
 	.mem-bar .fx-toolbar {

@@ -106,3 +106,15 @@
 :root[data-motion="reduced"] .ui-star-rating__fill {
 	transition: none;
 }
+
+/* #region Phone */
+/* Five stars a finger apart: a 28px star, and the rest of a 44px step between two of them. */
+@media (max-width: 767px) {
+	.ui-star-rating:not(.ui-star-rating--readonly) {
+		--star-size: 1.75rem;
+		--star-gap: calc(var(--fld-hit) - var(--star-size));
+
+		min-block-size: var(--fld-hit);
+	}
+}
+/* #endregion */

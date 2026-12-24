@@ -85,7 +85,7 @@ test("ToastBody — an action is a link under the text, masked like the rest", (
 	};
 	assert(
 		drawn(false).endsWith(
-			'<a class="ui-toast__action" href="/wallet/invoices">Open US$1,200.00 invoice</a></span>',
+			'<a class="ui-toast__action ui-hit" href="/wallet/invoices">Open US$1,200.00 invoice</a></span>',
 		),
 	);
 	assertFalse(drawn(true).includes("1,200.00"));

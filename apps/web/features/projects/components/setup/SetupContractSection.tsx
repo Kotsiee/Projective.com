@@ -162,7 +162,7 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 						aside={option.previewable && (
 							<button
 								type="button"
-								class="psu-contract__preview"
+								class="psu-contract__preview ui-hit"
 								aria-label={`Preview the ${option.title}`}
 								title="Preview"
 								onClick={() => (previewOpen.value = true)}
@@ -291,7 +291,7 @@ export function ContractSection({ setup }: { setup: ProjectSetup }): JSX.Element
 						/>
 						<button
 							type="button"
-							class="psu-contract__remove"
+							class="psu-contract__remove ui-hit"
 							onClick={() => {
 								addendumAsked.value = false;
 								patchSetup({ rules: { contractAddendum: null } });

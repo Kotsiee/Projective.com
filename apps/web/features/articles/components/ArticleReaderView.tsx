@@ -146,7 +146,7 @@ function ArticleFooter(
 					</section>
 				)
 				: null}
-			<a class="artl-footer__back" href={articlesIndexHref()}>
+			<a class="artl-footer__back ui-hit-line" href={articlesIndexHref()}>
 				{glyphs.back?.()} All articles
 			</a>
 		</div>

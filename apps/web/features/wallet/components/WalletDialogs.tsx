@@ -246,13 +246,14 @@ function parseKey(key: string): { scope: WalletScope; id: string } {
 function Done(
 	{ amount, message }: { amount: ComponentChildren; message: string | null },
 ): JSX.Element {
+	const mask = useMaskFigures();
 	return (
 		<div class="wlt-dlg__done" role="status">
 			<span class="wlt-dlg__donemark" aria-hidden="true">
 				<Icon name="check" size="md" />
 			</span>
 			{amount && <p class="wlt-dlg__amount">{amount}</p>}
-			<p class="wlt-dlg__lead">{message ?? "Done."}</p>
+			<p class="wlt-dlg__lead">{mask(message ?? "Done.")}</p>
 		</div>
 	);
 }
@@ -291,7 +292,7 @@ function LockedDialog(
 			closing={closing}
 			footer={
 				<>
-					{locked.fixHref && <a class="wlt-textlink" href={locked.fixHref}>{locked.fixLabel}</a>}
+					{locked.fixHref && <a class="wlt-textlink ui-hit" href={locked.fixHref}>{locked.fixLabel}</a>}
 					<Button variant="filled" label="Got it" onClick={closing.close} />
 				</>
 			}
@@ -475,7 +476,7 @@ function MoveDialog(
 		: action === "top_up"
 		? minCardPaymentFor(currency)
 		: 0;
-	const smallestText = formatMoney(smallest, currency);
+	const smallestText = mask(formatMoney(smallest, currency));
 	/** What the amount may be, said before it is refused: a withdrawal's and a card's smallest amounts. */
 	const amountHint = smallest === 0
 		? undefined
@@ -1489,7 +1490,7 @@ function LineDialog(
 			footer={
 				<>
 					{elsewhere && (
-						<a class="wlt-textlink" href={line.href!}>Open {line.refKind ?? "details"}</a>
+						<a class="wlt-textlink ui-hit" href={line.href!}>Open {line.refKind ?? "details"}</a>
 					)}
 					<Button variant="filled" label="Done" onClick={closing.close} />
 				</>
@@ -1524,7 +1525,7 @@ function LineDialog(
 							<dd>
 								{line.counterpartyHandle
 									? (
-										<a class="wlt-textlink" href={profileHref(line.counterpartyHandle)}>
+										<a class="wlt-textlink ui-hit" href={profileHref(line.counterpartyHandle)}>
 											{line.counterparty}
 										</a>
 									)
@@ -1653,7 +1654,7 @@ function ApprovalDialog(
 								<dd>
 									{approval.requesterHandle
 										? (
-											<a class="wlt-textlink" href={profileHref(approval.requesterHandle)}>
+											<a class="wlt-textlink ui-hit" href={profileHref(approval.requesterHandle)}>
 												{approval.requesterName}
 											</a>
 										)

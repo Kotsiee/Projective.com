@@ -3,9 +3,9 @@ import { hrefPath } from "./restricted-surfaces.ts";
 
 /**
  * route-tree — test support for the chrome's link contracts (UI gate 11: a control that renders must
- * do something). The Create menu and the BottomNav each promise that every entry leads to a page that
- * exists; both tests answer "does a page serve this link?" through {@link staticRouteServes}, so the
- * two cannot walk the route tree differently.
+ * do something). The Create menu, the nav model and the bottom bar each promise that every entry leads
+ * to a page that exists; their tests answer "does a page serve this link?" through
+ * {@link staticRouteServes}, so no two can walk the route tree differently.
  *
  * Reads the file system (`node:fs` `readdirSync`), so it is imported by tests only — never by an
  * island or a server module.

@@ -72,7 +72,9 @@ export default function NewsletterLinkPanel(data: NewsletterLinkPageData) {
 				)
 				: null}
 
-			{copy.link ? <a class="nl-link__link" href={copy.link.href}>{copy.link.label}</a> : null}
+			{copy.link
+				? <a class="nl-link__link ui-hit-line" href={copy.link.href}>{copy.link.label}</a>
+				: null}
 			{copy.aside ? <p class="nl-link__aside">{copy.aside}</p> : null}
 		</section>
 	);

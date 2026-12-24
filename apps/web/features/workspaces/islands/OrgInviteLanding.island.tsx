@@ -103,7 +103,7 @@ export default function OrgInviteLanding(props: OrgInviteLandingProps): JSX.Elem
 				</p>
 			)}
 			{copy.next && (
-				<a class="invite-landing__next" href={copy.next.href}>
+				<a class="invite-landing__next ui-hit" href={copy.next.href}>
 					{copy.next.label}
 					<Icon name="arrow-right" size="sm" />
 				</a>

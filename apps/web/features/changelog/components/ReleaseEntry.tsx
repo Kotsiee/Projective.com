@@ -47,7 +47,7 @@ export function ReleaseEntry(
 						<time class="chl-entry__date" dateTime={release.releasedOn}>
 							{formatShortReleaseDate(release.releasedOn)}
 						</time>{" "}
-						<a class="chl-entry__version" href={releasePath(release.version)}>
+						<a class="chl-entry__version ui-hit" href={releasePath(release.version)}>
 							v{release.version}
 							<span class="ui-visually-hidden">, release page</span>
 						</a>

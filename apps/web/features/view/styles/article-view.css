@@ -138,7 +138,7 @@
 }
 .art-h2,
 .art-h3 {
-	scroll-margin-block-start: calc(var(--shell-topbar-h, 56px) + 2.5rem);
+	scroll-margin-block-start: calc(var(--shell-topbar-h, 56px) + var(--shell-topbar-away-h) + 2.5rem);
 	color: var(--on-surface);
 }
 .art-h2 {
@@ -509,14 +509,6 @@
 .art-composer__foot {
 	display: flex;
 	justify-content: flex-end;
-}
-.art-composer__post {
-	inline-size: auto;
-	padding-inline: var(--space-4);
-}
-.art-composer__post:disabled {
-	opacity: 0.55;
-	cursor: not-allowed;
 }
 
 .art-cmt-list {

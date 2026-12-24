@@ -103,7 +103,7 @@ export function TaxDocumentsSection(props: TaxDocumentsSectionProps): JSX.Elemen
 			</p>
 			{props.hasPayoutAccount && (
 				<p class="vrf__detail">
-					<a class="vrf__link" href={STRIPE_EXPRESS_LOGIN} target="_blank" rel="noopener noreferrer">
+					<a class="vrf__link ui-hit-line" href={STRIPE_EXPRESS_LOGIN} target="_blank" rel="noopener noreferrer">
 						Open Stripe Express
 					</a>
 				</p>

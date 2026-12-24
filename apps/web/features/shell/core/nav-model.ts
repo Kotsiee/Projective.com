@@ -3,36 +3,63 @@ import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
 import type { IconName } from "./nav-icon-names.ts";
 import { accountFacts, canCreateBusiness } from "./account-facts.ts";
 import { isExploreSurface } from "./explore-surface.ts";
+import { basketHref, isCheckoutPath } from "@web/features/checkout/core/basket-model.ts";
 import { canUseTeams, isRestrictedHref } from "./restricted-surfaces.ts";
+import type { NavBadgeKey } from "./nav-badges.ts";
 import type { NavSectionKey } from "./nav-sections.ts";
 
 /**
- * nav-model — the single source of truth for the global sidebar's destinations, their glyphs, active
- * state, update-dots, and which of them carry a sub-menu. Shared by the desktop L-shell sidebar and (later) the
- * mobile shells so the wayfinding stays consistent across all four navigation profiles.
+ * nav-model — every place the signed-in chrome can take a reader, in ONE list (Decision #802):
+ * {@link NAV_DESTINATIONS}. The desktop and tablet rail ({@link globalNav}), the phone's bottom bar
+ * (`bottom-nav-destinations.ts`) and its Menu sheet ({@link menuNav}) are projections of it, so a
+ * destination has one name, glyph, address, access rule, badge and active rule wherever it is drawn. A
+ * surface never lists places of its own.
  *
- * The roster is **tailored to the hydrated {@link UserContext}** (User Context Hydration) so the
- * correct skeleton ships in the first byte: seller-only destinations appear only for freelancers,
- * Teams is hidden inside an enterprise context, and management links are gated to `admin`. This is
- * a read-only visual guide — every destination re-checks access server-side + under RLS on navigation.
+ * To add one, add an entry and say which {@link NavSlot}s draw it and where in each it sits. A
+ * destination on the rail also needs a phone slot (footer or Menu), or a phone cannot reach it: the
+ * test holds that.
+ *
+ * Access is tailored to the hydrated {@link UserContext}, so the right skeleton ships in the first byte.
+ * It is a visual guide, never an access decision: every destination re-checks under RLS on navigation.
  */
 
 // #region Types
+/** The surfaces a destination can be drawn on. A `menu:*` slot is a group of the phone's Menu sheet. */
+export type NavSlot = "rail" | "footer" | "menu:work" | "menu:entities" | "menu:commerce";
+
+/** The slots that are groups of the Menu sheet. */
+export type NavMenuSlot = Extract<NavSlot, `menu:${string}`>;
+
+/** Every destination's stable key. */
+export type NavKey =
+	| "home"
+	| "explore"
+	| "messages"
+	| "projects"
+	| "calendar"
+	| "files"
+	| "catalogue"
+	| "teams"
+	| "business"
+	| "wallet"
+	| "basket"
+	| "saved";
+
 /** A fixed page listed under its destination. */
 export interface NavSublink {
 	label: string;
 	href: string;
 }
 
-/** A top-level global-navigation destination. */
-export interface NavModelItem {
+/** What a destination is, wherever it is drawn. */
+interface NavEntry {
 	/** Stable key. */
-	key: string;
+	key: NavKey;
 	label: string;
 	href: string;
 	icon: IconName;
-	active?: boolean;
-	dot?: boolean;
+	/** The update dot this entry wears. Whether it is lit is `navBadges`' answer (`nav-badges.ts`). */
+	badge?: NavBadgeKey;
 	/**
 	 * The entry has a collapsible sub-menu in the expanded rail. Its rows are the reader's own, read
 	 * when it is opened (`nav-section-reads.ts`), unless {@link children} fixes them.
@@ -41,178 +68,221 @@ export interface NavModelItem {
 	/** The section's fixed pages, for a destination whose sub-menu is not a list of records. */
 	children?: readonly NavSublink[];
 }
+
+/** A destination as one surface draws it for one reader on one page. */
+export interface NavModelItem extends NavEntry {
+	active: boolean;
+}
+
+/** One entry of {@link NAV_DESTINATIONS}. */
+export interface NavDestination extends NavEntry {
+	/** Where it is drawn, and its position there (1-based, unique within the slot). */
+	slots: Readonly<Partial<Record<NavSlot, number>>>;
+	/** Its name in the bottom bar, where the full one says less than the bar needs. */
+	footerLabel?: string;
+	/** Who is shown it. Omitted: everyone. The restricted-account rule applies on top, always. */
+	access?: (context: UserContext) => boolean;
+	/** The pages it lights on. Omitted: its own address and everything beneath it. */
+	covers?: (path: string, context: UserContext) => boolean;
+}
 // #endregion
 
-/** Wallet's own pages, as `/wallet` links them; with no `?w=` each opens the acting wallet. */
-const WALLET_PAGES: readonly NavSublink[] = [
-	{ label: "Transactions", href: "/wallet/transactions" },
-	{ label: "Analytics", href: "/wallet/analytics" },
-];
-
+// #region Rules
 /** True when `path` is `base` or a descendant of it. */
 export function isActive(path: string, base: string): boolean {
 	return path === base || path.startsWith(`${base}/`);
 }
 
 /**
- * The global navigation roster for a given pathname, tailored to the hydrated {@link UserContext} +
- * the account's standing {@link accountFacts}. Projects, Catalogue, Teams, Businesses and Wallet
- * name a sub-menu ({@link NavModelItem.section}); each lists only its own kind, and only the viewer's
- * own rows, never a fixture that does not resolve (Decision #296 (C)).
- *
- * Role/context tailoring (chrome only — never an access decision; the server re-checks under RLS):
- *  - **Files** → everyone, ungated. An asset hub is not a side of the market.
- *  - **Products & Services** → freelancers and teams only (a seller surface).
- *  - **Teams** → {@link canUseTeams}: a freelancer outside operator mode, or a team context
- *    (Decision #228 (A)).
- *  - **Businesses** → a buyer surface (Decision #230 (a)): shown when the person belongs to a business,
- *    may create one ({@link canCreateBusiness}: an adult outside an enterprise context with
- *    `businesses_owned` headroom), or is acting as a business. Independent of seller capability.
- *  - No **Analytics** entry of its own: each analytics view is reached from the surface it measures
- *    (Decision #360), and Wallet's is listed under Wallet.
- *  - A **restricted** (13–17) account loses every entry {@link isRestrictedHref} names — Wallet,
- *    Businesses, Catalogue, Teams — whatever else it holds (Decision #192).
- *
- * `context` defaults to {@link PERSONAL_MEMBER_CONTEXT} so a caller that hasn't resolved one yet
- * still gets a populated authenticated rail.
+ * Explore, and the two surfaces it opens into: the entity viewer and ANOTHER entity's profile, neither
+ * of which has an entry of its own ({@link isExploreSurface}). A guest context lights it on `/explore`
+ * alone; no route draws this chrome for a guest, but `context` is any caller's to pass.
  */
-export function globalNav(
+function coversExplore(path: string, context: UserContext): boolean {
+	return isActive(path, "/explore") ||
+		(context.role !== "guest" && isExploreSurface(path, context));
+}
+
+/** Seller-surface actors: an individual freelancer, or anyone acting as a team. */
+function sells(context: UserContext): boolean {
+	return context.isFreelancer || context.contextType === "team";
+}
+
+/**
+ * A buyer surface (Decision #230 (a)): the person belongs to a business, may create one
+ * ({@link canCreateBusiness}), or is acting as one. Independent of seller capability.
+ */
+function hasBusinesses(context: UserContext): boolean {
+	return accountFacts(context).belongsToBusiness || canCreateBusiness(context) ||
+		context.contextType === "business";
+}
+// #endregion
+
+// #region Destinations
+/**
+ * The canonical list. Notes that are not obvious from an entry:
+ *  - **Messages** is on the bottom bar, never in the phone header, so it is one press from any page.
+ *  - **Projects** is the bottom bar's "Workspace": the same place, address and briefcase.
+ *  - **Calendar** and **Files** are UNGATED: everyone has a week and files, whichever side of the market
+ *    they are on, which keeps both clear of the seller gates' open question (Decisions #17 / #18 / #61).
+ *  - **Teams** follows {@link canUseTeams} (Decision #228 (A)).
+ *  - **Basket** and **Saved** have no rail entry. The desktop basket's ONE control is the header's, which
+ *    owns the drawer, the dot and the checkout flow's active state; a rail twin would be a second answer
+ *    a hand's width away. Saved is in the account panel. A phone's header has no room for either, so its
+ *    Menu sheet carries both. The basket's address is the flow's first step (`basketHref`), which opens
+ *    the acting account's basket.
+ *  - There is no **Analytics** entry: each view is reached from what it measures (Decision #360), and
+ *    Wallet's is one of its fixed pages.
+ */
+export const NAV_DESTINATIONS: readonly NavDestination[] = [
+	{ key: "home", label: "Home", href: "/home", icon: "home", slots: { rail: 1, footer: 1 } },
+	{
+		key: "explore",
+		label: "Explore",
+		href: "/explore",
+		icon: "explore",
+		slots: { rail: 2, footer: 2 },
+		covers: coversExplore,
+	},
+	{
+		key: "messages",
+		label: "Messages",
+		href: "/messages",
+		icon: "messages",
+		badge: "messages",
+		slots: { rail: 3, footer: 4 },
+	},
+	{
+		key: "projects",
+		label: "Projects",
+		footerLabel: "Workspace",
+		href: "/projects",
+		icon: "briefcase",
+		section: "projects",
+		slots: { rail: 4, footer: 3 },
+	},
+	{
+		key: "calendar",
+		label: "Calendar",
+		href: "/calendar",
+		icon: "calendar",
+		slots: { rail: 5, "menu:work": 1 },
+	},
+	{
+		key: "files",
+		label: "Files",
+		href: "/files",
+		icon: "files",
+		slots: { rail: 6, "menu:work": 2 },
+	},
+	{
+		key: "catalogue",
+		label: "Catalogue",
+		href: "/catalogue",
+		icon: "services",
+		section: "catalogue",
+		slots: { rail: 7, "menu:work": 3 },
+		access: sells,
+	},
+	{
+		key: "teams",
+		label: "Teams",
+		href: "/teams",
+		icon: "teams",
+		section: "teams",
+		slots: { rail: 8, "menu:entities": 1 },
+		access: canUseTeams,
+	},
+	{
+		key: "business",
+		label: "Businesses",
+		href: "/businesses",
+		icon: "business",
+		section: "business",
+		slots: { rail: 9, "menu:entities": 2 },
+		access: hasBusinesses,
+	},
+	{
+		key: "wallet",
+		label: "Wallet",
+		href: "/wallet",
+		icon: "wallet",
+		section: "wallet",
+		// As `/wallet` links them; with no `?w=` each opens the acting wallet.
+		children: [
+			{ label: "Transactions", href: "/wallet/transactions" },
+			{ label: "Analytics", href: "/wallet/analytics" },
+		],
+		slots: { rail: 10, "menu:commerce": 1 },
+	},
+	{
+		key: "basket",
+		label: "Basket",
+		href: basketHref(),
+		icon: "basket",
+		badge: "basket",
+		slots: { "menu:commerce": 2 },
+		covers: isCheckoutPath,
+	},
+	{ key: "saved", label: "Saved", href: "/saved", icon: "saved", slots: { "menu:commerce": 3 } },
+];
+
+/**
+ * Whether this reader is shown a destination. A **restricted** (13–17) account loses every surface
+ * {@link isRestrictedHref} names (money, selling, workspaces) whatever else it holds (Decision #192).
+ */
+function shown(destination: NavDestination, context: UserContext): boolean {
+	if (context.restricted && isRestrictedHref(destination.href)) return false;
+	return destination.access?.(context) ?? true;
+}
+// #endregion
+
+// #region Projections
+/**
+ * One slot's destinations for a pathname and a reader, in the slot's order. `context` defaults to
+ * {@link PERSONAL_MEMBER_CONTEXT} so a caller that has not resolved one still gets a populated chrome.
+ */
+export function navSlot(
+	slot: NavSlot,
 	path: string,
 	context: UserContext = PERSONAL_MEMBER_CONTEXT,
 ): NavModelItem[] {
-	const { isFreelancer, contextType, role } = context;
-	const caps = accountFacts(context);
-
-	// #region Capability predicates (chrome only)
-	// Chrome-only auth test. `asAuthenticatedContext` collapses a guest to `PERSONAL_MEMBER_CONTEXT`
-	// before `UserShell` ever reaches here, so on every shipping path this is true — it guards this
-	// function's own contract (`context` is optional and defaults in), never an access decision.
-	const isAuthed = role !== "guest";
-	const isTeamCtx = contextType === "team";
-	const isBusinessCtx = contextType === "business";
-	/** Seller-surface actors: individual freelancers or a team context. */
-	const isSeller = isFreelancer || isTeamCtx;
-	const showServices = isSeller;
-	const showTeams = canUseTeams(context);
-	const showBusinesses = caps.belongsToBusiness || canCreateBusiness(context) || isBusinessCtx;
-	// #endregion
-
-	const items: Array<NavModelItem | null> = [
-		{ key: "home", label: "Home", href: "/home", icon: "home", active: isActive(path, "/home") },
-		// Explore — and the two surfaces it opens into. `/view/[id]` is Explore's DETAIL surface, not
-		// a destination of its own: every card on `/explore` links there and it carries no rail entry,
-		// so without this the rail goes wholly unhighlighted the moment a reader opens a result. And
-		// ANOTHER entity's profile (`/@juno`) is the other thing a card opens — every profile-shaped
-		// card links there — so it lights Explore too; the viewer's OWN profile is not a discovery
-		// destination and lights nothing (`isForeignProfilePath`).
-		//
-		// Gated on authentication because the rail is not the only navigation carrying an Explore link:
-		// the guest `SiteHeader` resolves its own, and that one must keep answering for the public
-		// marketing surface. No route reaches this function with a guest context today (`GuestShell`
-		// renders no global sidebar at all), so the test states the contract rather than describing a
-		// live branch — but it is real at the signature level, since `context` is optional both here
-		// and in `ShellSidebar`, and a caller may pass `GUEST_CONTEXT`.
-		{
-			key: "explore",
-			label: "Explore",
-			href: "/explore",
-			icon: "explore",
-			active: isActive(path, "/explore") || (isAuthed && isExploreSurface(path, context)),
-		},
-		{
-			key: "messages",
-			label: "Messages",
-			href: "/messages",
-			icon: "messages",
-			active: isActive(path, "/messages"),
-			dot: true,
-		},
-		// Projects — a sleek briefcase.
-		{
-			key: "projects",
-			label: "Projects",
-			href: "/projects",
-			icon: "briefcase",
-			active: isActive(path, "/projects"),
-			section: "projects",
-		},
-		// Calendar — the acting account's own agenda. UNGATED for the same reason Files is:
-		// everyone has a week, whichever side of the market they are on, so this destination carries no
-		// capability predicate — which also keeps it clear of the unresolved `is_operator` ⁄
-		// `isFreelancer` gate inconsistency still flagged against the seller surfaces (Decisions #17 /
-		// #18 / #61).
-		{
-			key: "calendar",
-			label: "Calendar",
-			href: "/calendar",
-			icon: "calendar",
-			active: isActive(path, "/calendar"),
-		},
-		// Files — the personal/entity asset hub. Deliberately UNGATED: everyone has files, whichever
-		// side of the market they are on, so this destination carries no capability predicate at all —
-		// which also keeps it clear of the unresolved `is_operator` ⁄ `isFreelancer` gate inconsistency
-		// still flagged against the seller surfaces (Decisions #17 / #18 / #61).
-		{
-			key: "files",
-			label: "Files",
-			href: "/files",
-			icon: "files",
-			active: isActive(path, "/files"),
-		},
-		// Catalogue (Products & Services) — freelancers and teams only; the seller-side management
-		// console (Decisions #53, #443); its sub-menu lists the listings that need the seller.
-		showServices
-			? {
-				key: "catalogue",
-				label: "Catalogue",
-				href: "/catalogue",
-				icon: "services",
-				active: isActive(path, "/catalogue"),
-				section: "catalogue",
-			}
-			: null,
-		// Teams — the freelancer persona outside operator mode, or a team context.
-		showTeams
-			? {
-				key: "teams",
-				label: "Teams",
-				href: "/teams",
-				icon: "teams",
-				active: isActive(path, "/teams"),
-				section: "teams",
-			}
-			: null,
-		// Businesses — a member, a person who may create one, or a business context.
-		showBusinesses
-			? {
-				key: "business",
-				label: "Businesses",
-				// `/businesses` (plural) is canonical — the singular placeholder is retired.
-				href: "/businesses",
-				icon: "business",
-				active: isActive(path, "/businesses"),
-				section: "business",
-			}
-			: null,
-		// NO Basket entry. The basket has exactly ONE control on the chrome and it is the header's,
-		// which already owns the drawer, the line count and — on a checkout route — the active state
-		// (see `UserActions`). A rail twin is a second answer to "where is my basket": the two would
-		// sit within a hand's width of each other carrying different affordances and different state,
-		// and the checkout flow would light two controls for one surface.
-		{
-			key: "wallet",
-			label: "Wallet",
-			href: "/wallet",
-			icon: "wallet",
-			active: isActive(path, "/wallet"),
-			section: "wallet",
-			children: WALLET_PAGES,
-		},
-	];
-
-	// A restricted (13–17) account sees no money, selling or workspace surface (Decision #192). The
-	// check reads each entry's PATH, so a query-string deep link into a restricted surface is withheld.
-	return items.filter((item): item is NavModelItem =>
-		item !== null && !(context.restricted && isRestrictedHref(item.href))
-	);
+	return NAV_DESTINATIONS
+		.filter((d) => d.slots[slot] !== undefined && shown(d, context))
+		.sort((a, b) => a.slots[slot]! - b.slots[slot]!)
+		.map(({ slots: _slots, footerLabel, access: _access, covers, ...entry }) => ({
+			...entry,
+			label: slot === "footer" ? footerLabel ?? entry.label : entry.label,
+			active: covers ? covers(path, context) : isActive(path, entry.href),
+		}));
 }
+
+/** The global rail, from `--bp-md` up. */
+export function globalNav(path: string, context?: UserContext): NavModelItem[] {
+	return navSlot("rail", path, context);
+}
+
+/** One group of the Menu sheet. */
+export interface NavMenuGroup {
+	slot: NavMenuSlot;
+	label: string;
+	items: NavModelItem[];
+}
+
+/** The Menu sheet's groups, in order. */
+const MENU_GROUPS: readonly { slot: NavMenuSlot; label: string }[] = [
+	{ slot: "menu:work", label: "Work" },
+	{ slot: "menu:entities", label: "Entities" },
+	{ slot: "menu:commerce", label: "Commerce" },
+];
+
+/**
+ * The phone's Menu sheet: every destination the bottom bar has no room for, in groups. A group this
+ * reader is shown nothing of is left out, heading and all.
+ */
+export function menuNav(path: string, context?: UserContext): NavMenuGroup[] {
+	return MENU_GROUPS
+		.map((group) => ({ ...group, items: navSlot(group.slot, path, context) }))
+		.filter((group) => group.items.length > 0);
+}
+// #endregion

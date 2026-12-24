@@ -49,6 +49,12 @@ export interface DismissOptions {
 	/** Close on outside pointer (default true). */
 	closeOnOutside?: boolean;
 	/**
+	 * Close when keyboard focus leaves the panel for the page (default false): for a panel that lies over
+	 * the page without trapping focus, where a Tab past its last control would otherwise land on something
+	 * it covers. Moving into an overlay opened from the panel is not leaving it.
+	 */
+	closeOnFocusOutside?: boolean;
+	/**
 	 * Whether this overlay currently owns the ESCAPE key — pass `useOverlayStack().isTop` (default true).
 	 *
 	 * Escape already reaches only the most recently opened overlay; this further silences it while a
@@ -67,6 +73,7 @@ export function useDismiss(opts: DismissOptions): void {
 		hostRef,
 		closeOnEscape = true,
 		closeOnOutside = true,
+		closeOnFocusOutside = false,
 		enabled = true,
 	} = opts;
 
@@ -112,6 +119,21 @@ export function useDismiss(opts: DismissOptions): void {
 		document.addEventListener("pointerdown", onPointer, true);
 		return () => document.removeEventListener("pointerdown", onPointer, true);
 	}, [open, id, onDismiss, closeOnOutside]);
+
+	useSyncCleanupEffect(() => {
+		const panel = panelRef.current;
+		if (!open || !closeOnFocusOutside || !panel) return;
+
+		const onFocusOut = (e: FocusEvent) => {
+			// No destination is the window losing focus, or a press on something that takes none.
+			const to = e.relatedTarget as Node | null;
+			if (!to || isWithinOverlay(to, id)) return;
+			onDismiss();
+		};
+
+		panel.addEventListener("focusout", onFocusOut);
+		return () => panel.removeEventListener("focusout", onFocusOut);
+	}, [open, id, onDismiss, closeOnFocusOutside]);
 
 	const live = useRef({ onDismiss, enabled, closeOnEscape });
 	live.current = { onDismiss, enabled, closeOnEscape };

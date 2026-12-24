@@ -13,6 +13,7 @@ import "../styles/draggable-popover.css";
 import "../../editor/styles/resize.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
+import { keepOffFold } from "../../core/viewport-segments.ts";
 import { inlineDelta } from "../../editor/core/resize.ts";
 import { BodyPortal } from "../components/BodyPortal.tsx";
 import {
@@ -208,6 +209,13 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 		};
 	};
 
+	/** Where the window comes to rest: on a folded screen, wholly in the pane it is mostly over. */
+	const rest = ({ x, y }: PopoverPosition): PopoverPosition => {
+		const el = panelRef.current;
+		if (!el) return { x, y };
+		return keepOffFold({ x, y }, { width: el.offsetWidth, height: el.offsetHeight }, RESIZE_MARGIN);
+	};
+
 	// A PASSIVE claim in the shared stack: touching the window raises it above its siblings and a
 	// dropdown opened inside it steps above it, yet it never takes Escape (`isTop`) from a modal beside
 	// it — the window is persistent and non-modal. The ceiling is derived from live claims, so it can
@@ -235,15 +243,16 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 		const right = atEnd !== rtl;
 		const x = right ? globalThis.innerWidth - el.offsetWidth - DOCK_MARGIN : DOCK_MARGIN;
 		const y = globalThis.innerHeight - el.offsetHeight - DOCK_MARGIN;
-		setPos(clamp(x, y));
+		setPos(rest(clamp(x, y)));
 	}, [mounted]);
 
 	// A window parked near an edge is carried off-screen when the viewport shrinks; re-clamp so the
-	// drag handle stays reachable. Nothing is persisted here — the caller learns the position only
+	// drag handle stays reachable, and settle it off the crease when the device is folded under it.
+	// Nothing is persisted here — the caller learns the position only
 	// from a deliberate move.
 	useEffect(() => {
 		if (!mounted) return;
-		const onResize = () => setPos(clamp(posRef.current.x, posRef.current.y));
+		const onResize = () => setPos(rest(clamp(posRef.current.x, posRef.current.y)));
 		globalThis.addEventListener("resize", onResize);
 		return () => globalThis.removeEventListener("resize", onResize);
 	}, [mounted]);
@@ -266,6 +275,7 @@ export function DraggablePopover(props: DraggablePopoverProps): JSX.Element | nu
 		if (!dragOffset.current) return;
 		dragOffset.current = null;
 		e.currentTarget.releasePointerCapture?.(e.pointerId);
+		setPos(rest(posRef.current));
 		onPositionChange?.(posRef.current);
 	};
 

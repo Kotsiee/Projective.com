@@ -177,7 +177,7 @@ export function CalendarZoom(props: CalendarZoomProps): JSX.Element {
 				: null}
 			<div
 				ref={rulerRef}
-				class="cal-zoom__ruler"
+				class="cal-zoom__ruler ui-hit"
 				role="slider"
 				tabIndex={0}
 				aria-label={label}

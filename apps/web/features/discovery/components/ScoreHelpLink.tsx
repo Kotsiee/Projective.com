@@ -21,7 +21,7 @@ export interface ScoreHelpLinkProps {
 export function ScoreHelpLink({ href, class: className }: ScoreHelpLinkProps): JSX.Element {
 	return (
 		<a
-			class={className ? `score-help-link ${className}` : "score-help-link"}
+			class={className ? `score-help-link ui-hit ${className}` : "score-help-link ui-hit"}
 			href={href}
 			target="_blank"
 			rel="noopener"

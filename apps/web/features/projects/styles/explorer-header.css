@@ -49,9 +49,29 @@
 		max-inline-size: 40%;
 	}
 
+	.fxh .fx-toolbar--band {
+		gap: var(--space-1);
+	}
+
+	.fxh .ui-sort__label {
+		display: none;
+	}
+
 	.fxh .fx-toolbar__search {
 		flex: 0 1 auto;
 		min-inline-size: var(--fld-h-sm);
 		max-inline-size: 7rem;
+	}
+}
+
+/* Narrower still, the title goes too: the folder in view is the one marked in the list below the band. */
+@media (max-width: 24rem) {
+	.fxh__title {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		margin: -1px;
+		padding: 0;
+		clip-path: inset(50%);
 	}
 }

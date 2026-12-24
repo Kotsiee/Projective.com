@@ -25,7 +25,7 @@ export function ClientProofStrip(
 				<li class="pf-proof__item" key={`${i}:${client.handle ?? client.name}`}>
 					{client.handle
 						? (
-							<a class="pf-proof__link" href={profileHref(client.handle)}>
+							<a class="pf-proof__link ui-hit" href={profileHref(client.handle)}>
 								<ClientMark client={client} />
 							</a>
 						)

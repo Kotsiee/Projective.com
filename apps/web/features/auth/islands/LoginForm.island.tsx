@@ -47,7 +47,9 @@ export default function LoginForm(
 				subtitle={
 					<>
 						New to Projective?{" "}
-						<a class="auth-link" href={withRedirect("/join", redirectTo)}>Create an account</a>
+						<a class="auth-link ui-hit-line" href={withRedirect("/join", redirectTo)}>
+							Create an account
+						</a>
 					</>
 				}
 			/>

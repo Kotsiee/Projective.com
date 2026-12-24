@@ -29,13 +29,13 @@
  */
 :root {
 	/** The control row height shared by the rig's buttons, the band's icon buttons and the menu rows. */
-	--fh-row: 2rem;
+	--fh-row: max(2rem, var(--fld-hit));
 	/** The rig's own control height — one step taller, because these are the surface's primary actions. */
-	--fh-rig-row: 2.25rem;
+	--fh-rig-row: max(2.25rem, var(--fld-hit));
 	--fh-fs-body: var(--text-md);
 	--fh-fs-micro: var(--text-xs);
 	/** The filter panel's icon-only source toggles — one step up from `--fh-row`; each is its only label. */
-	--fh-toggle: 2.5rem;
+	--fh-toggle: max(2.5rem, var(--fld-hit));
 }
 /* #endregion */
 
@@ -165,6 +165,45 @@
 	}
 }
 
+/*
+ * Five controls at `--fld-hit` leave the sort what is left of a phone's band: its "Sort" goes (the
+ * button's own name keeps it), and the property it sorts by is what shortens.
+ */
+@media (max-width: 767px) {
+	.fh-headerband {
+		gap: var(--space-1);
+		padding-inline: var(--space-2);
+	}
+
+	.fh-headerband__controls {
+		flex: 1 1 0;
+		justify-content: flex-end;
+		min-inline-size: 0;
+		gap: 0;
+	}
+
+	.fh-headerband__sort,
+	.fh-headerband__sort .ui-sort,
+	.fh-headerband__sort .ui-sort__trigger,
+	.fh-headerband__sort .ui-sort__value {
+		min-inline-size: 0;
+	}
+
+	.fh-headerband__sort .ui-sort__dir {
+		flex: none;
+	}
+
+	.fh-headerband__sort .ui-sort__label {
+		display: none;
+	}
+
+	.fh-headerband__sort .ui-sort__value {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
 .fh-headerband__icon {
 	position: relative;
 	display: inline-flex;
@@ -226,7 +265,7 @@
 }
 
 .fh-headerband__panel {
-	min-inline-size: 18rem;
+	min-inline-size: min(18rem, calc(100vw - var(--space-6) - 2 * var(--space-4) - 2 * var(--fld-bw)));
 	padding: var(--space-2);
 }
 
@@ -283,7 +322,7 @@
 	flex-direction: column;
 	gap: 2px;
 	min-inline-size: 14rem;
-	max-block-size: 60vh;
+	max-block-size: 60dvb;
 	overflow-y: auto;
 	padding: var(--space-1);
 }
@@ -472,7 +511,7 @@
 	gap: var(--space-2);
 	inline-size: 100%;
 	min-inline-size: 0;
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	padding: var(--space-1) var(--space-2);
 	border: 1px solid transparent;
 	border-radius: var(--radius-base);
@@ -812,8 +851,8 @@
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: max(1.75rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	padding: 0;
 	border: none;
 	border-radius: var(--radius-full);
@@ -970,8 +1009,10 @@
 	}
 }
 
+/* A phone's slider needs the room the empty end track was keeping for symmetry. */
 @media (max-width: 767.98px) {
 	.fh-rig {
+		grid-template-columns: minmax(0, 1fr) auto;
 		padding-inline: var(--space-3);
 	}
 }
@@ -984,15 +1025,38 @@
  */
 @media (pointer: coarse) {
 	.fh-headerband {
-		--fh-row: 2.5rem;
+		--fh-row: max(2.5rem, var(--fld-hit));
 	}
 
 	.fh-filter__option {
-		min-block-size: 2.5rem;
+		min-block-size: max(2.5rem, var(--fld-hit));
 	}
 
 	.fh-filter {
 		--fh-toggle: 2.75rem;
+	}
+}
+
+/*
+ * On a phone a menu's row and a filter's row are the 44px every other dropdown's is, and so is every
+ * control beside them in the filter panel. The panel takes the height it has below its button.
+ */
+@media (max-width: 767px) {
+	.fh-headerband__menu-item,
+	.fh-filter__option,
+	.fh-filter__clear {
+		min-block-size: 2.75rem;
+	}
+
+	.fh-filter {
+		max-inline-size: 100%;
+	}
+
+	.ui-popover .ui-popover__content:has(> .fh-filter) {
+		max-block-size: min(
+			40rem,
+			calc(var(--float-available-h, calc(100dvb - var(--space-8))) - var(--space-px))
+		);
 	}
 }
 

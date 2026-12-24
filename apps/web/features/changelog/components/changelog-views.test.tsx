@@ -59,7 +59,7 @@ test("feed: the gutter prints the short month and the facts read apart as text",
 	// 0.17.0 is the newest: its facts are the date, a space, the version link, a space, "Latest".
 	assertMatch(
 		html,
-		/<time class="chl-entry__date" datetime="2026-10-17">17 Oct 2026<\/time> <a class="chl-entry__version" href="\/changelog\/0\.17\.0">v0\.17\.0<span class="ui-visually-hidden">, release page<\/span><\/a> <span class="chl-entry__latest">Latest<\/span>/,
+		/<time class="chl-entry__date" datetime="2026-10-17">17 Oct 2026<\/time> <a class="chl-entry__version ui-hit" href="\/changelog\/0\.17\.0">v0\.17\.0<span class="ui-visually-hidden">, release page<\/span><\/a> <span class="chl-entry__latest">Latest<\/span>/,
 	);
 	assert(html.includes('datetime="2026-09-23">23 Sept 2026</time>'));
 	assertFalse(html.includes("September 2026</time> <a"), "no long month in the gutter");
@@ -78,7 +78,9 @@ test("feed: each entry is named by its h2 anchor, whose text links to itself", a
 	assert(html.includes(`aria-labelledby="${anchor}"`));
 	assertMatch(
 		html,
-		new RegExp(`<h2 id="${anchor}"[^>]*><a class="ui-anchor-heading__link" href="#${anchor}">`),
+		new RegExp(
+			`<h2 id="${anchor}"[^>]*><a class="ui-anchor-heading__link ui-hit-line" href="#${anchor}">`,
+		),
 	);
 	assert(html.includes(`href="/changelog/${first.version}"`), "the version links to its page");
 });

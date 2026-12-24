@@ -153,7 +153,7 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 	 * The basket THIS page resolved server-side — the route's own answer, and the only one it obeys.
 	 *
 	 * The shared store is genuinely shared: `BasketDrawer` mounts on every authenticated page through
-	 * `UserActions`, and on mount it reads the acting account's DEFAULT basket and folds the result into
+	 * `ShellHost`, and on mount it reads the acting account's DEFAULT basket and folds the result into
 	 * the same signals. Its guard ("skip when a surface has already painted") cannot hold here, because
 	 * a page body paints in an effect and the drawer's answer arrives asynchronously after it — measured:
 	 * `/basket?basket=bk-wishlist` SSR'd the wishlist correctly and was then replaced, client-side, by

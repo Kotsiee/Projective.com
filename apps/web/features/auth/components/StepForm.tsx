@@ -782,7 +782,7 @@ function ReacceptSummary({ docs }: { docs: readonly ReacceptDocument[] }): JSX.E
 			{docs.map((doc) => (
 				<li key={doc.slug} class="auth-reaccept__item">
 					<a
-						class="auth-link auth-reaccept__title"
+						class="auth-link auth-reaccept__title ui-hit-line"
 						href={`/legal/${doc.slug}`}
 						target="_blank"
 						rel="noopener noreferrer"
@@ -1150,7 +1150,9 @@ export function StepForm(
 					? (
 						<p class="auth-alt">
 							Already have an account?{" "}
-							<a class="auth-link" href={withRedirect("/login", store.redirectTo)}>Sign in</a>
+							<a class="auth-link ui-hit-line" href={withRedirect("/login", store.redirectTo)}>
+								Sign in
+							</a>
 						</p>
 					)
 					: null}

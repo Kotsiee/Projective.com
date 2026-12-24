@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from "preact";
 import "../../styles/setup-invoices.css";
 import { HintPopover } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { feeWords, publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { FEES_HELP_HREF, SERVICE_FEE_HELP_HREF } from "@web/utils/help-links.ts";
 
@@ -43,7 +44,7 @@ export function HelpBody(
 			{href && (
 				<p>
 					{/* A new tab, so a half-filled form is never left. */}
-					<a href={href} target="_blank" rel="noopener">
+					<a class="ui-hit-line" href={href} target="_blank" rel="noopener">
 						{linkLabel}
 						<span class="ui-visually-hidden">(opens in a new tab)</span>
 					</a>
@@ -82,13 +83,14 @@ export function BillRow(
 export function ServiceFeeRow(
 	{ currency, children }: { currency: string; children: ComponentChildren },
 ): JSX.Element {
+	const mask = useMaskFigures();
 	const { serviceRule } = feeWords(publishedFees(currency));
 	return (
 		<BillRow
 			label="Service fee"
 			help={
 				<HelpTip label="About the service fee" href={SERVICE_FEE_HELP_HREF}>
-					{serviceRule}. Any part not earned comes back to you.
+					{mask(serviceRule)}. Any part not earned comes back to you.
 				</HelpTip>
 			}
 		>

@@ -24,8 +24,8 @@ import {
  * Where "create a project" leads from the chrome: `/projects?create=1`, the project Quick-Init modal
  * on the feed, rather than a create ROUTE. A plain press never goes there: the global create host
  * opens the modal over the current page (Decision #788). There is no `/projects/new` — the segment
- * would fall into `[projectSlug]`, resolve nothing, and render "not found". The Create menu's first
- * entry and the BottomNav's Create (`BOTTOM_NAV_CREATE_HREF`) are both this one value.
+ * would fall into `[projectSlug]`, resolve nothing, and render "not found". It is the Create menu's
+ * first entry.
  */
 export { PROJECT_CREATE_HREF };
 

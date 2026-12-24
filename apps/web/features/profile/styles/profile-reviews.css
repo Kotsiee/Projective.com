@@ -257,6 +257,14 @@
 	text-decoration: none;
 }
 
+/* An action can follow directly, so on a phone the link takes a full row of its own. */
+@media (max-width: 767px) {
+	.pf-review__context--link {
+		min-block-size: var(--fld-hit);
+		margin-block-start: 0;
+	}
+}
+
 .pf-review__context--link:hover {
 	text-decoration: underline;
 	text-underline-offset: 0.2em;

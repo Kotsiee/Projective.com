@@ -1,7 +1,12 @@
 /*
  * BottomNav (Part D.3) — the mobile thumb-nav. Fixed to the base of the viewport as a glass bar over
  * the native window scroll; hidden on desktop (the sidebar owns wayfinding there). A single top
- * hairline is the only separator (§B.4). Honours the iOS home-indicator safe area.
+ * hairline is the only separator (§B.4). Honours the iOS home-indicator and notch safe areas.
+ *
+ * The whole plate — veil, blur, hairline, shadow — rides a `::before` underlay (§B.4.3), never the bar
+ * itself: a `backdrop-filter` there would make the bar the containing block of every `position: fixed`
+ * descendant, so a sheet or menu opened from an item would be laid out inside a 48px strip. The glass
+ * tokens go solid on their own where glass is unavailable or unwanted (`styles/index.css`, "Glass off").
  */
 .ui-bottom-nav {
 	display: none; /* desktop: the global sidebar handles navigation */
@@ -11,11 +16,20 @@
 	z-index: var(--z-nav);
 	block-size: calc(var(--shell-bottomnav-h) + env(safe-area-inset-bottom, 0px));
 	padding-block-end: env(safe-area-inset-bottom, 0px);
-	background: color-mix(in srgb, var(--surface-2) var(--glass-veil-chrome), transparent);
-	backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+	padding-inline: var(--safe-inline-start, 0px) var(--safe-inline-end, 0px);
+}
+
+.ui-bottom-nav::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--glass-chrome-bg);
+	backdrop-filter: var(--glass-filter);
+	-webkit-backdrop-filter: var(--glass-filter);
 	box-shadow: var(--elevation-low-up);
-	border-block-start: var(--hairline);
+	border-block-start: var(--glass-edge);
+	pointer-events: none;
 }
 
 @media (max-width: 767px) {
@@ -27,35 +41,65 @@
 }
 
 .ui-bottom-nav__item {
+	position: relative;
 	display: flex;
-	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 3px;
+	/* The bar is 48px tall and shared by five, so an item never falls under 44px either way. */
+	min-inline-size: 2.75rem;
+	/* An item is a link or, where it opens a sheet, a button: the two draw alike. */
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
 	text-decoration: none;
-	color: var(--text-secondary);
+	cursor: pointer;
+	color: var(--on-surface-variant);
+	/* A second tap is a second press, never a zoom, and a sideways drag is nothing: tabs change by tap. */
+	touch-action: manipulation;
 }
 
 /*
- * This is the whole wayfinding system on mobile, and "you are here" was a hue shift and nothing else
- * — invisible in greyscale, under a CVD overlay, and in bright sun. Weight and glyph fill are the two
- * channels the rest of the nav chrome uses for the same job.
+ * Three channels say "you are here", so the state survives greyscale, a colour-vision overlay and bright
+ * sun: the filled glyph (`activeIcon`), a bar on the item's top edge, and the ink. The glyph and the bar
+ * carry the brand at 3:1.
  */
 .ui-bottom-nav__item--active {
 	color: var(--primary-ink);
 }
 
-.ui-bottom-nav__item--active .ui-bottom-nav__label {
-	font-weight: 700;
+.ui-bottom-nav__item--active::before {
+	content: "";
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	margin-inline: auto;
+	inline-size: var(--space-6);
+	block-size: 3px;
+	border-end-start-radius: var(--radius-full);
+	border-end-end-radius: var(--radius-full);
+	background: var(--primary-ink);
 }
 
-.ui-bottom-nav__item--active .ui-bottom-nav__icon svg {
-	fill: color-mix(in srgb, currentColor 16%, transparent);
+/* Forced colours drop a background, so the bar is redrawn in the system's own highlight. */
+@media (forced-colors: active) {
+	.ui-bottom-nav__item--active::before {
+		background: Highlight;
+		forced-color-adjust: none;
+	}
 }
 
+/* Inside the item: the bar's neighbours and the viewport's own edge would cut an outer ring. */
 .ui-bottom-nav__item:focus-visible {
-	outline: none;
+	outline: var(--glass-focus-ring);
+	outline-offset: calc(var(--overlay-focus-offset) * -2);
 	border-radius: var(--radius-base);
+}
+
+/* Down fast, back at the full token (`--dur-press`). A transition, so letting go early turns it round. */
+.ui-bottom-nav__item:active .ui-bottom-nav__icon {
+	transform: scale(var(--btn-press-scale-icon));
+	transition-duration: var(--dur-press);
 }
 
 .ui-bottom-nav__icon {
@@ -63,31 +107,26 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 24px;
-	block-size: 24px;
+	inline-size: var(--icon-lg);
+	block-size: var(--icon-lg);
+	transition: transform var(--dur-fast) var(--ease-standard);
 }
 
 .ui-bottom-nav__icon svg {
-	inline-size: 24px;
-	block-size: 24px;
-}
-
-.ui-bottom-nav__label {
-	font-size: 0.6875rem;
-	font-weight: 500;
-	line-height: 1;
+	inline-size: var(--icon-lg);
+	block-size: var(--icon-lg);
 }
 
 /* Pulsing update-dot on the icon corner — a visual color state, never a count (Part D). */
 .ui-bottom-nav__dot {
 	position: absolute;
-	inset-block-start: -2px;
-	inset-inline-end: -2px;
-	inline-size: 8px;
-	block-size: 8px;
+	inset-block-start: calc(-1 * var(--space-px));
+	inset-inline-end: calc(-1 * var(--space-px));
+	inline-size: var(--space-2);
+	block-size: var(--space-2);
 	border-radius: var(--radius-full);
 	background: var(--primary);
-	box-shadow: 0 0 0 2px var(--surface-2);
+	box-shadow: 0 0 0 var(--space-px) var(--surface-2);
 	animation: ui-bottom-nav-pulse var(--dur-ambient) var(--ease-standard) infinite;
 }
 
@@ -105,4 +144,17 @@
 	.ui-bottom-nav__dot {
 		animation: none;
 	}
+
+	.ui-bottom-nav__item:active .ui-bottom-nav__icon {
+		transform: none;
+	}
+}
+
+/* The in-app switch (Settings → Appearance → Reduce motion). */
+:root[data-motion="reduced"] .ui-bottom-nav__dot {
+	animation: none;
+}
+
+:root[data-motion="reduced"] .ui-bottom-nav__item:active .ui-bottom-nav__icon {
+	transform: none;
 }

@@ -39,7 +39,7 @@
 		justify-content: center;
 		box-sizing: border-box;
 		inline-size: 100%;
-		block-size: 100vh;
+		block-size: 100vb;
 		overflow: hidden;
 		break-after: page;
 		break-inside: avoid;

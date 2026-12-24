@@ -99,7 +99,7 @@ export function PreviewNotice(
 					: "This is how freelancers and applicants evaluate your project brief."}
 			</span>
 			{editHref && (
-				<a class="evp-previewnote__link" href={editHref}>
+				<a class="evp-previewnote__link ui-hit-line" href={editHref}>
 					{gaps.length > 0 ? "Finish in Details" : "Edit details"}
 				</a>
 			)}

@@ -56,6 +56,7 @@
 	--fx-toolbar-h: 3rem;
 	position: sticky;
 	inset-block-start: calc(var(--fx-chrome) + var(--space-2));
+	transition: var(--transition-pinned);
 	z-index: var(--z-sticky);
 	padding-block: 0;
 }

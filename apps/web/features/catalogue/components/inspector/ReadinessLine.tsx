@@ -35,13 +35,15 @@ export function ReadinessLine(
 	return (
 		<p class="cat-ws-ready">
 			<Icon name="circle" size="sm" aria-hidden />
-			{section === null
-				? words
-				: (
-					<button type="button" class="cat-ws-ready__jump" onClick={() => props.onJump(section)}>
-						{words}
-					</button>
-				)}
+			{section === null ? words : (
+				<button
+					type="button"
+					class="cat-ws-ready__jump ui-hit"
+					onClick={() => props.onJump(section)}
+				>
+					{words}
+				</button>
+			)}
 		</p>
 	);
 }

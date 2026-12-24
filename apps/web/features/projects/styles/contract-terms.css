@@ -101,6 +101,13 @@
 	list-style: none;
 }
 
+/* On a phone each document link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.psu-terms__docs {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 .psu-terms__stage {
 	display: grid;
 	grid-template-columns: 1fr auto;

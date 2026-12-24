@@ -80,7 +80,7 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--lp-stack-xs);
-	min-block-size: 2.5rem;
+	min-block-size: max(2.5rem, var(--fld-hit));
 	padding-inline: var(--lp-stack-md);
 	/* A constant border: a tier's contour sits here, so hover never moves the box. */
 	border: 1px solid transparent;

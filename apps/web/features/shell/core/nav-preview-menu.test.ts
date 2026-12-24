@@ -48,7 +48,7 @@ test("each destination opens at its own route", () => {
 });
 
 test("every rail destination that previews its contents is looked up by its own nav key", () => {
-	const keys = globalNav("/home", {
+	const keys: string[] = globalNav("/home", {
 		...PERSONAL_MEMBER_CONTEXT,
 		isFreelancer: true,
 		isClient: false,

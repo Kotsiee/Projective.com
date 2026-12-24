@@ -6,6 +6,7 @@ import {
 	LANE_STATES,
 	LANE_WIDTH_RANGE,
 	laneDensityOf,
+	laneDrawerWidth,
 	laneStateOf,
 	snapLaneWidth,
 	stepLaneWidth,
@@ -72,6 +73,11 @@ test("lane width — the arrow keys cross every gap in both directions", () => {
 	for (const path of [up, down]) {
 		assertEquals([...new Set(path.map(laneStateOf))].sort(), [...LANE_STATES].sort());
 	}
+});
+
+test("lane width — a drawer opens at the reader's own width, or the default over a rail or compact lane", () => {
+	for (const width of [56, 180, 239]) assertEquals(laneDrawerWidth(width), LANE_DEFAULT_WIDTH);
+	for (const width of [260, 300, 320, 420]) assertEquals(laneDrawerWidth(width), width);
 });
 
 test("lane width — the density an unmigrated lane reads", () => {

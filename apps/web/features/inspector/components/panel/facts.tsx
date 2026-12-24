@@ -53,7 +53,7 @@ export function OwnerFact({ asset }: { asset: InspectAsset }): JSX.Element | nul
 				{owner.handle
 					? (
 						<a
-							class="ins-owner__handle"
+							class="ins-owner__handle ui-hit-line"
 							href={`/${encodeURIComponent(owner.handle)}`}
 							target="_blank"
 							rel="noopener noreferrer"

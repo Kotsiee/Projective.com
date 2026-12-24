@@ -124,7 +124,7 @@ export function BasketDrawerRow(props: BasketDrawerRowProps): JSX.Element {
 			<span class="bskd-line__sub">
 				{seller && line.sellerName
 					? (
-						<a class="bskd-line__seller" href={seller} onClick={onNavigate}>
+						<a class="bskd-line__seller ui-hit-line" href={seller} onClick={onNavigate}>
 							{line.sellerName}
 						</a>
 					)

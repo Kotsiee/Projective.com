@@ -167,7 +167,7 @@ export function LedgerRow(
 							<Tooltip content="Invoice PDF">
 								<button
 									type="button"
-									class="wlt-iconbtn wlt-lrow__receipt"
+									class="wlt-iconbtn wlt-lrow__receipt ui-hit"
 									aria-label={`Invoice PDF for ${line.title}`}
 									aria-busy={receiptBusy === line.receiptHref || undefined}
 									disabled={receiptBusy !== null}

@@ -5,7 +5,7 @@ import { notificationDrawerPanel } from "../core/notification-drawer-lazy.ts";
 
 /** Props for {@link NotificationDrawer}. */
 export interface NotificationDrawerProps {
-	/** Open state, owned by the header's Notifications control. */
+	/** Open state (`notificationDrawerOpen`): the header's Notifications control and right-click menu set it. */
 	open: Signal<boolean>;
 }
 
@@ -14,7 +14,7 @@ export interface NotificationDrawerProps {
  * and holds only the stylesheet edge and a handle: the feed UI (`NotificationDrawerPanel`) arrives in
  * its own chunk on the trigger's hover or focus, or on first open, and opens as soon as it lands. If
  * that chunk cannot be fetched, the press still goes somewhere — the `/notifications` page. The
- * badge's `/summary` poller is not here: `UserActions` runs it, so the dot never waits on this chunk.
+ * badge's `/summary` poller is not here: `ShellHost` runs it, so the dot never waits on this chunk.
  */
 export default function NotificationDrawer({ open }: NotificationDrawerProps): JSX.Element | null {
 	useSignalEffect(() => {

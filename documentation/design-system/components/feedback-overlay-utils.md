@@ -63,6 +63,10 @@ instead.
   `bottom-start`/`-end` &c. are accepted spellings of the same points; the three bottom anchors
   clear `--ribbon-inset` plus `--toast-inset-block-end`, the height a mounted middle-nav footer band
   publishes, so a bottom toast never covers the chat composer;
+- **on a phone every anchor is the top of the screen** (`max-width: 767px`, Decision #809): whatever
+  `position` a mount passes, the stack sits under the header, or at the top edge once the header has
+  scrolled away, comes down from above its place and leaves the same way, newest nearest the header. It
+  is as wide as the screen up to `28rem`, clears the notch, and its Close is 44px square;
 - `useToast().show` with an `id` that is already showing renews that toast in place — new content,
   the countdown restarted, announced again — rather than stacking a copy (`upsertToast`), so a
   repeated trigger stays one toast, Decision #685;
@@ -122,6 +126,8 @@ and mirrored right-to-left, Home / End jump to either, Enter or Space presses th
   (`commitFigure`, rendered by the stylesheet-free **CommitLabel** as a tabular `__commit-figure`
   run after the verb: _Pay_ · _US$640.00_, dropped while it reads "Try again") — is isolated
   left-to-right (§A Figures);
+- Screen sharing mode (§B.14 item 7): the body masks a string `total` and `CommitLabel` the commit's
+  amount; a row holding an amount is masked by its caller, because a row may also hold a time.
 - Decision #247.
 
 ### `Drawer`
@@ -129,6 +135,11 @@ and mirrored right-to-left, Home / End jump to either, Enter or Space presses th
 - Alias Sidebar; `footer` — actions pinned below the scrolling body behind one `--hairline`,
   safe-area padded, rendered by the stylesheet-free `DrawerRegions` so the contract is unit-tested;
   width defaults to `--drawer-w`, §B.10.8;
+- `sheet` — the phone's small sheet (§D.3): glass on a `::before` underlay, rounded top corners, a 44px
+  Close, as tall as its words up to `85dvb`, clear of the home indicator. `ShellSheet` and every hint on a
+  phone are drawn by it, Decision #809;
+- told to close, it releases focus, the scroll lock and the page at once and is `inert` while it leaves,
+  so it can be opened again mid-exit and turns round from where it is, Decision #805;
 - the header basket drawer composes it with the app's `BasketSwitcher` — a grouped `Select` of every
   owner's baskets and lists, each row's subtotal through `MoneyView`, "New list" last, `compact`
   icon-only trigger for the checkout band below `--bp-md` — in `header`, and totals + View all
@@ -142,6 +153,21 @@ and mirrored right-to-left, Home / End jump to either, Enter or Space presses th
   a control that already names the same text through its own and sits in a role that limits its
   children: an ActionMenu row's reason, where a described span would be a child the `menu` may not
   own (WP4, `navigation/core/menu-row-aria.test.ts`);
+- **on a phone it is a small sheet from the foot of the screen, never a floating box** (`max-width: 767px`,
+  Decision #809). The sheet (`HintSheet`, internal, a `Drawer` with `sheet`) is titled by what the hint is
+  about, or is the one line alone when the hint only repeats that name. What opens it depends on what is
+  under the thumb (`feedback/core/hint-press.ts`):
+
+  | Under the thumb | Opens it |
+  | :-- | :-- |
+  | words, a figure, a badge, a `toggleOnPress` button | a tap, or Enter or Space |
+  | a control that refuses and has a reason to give | a tap |
+  | a working button | press and hold for 600ms; a tap still does the button's job |
+  | a link, a field, a label, a slider, a row | nothing: the browser and the row use both gestures |
+
+  A hold ends if the finger moves 10px, the page scrolls or the browser takes the touch, and the lift that
+  ends one never presses the button. `ownsHold` is for a control with a hold of its own (the composer's
+  microphone). The control's own name must say what it is, since its label no longer appears unasked;
 - `toggleOnPress` (Decision #433) adds the touch path — a press on the `<button>` the anchor holds
   opens it at once and pins it until a second press, Escape, blur or a press outside the anchor and
   the panel, hover and leave changing nothing while it is pinned.
@@ -207,7 +233,10 @@ and mirrored right-to-left, Home / End jump to either, Enter or Space presses th
   message field's caret, and an outside click leaves it where the click put it;
 - under EITHER reduced-motion channel — the OS query or `:root[data-motion="reduced"]` — it appears
   in place with no slide and no fade; `trapFocus={false}` (default `true`) leaves focus with the
-  page while a hover preview shows, Decision #698.
+  page while a hover preview shows, Decision #698;
+- the panel carries `--float-available-h`, the room on the side it opened to, as every other anchored
+  panel does. A tall panel caps its `.ui-popover__content` with it and scrolls, or the positioner slides
+  it over its own trigger. It is unset on a side named in `allowOverflow`.
 
 ### `HintPopover`
 
@@ -216,6 +245,8 @@ and mirrored right-to-left, Home / End jump to either, Enter or Space presses th
 - `openOnHover` also previews it after 150ms of mouse hover or on keyboard focus, keeps it open
   while the pointer crosses into the panel, closes it 200ms after the pointer leaves both, and moves
   focus into the panel only once the reader engages it with a click, Decision #698.
+- On a phone a press opens the same small sheet a `Tooltip` does, titled with `label`, and nothing
+  previews, Decision #809.
 
 ### `TopNavigationProgress`
 
@@ -266,7 +297,9 @@ Also here, with no contract beyond their types: `Portal`.
 ### `Backdrop`
 
 - Dismisses only on a press that starts and ends on the scrim itself, via the exported
-  `useBackdropPress` + pure `isDismissPress` — reuse it for any bespoke dismiss surface;
+  `useBackdropPress` + pure `isDismissPress` — reuse it for any bespoke dismiss surface. A press
+  dragged off it is given up; a finger lifting is not (`abandonsPress`), so a tap closes too
+  (Decision #806);
 - an open scrim takes the pointer itself, so a host may centre its panel in a `pointer-events: none`
   root and the press still lands on the scrim, never on the page beneath; tint/blur fixed by
   `--scrim`/`--scrim-tint`/`--scrim-blur`, no `blur` prop;
@@ -293,10 +326,16 @@ Its container leaves `document.body` in the commit that unmounts it and its proj
 unmounts a microtask later, never inside the parent's diff, where a nested `render()` throws
 signals' "Out-of-order effect" under an untracked unmount.
 
+`slotId` (Decision #804) projects into the element with that id instead of `document.body`, for content a
+page gives to chrome drawn above it, such as the phone header's actions. The container then carries
+`data-ui-slot-portal`, not `data-ui-portal`: it is not a layer over the page, so the focus trap and the
+overlays' rings pass it by. With no such element nothing is drawn.
+
 ### `DraggablePopover`
 
 (non-modal draggable/resizable window; a PASSIVE `useOverlayStack` claim that `raise()`s on touch
-and never takes `isTop`, §B.10.3) (+ `usePresence`, watchdogged enter).
+and never takes `isTop`, §B.10.3) (+ `usePresence`, watchdogged enter). On a folded screen it comes to
+rest wholly in one pane, §D.16.
 
 ### `MoneyFlowPopover`
 
@@ -392,7 +431,7 @@ Space/Enter; with the mode off it adds no control and never remounts its childre
   `useDialog`/ConfirmDialog/ConfirmPopup), Drawer (alias Sidebar, bottom-sheet under `--bp-md`;
   header `actions` at the start, icon-only `tools` before Close at its `--overlay-action-size` and
   muted ink, and `initialFocusRef` focused itself — Decision #182),
-  Tooltip, Popover (alias OverlayPanel), the top-edge navigation progress line (TopNavigationProgress + the shared `topLoader`, §D.11), and
+  Tooltip (on a phone, the internal HintSheet), Popover (alias OverlayPanel), the top-edge navigation progress line (TopNavigationProgress + the shared `topLoader`, §D.11), and
   the progress/placeholder set (ProgressBar/Spinner/Ring,
   Spinner/Loader, Skeleton).
 - **`overlay`** — Portal (in-tree fixed-layer, no `preact/compat`), BodyPortal (a real

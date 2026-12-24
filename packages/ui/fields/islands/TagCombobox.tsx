@@ -194,7 +194,7 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 								<span class="ui-tagbox__token-label">{read(tag)}</span>
 								<button
 									type="button"
-									class="ui-tagbox__token-remove"
+									class="ui-tagbox__token-remove ui-hit"
 									aria-label={`Remove ${read(tag)}`}
 									disabled={disabled || readOnly}
 									onClick={(e) => {

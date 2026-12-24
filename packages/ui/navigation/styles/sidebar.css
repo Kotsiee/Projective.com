@@ -309,6 +309,13 @@
 	display: block;
 }
 
+/* A tablet's rail is one width (Part D.3), so it has nothing to toggle. */
+@media (min-width: 768px) and (max-width: 1023px) {
+	.ui-shell-sidebar__toggle {
+		display: none;
+	}
+}
+
 /* Tooltips describe collapsed icons only; in the expanded rail the label is already visible. */
 :root[data-sidebar="expanded"] .ui-shell-sidebar .ui-tooltip {
 	display: none;

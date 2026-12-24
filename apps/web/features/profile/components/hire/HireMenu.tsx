@@ -3,6 +3,7 @@ import { RatingStars } from "@projective/ui/display";
 import { ProgressiveImage } from "@projective/ui/display/image";
 import { MoneyView } from "@projective/ui/display/money";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { PublicCallOffer } from "@projective/types/scheduling";
 import { serviceStartingPrice } from "@features/explore/core/pricing.ts";
 import { consultationPriceLabel } from "../../core/profile-model.ts";
@@ -35,6 +36,7 @@ export interface HireMenuProps {
 export function HireMenu(
 	{ services, consultation, sellerName, onPickService, onPickConsultation }: HireMenuProps,
 ): JSX.Element {
+	const mask = useMaskFigures();
 	const consultLabel = consultationPriceLabel(consultation);
 	return (
 		<div class="pf-hiremenu">
@@ -113,7 +115,7 @@ export function HireMenu(
 								: `${consultation.paidDurationMinutes} min consultation`}
 						</span>
 					</span>
-					<span class="pf-hiremenu__consult-price">{consultLabel}</span>
+					<span class="pf-hiremenu__consult-price">{mask(consultLabel)}</span>
 				</button>
 			)}
 		</div>

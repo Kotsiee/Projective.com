@@ -24,8 +24,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: calc(var(--brd-rig-ctl) - 2 * var(--brd-rig-inset));
-    block-size: calc(var(--brd-rig-ctl) - 2 * var(--brd-rig-inset));
+    inline-size: max(calc(var(--brd-rig-ctl) - 2 * var(--brd-rig-inset)), var(--fld-hit));
+    block-size: max(calc(var(--brd-rig-ctl) - 2 * var(--brd-rig-inset)), var(--fld-hit));
     padding: 0;
     border: none;
     border-radius: var(--radius-sm);
@@ -140,7 +140,7 @@
     text-overflow: ellipsis;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .brd-rig__action {
         inline-size: var(--brd-rig-ctl);
         padding: 0;

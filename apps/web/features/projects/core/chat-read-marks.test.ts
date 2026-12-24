@@ -1,6 +1,12 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import { chatReads } from "@web/features/notifications/core/chat-reads.ts";
 import type { ProjectChannel, ProjectChannels } from "../types/projects-types.ts";
-import { detailWithChatReads, withChatReads } from "./chat-read-marks.ts";
+import {
+	chatReadMarks,
+	detailWithChatReads,
+	markChatSeen,
+	withChatReads,
+} from "./chat-read-marks.ts";
 import { test } from "@projective/testing";
 
 /**
@@ -113,4 +119,26 @@ test("detailWithChatReads keeps the detail object when nothing was marked", () =
 	const marked = detailWithChatReads(detail, { "stg-discovery1": true });
 	assert(marked !== detail);
 	assertEquals(marked.channels.stages[0].channel.unread, false);
+});
+
+test("markChatSeen: the inbox hears of a mark the server took, and not of a refusal", async () => {
+	const original = globalThis.fetch;
+	const before = chatReads.value;
+	try {
+		globalThis.fetch = (() =>
+			Promise.resolve(
+				new Response(JSON.stringify({ ok: false }), { status: 404 }),
+			)) as typeof fetch;
+		assertEquals(await markChatSeen("prj-a", "stg-discovery1"), false);
+		assertEquals(chatReadMarks.value, {});
+		assertEquals(chatReads.value, before);
+
+		globalThis.fetch = (() => Promise.resolve(new Response(null, { status: 204 }))) as typeof fetch;
+		assertEquals(await markChatSeen("prj-a", "stg-discovery1"), true);
+		assertEquals(chatReadMarks.value, { "stg-discovery1": true });
+		assertEquals(chatReads.value, before + 1);
+	} finally {
+		globalThis.fetch = original;
+		chatReadMarks.value = {};
+	}
 });

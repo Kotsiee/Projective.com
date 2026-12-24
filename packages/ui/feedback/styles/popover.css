@@ -47,7 +47,7 @@
 	padding: var(--space-4);
 	overflow: auto;
 	overscroll-behavior: contain;
-	max-block-size: min(24rem, calc(100vh - var(--space-8)));
+	max-block-size: min(24rem, calc(100dvb - var(--space-8)));
 }
 
 /* #region Arrow */

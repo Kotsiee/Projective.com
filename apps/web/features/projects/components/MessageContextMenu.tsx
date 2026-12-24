@@ -9,6 +9,8 @@ import {
 import { useSignal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import "../styles/message-interactions.css";
+import { segmentAround, viewportSegments } from "@ui/core/viewport-segments.ts";
+import { withinPane } from "@ui/hooks/useFloating.ts";
 import { BodyPortal } from "@projective/ui/overlay";
 import { useDismiss, useOverlayStack } from "@projective/ui/hooks";
 import { Kbd } from "@projective/ui/utils";
@@ -182,12 +184,16 @@ export function MessageContextMenu(props: MessageContextMenuProps): JSX.Element 
 			const anchor = anchorRef.current?.getBoundingClientRect();
 			const menu = menuRef.current;
 			if (!anchor || !menu) return;
-			pos.value = placeMenu(
-				anchor,
-				{ width: menu.offsetWidth, height: menu.offsetHeight },
-				message.isOwn,
-				{ width: globalThis.innerWidth, height: globalThis.innerHeight },
-			);
+			// On a folded screen the bubble's own pane is all the room there is (§D.16).
+			const { trigger, viewport, origin } = withinPane(segmentAround(viewportSegments(), anchor), {
+				trigger: anchor,
+				viewport: { width: globalThis.innerWidth, height: globalThis.innerHeight },
+				avoid: [],
+				allowOverflow: [],
+			});
+			const size = { width: menu.offsetWidth, height: menu.offsetHeight };
+			const { x, y } = placeMenu(trigger, size, message.isOwn, viewport);
+			pos.value = { x: x + origin.left, y: y + origin.top };
 		}
 		place();
 		// Capture, so the pop-out window's own scroller moves the menu too.

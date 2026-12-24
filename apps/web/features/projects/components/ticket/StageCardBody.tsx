@@ -1,6 +1,7 @@
 import { Fragment, type JSX } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { BoardStageRef } from "../../types/projects-types.ts";
 import type { TicketStageView } from "../../core/ticket-view.ts";
 import { formatDueDate, isOverdue, readerPriceLabel } from "../../core/ticket-model.ts";
@@ -35,11 +36,12 @@ function Meta(props: { facts: JSX.Element[] }): JSX.Element | null {
 }
 
 function Cost(props: { cents: number | null; currency: string; payer: boolean }): JSX.Element {
+	const mask = useMaskFigures();
 	return props.cents === null
 		? <span class="tkc-stage__cost tkc-stage__cost--none">No rate</span>
 		: (
 			<span class="tkc-stage__cost">
-				{readerPriceLabel(props.cents, props.currency, props.payer)}
+				{mask(readerPriceLabel(props.cents, props.currency, props.payer))}
 			</span>
 		);
 }

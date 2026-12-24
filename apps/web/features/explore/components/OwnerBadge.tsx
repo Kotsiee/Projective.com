@@ -33,7 +33,11 @@ export function OwnerBadge(
 	if (variant === "mini") {
 		return (
 			<span class="ex-owner ex-owner--mini">
-				<a class="ex-owner__avatar-link" href={href} aria-label={`${owner.name} — view profile`}>
+				<a
+					class="ex-owner__avatar-link ui-hit"
+					href={href}
+					aria-label={`${owner.name} — view profile`}
+				>
 					<Avatar
 						image={owner.avatar}
 						fallbackImage={kindFallbackImage(owner.kind)}
@@ -45,14 +49,14 @@ export function OwnerBadge(
 						class="ex-owner__avatar"
 					/>
 				</a>
-				<a class="ex-owner__handle" href={href}>{owner.handle}</a>
+				<a class="ex-owner__handle ui-hit-line" href={href}>{owner.handle}</a>
 			</span>
 		);
 	}
 	if (variant === "creator") {
 		return (
 			<span class="ex-owner ex-owner--creator">
-				<a class="ex-owner__link" href={href}>
+				<a class="ex-owner__link ui-hit" href={href}>
 					<span class="ex-owner__avatar-wrap" aria-hidden="true">
 						<Avatar
 							image={owner.avatar}
@@ -75,7 +79,11 @@ export function OwnerBadge(
 	}
 	return (
 		<span class={`ex-owner ex-owner--${size}`}>
-			<a class="ex-owner__avatar-link" href={href} aria-label={`${owner.name} — view profile`}>
+			<a
+				class="ex-owner__avatar-link ui-hit"
+				href={href}
+				aria-label={`${owner.name} — view profile`}
+			>
 				<Avatar
 					image={owner.avatar}
 					fallbackImage={kindFallbackImage(owner.kind)}
@@ -92,7 +100,7 @@ export function OwnerBadge(
 					<span class="ex-owner__nametext">{owner.name}</span>
 					<VerifiedBadge owner={owner} size={size === "md" ? "md" : "sm"} />
 				</span>
-				<a class="ex-owner__handle" href={href}>{owner.handle}</a>
+				<a class="ex-owner__handle ui-hit-line" href={href}>{owner.handle}</a>
 			</span>
 		</span>
 	);

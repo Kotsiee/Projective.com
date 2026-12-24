@@ -1338,6 +1338,18 @@ title, link and collapse key. Every message-born notice goes through it (the mes
 reaction notice), and `catalog.contract.test.ts` reads its calls as emitters. PL/pgSQL because
 `comms.fn_notify` is created after `00001300`. Never raises. No client grant.
 
+### `comms.fn_read_message_notices(p_user_id uuid, p_conversation_table text, p_conversation uuid) → void`
+
+Reading a conversation reads what the engine said about it (Decision #803). Marks one person's unread
+`message.new` about a thread (`comms.dm_threads`) or a project room (`comms.project_channels`) read and
+seen, with the `message.mention` and `message.reaction` notices about messages in it, which name the
+message and so are matched through it. The rest of the `messages` category (`channel.invited`,
+`message.brought_into_project`) is not about what was said there and stays unread. A later message
+inside the collapse window makes the same row unread again (`comms.fn_notify`). Called by
+`comms.mark_dm_read` and `comms.mark_room_read` once they have checked the caller; `SECURITY INVOKER`,
+`search_path = ''`, **no client `EXECUTE`**, because it takes the person as an argument. Probe:
+`supabase/probes/message_notifications.sql` §9.
+
 ### `comms.fn_chat_notice_route(p_conversation_table text, p_conversation uuid, OUT chat_key, OUT context_type, OUT context_id, OUT action_url)`
 
 Where a message-born notice points and what it is about, in one place for every emitter
@@ -1449,7 +1461,8 @@ caller's own undeleted participant row's `last_read_at` to `now()` — the water
 `unread` compares the latest message against, which had no writer before, so every live thread
 with a message was unread forever. It moves only when there is something to read past it (never
 opened, or a message newer than the mark) and returns whether it moved, so the service drops the
-tenant's inbox cache only then. `42501` with no acting user or for a caller who is not an undeleted
+tenant's inbox cache only then. Moved or not, it reads the caller's message notices about the thread
+(`comms.fn_read_message_notices`), which is what puts the Messages dot out. `42501` with no acting user or for a caller who is not an undeleted
 participant. Called by `MessagingBackendService.markRead` from `POST
 /api/messaging/conversations/[id]/read`, which the chat island sends once the thread has painted in a
 visible tab; the `/messages/[conversationId]` page's GET never calls it (PRD-C11). The live inbox projection also never counts the
@@ -1459,7 +1472,7 @@ viewer's own latest message as unread.
 
 | Function | Security | What it does |
 | :------- | :------- | :----------- |
-| `comms.mark_room_read(p_channel_id uuid) → boolean` | `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` to `authenticated` | The room twin of `mark_dm_read` (PRD-E13). Moves the caller's own `comms.project_channel_reads` mark to `now()` in a room they can read (`comms.has_channel_access`), only when there is something to read past it (never opened, or a message newer than the mark); true when it moved, so the service drops the reader's cached project reads only then. `42501` with no acting user or for a room the caller cannot read. Called by `MessagingBackendService.markChatRead` from `POST /api/projects/messages/read`, which the project chat island sends once the room has painted in a visible tab; no GET calls it (PRD-C11). |
+| `comms.mark_room_read(p_channel_id uuid) → boolean` | `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` to `authenticated` | The room twin of `mark_dm_read` (PRD-E13). Moves the caller's own `comms.project_channel_reads` mark to `now()` in a room they can read (`comms.has_channel_access`), only when there is something to read past it (never opened, or a message newer than the mark); true when it moved, so the service drops the reader's cached project reads only then. Reads the caller's message notices about the room too (`comms.fn_read_message_notices`). `42501` with no acting user or for a room the caller cannot read. Called by `MessagingBackendService.markChatRead` from `POST /api/projects/messages/read`, which the project chat island sends once the room has painted in a visible tab; no GET calls it (PRD-C11). |
 | `comms.unread_rooms(p_project_id uuid) → SETOF uuid` | `SECURITY INVOKER`, `search_path = ''` | The project's rooms the caller can read that hold news for them: an undeleted message by somebody else newer than their mark in the room, or, in a room they never opened, newer than their first lane mark on the engagement (`projects.view_reads`, the `get_nav_activity` baseline: no lane mark, no news yet). RLS on rooms, messages and marks is the guard, so an unreadable or archived room never answers. The tree's per-room unread dot (`live-detail.ts` `withRoomUnread`). |
 | `comms.project_dm_threads(p_project_id uuid) → TABLE (thread_id, ref, kind, title, last_stamped_at)` | `SECURITY INVOKER`, `search_path = ''` | The project's Private Messages group (#508 (e)–(g)): every undeleted thread of the caller's (dm · service_inquiry · group) holding an undeleted message stamped with the project **or** brought into it, and not taken out (`comms.dm_thread_projects`), one row per thread with its newest stamped or brought-in instant, newest first. Read thread by thread from the caller's own participant rows (one index probe each), replacing a scan capped at 500 stamped messages. `live-detail.ts` `fetchProjectDms`. |
 | `comms.fn_dm_in_project(p_thread_id uuid, p_project_id uuid) → boolean` | `SECURITY DEFINER`, `search_path = ''`, **no client `EXECUTE`** | The rule the two doors below share with `project_dm_threads`: a stamped undeleted message or a bring-in, and no take-out. |

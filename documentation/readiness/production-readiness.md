@@ -44,14 +44,14 @@ a gap here updates the row (status + evidence), and recomputes the scoreboard be
 | Tier | Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :-- | --: | --: | --: | --: | --: | --: |
 | **Investor MVP** | **100%** | 14 | 14 | 0 | 0 | 0 |
-| **UAT** | **88%** | 73 | 60 | 9 | 4 | 1 |
-| **Production** | **78%** | 184 | 126 | 34 | 24 | 4 |
+| **UAT** | **89%** | 73 | 61 | 9 | 3 | 1 |
+| **Production** | **78%** | 184 | 127 | 34 | 23 | 4 |
 
 Three ⏸ rows (PRD-F18, G3 and G11) are excluded.
 
 | Area | Rows | ✅ | 🟡 | ❌ | Score |
 | :-- | --: | --: | --: | --: | --: |
-| A. Product surfaces & navigation | 10 | 7 | 1 | 2 | 78% |
+| A. Product surfaces & navigation | 10 | 8 | 1 | 1 | 84% |
 | B. Live data paths & feature flags | 9 | 8 | 0 | 1 | 93% |
 | C. Security & access control | 43 | 37 | 4 | 2 | 92% |
 | D. Trust, safety & moderation | 26 | 20 | 5 | 1 | 84% |
@@ -92,7 +92,7 @@ Three ⏸ rows (PRD-F18, G3 and G11) are excluded.
 | PRD-A7 | An operator back-office for contact requests and feedback triage | ❌ | High | PROD | `ops.contact_requests` and feedback ideas are stored; the status doors are API-only with no UI, so ideas stay "Under review" | — |
 | PRD-A8 | The landing launch gate is cleared | 🟡 | Normal | PROD | #303 (a) and (b) fixed (#735, 2026-12-11): `compression()` (`apps/web/utils/compression.ts`), the first middleware in `apps/web/server.ts`, gzips pages and built assets on the production build (identity for HEAD, Range, 304, binaries and downloads), and `jsxPrecompileSkipElements` puts every head tag in the one `<head>` on 7 pages checked, a signed-in one included. Left: §7's phone LCP on a quiet host; the re-run on a saturated one reads `/` 4,648 ms and `/features` 3,280 ms as served (identity 5,376 / 4,004), over 2.5 s. PRD-M1 (the lawyer) holds the landing's other blocker; #303 (c) is closed by #733 (PRD-A9) (`flows/LANDING.md` §10) | #303 · #735 |
 | PRD-A9 | Public metrics count real money only | ✅ | Normal | PROD | Decision #733 (owner ruling on #303 (c)), `438f63bf`: `PublicMetricsService` publishes counted money only from the live database on a server holding a live Stripe key. On a test key, with none, or on the fixture road it publishes the fee alone, flagged `testMoney`, and `/about` says the server runs on test payments. `deploy:check` holds production to live keys | #303 · #733 |
-| PRD-A10 | The phone header's Messages dot reflects unread conversations | ❌ | Normal | UAT | #478 (f): `UserActions.island.tsx:981-989` always renders the dot and "Messages — new updates", whatever the inbox holds — a placeholder state a tester can see | #478 (f) |
+| PRD-A10 | The phone's Messages dot reflects unread conversations | ✅ | Normal | UAT | The dot is on the bottom bar's Messages item (#802), `nav-badges.ts` lights it only for an unread notification in the `messages` category (#800), and reading a conversation or a project room reads the notices about it, so the dot goes out as the chat opens (#803; walked signed in, 2026-12-23) | #803 |
 
 ## B. Live data paths & feature flags
 

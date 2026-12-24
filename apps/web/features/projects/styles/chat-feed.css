@@ -368,6 +368,15 @@
 	white-space: nowrap;
 }
 
+/* On a phone the name's touch area grows upwards only: the message itself starts right below it. */
+@media (max-width: 767px) {
+	.msg-meta__name {
+		position: relative;
+		padding-block-start: calc(var(--fld-hit) - 1lh);
+		margin-block-start: calc(1lh - var(--fld-hit));
+	}
+}
+
 .msg-meta__name:hover {
 	text-decoration: underline;
 }

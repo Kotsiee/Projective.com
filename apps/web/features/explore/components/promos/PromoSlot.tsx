@@ -100,7 +100,7 @@ function EditorialVariant({ slot }: { slot: EditorialPromo }): JSX.Element {
 		<section class="ex-promo ex-promo--editorial" aria-labelledby={`ex-${slot.id}-title`}>
 			<header class="ex-promo__head">
 				<RailHeading id={slot.id} lead={slot.lead} tail={slot.tail} />
-				<a class="ex-viewall" href={slot.href}>
+				<a class="ex-viewall ui-hit" href={slot.href}>
 					<span>{slot.hrefLabel}</span>
 					<Icon name="arrow-right" aria-hidden />
 				</a>

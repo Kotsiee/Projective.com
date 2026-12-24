@@ -72,6 +72,7 @@ export function persistOverlaysOnDevice(next: Partial<A11yOverlays>): void {
 		dir: next.dir ?? current.dir,
 		tips: next.tips ?? current.tips,
 		keysOff: next.keysOff ?? current.keysOff,
+		solid: next.solid ?? current.solid,
 	};
 	writeStored("local", LocalKeys.A11Y_PREFERENCES, JSON.stringify(overlays));
 	if (typeof document === "undefined") return;
@@ -106,6 +107,38 @@ export async function commitAppearance(
 		persistOverlaysOnDevice(stored);
 	}
 	return { saved: res.data.appearancePersisted ? "account" : "device", appearance: stored };
+}
+// #endregion
+
+// #region Transparency
+/** Whether this device draws its glass solid right now, from the in-app switch (never the OS setting). */
+export function currentReduceTransparency(): boolean {
+	return typeof document !== "undefined" &&
+		document.documentElement.dataset.transparency === "reduced";
+}
+
+/** Paint the switch onto the document and keep it as this device's copy. */
+export function paintReduceTransparency(on: boolean): void {
+	if (typeof document !== "undefined") {
+		if (on) document.documentElement.dataset.transparency = "reduced";
+		else delete document.documentElement.dataset.transparency;
+	}
+	persistOverlaysOnDevice({ solid: on });
+}
+
+/**
+ * Apply the switch in the order every overlay uses: this page, the device copy, then the account's
+ * `ui_settings.reduce_transparency`. An answer that disagrees is painted.
+ */
+export async function commitReduceTransparency(
+	on: boolean,
+): Promise<{ saved: AppearanceSaved; on: boolean; message?: string }> {
+	paintReduceTransparency(on);
+	const res = await SettingsService.savePreferences({ uiSettings: { reduce_transparency: on } });
+	if (!res.ok) return { saved: "failed", on, message: res.message };
+	const stored = res.data.uiSettings?.reduce_transparency ?? on;
+	if (stored !== on) paintReduceTransparency(stored);
+	return { saved: res.data.uiSettingsPersisted ? "account" : "device", on: stored };
 }
 // #endregion
 

@@ -73,7 +73,7 @@ export function BuyNowOutcome(props: BuyNowOutcomeProps): JSX.Element {
 					)
 				: result.nextActionUrl
 				? (
-					<a class="bnow__next" href={result.nextActionUrl} rel="noopener noreferrer">
+					<a class="bnow__next ui-hit-line" href={result.nextActionUrl} rel="noopener noreferrer">
 						Continue
 					</a>
 				)

@@ -4,6 +4,7 @@ import { useRef } from "preact/hooks";
 import "../styles/ticket-fair-exit.css";
 import { Dialog, Message } from "@projective/ui/feedback";
 import { Button, FormControl, Textarea } from "@projective/ui/fields";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { FairExitContested, FairExitState } from "../types/projects-types.ts";
 import { SettlementService } from "../core/SettlementService.ts";
 import {
@@ -38,6 +39,7 @@ export interface FairExitContestDialogProps {
 
 export function FairExitContestDialog(props: FairExitContestDialogProps): JSX.Element {
 	const { open, onContested } = props;
+	const mask = useMaskFigures();
 	const statement = useSignal("");
 	const busy = useSignal(false);
 	const submitError = useSignal<string | null>(null);
@@ -104,7 +106,7 @@ export function FairExitContestDialog(props: FairExitContestDialogProps): JSX.El
 					? (
 						<p class="fexit-contest__lede">
 							"{props.ticketTitle}" was ended under Fair Exit at {tierLabel(state.tier)}, so{" "}
-							{state.freelancerPaidLabel}{" "}
+							{mask(state.freelancerPaidLabel)}{" "}
 							is due to you when its window closes. Contest the tier if the work earned more: the
 							payment stays held and a dispute opens.
 						</p>

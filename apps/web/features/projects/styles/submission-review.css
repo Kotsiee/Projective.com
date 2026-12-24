@@ -12,7 +12,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: clamp(0px, 2vw, 28px);
+	padding: clamp(0px, 2vi, 28px);
 }
 .subm-review__panel {
 	position: relative;
@@ -286,8 +286,8 @@ a.subm-ctx__who:hover .subm-ctx__name {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	border: none;
 	border-radius: var(--radius-sm);
 	background: transparent;
@@ -611,7 +611,7 @@ a.subm-ctx__who:hover .subm-ctx__name {
 	display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.subm-review {
 		padding: 0;
 	}
@@ -627,5 +627,6 @@ a.subm-ctx__who:hover .subm-ctx__name {
 	/* The hint, the allotment line and the two controls no longer fit one row on a phone. */
 	.subm-review__foot {
 		flex-wrap: wrap;
+		padding-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
 	}
 }

@@ -14,7 +14,7 @@
 }
 .share--send {
 	gap: var(--space-4);
-	max-block-size: calc(var(--share-room, 100vh) - var(--space-8) - var(--space-7));
+	max-block-size: calc(var(--share-room, 100dvb) - var(--space-8) - var(--space-7));
 }
 .share-dialog {
 	--dialog-body-gap: var(--space-4);
@@ -23,7 +23,7 @@
 	inline-size: var(--overlay-w-sm);
 }
 .share-pop .ui-popover__content {
-	max-block-size: min(var(--overlay-h-md), calc(100vh - var(--space-8)));
+	max-block-size: min(var(--overlay-h-md), calc(100dvb - var(--space-8)));
 }
 .share-pop__title {
 	margin: 0 0 var(--space-3);
@@ -85,7 +85,7 @@
 .share-grid {
 	flex: 0 1 auto;
 	min-block-size: calc(var(--space-8) + var(--space-5));
-	max-block-size: min(15rem, 40vh);
+	max-block-size: min(15rem, 40dvb);
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
 	grid-auto-rows: min-content;

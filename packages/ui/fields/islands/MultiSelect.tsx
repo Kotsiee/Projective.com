@@ -9,6 +9,7 @@ import { useId } from "../hooks/useId.ts";
 import { useFloating } from "../hooks/useFloating.ts";
 import { useDismiss } from "../hooks/useDismiss.ts";
 import { useListNavigation } from "../hooks/useListNavigation.ts";
+import { useOptionRowHeight } from "../hooks/useOptionRowHeight.ts";
 import { useOverlayStack } from "../../hooks/useOverlayStack.ts";
 import { BodyPortal } from "../../overlay/components/BodyPortal.tsx";
 import { ariaInvalid, fieldModifiers } from "../core/field.ts";
@@ -43,7 +44,7 @@ export interface MultiSelectProps extends BaseFieldProps {
 	grouping?: boolean;
 	/** Windowed rendering for large flat lists (renders only visible rows). */
 	virtualScroll?: boolean;
-	/** Row height in px used by the windowed renderer. */
+	/** The windowed renderer's row height, px. A taller `--fld-opt-h`, such as a phone's 44px, wins. */
 	virtualItemSize?: number;
 	/** Collapse the trigger to a count summary once more than this many are selected. */
 	maxSelectedLabels?: number;
@@ -281,15 +282,16 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 	const [scrollTop, setScrollTop] = useState(0);
 	const [viewportH, setViewportH] = useState(0);
 	const useVirtual = virtualScroll && groups.length <= 1;
+	const rowHeight = useOptionRowHeight(listRef, virtualItemSize, open && useVirtual);
 	useEffect(() => {
 		if (open && useVirtual) setViewportH(listRef.current?.clientHeight ?? 0);
 	}, [open, useVirtual, flat.length]);
 
-	const vp = viewportH || virtualItemSize * 8;
+	const vp = viewportH || rowHeight * 8;
 	const overscan = 4;
-	const winStart = useVirtual ? Math.max(0, Math.floor(scrollTop / virtualItemSize) - overscan) : 0;
+	const winStart = useVirtual ? Math.max(0, Math.floor(scrollTop / rowHeight) - overscan) : 0;
 	const winEnd = useVirtual
-		? Math.min(flat.length, Math.ceil((scrollTop + vp) / virtualItemSize) + overscan)
+		? Math.min(flat.length, Math.ceil((scrollTop + vp) / rowHeight) + overscan)
 		: flat.length;
 	// #endregion
 
@@ -347,7 +349,7 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 						{!disabled && !readOnly && (
 							<button
 								type="button"
-								class="ui-multiselect__chip-remove"
+								class="ui-multiselect__chip-remove ui-hit"
 								aria-label={`Remove ${o.label}`}
 								onClick={(e) => removeChip(e, o.value)}
 							>
@@ -379,8 +381,8 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 				)}
 				style={virtual
 					? styleVars({
-						"--v-top": `${index * virtualItemSize}px`,
-						"--v-size": `${virtualItemSize}px`,
+						"--v-top": `${index * rowHeight}px`,
+						"--v-size": `${rowHeight}px`,
 					})
 					: undefined}
 				onPointerDown={(e) => e.preventDefault()}
@@ -437,7 +439,7 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 			{showClear && selectedOptions.length > 0 && !disabled && !readOnly && (
 				<button
 					type="button"
-					class="ui-multiselect__clear"
+					class="ui-multiselect__clear ui-hit"
 					aria-label="Clear selection"
 					onClick={clearAll}
 				>
@@ -512,7 +514,7 @@ export function MultiSelect(props: MultiSelectProps): JSX.Element {
 								? (
 									<div
 										class="ui-multiselect__sizer"
-										style={styleVars({ "--v-total": `${flat.length * virtualItemSize}px` })}
+										style={styleVars({ "--v-total": `${flat.length * rowHeight}px` })}
 									>
 										{flat.slice(winStart, winEnd).map((opt, k) =>
 											renderOption(opt, winStart + k, true)

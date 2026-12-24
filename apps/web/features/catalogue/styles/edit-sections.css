@@ -27,7 +27,7 @@
 /* A section is a shared `SectionFold` (Decision #779), which lays out its own header and body. */
 .cat-sec {
 	scroll-margin-block-start: calc(var(--shell-frame-inset-block, var(--shell-topbar-h)) +
-		var(--space-5));
+		var(--shell-topbar-away-h) + var(--space-5));
 }
 
 .cat-sec__lede {

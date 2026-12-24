@@ -84,7 +84,7 @@ function InviteRow(props: {
 			<div class="wsp-invites__body">
 				{invite.handle
 					? (
-						<a class="wsp-invites__name" href={`/@${invite.handle}`}>
+						<a class="wsp-invites__name ui-hit-line" href={`/@${invite.handle}`}>
 							{who}
 						</a>
 					)

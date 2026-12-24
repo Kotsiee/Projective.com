@@ -293,16 +293,19 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 
 			<div class="tkc-insp__price">
 				<span class="tkc-insp__amount">
-					{costCents === null ? "Not priced" : readerPriceLabel(costCents, currency, props.payer)}
+					{costCents === null
+						? "Not priced"
+						: mask(readerPriceLabel(costCents, currency, props.payer))}
 				</span>
 				{props.payer && costCents !== null && costCents > 0
 					? (
 						<span class="tkc-insp__amountsub">
-							Includes {formatTicketMoney(clientFeeFor(costCents, currency), currency)} service fee
+							Includes {mask(formatTicketMoney(clientFeeFor(costCents, currency), currency))}{" "}
+							service fee
 						</span>
 					)
 					: null}
-				{tooLow ? <span class="tkc-insp__amountsub">{tooLow}</span> : null}
+				{tooLow ? <span class="tkc-insp__amountsub">{mask(tooLow)}</span> : null}
 			</div>
 			{props.funding ? <div class="tkc-insp__funding">{props.funding}</div> : null}
 
@@ -506,7 +509,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 											<Fact label="Ticket price">
 												{stage.unitPriceCents === null
 													? "Not set"
-													: readerPriceLabel(stage.unitPriceCents, currency, props.payer)}
+													: mask(readerPriceLabel(stage.unitPriceCents, currency, props.payer))}
 											</Fact>
 											{props.routing
 												? null

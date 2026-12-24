@@ -63,7 +63,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: clamp(0px, 2vw, 28px);
+	padding: clamp(0px, 2vi, 28px);
 }
 
 .apk__panel {
@@ -127,8 +127,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	border: none;
 	border-radius: var(--radius-full);
 	background: transparent;
@@ -236,7 +236,7 @@
 	align-items: center;
 	gap: var(--space-2);
 	inline-size: 100%;
-	min-block-size: 2.25rem;
+	min-block-size: max(2.25rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	border: none;
 	border-radius: var(--radius-base);
@@ -277,7 +277,7 @@
 	margin-inline-start: var(--space-5);
 }
 .apk-nav__drive {
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	font-weight: var(--fw-normal);
 }
 
@@ -793,6 +793,9 @@
 		inline-size: 100%;
 		block-size: 100%;
 		border-radius: 0;
+	}
+	.apk__foot {
+		padding-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
 	}
 	.ui-splitter.apk__split {
 		display: block;

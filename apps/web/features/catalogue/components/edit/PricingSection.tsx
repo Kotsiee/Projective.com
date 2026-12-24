@@ -4,6 +4,7 @@ import "../../styles/offer.css";
 import { InputGroup, InputGroupAddon, NumberInput, SelectButton } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import {
 	formArchetypeOf,
 	hasVariableSessionLengths,
@@ -42,6 +43,7 @@ const UNIT_HINT_ID = "cat-pricing-unit-hint";
  */
 export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 	const { listing } = props;
+	const mask = useMaskFigures();
 	const archetype = formArchetypeOf(listing.kind, listing.serviceType);
 	const timed = listing.offer.archetype === "session" || listing.offer.archetype === "cohort"
 		? listing.offer
@@ -122,7 +124,7 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 				<p class="cat-sec__hint" id={CURRENCY_HINT_ID}>Priced in {listing.currency}.</p>
 				{minor !== null && minor > 0 && (
 					<p class="cat-sec__hint">
-						{priceSplitNote(minor, listing.currency, listing.kind === "product")}
+						{mask(priceSplitNote(minor, listing.currency, listing.kind === "product"))}
 					</p>
 				)}
 			</div>

@@ -91,6 +91,8 @@ const PATHS: Record<IconName, VNode> = {
 		</>
 	),
 	chevron: <path d="m9 6 6 6-6 6" />,
+	// The phone's Menu sheet (§D.3). Three bars and nothing else: it opens places, not a list or a sort.
+	menu: <path d="M4 7h16M4 12h16M4 17h16" />,
 	sidebar: (
 		<>
 			<rect x="3" y="4" width="18" height="16" rx="2" />
@@ -183,13 +185,43 @@ const PATHS: Record<IconName, VNode> = {
 };
 
 /**
- * NavIcon — renders a shell glyph by name. Stroke-based, `currentColor`, `aria-hidden` (the label
+ * The filled twin of a glyph, for the state it marks as current: the same silhouette with its inner
+ * lines cut out of it. Only the bottom bar's five items have one (§D.3).
+ */
+const SOLID_PATHS: Partial<Record<IconName, VNode>> = {
+	home: (
+		<path fill="currentColor" d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" />
+	),
+	explore: (
+		<path
+			fill="currentColor"
+			fill-rule="evenodd"
+			stroke="none"
+			d="M12 2.25a9.75 9.75 0 1 1 0 19.5 9.75 9.75 0 0 1 0-19.5zM16.6 7.4 10.3 10.3 7.4 16.6 13.7 13.7z"
+		/>
+	),
+	briefcase: (
+		<>
+			<path d="M8.5 7V6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v1" />
+			<path
+				fill="currentColor"
+				d="M5.4 7.5h13.2A2.4 2.4 0 0 1 21 9.9v1.2H3V9.9a2.4 2.4 0 0 1 2.4-2.4zM3 14.2h18v3.4a2.4 2.4 0 0 1-2.4 2.4H5.4A2.4 2.4 0 0 1 3 17.6z"
+			/>
+		</>
+	),
+	messages: <path fill="currentColor" d="M4 5h16v11H9l-4 3v-3H4z" />,
+	// Three bars have no inside to fill, so they thicken.
+	menu: <path stroke-width="2.75" d="M4 7h16M4 12h16M4 17h16" />,
+};
+
+/**
+ * NavIcon — renders a shell glyph by name, or its filled twin with `solid` where it has one. Stroke-based, `currentColor`, `aria-hidden` (the label
  * carries the accessible name). Extra SVG props (e.g. `class`) are forwarded to the root `<svg>`.
  */
 export function NavIcon(
-	{ name, ...svg }: { name: IconName } & SVGAttributes<SVGSVGElement>,
+	{ name, solid, ...svg }: { name: IconName; solid?: boolean } & SVGAttributes<SVGSVGElement>,
 ): VNode {
-	return <IconShell {...svg}>{PATHS[name]}</IconShell>;
+	return <IconShell {...svg}>{(solid && SOLID_PATHS[name]) || PATHS[name]}</IconShell>;
 }
 
 /**

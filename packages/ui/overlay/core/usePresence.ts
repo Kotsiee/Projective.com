@@ -3,9 +3,11 @@
  * transition before leaving the DOM. Returns whether the node should be `mounted` and a `state`
  * (`"open"` | `"closed"`) that CSS drives its enter/exit transition from (via `[data-state]`). Enter
  * flips to `"open"` on the frame after mount so the transition runs; exit sets `"closed"` and unmounts
- * after `exitMs` (immediately when the user prefers reduced motion). Client-only.
+ * after `exitMs` (immediately under either reduced-motion channel). Opening again during an exit turns
+ * the transition round from where it is. Client-only.
  */
 import { useEffect, useState } from "preact/hooks";
+import { prefersJumpToFinal } from "../../core/jump-to-final.ts";
 
 export type PresenceState = "open" | "closed";
 
@@ -14,12 +16,6 @@ export interface Presence {
 	mounted: boolean;
 	/** Transition state consumed by CSS `[data-state]` selectors. */
 	state: PresenceState;
-}
-
-/** True when the user has requested reduced motion (SSR-safe). */
-function prefersReducedMotion(): boolean {
-	return typeof globalThis.matchMedia === "function" &&
-		globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -41,7 +37,7 @@ export function usePresence(open: boolean, exitMs = 250): Presence {
 			setMounted(true);
 			// Reduced motion wants no enter transition at all, so open in the same commit — this also
 			// removes the frame dependency entirely for those users.
-			if (prefersReducedMotion()) {
+			if (prefersJumpToFinal()) {
 				setState("open");
 				return;
 			}
@@ -58,7 +54,7 @@ export function usePresence(open: boolean, exitMs = 250): Presence {
 			};
 		}
 		setState("closed");
-		const wait = prefersReducedMotion() ? 0 : exitMs;
+		const wait = prefersJumpToFinal() ? 0 : exitMs;
 		const t = setTimeout(() => setMounted(false), wait);
 		return () => clearTimeout(t);
 	}, [open, exitMs]);

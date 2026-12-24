@@ -111,3 +111,10 @@
 :root[data-motion="reduced"] .ui-milestone-slider__label {
 	transition: none;
 }
+
+/* On a phone the ticks lie over the slider's press area: a press on one is a press on the slider. */
+@media (max-width: 767px) {
+	.ui-milestone-slider__ticks {
+		pointer-events: none;
+	}
+}

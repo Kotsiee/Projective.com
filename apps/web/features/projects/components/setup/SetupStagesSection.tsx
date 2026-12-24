@@ -9,6 +9,7 @@ import {
 } from "@projective/ui/fields";
 import { DndContext, useSortable } from "@projective/ui/dnd";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import { flattenRichText } from "@projective/types/richtext";
 import {
@@ -56,9 +57,10 @@ function scopeLine(description: string): string {
 function StageRefusal(
 	{ split, stageId }: { split: StageSplit; stageId: string },
 ): JSX.Element | null {
+	const mask = useMaskFigures();
 	const notice = split.notice.value;
 	if (notice?.refusedId !== stageId) return null;
-	return <p class="psu-stage__refusal" role="alert">{notice.text}</p>;
+	return <p class="psu-stage__refusal" role="alert">{mask(notice.text)}</p>;
 }
 
 /**
@@ -459,6 +461,7 @@ export function StageListSection(
 export function FlatDetailsSection(
 	{ setup, hint }: { setup: ProjectSetup; hint?: string },
 ): JSX.Element {
+	const mask = useMaskFigures();
 	const currency = setup.budget.currency;
 	const exponent = currencyExponent(currency);
 	const root = setup.stages[0];
@@ -485,11 +488,13 @@ export function FlatDetailsSection(
 	// owner is forbidden to complete. Unlocked, this is the original verdict unchanged.
 	const price = useFieldValidation({
 		problem: priceLocked || setup.personal ? null : priced
-			? belowMinimumNote(
-				root?.unitPriceCents,
-				currency,
-				setup.format === "pipeline" ? "ticket" : "project",
-			)
+			? mask(
+				belowMinimumNote(
+					root?.unitPriceCents,
+					currency,
+					setup.format === "pipeline" ? "ticket" : "project",
+				) ?? "",
+			) || null
 			: hint ?? null,
 		reveal: setupReveal,
 		problemStatus: "gate",

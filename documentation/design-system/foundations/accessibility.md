@@ -15,6 +15,7 @@ attribute on `:root` or a `<DesignSystemProvider>` scope), never per-component p
 | **Color-blindness shifts** | `data-cvd="protan\|deutan\|tritan"` | Swaps status hues for a CVD-safe set and **adds a non-color channel** (icon/shape/label) to every status token so meaning never rides on hue alone — success gets a check glyph token, danger a cross, etc. |
 | **High contrast** | `data-contrast="high"` | Drives the Material `contrast` param (§A.2) to a wider tone separation; promotes `--border-subtle` to a visible `--outline`; forces `≥ 7:1` (AAA) text. |
 | **Reduced motion** | `prefers-reduced-motion: reduce` **or** `data-motion="reduced"` | Every transition/spring collapses to `0ms` **jump-to-final** (per spec §Motion Reduction); ripples and theme-crossfades disabled; only opacity/position _end states_ apply. See §B.5. |
+| **Reduced transparency** | `prefers-reduced-transparency: reduce` **or** `data-transparency="reduced"` | The shell's glass layers (`--glass-chrome-bg`, `--glass-sheet-bg`, `--glass-filter`) go solid with no blur, all from one block in `index.css` (§D.3, Decision #804). High contrast does the same. Settings → Appearance → Reduce transparency writes it (`ui_settings.reduce_transparency`, and `_glass-off` in the `pj.a11y` cookie so the first byte is right). |
 
 ```css
 @media (prefers-reduced-motion: reduce) {

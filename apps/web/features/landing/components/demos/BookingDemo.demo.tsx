@@ -99,7 +99,7 @@ function BookingLive({ announce }: ModeProps): JSX.Element {
 						<p class="lp-bk__kicker" id={ids.one}>{LABEL.oneToOne}</p>
 						<button
 							type="button"
-							class="lp-bk__switch"
+							class="lp-bk__switch ui-hit"
 							onClick={() => {
 								dispatch({ type: "show", view: "group" });
 								focusSoon("half-group");
@@ -151,7 +151,7 @@ function BookingLive({ announce }: ModeProps): JSX.Element {
 						<p class="lp-bk__kicker" id={ids.group}>{LABEL.group}</p>
 						<button
 							type="button"
-							class="lp-bk__switch"
+							class="lp-bk__switch ui-hit"
 							onClick={() => {
 								dispatch({ type: "show", view: "one_to_one" });
 								focusSoon("half-one");

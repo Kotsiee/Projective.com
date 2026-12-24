@@ -149,7 +149,7 @@
 }
 
 .lp-fdemo__more {
-	min-block-size: 2.5rem;
+	min-block-size: max(2.5rem, var(--fld-hit));
 	font-size: var(--lp-fs-btn);
 }
 

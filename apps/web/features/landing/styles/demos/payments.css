@@ -90,7 +90,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	min-block-size: 2.25rem;
+	min-block-size: max(2.25rem, var(--fld-hit));
 	padding: 0 var(--space-1);
 	border: 0;
 	background: transparent;
@@ -524,7 +524,7 @@
 	--lp-pay-at: calc(var(--lp-pay-thumb) / 2 + (100% - var(--lp-pay-thumb)) * var(--lp-pay-fill));
 
 	inline-size: 100%;
-	block-size: 1.75rem;
+	block-size: max(1.75rem, var(--fld-hit));
 	margin: 0;
 	background: transparent;
 	cursor: pointer;

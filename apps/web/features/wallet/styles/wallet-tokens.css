@@ -19,7 +19,7 @@
 	 * The hero's top row: the scope selector and the corner Settings button share one height, at
 	 * `--wlt-hero-pad-top` from the hero's top edge (wallet-hero.css, wallet-tools.css).
 	 */
-	--wlt-tool-h: 2.25rem;
+	--wlt-tool-h: max(2.25rem, var(--fld-hit));
 
 	/*
 	 * The round marks and the hero's controls, each size declared once. A mark is a disc holding a

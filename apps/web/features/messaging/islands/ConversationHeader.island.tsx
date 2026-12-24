@@ -8,8 +8,7 @@ import "../styles/conversation.css";
 import { Avatar } from "@projective/ui/display";
 import { Toast, Tooltip, useToast } from "@projective/ui/feedback";
 import { MediaCropPicker } from "@web/features/files/components/media-crop/MediaCropPicker.tsx";
-import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
-import { useIsMobile } from "@projective/ui/hooks";
+import { NARROW_PAGE_QUERY, TabStrip, useMediaQuery } from "@projective/ui/navigation";
 import { MessagingIcon } from "../components/messaging-glyphs.tsx";
 import {
 	CONVERSATION_TABS,
@@ -29,6 +28,7 @@ import { muteOverrides, setConversationMuted } from "../core/conversation-overla
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import { ChatFindButton } from "@web/features/projects/components/ChatFindButton.tsx";
 import { ChannelActionMenu } from "@web/features/projects/components/ChannelActionMenu.tsx";
+import { ChannelHeaderActions } from "@web/features/projects/components/ChannelHeaderActions.tsx";
 import type { ConversationDetail, GroupPhotoInput } from "../types/messaging-types.ts";
 
 /**
@@ -38,6 +38,7 @@ import type { ConversationDetail, GroupPhotoInput } from "../types/messaging-typ
  * ONLY the Chat · Files · Members tabs (task §2C). Its right-side actions (task §1 / §2): Star · a
  * **Pop Out Chat** button (opens the floating draggable popover) · a kebab (Mute · Add members ·
  * Copy link). On a one-to-one conversation's Chat tab a Details toggle opens the context panel.
+ * On a phone the top bar names the conversation and holds its actions (§D.3), so the band is the tabs.
  * Dumb island: the star (the saved system, Decision #180) and the mute (`comms.set_dm_muted`, ruling
  * N3 (d)) are server state, drawn at once and rolled back with the server's reason when refused; the mute
  * reads the same overlay the inbox rows do (`conversation-overlays`), so the two never disagree.
@@ -71,7 +72,7 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 	const isGroup = detail.kind === "group";
 	const hasDetails = detail.kind !== "group" && activeTab === "chat";
 	const docked = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
-	const phone = useIsMobile();
+	const narrow = useMediaQuery(NARROW_PAGE_QUERY);
 	const detailsOpen = docked ? contextPanelDocked.value : contextDrawerOpen.value;
 
 	// The one-shot `?notice=group-photo-failed` a just-created group opens with: say it once, then strip
@@ -143,7 +144,7 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 	}
 
 	return (
-		<header class="chan-header">
+		<header class="chan-header chan-header--in-bar">
 			{/* Left — conversation identity. */}
 			<div class="chan-header__meta">
 				<span class="chan-header__avatar" aria-hidden="true">
@@ -174,10 +175,10 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 			/>
 
 			{/* Right — icon-only actions (star · pop-out · kebab). */}
-			<div class="chan-header__actions">
+			<ChannelHeaderActions>
 				<button
 					type="button"
-					class="chan-action chan-action--star"
+					class="chan-action chan-action--star chan-action--desktop"
 					data-on={isStarred.value ? "true" : undefined}
 					aria-pressed={isStarred.value}
 					aria-label={isStarred.value ? "Unstar conversation" : "Star conversation"}
@@ -204,8 +205,8 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 					</Tooltip>
 				)}
 
-				{/* No pop-out on a phone: the host draws none there (ChatPopoutHost), so the control would do nothing (§3.11). */}
-				{!phone && (
+				{/* No pop-out on a phone: the host draws none there (ChatPopoutHost), so the control would do nothing (§3.11). Nor in one pane of a book, which has no room under it. */}
+				{!narrow && (
 					<Tooltip content="Pop out chat" placement="bottom">
 						<button
 							type="button"
@@ -222,6 +223,15 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 					label="Conversation actions"
 					glyph={<MessagingIcon name="kebab" />}
 					model={[
+						// Below `--bp-md` the star's own button leaves the tray and its row stands here instead.
+						...(narrow
+							? [{
+								key: "star",
+								label: isStarred.value ? "Unstar conversation" : "Star conversation",
+								glyph: <MessagingIcon name="star" />,
+								command: () => void toggleStar(),
+							}]
+							: []),
 						{
 							key: "mute",
 							label: isMuted.value ? "Unmute conversation" : "Mute conversation",
@@ -268,7 +278,7 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 						},
 					]}
 				/>
-			</div>
+			</ChannelHeaderActions>
 			{isGroup && (
 				<MediaCropPicker
 					open={photoOpen}

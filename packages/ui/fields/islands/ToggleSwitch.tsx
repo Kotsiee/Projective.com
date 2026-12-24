@@ -71,7 +71,7 @@ export function ToggleSwitch(props: ToggleSwitchProps): JSX.Element {
 				id={rootId}
 				type="button"
 				role="switch"
-				class="ui-switch__track"
+				class="ui-switch__track ui-hit"
 				aria-checked={checked}
 				aria-label={ariaLabel}
 				aria-describedby={describedBy}

@@ -63,8 +63,9 @@ export function PayoutPreview(props: PayoutPreviewProps): JSX.Element {
 				<h2 class="wsp-band__title" id="wsp-payout-preview">Preview</h2>
 				<p class="wsp-payout__meta">
 					What a release of this size pays under the saved split when it is a client's first.
-					Commission is{" "}
-					{feeWords(publishedFees(props.currency), "a client releases to the team").commission}.
+					Commission is {mask(
+						feeWords(publishedFees(props.currency), "a client releases to the team").commission,
+					)}.
 				</p>
 			</div>
 

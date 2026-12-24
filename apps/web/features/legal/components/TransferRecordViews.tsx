@@ -78,8 +78,12 @@ function RecordRow({ record }: { record: TransferRecordView }): JSX.Element {
 				>
 					<span class="ui-button__label">Download PDF</span>
 				</a>
-				<a class="lgl-link" href={transferJsonHref(record.slug)} download>Signed record (JSON)</a>
-				<a class="lgl-link" href={transferCheckHref(record.slug, record.payloadSha256)}>Check it</a>
+				<a class="lgl-link ui-hit-line" href={transferJsonHref(record.slug)} download>
+					Signed record (JSON)
+				</a>
+				<a class="lgl-link ui-hit-line" href={transferCheckHref(record.slug, record.payloadSha256)}>
+					Check it
+				</a>
 			</p>
 		</li>
 	);
@@ -146,7 +150,7 @@ export function LegalWorkspaceView(
 				{more || ("error" in latest ? false : latest.length > 0)
 					? (
 						<p class="lgl-ws__more">
-							<a class="lgl-link" href={TRANSFER_RECORDS_HREF}>All transfer records</a>
+							<a class="lgl-link ui-hit-line" href={TRANSFER_RECORDS_HREF}>All transfer records</a>
 						</p>
 					)
 					: null}
@@ -160,7 +164,7 @@ export function LegalWorkspaceView(
 					</p>
 				</div>
 				<p class="lgl-ws__more">
-					<a class="lgl-link" href={AUDIT_PACKS_HREF}>Your audit packs</a>
+					<a class="lgl-link ui-hit-line" href={AUDIT_PACKS_HREF}>Your audit packs</a>
 				</p>
 			</section>
 			<section class="lgl-ws__section" aria-labelledby="legal-workspace-check">

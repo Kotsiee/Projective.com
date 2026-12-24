@@ -104,16 +104,45 @@ Four consequences a reviewer can check without opening a browser:
 - **A hit-target floor.** `.ui-hit` grows any part below `--fld-hit` (24px, WCAG 2.2 AA 2.5.8) via a
   transparent pseudo-element — the 6px slider track, 18px handle, 12px zoom handle, 20px
   checkbox/radio, 15px stepper. Density survives the floor instead of trading against it.
+- **On a phone every control is 44px each way** (`max-width: 767px`). One rule at `:root` in
+  `styles/index.css` raises `--fld-h-sm`, `--fld-h-md`, `--fld-hit` and `--overlay-action-size` to
+  2.75rem, so a small field or button and a medium one share a height there and keep their own type and
+  padding. No surface restates it. A control with a size of its own reads `max(<its size>,
+  var(--fld-hit))`, which is its own size again from 768px up; one whose drawing must stay small wears
+  `.ui-hit`, unless its parent clips, where it grows its own box.
+- **A text link that stands alone is a control too** ("View all", a person's name, a project's title): it
+  keeps its size as type and gets the same 44px on a phone. One that can wrap, or that ends in an
+  ellipsis, wears `.ui-hit-line`, whose area is padding given back by an equal negative margin, so
+  nothing moves and nothing changes from 768px up. One with a margin, padding or `display` of its own
+  wears `.ui-hit`. Two areas never overlap: links in a list sit `row-gap: calc(var(--fld-hit) - 1lh)`
+  apart, and a link with a button straight below it takes a full row (`min-block-size: var(--fld-hit)`).
+  A link inside a sentence is text and keeps its line.
+- **A row that then runs out of room gives something up, and never overlaps.** In this order: words that
+  the glyph, the menu or the bar above already says (kept in the accessible name), then a wrap to a
+  second row. A band of two rows re-points `--shell-midnav-header-h` on its frame, because the canvas
+  seam and every pinned offset read that token and not the band's box (`/calendar`).
+- **Two grids keep their columns and miss the width.** Seven days and nine emoji categories cannot each
+  be 44px wide at 320px: the mini month's days and the categories are 44px tall and as wide as the row
+  allows. The month view's day numbers stay at 24px, because the cell under each one belongs to its
+  events. A popover's body is sized to `100vw` less the popover's gutter, padding and border.
 
 **A.7.4 Panels are one object.** Every dropdown shares one option-row contract — `--fld-opt-h`
 (2.25rem), `--fld-opt-px`, `--fld-opt-fs`, `--fld-opt-radius` — over one panel contract:
 `--fld-panel-maxh` (18rem), `--fld-panel-minw` (**12rem**), `--fld-panel-radius`,
 `--fld-panel-border`. Four sibling dropdowns previously shipped four row heights (43.6 / 38.5 / 37.0
 / 30.5px), three paddings and two type sizes. The min-width is load-bearing on its own: without it a
-71px trigger produced a 71px menu with every label ellipsised away. Every panel renders through
-`BodyPortal` with a `useOverlayStack` index — a `position: fixed` panel that merely stays in the
-tree is re-based by the glass chrome (measured: **324px** off) and clipped by the Dialog's own
-`overflow: hidden` (§B.10.4).
+71px trigger produced a 71px menu with every label ellipsised away.
+
+**On a phone (`max-width: 767px`) a dropdown row is 44px.** `.ui-menu-surface` and `.ui-menu-item`
+re-point `--fld-opt-h` to 2.75rem, and a panel's search box and "Select all" follow it. The token keeps
+2.25rem at `:root`, because `LineList` borrows it for lines that stand in the page. A windowed
+`Select` or `MultiSelect` places its rows by the larger of `virtualItemSize` and the row's own floor
+(`useOptionRowHeight`), so the rows never overlap. The date picker's day cells stay 2.25rem: seven
+44px days are wider than a 320px screen. A row drawn by hand states its own 2.75rem in the same tier.
+
+Every panel renders through `BodyPortal` with a `useOverlayStack` index — a `position: fixed` panel
+that merely stays in the tree is re-based by the glass chrome (measured: **324px** off) and clipped by
+the Dialog's own `overflow: hidden` (§B.10.4).
 
 **A.7.5 A validation colour is a REST state (merge gate).** The matrix above says what each state
 _paints_. This says _when_ a control is given one, which is a separate question and the one every

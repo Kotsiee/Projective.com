@@ -14,7 +14,10 @@ export function AccessSignedOut({ returnTo }: { returnTo: string }): JSX.Element
 	return (
 		<div class="ins-access__state">
 			<p class="ins-access__note">Sign in to see who has access.</p>
-			<a class="ins-access__signin" href={`/login?redirectTo=${encodeURIComponent(returnTo)}`}>
+			<a
+				class="ins-access__signin ui-hit-line"
+				href={`/login?redirectTo=${encodeURIComponent(returnTo)}`}
+			>
 				Sign in
 			</a>
 		</div>

@@ -359,7 +359,7 @@ export default function SaleRequestDialog(props: SaleRequestDialogProps): JSX.El
 				{grantedDraft?.productSlug
 					? (
 						<a
-							class="sale-dlg__link"
+							class="sale-dlg__link ui-hit-line"
 							href={`/catalogue/${encodeURIComponent(grantedDraft.productSlug)}`}
 						>
 							Open the draft

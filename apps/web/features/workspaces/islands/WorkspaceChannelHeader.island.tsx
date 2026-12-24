@@ -7,8 +7,7 @@ import "@web/features/projects/styles/channel-header.css";
 import "../styles/workspace.css";
 import { Avatar } from "@projective/ui/display";
 import { ConfirmDialog, Drawer, Toast, Tooltip, useToast } from "@projective/ui/feedback";
-import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
-import { useIsMobile } from "@projective/ui/hooks";
+import { NARROW_PAGE_QUERY, TabStrip, useMediaQuery } from "@projective/ui/navigation";
 import { channelLabel, type EntityChannel, type WorkspaceKind } from "@projective/types/workspace";
 import { MessagingIcon } from "@web/features/messaging/components/messaging-glyphs.tsx";
 import { MessagingService } from "@web/features/messaging/core/MessagingService.ts";
@@ -33,6 +32,7 @@ import {
 } from "../components/ChannelDetails.tsx";
 import { ChannelEditDialog } from "../components/ChannelEditDialog.tsx";
 import { ChannelActionMenu } from "@web/features/projects/components/ChannelActionMenu.tsx";
+import { ChannelHeaderActions } from "@web/features/projects/components/ChannelHeaderActions.tsx";
 
 /**
  * WorkspaceChannelHeader — the header band on a team's or business's channel (Decision #308), the
@@ -45,6 +45,8 @@ import { ChannelActionMenu } from "@web/features/projects/components/ChannelActi
  *     saved system), Details (the docked right panel on Chat from 1280px, else a drawer), Pop out chat
  *     (the shell's floating messenger, from `--bp-md` up: a phone has no window to float it in) and a
  *     kebab: Mute, Edit channel, Archive channel and Copy link.
+ *
+ * On a phone the top bar names the channel and holds the actions (§D.3), so the band is the tabs.
  *
  * There is no Leave: every member of the entity is in every channel (Decision #306), so the kebab offers
  * Archive to whoever may (the channel's creator or a `manage_settings` holder), never on the default.
@@ -90,7 +92,7 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 	const toast = useToast();
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
 	// ChatPopoutHost draws no window below `--bp-md`, so Pop out chat is not offered there (§3.11).
-	const phone = useIsMobile();
+	const narrow = useMediaQuery(NARROW_PAGE_QUERY);
 	// The frame's docked panel exists on the Chat view only; every other view opens the drawer.
 	const panelDocks = activeTab === "chat" && inflow;
 	const detailsShown = panelDocks ? contextPanelDocked.value : drawerOpen.value;
@@ -172,7 +174,7 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 	// #endregion
 
 	return (
-		<header class="chan-header wsp-chan-header">
+		<header class="chan-header chan-header--in-bar wsp-chan-header">
 			{/* #region Identity */}
 			<div class="chan-header__meta">
 				<span class="chan-header__avatar wsp-chan-mark" aria-hidden="true">
@@ -205,22 +207,24 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 			{/* #endregion */}
 
 			{/* #region Actions */}
-			<div class="chan-header__actions">
-				<Tooltip
-					content={starred.value ? "Remove from favourites" : "Favourite"}
-					placement="bottom"
-				>
-					<button
-						type="button"
-						class="chan-action chan-action--star"
-						data-on={starred.value ? "true" : undefined}
-						aria-pressed={starred.value}
-						aria-label={starred.value ? "Remove channel from favourites" : "Favourite channel"}
-						onClick={toggleStar}
+			<ChannelHeaderActions>
+				{!narrow && (
+					<Tooltip
+						content={starred.value ? "Remove from favourites" : "Favourite"}
+						placement="bottom"
 					>
-						<MessagingIcon name="star" />
-					</button>
-				</Tooltip>
+						<button
+							type="button"
+							class="chan-action chan-action--star chan-action--desktop"
+							data-on={starred.value ? "true" : undefined}
+							aria-pressed={starred.value}
+							aria-label={starred.value ? "Remove channel from favourites" : "Favourite channel"}
+							onClick={toggleStar}
+						>
+							<MessagingIcon name="star" />
+						</button>
+					</Tooltip>
+				)}
 
 				<Tooltip content="Details" placement="bottom">
 					<button
@@ -236,8 +240,8 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 					</button>
 				</Tooltip>
 
-				{/* `--desktop` hides it before hydration on a phone; `phone` keeps it out at the host's own edge. */}
-				{!phone && (
+				{/* `--desktop` hides it before hydration; `narrow` keeps it out at the host's own edge. */}
+				{!narrow && (
 					<Tooltip content="Pop out chat" placement="bottom">
 						<button
 							type="button"
@@ -255,6 +259,15 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 					triggerLabel="Channel actions"
 					glyph={<MessagingIcon name="kebab" />}
 					model={[
+						// Below `--bp-md` the star's own button leaves the tray and its row stands here instead.
+						...(narrow
+							? [{
+								key: "star",
+								label: starred.value ? "Remove from favourites" : "Favourite",
+								glyph: <MessagingIcon name="star" />,
+								command: () => void toggleStar(),
+							}]
+							: []),
 						{
 							key: "mute",
 							label: muted.value ? "Unmute channel" : "Mute channel",
@@ -289,7 +302,7 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 							: []),
 					]}
 				/>
-			</div>
+			</ChannelHeaderActions>
 			{/* #endregion */}
 
 			<Drawer

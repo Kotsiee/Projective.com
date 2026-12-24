@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import type { Signal } from "@preact/signals";
 import { ConfirmDialog } from "@projective/ui/feedback";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { ProjectMemberRow, RemovalPreview } from "../types/projects-types.ts";
 import { removalNotices, removalTouchesMoney } from "../types/projects-types.ts";
 import { roleMeta } from "../core/member-model.ts";
@@ -33,6 +34,7 @@ export interface RemoveMemberDialogProps {
 
 export function RemoveMemberDialog(props: RemoveMemberDialogProps): JSX.Element {
 	const { member, stageName } = props;
+	const mask = useMaskFigures();
 	const name = member?.party.name ?? "this member";
 	const role = member ? roleMeta(member.role).label : "";
 	const lines = removalLines(props.preview ?? null);
@@ -60,7 +62,7 @@ export function RemoveMemberDialog(props: RemoveMemberDialogProps): JSX.Element 
 								{lines.map((line) => (
 									<li key={line.key} class="mem-remove__ticket">
 										<span class="mem-remove__ticket-title">{line.title}</span>
-										<span class="mem-remove__ticket-detail">{line.detail}</span>
+										<span class="mem-remove__ticket-detail">{mask(line.detail)}</span>
 									</li>
 								))}
 							</ul>

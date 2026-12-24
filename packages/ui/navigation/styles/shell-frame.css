@@ -18,9 +18,9 @@
     display: block;
     position: fixed;
     inset-block-start: var(--shell-frame-inset-block, var(--shell-topbar-h));
-    inset-inline-start: var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w));
+    inset-inline-start: calc(var(--safe-inline-start, 0px) + var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w)));
     block-size: calc(100% - var(--shell-frame-inset-block, var(--shell-topbar-h)));
-    inline-size: calc(100% - var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w)));
+    inline-size: calc(100% - var(--safe-inline-start, 0px) - var(--shell-frame-inset-inline, var(--shell-sidebar-cur-w)));
     border-start-start-radius: var(--frame-radius, var(--radius-container-lg));
     border-end-start-radius: var(--frame-bl-radius, 0);
     z-index: 0;
@@ -75,5 +75,12 @@
 	inline-start edge to trace, so the L would draw a stray hairline down the viewport. */
     .ui-shell-frame::after {
         display: none;
+    }
+
+    /* The track beneath the frames flattens with them, or its curve shows where a frame is square. */
+    .ui-app-shell__content::before,
+    .ui-app-shell:not(:has(.ui-middle-nav)) .ui-app-shell__content::before {
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
     }
 }

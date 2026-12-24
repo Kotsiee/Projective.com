@@ -1,16 +1,17 @@
 import type { ComponentChildren, JSX } from "preact";
 import { cx } from "../../core/cx.ts";
+import { useMaskFigures } from "../../utils/core/screen-share.ts";
 import type { CommitReviewRow } from "../core/commit-review.ts";
 
 // #region Props
 /** Props for {@link CommitReviewBody}. */
 export interface CommitReviewBodyProps {
 	/**
-	 * The amount being committed: a `MoneyView` (exact, in the charge's currency) so the screen-share
-	 * mask covers it, or a server-formatted string ("US$640.00"); omitted renders no figure.
+	 * The amount being committed: a `MoneyView` (exact, in the charge's currency) or a server-formatted
+	 * string ("US$640.00"); omitted renders no figure. Screen sharing mode masks either.
 	 */
 	total?: ComponentChildren;
-	/** The facts the reader confirms, in reading order. */
+	/** The facts the reader confirms, in reading order. A row holding an amount is masked by its caller. */
 	rows: readonly CommitReviewRow[];
 	/** What committing does, in one sentence ("This can't be reversed."). */
 	consequence?: string | null;
@@ -29,9 +30,14 @@ export interface CommitReviewBodyProps {
  */
 export function CommitReviewBody(props: CommitReviewBodyProps): JSX.Element {
 	const { total, rows, consequence, notice, class: className } = props;
+	const mask = useMaskFigures();
 	return (
 		<div class={cx("ui-commit-review", className)}>
-			{total && <p class="ui-commit-review__total">{total}</p>}
+			{total && (
+				<p class="ui-commit-review__total">
+					{typeof total === "string" ? mask(total) : total}
+				</p>
+			)}
 			{rows.length > 0 && (
 				<dl class="ui-commit-review__rows">
 					{rows.map((row) => (
@@ -63,13 +69,14 @@ export function CommitReviewBody(props: CommitReviewBodyProps): JSX.Element {
  * Stylesheet-free like the body; any Button or anchor can carry it.
  */
 export function CommitLabel(props: { label: string; figure?: string | null }): JSX.Element {
+	const mask = useMaskFigures();
 	return (
 		<>
 			{props.label}
 			{props.figure && (
 				<>
 					{" "}
-					<span class="ui-commit-review__commit-figure">{props.figure}</span>
+					<span class="ui-commit-review__commit-figure">{mask(props.figure)}</span>
 				</>
 			)}
 		</>

@@ -105,7 +105,11 @@ export function EventAttendeePanel(props: EventAttendeePanelProps): JSX.Element 
 							<span class="evm-people__id">
 								<span class="evm-people__name" title={a.email}>
 									{a.handle
-										? <a class="evm-people__link" href={profileHref(a.handle)}>{name}</a>
+										? (
+											<a class="evm-people__link ui-hit-line" href={profileHref(a.handle)}>
+												{name}
+											</a>
+										)
 										: <span class="evm-people__plain">{name}</span>}
 									{a.isViewer ? <span class="evm-people__you">(You)</span> : null}
 								</span>

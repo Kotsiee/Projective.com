@@ -104,7 +104,7 @@ export const SessionKeys = {
 	 * The signed-in header's shell identity snapshot (`ShellIdentity` JSON, `@projective/types/user`):
 	 * photo, name, handle, stamp, completion ring and the setup behind the presence pip — ONE entry,
 	 * keyed inside the value by user and acting context, so another account's or another context's
-	 * face is never painted. Read synchronously when `UserActions` initialises, so a page whose server
+	 * face is never painted. Read synchronously when `HeaderTray` initialises, so a page whose server
 	 * render could not include the identity still never flashes initials; cleared on sign-out
 	 * (`features/shell/core/shell-identity-snapshot.ts`).
 	 */
@@ -213,7 +213,8 @@ export const LocalKeys = {
 	 * Guest floating side-nav collapsed vs expanded preference (`"1"` collapsed | `"0"` expanded).
 	 * The guest equivalent of {@link SIDEBAR_COLLAPSED}: read pre-paint in `_app.tsx` to set
 	 * `:root[data-guest-nav]` before first paint (no flash-of-wrong-width), re-synced by the
-	 * `GuestAside` island after hydration.
+	 * `GuestAside` island after hydration. Neither read nor written on a tablet, where the panel is a
+	 * drawer that starts closed.
 	 */
 	GUEST_NAV_COLLAPSED: "pj.local.shell.guestNavCollapsed",
 	/**

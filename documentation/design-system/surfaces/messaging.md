@@ -23,7 +23,9 @@ A band whose slot resolved to content that holds nothing is hidden too (Decision
 CSS hides a band that is `:empty` (an island that rendered `null` leaves only comment markers) or
 whose content root carries `data-band-empty="always"`, and, beside the lane (the frame's `768px`
 query), one marked `data-band-empty="beside-lane"` — content that exists only while the lane is
-off-canvas, as a console footer rig's Invite member and Settings (`rigBandEmpty`). An idle
+off-canvas, as a console footer rig's Invite member and Settings (`rigBandEmpty`). On a phone it hides
+one marked `data-band-empty="on-phone"` — a band that holds only the page's name, which the phone header
+already says (§D.3, Decision #804). An idle
 policy editor's rig counts as empty too: it announces its save status from a `role="status"` region
 portalled to `<body>`, and a Save or Discard whose band hides lands focus on `<main>`. The header
 offset, the docked panel's top and the canvas's footer corner revert with it.
@@ -101,7 +103,8 @@ The routed tab body + `ChatComposer` flow in the canvas beneath it:
   `--danger` for a refused or failed send, `--warning` for the attachment cap) until the first edit,
   keeps the whole draft and hands focus back to the field. The reason goes to the shared toast
   stack, one toast per composer, renewed in place when Send is pressed again. The band publishes
-  `--toast-inset-block-end`, so a bottom toast clears it. Microphone and capture failures are the
+  `--toast-inset-block-end`, so a bottom toast clears it; on a phone the toast is at the top of the
+  screen instead (Decision #809). Microphone and capture failures are the
   exception and stay inline (#66).
 - **Native window scroll for the middle-nav region (Decision #31, reverses #30).** The middle-nav
   frame is NOT pinned — it flows in the native window scroll like the rest of the shell. The frame

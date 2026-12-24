@@ -28,7 +28,7 @@ export function SourceMessage({ source, titleId, onGo }: SourceMessageProps): JS
 				<div class="fx-source__id">
 					{sender.handle
 						? (
-							<a class="fx-source__name" href={profileHref(sender.handle)}>
+							<a class="fx-source__name ui-hit-line" href={profileHref(sender.handle)}>
 								{sender.name}
 							</a>
 						)

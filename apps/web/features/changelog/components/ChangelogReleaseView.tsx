@@ -87,7 +87,7 @@ export function ChangelogReleaseView(
 						<nav class="chl-crumbs" aria-label="Breadcrumb">
 							<ol class="chl-crumbs__list" role="list">
 								<li class="chl-crumbs__item">
-									<a href={CHANGELOG_PATH}>Changelog</a>
+									<a class="ui-hit-line" href={CHANGELOG_PATH}>Changelog</a>
 								</li>
 								<li class="chl-crumbs__item" aria-current="page">
 									<span class="chl-mono">v{release.version}</span>

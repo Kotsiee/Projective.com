@@ -140,7 +140,7 @@ export function Password(props: PasswordProps): JSX.Element {
 				{toggleMask && (
 					<button
 						type="button"
-						class="ui-password__toggle"
+						class="ui-password__toggle ui-hit"
 						aria-pressed={visible}
 						aria-label={visible ? "Hide password" : "Show password"}
 						aria-controls={inputId}

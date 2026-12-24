@@ -772,7 +772,7 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 								)}
 								<p class="wsp-spend__foot">
 									<a
-										class="wsp-moneyhead__link"
+										class="wsp-moneyhead__link ui-hit"
 										href={walletHrefFor("business", ws.id, "access")}
 									>
 										Open in the wallet

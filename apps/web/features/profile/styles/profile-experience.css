@@ -130,6 +130,14 @@
 	transition: color var(--dur-fast) var(--ease-standard);
 }
 
+/* An action can follow directly, so on a phone the link takes a full row of its own. */
+@media (max-width: 767px) {
+	.pf-tl__link {
+		min-block-size: var(--fld-hit);
+		margin-block-start: 0;
+	}
+}
+
 .pf-tl__link:hover {
 	color: var(--text-secondary);
 }

@@ -25,8 +25,9 @@ export const MONTH_OPTIONS: Option[] = MONTH_NAMES.map((label, i) => ({
  * unwindowed `.ui-select__option` is `max(--fld-opt-h, line-box + 2 × --space-2)`, which at the
  * default root size resolves to ~38.5px rather than the token's 36px — and, being a function of the
  * root font size, to a different number again at any other. No px constant can equal that, so the
- * two lists are made to agree with each OTHER instead of each disagreeing separately. The real fix
- * is for `Select` to measure its own row; this constant goes when it does.
+ * two lists are made to agree with each OTHER instead of each disagreeing separately.
+ *
+ * It is a minimum: `Select` reads the row's floor and takes the larger, which is 44px on a phone.
  */
 export const NAV_ROW_H = 40;
 

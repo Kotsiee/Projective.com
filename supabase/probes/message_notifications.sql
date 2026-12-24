@@ -16,7 +16,12 @@
 --   7. A group: a member who deleted it is not told; the others are.
 --   8. A project room: its other readers are told, with the room's chat address; a non-reader and the
 --      sender are not. An entity channel links its console address.
---   9. Not told: a backdated message. Never raises: with a callee failing, the message still lands.
+--   9. Reading a conversation reads its notices (Decision #803): comms.mark_dm_read and
+--      comms.mark_room_read clear the reader's message.new, message.mention and message.reaction about it
+--      from the badge, even when the read mark has nothing to move past; another conversation's notices,
+--      another person's and the category's other types stay unread; the next message is unread again. No
+--      client can call the helper that takes a person.
+--  10. Not told: a backdated message. Never raises: with a callee failing, the message still lands.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -391,7 +396,86 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 9. Backdated messages, and the handler
+-- #region 9. Reading a conversation reads its notices
+-- The figure the Messages dot reads: a person's unread `messages` notices.
+CREATE FUNCTION pg_temp.dot() RETURNS integer LANGUAGE sql AS $$
+    SELECT COALESCE((comms.get_notification_summary() -> 'by_category' ->> 'messages')::integer, 0);
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.dot(), pg_temp.ok(boolean, text) TO authenticated;
+
+UPDATE comms.notifications SET archived_at = now() WHERE category = 'messages' AND archived_at IS NULL;
+SELECT pg_temp.act_as(current_setting('probe.b')::uuid);
+SELECT comms.set_dm_muted(current_setting('probe.dm')::uuid, false);
+SELECT set_config('probe.mb', comms.send_message('dm', current_setting('probe.dm')::uuid, 'Mine.')::text, true);
+SELECT pg_temp.act_as(current_setting('probe.a')::uuid);
+SELECT comms.send_message('dm', current_setting('probe.dm')::uuid, 'Yours.');
+SELECT comms.send_message('dm', current_setting('probe.dm')::uuid,
+    '@' || (SELECT u.username FROM org.users_public u WHERE u.user_id = current_setting('probe.b')::uuid) || ' see this');
+SELECT comms.send_message('dm', current_setting('probe.g')::uuid, 'And in the group.');
+SELECT pg_temp.act_as_probe();
+-- A reaction to B's message, and one notice of the category that is not about anything said.
+INSERT INTO comms.message_reactions (message_table, message_id, user_id, emoji)
+SELECT 'comms.dm_messages', current_setting('probe.mb')::uuid, current_setting('probe.a')::uuid, e.emoji
+  FROM (SELECT (regexp_match(pg_get_constraintdef(c.oid), '''([^'']+)'''))[1] AS emoji
+          FROM pg_constraint c WHERE c.conname = 'message_reactions_emoji_set') e;
+SELECT comms.fn_notify(current_setting('probe.b')::uuid, 'message.brought_into_project', 'Brought in', '',
+    'comms.dm_threads', current_setting('probe.dm')::uuid);
+
+SELECT pg_temp.act_as(current_setting('probe.b')::uuid);
+SELECT pg_temp.ok(pg_temp.dot() = 5,
+    format('fixture: B has five unread message notices: new, mention, reaction, the group''s and a bring-in (%s)', pg_temp.dot()));
+SELECT comms.mark_dm_read(current_setting('probe.dm')::uuid);
+SELECT pg_temp.ok(pg_temp.dot() = 2, format('reading the DM reads its new, mention and reaction notices (%s left)', pg_temp.dot()));
+SELECT pg_temp.act_as_probe();
+
+DO $$
+DECLARE
+    v_b uuid := current_setting('probe.b')::uuid;
+    v_a uuid := current_setting('probe.a')::uuid;
+BEGIN
+    PERFORM pg_temp.ok(NOT EXISTS (
+        SELECT 1 FROM comms.notifications n
+         WHERE n.user_id = v_b AND n.archived_at IS NULL AND n.read_at IS NOT NULL AND n.seen_at IS NULL
+    ), 'a notice read this way is seen too, so the bell lets go of it');
+    PERFORM pg_temp.ok((SELECT array_agg(n.type ORDER BY n.type) FROM comms.notifications n
+                         WHERE n.user_id = v_b AND n.category = 'messages' AND n.archived_at IS NULL AND n.read_at IS NULL)
+                       = ARRAY['message.brought_into_project', 'message.new'],
+        'another conversation''s notice and a bring-in stay unread');
+    PERFORM pg_temp.ok((SELECT count(*) FROM pg_temp.notices(v_a, 'message.new') n WHERE n.read_at IS NULL) = 1,
+        'and so does the other person''s notice about the same DM');
+END $$;
+
+-- The mark has nothing to move past, but a reaction arrived since: the same call reads it.
+UPDATE comms.notifications SET read_at = NULL
+ WHERE user_id = current_setting('probe.b')::uuid AND type = 'message.reaction' AND archived_at IS NULL;
+SELECT pg_temp.act_as(current_setting('probe.b')::uuid);
+SELECT pg_temp.ok(pg_temp.dot() = 3, 'fixture: a notice is unread on a DM already read to the end');
+SELECT pg_temp.ok(comms.mark_dm_read(current_setting('probe.dm')::uuid) = false,
+    'a mark with nothing to move past still answers false');
+SELECT pg_temp.ok(pg_temp.dot() = 2, 'and reads the notice left behind all the same');
+SELECT pg_temp.act_as(current_setting('probe.a')::uuid);
+SELECT comms.send_message('dm', current_setting('probe.dm')::uuid, 'One more.');
+SELECT pg_temp.act_as(current_setting('probe.b')::uuid);
+SELECT pg_temp.ok(pg_temp.dot() = 3, 'the next message is unread again');
+SELECT pg_temp.act_as_probe();
+SELECT pg_temp.ok(NOT has_function_privilege('authenticated', 'comms.fn_read_message_notices(uuid, text, uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'comms.fn_read_message_notices(uuid, text, uuid)', 'EXECUTE'),
+    'no client can read another person''s notices for them (fn_read_message_notices is not granted)');
+
+-- The room twin.
+SELECT pg_temp.act_as(current_setting('probe.sender')::uuid);
+SELECT comms.send_message('room', current_setting('probe.room')::uuid, 'New notes.');
+SELECT comms.send_message('room', current_setting('probe.room')::uuid,
+    'cc @' || (SELECT u.username FROM org.users_public u WHERE u.user_id = current_setting('probe.reader')::uuid));
+SELECT pg_temp.act_as(current_setting('probe.reader')::uuid);
+SELECT set_config('probe.dot', pg_temp.dot()::text, true);
+SELECT comms.mark_room_read(current_setting('probe.room')::uuid);
+SELECT pg_temp.ok(pg_temp.dot() = current_setting('probe.dot')::integer - 2,
+    format('reading a project room reads its new and mention notices (%s, then %s)', current_setting('probe.dot'), pg_temp.dot()));
+SELECT pg_temp.act_as_probe();
+-- #endregion
+
+-- #region 10. Backdated messages, and the handler
 DO $$
 BEGIN
     UPDATE comms.notifications SET archived_at = now() WHERE type LIKE 'message.%' AND archived_at IS NULL;

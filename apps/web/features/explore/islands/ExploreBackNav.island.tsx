@@ -77,7 +77,7 @@ export default function ExploreBackNav(
 		navigateBack(resolveBackTarget(fallback));
 	}
 
-	const classes = `ex-back ex-back--${variant}${className ? ` ${className}` : ""}`;
+	const classes = `ex-back ui-hit ex-back--${variant}${className ? ` ${className}` : ""}`;
 
 	if (variant === "icon") {
 		return (

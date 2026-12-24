@@ -22,7 +22,7 @@
 
 .prj-port--empty {
 	justify-content: center;
-	min-block-size: 60vh;
+	min-block-size: 60svb;
 }
 
 /* ---- Head: display register, with the workspace and the count as one meta line ---- */

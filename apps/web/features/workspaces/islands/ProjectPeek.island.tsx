@@ -227,7 +227,9 @@ function PeekBody(
 										alt=""
 									/>
 									<span class="wsp-peek__persontext">
-										<a class="wsp-peek__personname" href={`/@${person.handle}`}>{person.name}</a>
+										<a class="wsp-peek__personname ui-hit-line" href={`/@${person.handle}`}>
+											{person.name}
+										</a>
 										<MetaLine
 											as="span"
 											size="xs"

@@ -59,7 +59,7 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 							onExpand={() =>
 								openWalletDialog({ kind: "expand", view: "ledger", lines: props.lines })}
 						/>
-						<a class="wlt-textlink" href={props.href} f-client-nav>
+						<a class="wlt-textlink ui-hit" href={props.href} f-client-nav>
 							View all
 							<Icon name="chevron-right" size="xs" class="wlt-mirror" />
 						</a>

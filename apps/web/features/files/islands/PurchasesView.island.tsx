@@ -244,7 +244,7 @@ export default function PurchasesView(props: PurchasesViewProps): JSX.Element {
 
 								{p.status === "active" && p.reviewHref && (
 									<a
-										class="fh-purchases__review"
+										class="fh-purchases__review ui-hit-line"
 										href={p.reviewHref}
 										aria-label={`Review ${p.title}`}
 									>

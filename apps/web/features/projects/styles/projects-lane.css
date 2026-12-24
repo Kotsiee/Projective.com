@@ -61,8 +61,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.7rem;
-	block-size: 1.7rem;
+	inline-size: max(1.7rem, var(--fld-hit));
+	block-size: max(1.7rem, var(--fld-hit));
 	padding: 0;
 	font-size: 0.95rem;
 	color: var(--text-secondary);
@@ -341,8 +341,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.7rem;
-	block-size: 1.7rem;
+	inline-size: max(1.7rem, var(--fld-hit));
+	block-size: max(1.7rem, var(--fld-hit));
 	font-size: 0.95rem;
 	color: var(--text-secondary);
 	background: transparent;

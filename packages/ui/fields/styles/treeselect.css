@@ -319,3 +319,12 @@
 	}
 }
 /* #endregion */
+
+/* #region Phone */
+/* The rows take their 44px from `--fld-opt-h`, which a phone raises; what stands above them matches. */
+@media (max-width: 767px) {
+	.ui-treeselect__filter-input {
+		block-size: var(--fld-opt-h);
+	}
+}
+/* #endregion */

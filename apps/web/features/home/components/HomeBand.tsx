@@ -127,7 +127,7 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 						</a>
 					)}
 				<h1 class="home-band__name">
-					<a class="home-band__name-link" href={links.profile}>
+					<a class="home-band__name-link ui-hit-line" href={links.profile}>
 						{heading}
 						<span class="ui-visually-hidden">
 							{person ? ". Open your profile" : ". Open its profile"}

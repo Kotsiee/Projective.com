@@ -275,7 +275,7 @@ export function DisputeRulingDialog(props: DisputeRulingDialogProps): JSX.Elemen
 										<ul class="ddesk-dlg__files">
 											<li>
 												<a
-													class="ddesk-dlg__file"
+													class="ddesk-dlg__file ui-hit-line"
 													href={disputeVaultHref(d.id)}
 													target="_blank"
 													rel="noopener"
@@ -284,7 +284,11 @@ export function DisputeRulingDialog(props: DisputeRulingDialogProps): JSX.Elemen
 												</a>
 											</li>
 											<li>
-												<a class="ddesk-dlg__file" href={disputeSummaryHref(d.id)} download>
+												<a
+													class="ddesk-dlg__file ui-hit-line"
+													href={disputeSummaryHref(d.id)}
+													download
+												>
 													Download the case summary (PDF)
 												</a>
 											</li>
@@ -313,7 +317,7 @@ export function DisputeRulingDialog(props: DisputeRulingDialogProps): JSX.Elemen
 																{m.files.map((f) => (
 																	<li key={f.id}>
 																		<a
-																			class="ddesk-dlg__file"
+																			class="ddesk-dlg__file ui-hit-line"
 																			href={mediaProxyHref(f.id)}
 																			target="_blank"
 																			rel="noopener"

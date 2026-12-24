@@ -68,6 +68,7 @@
 	--wlt-hero-shade: color-mix(in oklab, var(--wlt-aurora-shade) var(--wlt-hero-shade-mix), transparent);
 	--wlt-hero-deep: var(--wlt-aurora-deep);
 	transition:
+		inset-block-start var(--dur-fast) var(--ease-standard),
 		--wlt-aurora-glow var(--dur-slow) var(--ease-standard),
 		--wlt-aurora-bridge var(--dur-slow) var(--ease-standard),
 		--wlt-aurora-shade var(--dur-slow) var(--ease-standard),
@@ -815,6 +816,7 @@
 		flex-direction: row;
 		padding: var(--space-1);
 		border-radius: var(--radius-full);
+		min-inline-size: var(--fld-hit);
 	}
 
 	.wlt-pill--slim .wlt-pill__label {

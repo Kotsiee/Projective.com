@@ -285,9 +285,10 @@ reset exempts — Decision #776.
 ### `ChoiceCard` (`ChoiceCardGrid`, `ChoiceCardBody`)
 
 - Decisions #788, #790: a choice prominent enough to be a card. A large glyph, the name and one short
-  line, on a recessed tray (`--track-recessed`, `--space-1` gaps) shared by the group. No outline, no
+  line, on a quiet tray (`--choice-tray`, `--space-1` gaps) shared by the group. No heavy outline, no
   radio circle, no check. Unselected is transparent with `--text-secondary` ink. Selected is raised:
-  `--choice-raised` under `--choice-lift`, `--on-surface` ink, `--primary-ink` glyph, the name at
+  `--choice-raised` (white in light, a deep brand tone in dark, Decision #807) under `--choice-lift`,
+  whose soft `--choice-edge` cuts it out of the tray, `--on-surface` ink, `--primary-ink` glyph, the name at
   `--fw-semibold`. Lift, ink strength and weight carry the state, so it never rests on hue; high
   contrast adds an inner contour and forced colours an outline;
 - press is `scale(var(--btn-press-scale))` in `--dur-press`, released on `--spring-standard`. Focus is
@@ -308,7 +309,8 @@ reset exempts — Decision #776.
   `<fieldset>`;
 - used by the project Contract section, the file sharing dialog, the file inspector's access tiers, the
   Drive import modes and the calendar's "Create as". The illustrated `/join` cards and the checkout's
-  payment routes keep their own markup on the same three tokens.
+  payment routes keep their own markup on the same tokens. The `/join` artwork draws in `currentColor`:
+  `--primary-ink` until something is picked, then only the picked card keeps it (Decision #807).
 
 ### `SwatchPicker`
 
@@ -471,7 +473,8 @@ maximum box, and the boxes are always the ORDERED pair.
   click-again-to-clear;
 - every star is the registry `star` glyph twice, an outline under a width-clipped filled copy, so
   the two cannot drift geometrically; the fill is `--ui-star-fill`, defaulting to the amber
-  `--warning` ramp and re-tonable by the host, the rest state the neutral `--outline`.
+  `--warning` ramp and re-tonable by the host, the rest state the neutral `--outline`;
+- on a phone the stars sit on a 44px pitch, each drawn at 1.75rem; a read-only row does not change.
 
 ### `MilestoneSlider`
 
@@ -563,7 +566,7 @@ the LABEL, never the index.
   `--dp-seg-ch` (`@property`: one regular-weight digit, resolved on the row), so the semibold
   segment never widens, with day and month reserving 3.5 digits so a semibold `MM` placeholder fits;
 - the month grid speaks the mini-month's visual language — one-letter weekday strip, seam-separated
-  square cells on `--fld-opt-h`, the week band on the ROW as one continuous pill (today's week at
+  square 2.25rem cells (on a phone too), the week band on the ROW as one continuous pill (today's week at
   rest, any week on hover), today the single solid `--primary`/`--on-primary` mark with no ring, and
   the selected day and range opaque `--tint-heavy`/`--tint-strong` mixes against `--surface` so they
   never compound with the band or read as today — copied rather than imported, because
@@ -755,7 +758,8 @@ and clamped (`core/number-stepper.ts`); the buttons are pointer affordances outs
   `/vendor/emojibase-data/{version}/` (`emoji-vendor.ts`, served by `vendorAssets()`), never
   bundled, emoji newer than Unicode 15 dropped; off-screen sections skip layout via
   `content-visibility: auto` instead of windowing; the host owns the caret — the chat composer's
-  `ComposerEmojiAction` adds ⌘E / Ctrl+E).
+  `ComposerEmojiAction` adds ⌘E / Ctrl+E). Eight emoji a row, six on a phone so each is 44px
+  (`EMOJI_COLUMNS_PHONE`); the nine categories share the row's width there and are 44px tall.
 - All geometry and every state read the `--fld-*` contract (§A.7). Screen sharing mode (§B.14 A): a
   `NumberInput` that is `sensitive` (default: every `currency` field) keeps the fixed mask run in
   its box while the mode is on — each edit lands on the draft through `beforeinput`, so neither the
@@ -800,8 +804,9 @@ Consequences a reviewer can check:
 - **Status never rides on hue.** Each validation state paints `--field-mark` and the control
   renders it into a `.ui-field__mark` slot that is zero-width at rest (§A.5).
 - **A hit target floor.** `.ui-hit` grows any part smaller than `--fld-hit` (24px, WCAG 2.2 AA
-  2.5.8) via a transparent pseudo-element, so density survives the floor instead of trading
-  against it.
+  2.5.8; 44px on a phone, §A.7.3) via a transparent pseudo-element, so density survives the floor
+  instead of trading against it. `.ui-hit-line` does the same for a line of text that wraps or ends in
+  an ellipsis.
 - **Panels are one object.** Every dropdown shares option-row height, padding, type, panel
   max-height, min-width, radius, border and surface — and renders through `BodyPortal` with a
   managed z-index, because a `position: fixed` layer that stays in the tree is re-based by the

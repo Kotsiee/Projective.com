@@ -190,8 +190,8 @@ export function Image(props: ImageProps): JSX.Element {
 							onPointerDown={onStagePointerDown}
 							onPointerMove={onStagePointerMove}
 							onPointerUp={endDrag}
-							onPointerLeave={() => {
-								stagePress.onPointerLeave();
+							onPointerLeave={(e) => {
+								stagePress.onPointerLeave(e);
 								endDrag();
 							}}
 							onPointerCancel={stagePress.onPointerCancel}

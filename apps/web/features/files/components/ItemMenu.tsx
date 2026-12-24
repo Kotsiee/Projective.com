@@ -21,7 +21,7 @@ export function ItemMenu({ model, label, surface }: ItemMenuProps): JSX.Element 
 				<button
 					ref={api.ref as Ref<HTMLButtonElement>}
 					type="button"
-					class="fh-kebab"
+					class="fh-kebab ui-hit"
 					data-fh-nodrag=""
 					aria-label={`Actions for ${label}`}
 					aria-haspopup="menu"

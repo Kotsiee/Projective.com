@@ -597,7 +597,7 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 														<span>{pickLabels.value[i]}</span>
 														<button
 															type="button"
-															class="sbk__unpick"
+															class="sbk__unpick ui-hit"
 															aria-label={`Remove the time for session ${i + 1}`}
 															onClick={() => removePick(pick.id)}
 														>

@@ -173,7 +173,7 @@ export function ConfirmPayDialog(props: ConfirmPayDialogProps): JSX.Element {
 								{feeCharged
 									? <Amount value={feeCharged} size="micro" exact />
 									: <Amount value={fee.amount} size="micro" hideOrigin />}
-								<span class="cko-confirm__hint">{fee.note}</span>
+								<span class="cko-confirm__hint">{mask(fee.note)}</span>
 							</dd>
 						</div>
 					)}
@@ -182,7 +182,7 @@ export function ConfirmPayDialog(props: ConfirmPayDialogProps): JSX.Element {
 							<dt class="cko-confirm__label">Charged to your card</dt>
 							<dd class="cko-confirm__value">
 								<Amount value={session.cardCharge} size="micro" exact />
-								<span class="cko-confirm__hint">{raised}</span>
+								<span class="cko-confirm__hint">{mask(raised)}</span>
 							</dd>
 						</div>
 					)}

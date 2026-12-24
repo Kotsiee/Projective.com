@@ -227,6 +227,12 @@
 	.stg-row__control {
 		justify-content: flex-start;
 	}
+
+	/* The control has the row to itself, so it narrows to it rather than run out of the card. */
+	.stg-row__control > * {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+	}
 }
 
 .stg-note {

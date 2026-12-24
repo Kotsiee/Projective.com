@@ -237,11 +237,6 @@ here and there must never be one. */
         --wsp-band-pad-b: var(--space-5);
         --wsp-band-pad-b-lg: var(--space-5);
     }
-
-    .wsp-band--ledger,
-    .wsp-band--tail {
-        padding-block-end: calc(var(--space-8) + var(--shell-bottomnav-h));
-    }
 }
 
 /* #endregion */

@@ -115,6 +115,7 @@
 	transition:
 		background-color var(--dur-fast) var(--ease-standard),
 		transform var(--dur-fast) var(--spring-snappy);
+	min-block-size: var(--fld-hit);
 }
 
 .wsp-roles__row:hover {

@@ -34,10 +34,10 @@ import { ChatIcon, FilesIcon, PanelIcon } from "../components/channel-glyphs.tsx
 import { KebabIcon, StarIcon, TicketIcon } from "../components/glyphs.tsx";
 import { ChatFindButton } from "../components/ChatFindButton.tsx";
 import { ChannelActionMenu } from "../components/ChannelActionMenu.tsx";
+import { ChannelHeaderActions } from "../components/ChannelHeaderActions.tsx";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { openPopout } from "@web/features/messaging/core/popout-state.ts";
-import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
-import { useIsMobile } from "@projective/ui/hooks";
+import { NARROW_PAGE_QUERY, TabStrip, useMediaQuery } from "@projective/ui/navigation";
 import {
 	CONTEXT_PANEL_INFLOW_QUERY,
 	contextPanelDocked,
@@ -74,6 +74,9 @@ import { MessagesService } from "../core/MessagesService.ts";
  * is URL-driven (`data-active`), so it survives refresh and deep-links (§B.4 underlined tabs, no pills).
  * When the strip would meet the actions, the shared {@link TabStrip} collapses it to the active tab as a
  * ghost dropdown between circular prev/next chevrons (DESIGN_SYSTEM.md §D.4 "Compact tab strip").
+ *
+ * On a phone the top bar already names the room and holds its actions (§D.3, {@link ChannelHeaderActions}),
+ * so this band is the tabs alone; its `h1` stays for a screen reader.
  */
 
 // #region Tab icons (mapped from the pure tab keys in channel-view.ts, which stays JSX-free)
@@ -195,7 +198,7 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
 	const panelDocks = activeTab === "chat" && inflow;
 	// ChatPopoutHost draws no window below `--bp-md`, so Pop out chat is not offered there (§3.11).
-	const phone = useIsMobile();
+	const narrow = useMediaQuery(NARROW_PAGE_QUERY);
 	const copied = useSignal<boolean>(false);
 	/** The take-out confirm (a pair DM seen through the project only, Decision #560). */
 	const takeOutOpen = useSignal<boolean>(false);
@@ -344,7 +347,7 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 		: "Channel details";
 
 	return (
-		<header class="chan-header">
+		<header class="chan-header chan-header--in-bar">
 			{/* Left — channel identity */}
 			<div class="chan-header__meta">
 				<span class="chan-header__mark" aria-hidden="true">
@@ -390,8 +393,8 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 			/>
 
 			{/* Right — icon-only actions (§1: star toggle · details drawer · kebab menu) */}
-			<div class="chan-header__actions">
-				<span class="ui-visually-hidden" role="status" aria-live="polite">{said.value}</span>
+			<span class="ui-visually-hidden" role="status" aria-live="polite">{said.value}</span>
+			<ChannelHeaderActions>
 				<button
 					type="button"
 					class="chan-action chan-action--star chan-action--desktop"
@@ -405,7 +408,7 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 
 				{activeTab === "chat" && <ChatFindButton />}
 
-				{!phone && (
+				{!narrow && (
 					<Tooltip content="Pop out chat" placement="bottom">
 						<button
 							type="button"
@@ -442,7 +445,7 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 						// hydration hazard and the action is never offered twice (Part D.3). Pop out chat has no
 						// row: below `--bp-md` ChatPopoutHost draws no window, so it would do nothing (§3.11,
 						// PRD-E21).
-						...(phone
+						...(narrow
 							? [{
 								key: "star",
 								label: isStarred.value ? "Unstar channel" : "Star channel",
@@ -500,7 +503,7 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 							: []),
 					]}
 				/>
-			</div>
+			</ChannelHeaderActions>
 
 			<Drawer
 				visible={detailsOpen}

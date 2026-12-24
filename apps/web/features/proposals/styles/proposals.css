@@ -31,6 +31,14 @@
 	text-decoration: none;
 }
 
+/* On a phone the line is a finger's height: a menu row sits directly above it. */
+@media (max-width: 767px) {
+	.prop-meter__head {
+		align-items: center;
+		min-block-size: var(--fld-hit);
+	}
+}
+
 .prop-meter__head:hover .prop-meter__label {
 	text-decoration: underline;
 	text-underline-offset: var(--space-px);

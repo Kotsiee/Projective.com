@@ -107,7 +107,9 @@ export function AboutView(
 				<h2 class="abt__label" id="abt-tour-heading">{ABOUT_TOUR_COPY.label}</h2>
 				<p class="abt__lead">{ABOUT_TOUR_COPY.lead}</p>
 				{tour}
-				<a class="abt__more" href={ABOUT_TOUR_COPY.more.href}>{ABOUT_TOUR_COPY.more.label}</a>
+				<a class="abt__more ui-hit" href={ABOUT_TOUR_COPY.more.href}>
+					{ABOUT_TOUR_COPY.more.label}
+				</a>
 			</Band>
 
 			{hasFounders && (
@@ -147,7 +149,7 @@ export function AboutView(
 								{cred.link && (
 									<>
 										{" "}
-										<a class="abt-cred__link" href={cred.link.href}>{cred.link.label}</a>
+										<a class="abt-cred__link ui-hit" href={cred.link.href}>{cred.link.label}</a>
 									</>
 								)}
 							</dd>

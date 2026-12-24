@@ -165,6 +165,7 @@ export function BasketCategorySection(props: BasketCategorySectionProps): JSX.El
 		<section class="bsk-cat" id={anchorId} aria-labelledby={headId} data-category={category.key}>
 			<header class="bsk-cat__head">
 				<Checkbox
+					class="ui-hit"
 					value={props.selection}
 					indeterminate={props.indeterminate}
 					disabled={props.disabled}

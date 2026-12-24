@@ -75,7 +75,7 @@
 }
 
 .wsp-chan-edit__marks .ui-select-button__option {
-	block-size: 2.25rem;
+	block-size: max(2.25rem, var(--fld-hit));
 	padding-inline: 0;
 	border-radius: var(--radius-md);
 	font-size: var(--text-base);

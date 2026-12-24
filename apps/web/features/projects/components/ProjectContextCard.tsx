@@ -119,7 +119,7 @@ export function ProjectContextCard({ detail }: ProjectContextCardProps): JSX.Ele
 						{lead.handle
 							? (
 								<a
-									class="proj-ctx__owner-name"
+									class="proj-ctx__owner-name ui-hit-line"
 									href={profileHref(lead.handle)}
 									aria-label={`View ${lead.name}'s profile`}
 								>
@@ -141,7 +141,7 @@ export function ProjectContextCard({ detail }: ProjectContextCardProps): JSX.Ele
 					{(clamped.value || expanded.value) && (
 						<button
 							type="button"
-							class="proj-ctx__show"
+							class="proj-ctx__show ui-hit"
 							aria-expanded={expanded.value ? "true" : "false"}
 							aria-controls={textId}
 							onClick={() => (expanded.value = !expanded.value)}

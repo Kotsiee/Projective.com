@@ -1,8 +1,10 @@
 import type { JSX } from "preact";
 import { computed, type Signal } from "@preact/signals";
+import { useMemo } from "preact/hooks";
 import { type DataColumn, DataTable } from "@projective/ui/display";
 import type { Severity } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures, useScreenShareActive } from "@projective/ui/utils/screen-share";
 import { LocalKeys } from "@web/utils/storage-keys.ts";
 import { listingHref, statusMeta } from "../../core/catalogue-model.ts";
 import { listingMenu, type ListingMenuActions } from "../../core/listing-menu.ts";
@@ -18,7 +20,8 @@ import type {
  * Headers sort through the console URL, so the table, the lane and the footer's sort control share
  * one source of truth; selection binds the console store, so the batch bar follows it. Each row links
  * to the listing's workspace and carries the card's actions on a kebab and on right-click. Columns
- * drop least load-bearing first as the lane narrows the table.
+ * drop least load-bearing first as the lane narrows the table. The price is masked while screen sharing
+ * mode is on, as it is on a listing's card (§B.14).
  */
 export interface ListingsTableProps {
 	items: ListingSummary[];
@@ -150,12 +153,25 @@ const COLUMN_STATE = { key: LocalKeys.CATALOGUE_COLUMNS, version: 1 };
 const STICKY_TOP = "var(--cat-chrome, var(--shell-topbar-h, 0px))";
 
 export function ListingsTable(props: ListingsTableProps): JSX.Element {
+	const sharing = useScreenShareActive();
+	const mask = useMaskFigures();
+	const columns = useMemo(
+		() =>
+			sharing
+				? LISTING_COLUMNS.map((c) =>
+					c.id === "price" && c.type === "text"
+						? { ...c, value: (l: ListingSummary) => mask(l.price.display) }
+						: c
+				)
+				: LISTING_COLUMNS,
+		[sharing],
+	);
 	return (
 		<DataTable
 			rows={props.items}
 			rowKey={(l) => l.id}
 			rowLabel={(l) => l.title}
-			columns={LISTING_COLUMNS}
+			columns={columns}
 			aria-label="Listings"
 			class={props.firstLoad ? "cat-table cat-table--skeleton" : "cat-table"}
 			dataMode="server"

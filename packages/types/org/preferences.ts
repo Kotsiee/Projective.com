@@ -177,16 +177,19 @@ export const UiSettingsSchema = z.object({
 	 * (`DEFAULT_ENTRY_REMINDERS`). `scheduling.fn_event_alerts` reads this key.
 	 */
 	calendar_reminders: EntryRemindersSchema.optional(),
+	/** Draw the header, bottom bar and sheets solid instead of as glass (default off). */
+	reduce_transparency: z.boolean().optional(),
 }).strict();
 export type UiSettings = z.infer<typeof UiSettingsSchema>;
 
 /**
- * The keyboard half of {@link UiSettings} with every default applied — the half the `pj.a11y` cookie
- * mirrors. The calendar keys resolve apart (`resolveCalendarPrefs`), on the page that reads them.
+ * The half of {@link UiSettings} the `pj.a11y` cookie mirrors, with every default applied: the
+ * keyboard keys and `reduce_transparency`. The calendar keys resolve apart (`resolveCalendarPrefs`), on the page that reads them.
  */
 export const ResolvedUiSettingsSchema = UiSettingsSchema.pick({
 	show_tooltip_shortcuts: true,
 	disabled_shortcuts: true,
+	reduce_transparency: true,
 }).required();
 export type ResolvedUiSettings = z.infer<typeof ResolvedUiSettingsSchema>;
 
@@ -194,6 +197,7 @@ export type ResolvedUiSettings = z.infer<typeof ResolvedUiSettingsSchema>;
 export const DEFAULT_UI_SETTINGS: ResolvedUiSettings = {
 	show_tooltip_shortcuts: false,
 	disabled_shortcuts: [],
+	reduce_transparency: false,
 };
 
 /**
@@ -208,6 +212,7 @@ export function resolveUiSettings(raw: unknown): ResolvedUiSettings {
 		disabled_shortcuts: [
 			...new Set(ids.filter((id) => ToggleableShortcutId.safeParse(id).success)),
 		] as ToggleableShortcutId[],
+		reduce_transparency: value.reduce_transparency === true,
 	};
 }
 // #endregion

@@ -9,9 +9,9 @@
  *
  * - **Every width rule is a CONTAINER query.** The shell eats roughly 344px, so a viewport
  *   breakpoint would ask about a box this body never has. `.cko-order` declares the container and
- *   every tier below asks the body about itself. The single exception is the mobile bottom-nav
- *   clearance at the end, which mirrors the shell's own `@media (max-width: 767px)` rule because it
- *   is about the VIEWPORT's furniture, not this region's width.
+ *   every tier below asks the body about itself. There are two exceptions, both on the shell's own
+ *   `@media (max-width: 767px)`: the touch sizes at the end, which are about the device and not this
+ *   region's width, and the guard on the line's phone fold, which says why.
  * - **Separation by spacing, tonal tint and one hairline** (§B.4). Nothing non-interactive on this
  *   surface is boxed in a four-sided border. The order lines separate by an ALTERNATING tint keyed
  *   on `nth-of-type(even)` — a POSITION, not a semantic name, so two same-toned bands can never
@@ -735,6 +735,37 @@
 		text-align: start;
 	}
 }
+
+/*
+ * On a phone the figure moves under the text. A two-currency price does not give way, so beside it the
+ * line's text fell to a column 7px wide and broke inside its own words.
+ *
+ * The viewport guard keeps this to phones. Beside a wide lane the body on a larger screen can be as
+ * narrow as a phone's, and the container alone cannot tell the two apart.
+ */
+@media (max-width: 767px) {
+	@container cko-order (max-width: 34rem) {
+		.cko-order__line {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: var(--space-2);
+		}
+
+		/* The body's own children join the row's grid, so the figure lands above the fulfilment block. */
+		.cko-order__body {
+			display: contents;
+		}
+
+		.cko-order__body > .cko-order__fulfil,
+		.cko-order__body > .cko-order__pending {
+			order: 1;
+		}
+
+		.cko-order__price {
+			align-items: flex-start;
+			text-align: start;
+		}
+	}
+}
 /* #endregion */
 
 /* #region Motion */
@@ -744,13 +775,15 @@
  */
 /* #endregion */
 
-/*
- * The mobile bottom nav is `position: fixed` at the viewport's bottom edge and the footer band pins
- * above it, so this body's trailing space is measured against the VIEWPORT's furniture rather than
- * against its own width — the one rule in this sheet that is correctly a media query.
- */
+/* A media query and not a container's: a finger is the device's, whatever width this body has. */
 @media (max-width: 767px) {
-	.cko-order {
-		padding-block-end: calc(var(--space-6) + var(--shell-bottomnav-h));
+	.cko-order__line,
+	.cko-order__recentitem {
+		--fld-hit: 2.75rem;
+	}
+
+	.cko-order__recentitem,
+	.cko-order__act {
+		min-block-size: 2.75rem;
 	}
 }

@@ -53,7 +53,7 @@ export function RailHeading(
 			class={level === 3 ? "ex-rail__title ex-rail__title--sub" : "ex-rail__title"}
 			id={`ex-${id}-title`}
 		>
-			{href ? <a class="ex-rail__titlelink" href={href}>{text}</a> : text}
+			{href ? <a class="ex-rail__titlelink ui-hit-line" href={href}>{text}</a> : text}
 		</Tag>
 	);
 }

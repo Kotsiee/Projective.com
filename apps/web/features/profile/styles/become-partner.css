@@ -162,7 +162,7 @@
 .bp__skill {
 	display: inline-flex;
 	align-items: center;
-	min-block-size: 2.25rem;
+	min-block-size: max(2.25rem, var(--fld-hit));
 	padding: var(--space-1) var(--space-4);
 	border: 1px solid var(--outline);
 	border-radius: var(--radius-full);

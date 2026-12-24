@@ -62,7 +62,7 @@ function ReachNote({ manageAccess }: { manageAccess?: () => void }): JSX.Element
 				? (
 					<>
 						{" "}
-						<button type="button" class="share__reach-action" onClick={manageAccess}>
+						<button type="button" class="share__reach-action ui-hit" onClick={manageAccess}>
 							Manage access
 						</button>
 					</>

@@ -397,7 +397,7 @@
  */
 .ui-dialog__panel.pf-insp {
     max-inline-size: none;
-    max-block-size: calc(100vh - var(--space-7));
+    max-block-size: calc(100dvb - var(--space-7));
 }
 
 .pf-insp .ui-dialog__body {

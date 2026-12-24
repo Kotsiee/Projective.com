@@ -16,7 +16,7 @@ const NONE: ThumbMetrics = { size: 0, offset: 0, needed: false };
 const MIN_THUMB = 24;
 
 export interface ScrollPanelProps {
-	/** Viewport block size (any CSS length, e.g. `"320px"`, `"50vh"`). Required to bound scrolling. */
+	/** Viewport block size (any CSS length, e.g. `"320px"`, `"50dvb"`). Required to bound scrolling. */
 	scrollHeight?: string;
 	/** Accessible name for the scrollable region. */
 	"aria-label"?: string;

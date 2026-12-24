@@ -26,7 +26,7 @@
 	* declared once so the band's icon buttons, the view switch and the filter rows cannot drift into
 	* three near-identical numbers — which is how a control ends up one pixel under the floor.
 	*/
-    --cal-hub-hit: 1.75rem;
+    --cal-hub-hit: max(1.75rem, var(--fld-hit));
     --cal-hub-fs-body: var(--text-sm);
     --cal-hub-fs-micro: var(--text-2xs);
     --cal-hub-label-track: 0.04em;
@@ -832,6 +832,45 @@
     }
 }
 
+/*
+ * A phone held upright cannot seat the period, the page tabs and the five actions in one row at
+ * `--fld-hit`, so the band takes two: the period and the tabs, then the search and the actions. It is
+ * twice the header token because the frame hangs its seam on that token, never on the band's own box.
+ */
+@media (max-width: 30rem) {
+    .ui-middle-nav:has(> .ui-middle-nav__header .cal-band) {
+        --shell-midnav-header-h: 6rem;
+    }
+
+    .cal-band {
+        flex-wrap: wrap;
+        align-content: center;
+        row-gap: var(--space-1);
+    }
+
+    /* Two lines before an ellipsis: the end of the range is half of what the label says. */
+    .cal-band__period {
+        text-align: center;
+        white-space: normal;
+        text-wrap: balance;
+        font-size: var(--text-xs);
+        line-height: var(--leading-tight);
+    }
+
+    .cal-band__end {
+        flex: 1 0 100%;
+    }
+
+    .cal-band__search {
+        flex: 1 1 auto;
+    }
+
+    .cal-band__searchinput {
+        flex: 1 1 auto;
+        inline-size: 0;
+    }
+}
+
 /* #endregion */
 
 /* #region Footer rig */
@@ -919,10 +958,28 @@
     }
 }
 
+/*
+ * On a phone the ruler keeps room for its three words, and the actions take a second row, at its end,
+ * only where the row runs out. The rig is the container the queries above ask, and a container cannot
+ * restyle itself, so this is a wrap and not one more of them.
+ */
 @media (max-width: 767px) {
     .cal-rig {
+        display: flex;
+        flex-wrap: wrap;
+        padding-block-start: var(--space-2);
         padding-inline: var(--space-3);
         padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .cal-rig__zoom {
+        flex: 1 1 9.5rem;
+        inline-size: auto;
+    }
+
+    .cal-rig__actions {
+        flex: none;
+        margin-inline-start: auto;
     }
 }
 
@@ -1168,11 +1225,12 @@
 /* #endregion */
 
 /* #region Import popover, export popover */
+/* The widths subtract the popover's own gutter, padding and border, or a phone scrolls it sideways. */
 .cal-importpop {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    inline-size: min(20rem, calc(100vw - 2 * var(--space-4)));
+    inline-size: min(20rem, calc(100vw - var(--space-6) - 2 * var(--space-4) - 2 * var(--fld-bw)));
     padding: var(--space-3);
 }
 
@@ -1324,11 +1382,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    inline-size: min(24rem, calc(100vw - 2 * var(--space-4)));
+    inline-size: min(24rem, calc(100vw - var(--space-6) - 2 * var(--space-4) - 2 * var(--fld-bw)));
 }
 
 .cal-export-pop .ui-popover__content {
-    max-block-size: min(var(--overlay-h-md), calc(100vh - var(--space-8)));
+    max-block-size: min(var(--overlay-h-md), calc(100dvb - var(--space-8)));
 }
 
 .cal-export__title {
@@ -1387,6 +1445,19 @@
     gap: var(--space-3);
     padding-block-start: var(--space-3);
     border-block-start: var(--hairline);
+}
+
+/* The segments take as many rows as their names need. */
+@media (max-width: 30rem) {
+    .cal-export .ui-select-button {
+        flex-wrap: wrap;
+        block-size: auto;
+        border-radius: var(--radius-lg);
+    }
+
+    .cal-export .ui-select-button__option {
+        min-block-size: var(--fld-hit);
+    }
 }
 
 /* #endregion */

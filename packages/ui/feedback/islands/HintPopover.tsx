@@ -4,6 +4,8 @@ import { useSignal } from "@preact/signals";
 import "../styles/hint-popover.css";
 import { cx } from "../../core/cx.ts";
 import { Icon } from "../../icons/components/Icon.tsx";
+import { onPhone } from "../core/hint-press.ts";
+import { HintSheet } from "./HintSheet.tsx";
 import { Popover } from "./Popover.tsx";
 import type { Placement } from "../../types/mod.ts";
 
@@ -29,7 +31,7 @@ export interface HintPopoverProps {
 	 * Also reveal the panel while the trigger is HOVERED or has KEYBOARD focus (default `false`, click
 	 * only). The reveal is a preview: focus stays on the trigger, the panel stays open while the
 	 * pointer travels onto it, and a click (or Enter) on the trigger then moves focus into the panel so
-	 * its link is a Tab away. A touch still opens it with a tap.
+	 * its link is a Tab away. A touch still opens it with a tap, and a phone, where nothing hovers, only so.
 	 */
 	openOnHover?: boolean;
 }
@@ -55,6 +57,9 @@ const CLOSE_DELAY = 200;
  * to it; and `role="tooltip"` may not contain interactive content at all, because a tooltip is a
  * description of its anchor rather than a place to go. Popover is `role="dialog"` with a focus trap,
  * Escape dismissal, and a real tab order, which is what a disclosure holding a link needs.
+ *
+ * On a phone (below 768px) the press opens the shell's small bottom sheet ({@link HintSheet}) instead, with
+ * the label as its title: a box beside the thumb that opened it is under it. Links work there the same.
  *
  * The relationship is `aria-expanded` + `aria-controls`, NOT `aria-describedby`. A body-portalled panel
  * that is not mounted while closed cannot be the target of a description — the IDREF would resolve to
@@ -86,6 +91,9 @@ export function HintPopover(props: HintPopoverProps): JSX.Element {
 		openOnHover = false,
 	} = props;
 	const open = useSignal(false);
+	/** The phone's sheet, and whether it has been asked for yet. */
+	const sheetOpen = useSignal(false);
+	const sheetUsed = useSignal(false);
 	/** Opened by a click: focus moves in. A hover or focus PREVIEW leaves focus on the trigger. */
 	const engaged = useSignal(false);
 	const timer = useRef<number | undefined>(undefined);
@@ -116,13 +124,13 @@ export function HintPopover(props: HintPopoverProps): JSX.Element {
 	const preview: PreviewHandlers = openOnHover
 		? {
 			onPointerEnter: (e) => {
-				if (e.pointerType === "mouse") later(() => (open.value = true), OPEN_DELAY);
+				if (e.pointerType === "mouse" && !onPhone()) later(() => (open.value = true), OPEN_DELAY);
 			},
 			onPointerLeave: (e) => {
 				if (e.pointerType === "mouse" && !engaged.peek()) leave();
 			},
 			onFocus: (e) => {
-				if (!e.currentTarget.matches(":focus-visible")) return;
+				if (!e.currentTarget.matches(":focus-visible") || onPhone()) return;
 				clear();
 				open.value = true;
 			},
@@ -135,43 +143,51 @@ export function HintPopover(props: HintPopoverProps): JSX.Element {
 		: {};
 
 	return (
-		<Popover
-			label={label}
-			placement={placement}
-			class={cx("ui-hint__panel", className)}
-			open={open}
-			trapFocus={!openOnHover || engaged.value}
-			onOpenChange={(next) => {
-				if (!next) engaged.value = false;
-			}}
-			trigger={(api) => {
-				panelId.current = api.panelId;
-				return (
-					<button
-						type="button"
-						ref={api.ref as RefObject<HTMLButtonElement | null>}
-						class="ui-hint__trigger ui-hit"
-						aria-label={label}
-						aria-expanded={api.expanded ? "true" : "false"}
-						aria-controls={api.panelId}
-						onClick={() => {
-							clear();
-							// A preview already showing is ENGAGED by the click rather than closed by it.
-							if (openOnHover && open.peek() && !engaged.peek()) {
-								engaged.value = true;
-								return;
-							}
-							engaged.value = !open.peek();
-							api.toggle();
-						}}
-						{...preview}
-					>
-						<Icon name="help" size="xs" />
-					</button>
-				);
-			}}
-		>
-			<div class="ui-hint__body">{children}</div>
-		</Popover>
+		<>
+			{sheetUsed.value && <HintSheet open={sheetOpen} title={label}>{children}</HintSheet>}
+			<Popover
+				label={label}
+				placement={placement}
+				class={cx("ui-hint__panel", className)}
+				open={open}
+				trapFocus={!openOnHover || engaged.value}
+				onOpenChange={(next) => {
+					if (!next) engaged.value = false;
+				}}
+				trigger={(api) => {
+					panelId.current = api.panelId;
+					return (
+						<button
+							type="button"
+							ref={api.ref as RefObject<HTMLButtonElement | null>}
+							class="ui-hint__trigger ui-hit"
+							aria-label={label}
+							aria-expanded={api.expanded || sheetOpen.value ? "true" : "false"}
+							aria-controls={api.panelId}
+							onClick={() => {
+								clear();
+								if (onPhone()) {
+									sheetUsed.value = true;
+									sheetOpen.value = true;
+									return;
+								}
+								// A preview already showing is ENGAGED by the click rather than closed by it.
+								if (openOnHover && open.peek() && !engaged.peek()) {
+									engaged.value = true;
+									return;
+								}
+								engaged.value = !open.peek();
+								api.toggle();
+							}}
+							{...preview}
+						>
+							<Icon name="help" size="xs" />
+						</button>
+					);
+				}}
+			>
+				<div class="ui-hint__body">{children}</div>
+			</Popover>
+		</>
 	);
 }

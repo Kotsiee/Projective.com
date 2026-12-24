@@ -220,7 +220,7 @@ export default function RsvpGate(props: RsvpGateProps): JSX.Element {
 
 				<footer class="rsvp__foot">
 					{signedIn ? null : (
-						<a class="rsvp__link" href="/login">
+						<a class="rsvp__link ui-hit-line" href="/login">
 							Have a Projective account? Sign in, then open this link again
 						</a>
 					)}

@@ -186,7 +186,7 @@ export function CredentialsForm(
 
 				<div class="auth-row-split">
 					<Checkbox value={remember} name="remember" label="Keep me signed in" />
-					<a class="auth-link" href={withRedirect("/forgot-password", redirectTo)}>
+					<a class="auth-link ui-hit-line" href={withRedirect("/forgot-password", redirectTo)}>
 						Forgot password?
 					</a>
 				</div>

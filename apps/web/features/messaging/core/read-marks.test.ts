@@ -1,4 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
+import { chatReads } from "@web/features/notifications/core/chat-reads.ts";
 import type { ConversationSummary } from "../types/messaging-types.ts";
 import {
 	markConversationSeen,
@@ -139,6 +140,14 @@ test("markConversationSeen: a refusal leaves the thread unread and says nothing"
 		assertEquals(await markConversationSeen("dm-mara"), false);
 		assertEquals(readMarks.value, {});
 	});
+});
+
+test("markConversationSeen: the inbox hears of a mark the server took, and not of a refusal", async () => {
+	const before = chatReads.value;
+	await withFetch(404, async () => void await markConversationSeen("dm-mara"));
+	assertEquals(chatReads.value, before);
+	await withFetch(204, async () => void await markConversationSeen("dm-mara"));
+	assertEquals(chatReads.value, before + 1);
 });
 
 test("markConversationSeen: the id is one path segment, whatever it is spelled with", async () => {

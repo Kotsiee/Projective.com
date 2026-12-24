@@ -131,8 +131,21 @@
 		padding-inline: var(--space-2);
 	}
 
+	/* The slider narrows before it reaches the actions; the two zoom buttons keep their size. */
 	.tl-rig__zoom {
-		inline-size: 7rem;
+		flex: 0 1 11rem;
+	}
+
+	.tl-rig__zoom .ui-zoom {
+		inline-size: 100%;
+	}
+
+	.tl-rig :is(.brd-rig__group, .brd-rig__actions) {
+		flex: none;
+	}
+
+	.tl-rig .brd-rig__spacer {
+		flex-basis: 0;
 	}
 
 	.tl-rig__tier {

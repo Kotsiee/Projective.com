@@ -50,7 +50,7 @@ function LobbyBar(props: { lobby: MeetLobbyView | null }): JSX.Element {
 	return (
 		<header class="meet__bar">
 			<div class="meet__bar-lead">
-				<a class="meet__brand" href="/home" aria-label="Projective — home">
+				<a class="meet__brand ui-hit" href="/home" aria-label="Projective — home">
 					<Logo class="meet__logo" />
 				</a>
 				<Button
@@ -258,7 +258,11 @@ export default function MeetLobby(props: MeetLobbyProps): JSX.Element {
 								? (
 									<p class="meet__context">
 										{l.context.href
-											? <a class="meet__context-link" href={l.context.href}>{l.context.label}</a>
+											? (
+												<a class="meet__context-link ui-hit-line" href={l.context.href}>
+													{l.context.label}
+												</a>
+											)
 											: l.context.label}
 									</p>
 								)

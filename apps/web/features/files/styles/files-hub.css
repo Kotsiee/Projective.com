@@ -64,7 +64,7 @@
 
 .fh-drop__card {
 	position: sticky;
-	inset-block: 20vh;
+	inset-block: 20svb;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -124,6 +124,15 @@
 	align-items: center;
 	gap: var(--space-3);
 }
+/* On a phone the two halves of the tail take a row each before either runs out of the card. */
+@media (max-width: 767px) {
+	.fh-hub__crumbtail {
+		flex: 0 1 auto;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--space-1) var(--space-3);
+	}
+}
 .fh-hub__crumbnav {
 	display: inline-flex;
 	align-items: center;
@@ -152,7 +161,7 @@
 .fh-swatches {
 	display: grid;
 	grid-template-columns: repeat(6, 1.625rem);
-	gap: var(--space-2);
+	gap: max(var(--space-2), calc(var(--fld-hit) - 1.625rem));
 }
 .fh-swatch {
 	display: inline-flex;
@@ -189,7 +198,7 @@
 	inline-size: min(15rem, calc(100vw - 2 * var(--space-4)));
 }
 .fh-colorpop .ui-popover__content {
-	max-block-size: min(var(--overlay-h-md), calc(100vh - var(--space-8)));
+	max-block-size: min(var(--overlay-h-md), calc(100dvb - var(--space-8)));
 }
 .fh-colorpop__body {
 	display: flex;
@@ -318,8 +327,9 @@
 /* An item the keyboard reaches stops clear of the sticky chrome above it and the rig below. */
 .fh-cell,
 .fh-hub .ui-dt__row {
-	scroll-margin-block: calc(var(--fx-chrome, var(--shell-topbar-h, 0px)) + var(--fx-toolbar-h, 0px)
-		+ var(--space-3)) var(--space-8);
+	scroll-margin-block: calc(var(--fx-chrome, var(--shell-topbar-h, 0px)) +
+		var(--shell-topbar-away-h)
+		+ var(--fx-toolbar-h, 0px) + var(--space-3)) var(--space-8);
 }
 
 /* Held by a cut, until it is pasted: still here, on its way out. */
@@ -792,7 +802,7 @@
 	flex-direction: column;
 	gap: var(--space-1);
 	min-inline-size: 14rem;
-	max-block-size: 60vh;
+	max-block-size: 60dvb;
 	overflow-y: auto;
 	padding: var(--space-1);
 }
@@ -850,8 +860,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: max(1.75rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	padding: 0;
 	border: none;
 	border-radius: var(--radius-full);
@@ -1112,7 +1122,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
-	max-block-size: min(22rem, 50vh);
+	max-block-size: min(22rem, 50dvb);
 	overflow-y: auto;
 }
 .fh-addto__row {

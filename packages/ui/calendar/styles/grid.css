@@ -321,7 +321,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	block-size: 2rem;
+	block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-3);
 	background: var(--surface-1);
 	border: 1px solid var(--border-subtle);

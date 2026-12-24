@@ -90,7 +90,7 @@ function GroupHint(props: { help: IntegrationGroupHelp }): JSX.Element {
 				{points.map((point) => <li key={point}>{point}</li>)}
 			</ul>
 			<p class="stg-hint__more">
-				<a href={link.href}>
+				<a class="ui-hit-line" href={link.href}>
 					{link.text} <span aria-hidden="true">→</span>
 				</a>
 			</p>

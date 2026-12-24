@@ -189,7 +189,7 @@
 
 .home-reliability-pop .ui-popover__content {
 	inline-size: min(22rem, calc(100vw - var(--space-8)));
-	max-block-size: min(40rem, calc(100vh - var(--space-8)));
+	max-block-size: min(40rem, calc(100dvb - var(--space-8)));
 	padding: var(--space-4);
 	text-align: start;
 }
@@ -404,7 +404,7 @@
  * The picker's popover: wide enough for a status and its hint on one line, tall enough for the list. */
 .home-status-pop .ui-popover__content {
 	inline-size: min(22rem, calc(100vw - var(--space-8)));
-	max-block-size: min(40rem, calc(100vh - var(--space-8)));
+	max-block-size: min(40rem, calc(100dvb - var(--space-8)));
 	padding: var(--space-3);
 }
 
@@ -419,6 +419,13 @@
 	color: var(--on-surface);
 	text-decoration: none;
 	transition: background-color var(--dur-fast) var(--ease-standard);
+}
+
+/* A dropdown's row, at a finger's size on a phone, as every other one is. */
+@media (width < 48rem) {
+	.home-status-pop__link {
+		min-block-size: 2.75rem;
+	}
 }
 
 .home-status-pop__link:hover,
@@ -904,6 +911,20 @@
 	color: var(--on-surface);
 	text-decoration: none;
 }
+
+/* On a phone the whole line opens the listing, picture included. */
+@media (max-width: 47.9375rem) {
+	.home-basket__item {
+		position: relative;
+	}
+
+	.home-basket__title a::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+	}
+}
+
 /* #endregion */
 
 /* #region Analytics — the same bento in rows (Decision #680) */

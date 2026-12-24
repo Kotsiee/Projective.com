@@ -40,11 +40,13 @@ export const A11Y_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
  * plus the keyboard half of `ui_settings` (Decision #371): whether tooltips show shortcuts (`tips`) and
  * the shortcuts switched off (`keysOff`). Switching a character-key shortcut off is an accessibility
  * control (WCAG 2.1.4), and every listener and tooltip reads it from the `<html>` attributes painted here.
+ * `solid` is `ui_settings.reduce_transparency`: glass drawn solid (DESIGN_SYSTEM §B.4.3).
  */
 export type A11yOverlays = Pick<AppearancePreferences, "contrast" | "font" | "cvd" | "motion"> & {
 	dir: LayoutDirection;
 	tips: boolean;
 	keysOff: ToggleableShortcutId[];
+	solid: boolean;
 };
 
 /** No overlay at all — the OS media queries still apply on top of this. */
@@ -56,17 +58,20 @@ export const DEFAULT_A11Y: A11yOverlays = {
 	dir: "auto",
 	tips: false,
 	keysOff: [],
+	solid: false,
 };
 
 /**
  * Serialise overlays as `contrast-high_font-sans_cvd-none_motion-standard_dir-auto`, then
- * `_tips-on` and `_keysoff-save.emoji-picker` only when set — readable in devtools, and built only
+ * `_tips-on`, `_keysoff-save.emoji-picker` and `_glass-off` only when set — readable in devtools, and built only
  * from characters RFC 6265 allows unquoted in a cookie value (no `,`, `;` or space).
  */
 export function serializeA11y(overlays: A11yOverlays): string {
 	return `contrast-${overlays.contrast}_font-${overlays.font}_cvd-${overlays.cvd}_motion-${overlays.motion}_dir-${overlays.dir}${
 		overlays.tips ? "_tips-on" : ""
-	}${overlays.keysOff.length ? `_keysoff-${overlays.keysOff.join(".")}` : ""}`;
+	}${overlays.keysOff.length ? `_keysoff-${overlays.keysOff.join(".")}` : ""}${
+		overlays.solid ? "_glass-off" : ""
+	}`;
 }
 
 /**
@@ -98,6 +103,7 @@ export function parseA11y(raw: string | null | undefined): A11yOverlays {
 		}
 		if (key === "dir" && LayoutDirection.safeParse(v).success) out.dir = v as A11yOverlays["dir"];
 		if (key === "tips") out.tips = v === "on";
+		if (key === "glass") out.solid = v === "off";
 		if (key === "keysoff") {
 			out.keysOff = [
 				...new Set(v.split(".").filter((id) => ToggleableShortcutId.safeParse(id).success)),
@@ -133,6 +139,7 @@ export function a11yRootAttributes(
 	if (overlays.font === "dyslexic") attrs["data-font"] = "dyslexic";
 	if (overlays.cvd !== "none") attrs["data-cvd"] = overlays.cvd;
 	if (overlays.motion === "reduced") attrs["data-motion"] = "reduced";
+	if (overlays.solid) attrs["data-transparency"] = "reduced";
 	if (overlays.dir === "ltr" || overlays.dir === "rtl") attrs.dir = overlays.dir;
 	else if (locale && localeDirection(locale) === "rtl") attrs.dir = "rtl";
 	// Read by `@projective/ui` Tooltip and by every shortcut listener (`shortcutOn`).

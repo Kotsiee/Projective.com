@@ -26,8 +26,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-inline-size: 2rem;
-	block-size: 2rem;
+	min-inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	font: inherit;
 	color: var(--on-surface);

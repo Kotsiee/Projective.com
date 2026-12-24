@@ -186,6 +186,8 @@ export const LanguageSectionSchema = z.object({
 export const AppearanceSectionSchema = z.object({
 	section: z.literal("appearance"),
 	appearance: AppearancePreferencesSchema,
+	/** `ui_settings.reduce_transparency`: the header, bottom bar and sheets drawn solid. */
+	reduceTransparency: z.boolean(),
 	/** `false` when the account copy could not be read — the device copy (cookie) is what shows. */
 	live: z.boolean(),
 });

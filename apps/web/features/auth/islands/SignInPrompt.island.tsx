@@ -96,7 +96,9 @@ export default function SignInPrompt({ ssoEnabled = false }: SignInPromptProps):
 			footer={
 				<p class="auth-prompt__join">
 					New to Projective?{" "}
-					<a class="auth-link" href={withRedirect("/join", redirectTo)}>Create an account</a>
+					<a class="auth-link ui-hit-line" href={withRedirect("/join", redirectTo)}>
+						Create an account
+					</a>
 				</p>
 			}
 		>

@@ -11,6 +11,7 @@ import {
 	useFieldValidation,
 } from "@projective/ui/fields";
 import { RichTextEditor } from "@projective/ui/editor";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { currencyExponent, toMinorUnits } from "@projective/types/finance";
 import {
 	MAX_STAGE_SKILLS,
@@ -146,6 +147,7 @@ export interface StageFieldsProps {
  */
 export function StageFields(props: StageFieldsProps): JSX.Element {
 	const { stage, currency, itemLabel, session, predecessorOptions } = props;
+	const mask = useMaskFigures();
 	const scoped = stage.description.trim().length > 0;
 	const priced = stage.unitPriceCents !== null;
 	// A personal stage (Decision #779) is the client side's own work: none of a hire's fields apply.
@@ -167,10 +169,10 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 	// A frozen price is not an unfinished one, so the gate stands down rather than accusing a field the
 	// owner is forbidden to complete. Unlocked, this is the original verdict unchanged.
 	const price = useFieldValidation({
-		problem: props.priceLocked || !hire
-			? null
-			: priced
-			? belowMinimumNote(stage.unitPriceCents, currency, session ? "booking" : itemLabel)
+		problem: props.priceLocked || !hire ? null : priced
+			? mask(
+				belowMinimumNote(stage.unitPriceCents, currency, session ? "booking" : itemLabel) ?? "",
+			) || null
 			: `Give this ${itemLabel} a price.`,
 		reveal: setupReveal,
 		problemStatus: "gate",

@@ -96,3 +96,10 @@ a.ui-breadcrumb__crumb:hover {
 		display: flex;
 	}
 }
+
+/* A crumb's own box, never an unseen area round it: a trail that scrolls sideways would clip that. */
+@media (max-width: 767px) {
+	a.ui-breadcrumb__crumb {
+		min-block-size: var(--fld-hit);
+	}
+}

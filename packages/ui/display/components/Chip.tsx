@@ -61,7 +61,7 @@ export function Chip(props: ChipProps): JSX.Element {
 			{removable && (
 				<button
 					type="button"
-					class="ui-chip__remove"
+					class="ui-chip__remove ui-hit"
 					aria-label={`Remove ${label}`}
 					onClick={onRemoveClick}
 				>

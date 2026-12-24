@@ -92,10 +92,10 @@ Part of [`SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md). Section names nev
   `POST /api/auth/logout` (thin) → fat `AuthBackendService.signOut(accessToken)` (live: best-effort
   GoTrue **global** revocation; stub: no-op) → the route **unconditionally clears** both `sb-*`
   cookies (`sessionClearCookies`). Cookie clearing is the authoritative sign-out; revocation is
-  defence-in-depth, so a failed revocation never blocks logout. The header `UserActions` island then
+  defence-in-depth, so a failed revocation never blocks logout. The header's `AccountPanel` then
   applies a **route-aware redirect**: a protected `(dashboard)` route leaves for the public landing
   (`/`); a public route reloads in place as a guest — the route GROUP that renders the shell is the
-  public/protected source of truth (threaded `protectedRoute` → `UserShell` → `UserActions`, set
+  public/protected source of truth (threaded `protectedRoute` → `UserShell` → `HeaderTray`, set
   only by the `(dashboard)` layout). The account popover binds **live account data** via
   `GET /api/user/me` (thin) → fat `services/user/UserBackendService.me({ context, accessToken })`,
   which composes the chrome `UserContext` (role badge + active workspace) with the identity (name /

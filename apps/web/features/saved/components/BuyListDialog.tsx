@@ -166,7 +166,7 @@ function BuyListOutcome({ result }: { result: SavedListToBasketResult }): JSX.El
 						{result.skipped.map((skip, i) => (
 							<li key={`${i}:${skip.title}`} class="svd-buylist__skip">
 								{skip.href
-									? <a class="svd-buylist__link" href={skip.href}>{skip.title}</a>
+									? <a class="svd-buylist__link ui-hit-line" href={skip.href}>{skip.title}</a>
 									: <span class="svd-buylist__title">{skip.title}</span>}
 								<span class="svd-buylist__reason">{skip.reason}</span>
 							</li>

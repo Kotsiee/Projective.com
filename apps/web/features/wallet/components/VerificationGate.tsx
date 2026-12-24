@@ -34,7 +34,7 @@ export function VerificationGate(
 				{v.prompt}
 			</span>
 			{href && (
-				<a class="wlt-textlink wlt-gate__link" href={href}>
+				<a class="wlt-textlink wlt-gate__link ui-hit" href={href}>
 					{v.kycStatus === "verified" ? "Set up payouts" : "Finish verification"}
 				</a>
 			)}

@@ -24,7 +24,7 @@ export function FairExitShareLabel(props: FairExitShareLabelProps): JSX.Element 
 			<HintPopover label="How the money is split">
 				<p>{split}</p>
 				<p>
-					<a href={FAIR_EXIT_HELP_HREF} target="_blank" rel="noopener">
+					<a class="ui-hit-line" href={FAIR_EXIT_HELP_HREF} target="_blank" rel="noopener">
 						How Fair Exit works
 						<span class="ui-visually-hidden">(opens in a new tab)</span>
 					</a>

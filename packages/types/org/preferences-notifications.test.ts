@@ -66,6 +66,8 @@ test("ui_settings — a stored value resolves field by field and never throws", 
 			show_tooltip_shortcuts: "yes",
 			disabled_shortcuts: ["save", "retired-shortcut", "save", 4],
 		}),
-		{ show_tooltip_shortcuts: false, disabled_shortcuts: ["save"] },
+		{ show_tooltip_shortcuts: false, disabled_shortcuts: ["save"], reduce_transparency: false },
 	);
+	assert(resolveUiSettings({ reduce_transparency: true }).reduce_transparency);
+	assertFalse(resolveUiSettings({ reduce_transparency: "true" }).reduce_transparency);
 });

@@ -29,7 +29,7 @@ export function ToastBody({ summary, detail, action }: ToastBodyProps): JSX.Elem
 		<span class="ui-toast__body">
 			{summary && <span class="ui-toast__summary">{mask(summary)}</span>}
 			{detail && <span class="ui-toast__detail">{mask(detail)}</span>}
-			{action && <a class="ui-toast__action" href={action.href}>{mask(action.label)}</a>}
+			{action && <a class="ui-toast__action ui-hit" href={action.href}>{mask(action.label)}</a>}
 		</span>
 	);
 }

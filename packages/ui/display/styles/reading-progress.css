@@ -11,6 +11,7 @@
 .ui-reading-progress {
 	position: sticky;
 	inset-block-start: var(--doc-chrome-h, 0px);
+	transition: var(--transition-pinned);
 	z-index: var(--z-sticky);
 	block-size: 0;
 	pointer-events: none;

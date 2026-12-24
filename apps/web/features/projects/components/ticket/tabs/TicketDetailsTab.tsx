@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { RichTextEditor } from "@projective/ui/editor";
 import { Icon } from "@projective/ui/icons";
 import { MetaLine } from "@projective/ui/display";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { sanitizeRichText } from "@projective/types/richtext";
 import type { BoardCard, TicketTask } from "../../../types/projects-types.ts";
 import { formatTicketMoney, linkedProjectMeta } from "../../../types/projects-types.ts";
@@ -59,6 +60,7 @@ function Prose(props: { html: string | null; empty: string; class?: string }): J
 
 export function TicketDetailsTab(props: TicketDetailsTabProps): JSX.Element {
 	const { card, canEdit, creating } = props;
+	const mask = useMaskFigures();
 	// A stage is worth expanding inline when the ticket is actually in it; everything else is history
 	// or ahead, and the Stages tab is where those are read.
 	const currentBand = props.stageViews.find((s) => s.ref.stageId === card.stageId)?.band ?? null;
@@ -136,7 +138,7 @@ export function TicketDetailsTab(props: TicketDetailsTabProps): JSX.Element {
 											<span class="tkv-stagesum__price">
 												{view.costCents === null
 													? "No rate"
-													: formatTicketMoney(view.costCents, card.currency)}
+													: mask(formatTicketMoney(view.costCents, card.currency))}
 											</span>
 										</span>
 									))}
@@ -193,7 +195,7 @@ export function TicketDetailsTab(props: TicketDetailsTabProps): JSX.Element {
 										<span class="tkv-live__step" aria-hidden="true">{view.band + 1}</span>
 										<button
 											type="button"
-											class="tkv-live__name"
+											class="tkv-live__name ui-hit"
 											onClick={() => props.onOpenStage(ref.stageId)}
 											aria-label={`Open ${ref.name} in the Stages view`}
 										>
@@ -248,7 +250,7 @@ export function TicketDetailsTab(props: TicketDetailsTabProps): JSX.Element {
 						<ul class="tkv-linked">
 							{card.linkedProjects.map((ref) => (
 								<li key={ref.slug} class="tkv-linked__item">
-									<a class="tkv-linked__title" href={`/projects/${ref.slug}`}>
+									<a class="tkv-linked__title ui-hit" href={`/projects/${ref.slug}`}>
 										{ref.title}
 										<Icon name="arrow-up-right" size="2xs" />
 									</a>

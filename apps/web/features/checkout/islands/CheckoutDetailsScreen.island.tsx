@@ -277,7 +277,7 @@ export default function CheckoutDetailsScreen(props: CheckoutDetailsScreenProps)
 										<li key={field.path}>
 											<button
 												type="button"
-												class="ckod-missing__jump"
+												class="ckod-missing__jump ui-hit"
 												onClick={() => focusPath(field.path)}
 											>
 												{field.label}

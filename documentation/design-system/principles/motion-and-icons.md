@@ -24,6 +24,10 @@ Two rhythm tokens sit beside the ramp, so a list entrance or a live loop never c
 | `--dur-ambient` | `2400ms` | one period of an ambient loop — a live dot's pulse, a pending mark's breathe |
 | `--dur-route` | `200ms` | the route entrance — a split surface's canvas, and its lane when it arrives from another surface |
 
+`--transition-pinned` is the whole transition of a part pinned under the top bar: its offset on
+`--dur-fast`, so it follows a phone's bar away and back (§D.3), and its colours on `--dur-slow`, so the
+theme change keeps its own clock.
+
 `--dur-swap` (`180ms`) is a button's label or icon arriving in place of another, from `--swap-blur`
 (`4px`) and `--swap-scale` (`0.94`), while the old one leaves over `--dur-fast`
 (`ButtonContentTransition`).
@@ -200,7 +204,8 @@ sidebar (global rail, middle-nav lane, Project Details channel tree) and any den
    a lightweight, **portal-based `@projective/ui` `Tooltip`** — never a native `title`. The visible
    label may be hidden, but the anchor keeps an `aria-label` (icon-only ≠ nameless), so
    accessibility holds without cluttering the canvas. This is the same discipline the collapsed rail
-   already enforces (§D.1).
+   already enforces (§D.1). **On a phone nothing hovers** (Decision #809): the label is a small sheet that
+   pressing and holding the button opens, so anything a reader must know to act is written on the page.
 5. **A lane's actions are rows, not tiles** (Decision #152). Actions a lane offers (not its
    destinations) take the SAME icon + label row as its page links, rendered as `<button>`; a locked
    action keeps its lock glyph, the accessible name "…, unavailable" and a `Tooltip` carrying the

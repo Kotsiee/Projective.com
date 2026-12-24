@@ -1,6 +1,6 @@
 /*
  * ChoiceRow — one option of a choice whose options need a sentence each (who can open a file, which
- * contract applies): the ChoiceCard treatment laid out as rows. The tray is recessed, an unselected row
+ * contract applies): the ChoiceCard treatment laid out as rows. The tray is quiet, an unselected row
  * is muted ink on it, and the selected row rises out of it; see choice-card.css for the channels that
  * carry the state without hue. The radio is native and invisible over its label.
  */
@@ -13,7 +13,7 @@
 	min-inline-size: 0;
 	padding: var(--space-1);
 	border-radius: calc(var(--radius-lg) + var(--space-1));
-	background: var(--track-recessed);
+	background: var(--choice-tray);
 }
 
 .ui-choice-rows--pair {
@@ -95,7 +95,7 @@
 }
 
 .ui-choice-row:hover:not(:has(.ui-choice-row__input:disabled)) {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--track-recessed));
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--choice-tray));
 }
 
 /* The press is the label's: a control in the aside presses on its own and the row stays still. */
@@ -132,7 +132,7 @@
 }
 
 .ui-choice-row:has(.ui-choice-row__input:disabled:not(:checked)) :is(.ui-choice-row__icon, .ui-choice-row__label, .ui-choice-row__description) {
-	color: color-mix(in srgb, var(--text-secondary) var(--fld-disabled-mix), var(--track-recessed));
+	color: color-mix(in srgb, var(--text-secondary) var(--fld-disabled-mix), var(--choice-tray));
 }
 /* #endregion */
 

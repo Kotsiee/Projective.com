@@ -53,11 +53,11 @@ export function PotsList({ overview }: { overview: WalletOverview }): JSX.Elemen
 									<span class="wlt-row__body">
 										<button
 											type="button"
-											class="wlt-row__title wlt-row__title--link wlt-row__title--button"
+											class="wlt-row__title--link wlt-row__title--button ui-hit"
 											aria-haspopup="dialog"
 											onClick={() => openWalletDialog({ kind: "pots" })}
 										>
-											{pot.name}
+											<span class="wlt-row__title">{pot.name}</span>
 										</button>
 										{meta && <span class="wlt-row__meta">{meta}</span>}
 									</span>

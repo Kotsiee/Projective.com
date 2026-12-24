@@ -490,7 +490,7 @@ headed **Send to…** and is Instagram's direct share, its one scroller the peop
 (`useContactSearch`), each a `role="checkbox"` that a press toggles and never sends, one Tab stop
 with the arrows walking the cards; a chosen card is a solid `--surface-2` with a `--primary` check
 badge and never changes size, and a chosen person a new search leaves out is pinned ahead of the
-results. The grid is as tall as its rows, up to `min(15rem, 40vh)`, then scrolls. An anchored
+results. The grid is as tall as its rows, up to `min(15rem, 40dvb)`, then scrolls. An anchored
 surface opens on the side of its button with more room and keeps it (`sideOf`, read once per
 request), because the positioner re-picks a side whenever a panel outgrows its room; that room
 (`--share-room`) caps the surface, and the grid gives way inside it — to the send footer too —

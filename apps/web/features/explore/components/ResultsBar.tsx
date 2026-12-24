@@ -12,11 +12,12 @@ const COUNT_LOCALE = "en-US";
 /**
  * The filter toggle the bar leads with, when the page has a filter surface for this scope. `column`
  * shows and hides the desktop column (the guest's own, or the signed-in shell lane) it names through
- * `aria-controls`; `sheet` opens the phone's bottom sheet.
+ * `aria-controls`; `dialog` opens the phone's bottom sheet or a guest's tablet drawer; `lane` opens the
+ * signed-in shell's lane over the page on a tablet.
  */
 export interface ResultsBarFilters {
-	mode: "column" | "sheet";
-	/** Whether the surface is showing (the column) or open (the sheet). */
+	mode: "column" | "dialog" | "lane";
+	/** Whether the surface is showing (the column) or open (the dialog). The lane says so itself. */
 	open: boolean;
 	/** Facets off their default — any at all puts the dot on the toggle. */
 	activeCount: number;
@@ -71,8 +72,8 @@ export function ResultsBar(
 }
 
 function FilterToggle({ mode, open, activeCount, onToggle }: ResultsBarFilters): JSX.Element {
-	const sheet = mode === "sheet";
-	const action = sheet ? "Show filters" : open ? "Hide filters" : "Show filters";
+	const column = mode === "column";
+	const action = column && open ? "Hide filters" : "Show filters";
 	const name = activeCount > 0
 		? `${action} (${activeCount} ${activeCount === 1 ? "filter" : "filters"} applied)`
 		: action;
@@ -91,11 +92,11 @@ function FilterToggle({ mode, open, activeCount, onToggle }: ResultsBarFilters):
 					size="md"
 					iconOnly
 					rounded
-					icon={<Icon name={!sheet && !open ? "filter-off" : "filter"} size="sm" />}
+					icon={<Icon name={column && !open ? "filter-off" : "filter"} size="sm" />}
 					aria-label={name}
-					aria-expanded={open}
-					aria-controls={sheet ? undefined : "explore-filter-lane"}
-					aria-haspopup={sheet ? "dialog" : undefined}
+					aria-expanded={mode === "lane" ? undefined : open}
+					aria-controls={mode === "dialog" ? undefined : "explore-filter-lane"}
+					aria-haspopup={mode === "dialog" ? "dialog" : undefined}
 					onClick={onToggle}
 				/>
 			</OverlayBadge>

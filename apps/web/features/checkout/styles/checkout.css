@@ -15,7 +15,7 @@
  * renders nothing but an empty state.
  *
  * The last two sheets belong to the surfaces that reach the buyer OUTSIDE these routes: the header
- * Basket drawer, which mounts on every authenticated page through `UserActions`, and the Buy-Now
+ * Basket drawer, which mounts on every authenticated page through `ShellHost`, and the Buy-Now
  * modal, which mounts on a listing page. Both ride this same barrel from their own islands for the
  * same reason — a purchase panel that renders unstyled is a purchase panel nobody completes.
  *

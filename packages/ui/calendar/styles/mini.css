@@ -33,8 +33,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	border: none;
 	background: transparent;
 	color: var(--on-surface);
@@ -98,7 +98,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	block-size: 2rem;
+	block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	background: var(--surface-2);
 	border: 1px solid transparent;
@@ -168,8 +168,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.5rem;
-	block-size: 1.5rem;
+	inline-size: max(1.5rem, var(--fld-hit));
+	block-size: max(1.5rem, var(--fld-hit));
 	border: none;
 	background: transparent;
 	color: var(--text-secondary);
@@ -373,4 +373,19 @@
 	color: var(--text-secondary);
 }
 
+/* #endregion */
+
+/* #region Phone */
+/* Seven days share the row, so a narrow screen gives each its height and what width there is. The
+   period takes a second line rather than running off the edge. */
+@media (max-width: 767px) {
+	.cal-mini__day {
+		aspect-ratio: auto;
+		min-block-size: var(--fld-hit);
+	}
+
+	.cal-header__period {
+		white-space: normal;
+	}
+}
 /* #endregion */

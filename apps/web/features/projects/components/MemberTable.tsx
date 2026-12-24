@@ -107,7 +107,7 @@ function PersonCell(props: PersonCellProps): JSX.Element {
 				<span class="mem-person__line">
 					{handle
 						? (
-							<a class="mem-person__name" href={profileHref(handle)} onClick={onClick}>
+							<a class="mem-person__name ui-hit-line" href={profileHref(handle)} onClick={onClick}>
 								{props.name}
 							</a>
 						)

@@ -4,7 +4,7 @@
  * pager, and keeps that sheet's contracts:
  *
  * - **Every width rule is a container query** on `.cko-orders`, because the shell's lane and rail eat
- *   an unknown share of the viewport.
+ *   an unknown share of the viewport. The phone fold is also guarded by the viewport, and says why.
  * - **Separation by spacing, one hairline and a SOLID ramp tone** (§B.4, §B.9.7). An order is a group of
  *   rows, not a card: no four-sided border, no translucent wash. The tonal step marks the order's own
  *   head, keyed on structure rather than on alternating position.
@@ -303,6 +303,60 @@
 		padding-inline: var(--space-3);
 	}
 }
+
+/*
+ * On a phone the figure moves under the text. A two-currency price does not give way, so beside it the
+ * reference, the date and the item name broke inside their own words.
+ *
+ * The viewport guard keeps this to phones. Beside a wide lane the body on a larger screen can be as
+ * narrow as a phone's, and the container alone cannot tell the two apart.
+ */
+@media (max-width: 767px) {
+	/* The rows' controls are a finger's size on every phone, folded or not. */
+	.cko-orders__entryhead,
+	.cko-orders__line {
+		--fld-hit: 2.75rem;
+	}
+
+	.cko-orders__owner {
+		min-inline-size: 2.75rem;
+		min-block-size: 2.75rem;
+	}
+
+	.cko-orders__links {
+		row-gap: 0;
+	}
+
+	.cko-orders__home,
+	.cko-orders__review,
+	.cko-orders__cancel {
+		display: inline-flex;
+		align-items: center;
+		min-inline-size: var(--fld-hit);
+		min-block-size: var(--fld-hit);
+	}
+
+	@container cko-orders (max-width: 34rem) {
+		.cko-orders__entryhead,
+		.cko-orders__line {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.cko-orders__total {
+			grid-column: 1;
+			grid-row: 3;
+		}
+
+		/* The body's own children join the row's grid, so the figure lands above the links, not after them. */
+		.cko-orders__linebody {
+			display: contents;
+		}
+
+		.cko-orders__links {
+			order: 1;
+		}
+	}
+}
 /* #endregion */
 
 /* #region Motion */
@@ -328,9 +382,3 @@
 	transform: none;
 }
 /* #endregion */
-
-@media (max-width: 767px) {
-	.cko-orders {
-		padding-block-end: calc(var(--space-6) + var(--shell-bottomnav-h));
-	}
-}

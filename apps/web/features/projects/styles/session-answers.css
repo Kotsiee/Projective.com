@@ -106,6 +106,13 @@
 	list-style: none;
 }
 
+/* On a phone each link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.sess-answers__files {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 .sess-answers__file {
 	color: var(--primary);
 }

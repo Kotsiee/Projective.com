@@ -115,10 +115,15 @@ function trayContentWidth(tray: Element): number {
 	return end > start ? end - start : 0;
 }
 
+/**
+ * Whether two boxes sit side by side. An overlap of a pixel does not count: the expanded strip hangs its
+ * underline that far into a row wrapped beneath it and the compact one does not, so counting it would
+ * flip the strip between its two layouts without end.
+ */
 function sharesRow(a: Element, b: Element): boolean {
 	const ra = a.getBoundingClientRect();
 	const rb = b.getBoundingClientRect();
-	return ra.top < rb.bottom && ra.bottom > rb.top;
+	return Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) > 1.5;
 }
 
 function collapses(root: HTMLElement, natural: number, tone: TabStripTone, count: number): boolean {

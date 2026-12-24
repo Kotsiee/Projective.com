@@ -117,3 +117,28 @@ test("`center` still centres on the block axis, which translateY does correctly"
 	assert(/transform:\s*translateY\(-50%\)/.test(block));
 });
 // #endregion
+
+// #region On a phone
+/** Everything the sheet says below --bp-md. */
+const phone = css.replaceAll("\r\n", "\n").split("@media (max-width: 767px)")[1];
+
+test("on a phone every anchor is the top of the screen", () => {
+	const stack = phone.slice(phone.indexOf("\t.ui-toast {"), phone.indexOf("\n\t}"));
+	assert(/inset-block: max\([^;]*var\(--shell-topbar-h, 0px\)[^;]*\) auto;/.test(stack));
+	assert(/flex-direction: column;/.test(stack) && /transform: none;/.test(stack));
+	// One rule for all nine, after them: a selector per anchor is how one of them gets left at the foot.
+	for (const anchor of TOAST_ANCHORS) {
+		assert(css.indexOf(`.ui-toast--${anchor} {`) < css.indexOf("@media (max-width: 767px)"));
+		assert(!phone.includes(`.ui-toast--${anchor}`), `${anchor} is placed apart on a phone`);
+	}
+	assert(!/inset-block-end|toast-inset-block-end|ribbon-inset/.test(phone));
+});
+
+test("on a phone a toast comes down from above its place, whichever edge its anchor names", () => {
+	// As specific as the bottom anchors' own rise, and after it, so it wins.
+	assert(
+		/\.ui-toast \.ui-toast__item--enter \{\n\t\ttransform: translateY\(calc\(-100% -/.test(phone),
+	);
+	assert(/\.ui-toast__close \{\n\t\tinline-size: 44px;\n\t\tblock-size: 44px;/.test(phone));
+});
+// #endregion

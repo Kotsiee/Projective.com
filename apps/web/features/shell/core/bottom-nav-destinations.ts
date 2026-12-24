@@ -1,66 +1,51 @@
 import type { UserContext } from "@projective/types/auth";
+import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
 import type { IconName } from "./nav-icon-names.ts";
-import { isExploreSurface } from "./explore-surface.ts";
-import { PROJECT_CREATE_HREF } from "./actions-model.ts";
+import { foldedBadge, liveBadge } from "./nav-badges.ts";
+import { menuNav, type NavKey, navSlot } from "./nav-model.ts";
 
-/** One primary of the mobile bottom nav, before the app's glyph is attached. */
+/** One item of the phone's bottom bar, before the app's glyph and the Menu's press are attached. */
 export interface BottomNavDestination {
-	key: "home" | "explore" | "create" | "workspace" | "calendar";
-	href: string;
+	key: NavKey | "menu";
 	label: string;
 	icon: IconName;
+	/** Where it leads; `null` for Menu, which opens the sheet over the page. */
+	href: string | null;
 	active: boolean;
+	/** What its update dot says, or `null` while the dot is off. */
+	badge: string | null;
 }
 
 /**
- * Where the bottom nav's Create leads: the project Quick-Init modal on `/projects` — the one create
- * flow every account has (there is no `/create` page). It IS the Create menu's first entry,
- * {@link PROJECT_CREATE_HREF}, re-exported under this surface's name so the two cannot drift.
- */
-export const BOTTOM_NAV_CREATE_HREF = PROJECT_CREATE_HREF;
-
-function on(path: string, base: string): boolean {
-	return path === base || path.startsWith(`${base}/`);
-}
-
-/**
- * The mobile thumb-nav's exactly-five primaries (DESIGN_SYSTEM.md Part D.3), pure so the contract is
- * unit-tested: Home · Explore · Create · Workspace (Projects/Services) · Calendar. Every one leads to a
- * route that exists (UI gate 11): Create opens the project Quick-Init modal, and the fifth slot is
- * Calendar — the retired `/dashboard` was a 404, and the dashboard IS `/home` (PRODUCT_SPEC sitemap),
- * so the old "Dashboard" primary duplicated Home (Decision #296 (B), flagged for the owner).
+ * The phone's bottom bar, exactly five items (DESIGN_SYSTEM.md Part D.3, Decision #802): Home · Explore ·
+ * Workspace · Messages · Menu. The four places are the nav model's `footer` slot; the fifth opens
+ * everything else ({@link menuNav}). It is pure but for the live badges, so the contract is unit-tested.
  *
- * Explore lights on the same surfaces the desktop rail lights it on — the search, the entity viewer,
- * another entity's profile — so the two bars never disagree about where the reader is. Create never
- * lights: it opens a modal over Workspace, which lights instead.
+ * It holds places and no action: Create is the header's, so pressing any item here only ever moves the
+ * reader. Menu lights while the page is one its sheet lists, and its dot is lit by what is inside, so a
+ * reader is never on a page, or owed an update, that the bar says nothing about.
  */
 export function bottomNavDestinations(
 	path: string,
-	context: Pick<UserContext, "handle"> = { handle: null },
+	context: UserContext = PERSONAL_MEMBER_CONTEXT,
 ): BottomNavDestination[] {
+	const inMenu = menuNav(path, context).flatMap((group) => group.items);
 	return [
-		{ key: "home", href: "/home", label: "Home", icon: "home", active: on(path, "/home") },
+		...navSlot("footer", path, context).map((item) => ({
+			key: item.key,
+			label: item.label,
+			icon: item.icon,
+			href: item.href,
+			active: item.active,
+			badge: liveBadge(item.badge),
+		})),
 		{
-			key: "explore",
-			href: "/explore",
-			label: "Explore",
-			icon: "explore",
-			active: isExploreSurface(path, context),
-		},
-		{ key: "create", href: BOTTOM_NAV_CREATE_HREF, label: "Create", icon: "create", active: false },
-		{
-			key: "workspace",
-			href: "/projects",
-			label: "Workspace",
-			icon: "projects",
-			active: on(path, "/projects"),
-		},
-		{
-			key: "calendar",
-			href: "/calendar",
-			label: "Calendar",
-			icon: "calendar",
-			active: on(path, "/calendar"),
+			key: "menu",
+			label: "Menu",
+			icon: "menu",
+			href: null,
+			active: inMenu.some((item) => item.active),
+			badge: foldedBadge(inMenu),
 		},
 	];
 }

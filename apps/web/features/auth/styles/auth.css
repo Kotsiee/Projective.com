@@ -20,23 +20,24 @@
 :root:has(.auth),
 body:has(.auth) {
 	overflow: hidden;
-	height: 100dvh;
+	block-size: 100dvb;
 }
 
 /* #region Frame */
 /*
  * The frame is responsive by AXIS:
- *  - Mobile (< 55rem): a two-ROW stack — the deep-primary aside is a ~32dvh top strip and the body
+ *  - Mobile (< 55rem): a two-ROW stack — the deep-primary aside is a ~32dvb top strip and the body
  *    sheet fills the rest, lifting over the strip with a rounded top (see the mobile block below).
  *  - Desktop (>= 55rem): a true 50/50 two-COLUMN split — illustrative aside beside the form.
  */
 .auth {
 	position: fixed;
-	inset: 0;
+	inset-block: 0;
+	inset-inline: var(--safe-inline-start) var(--safe-inline-end);
 	display: grid;
 	grid-template-columns: 1fr;
-	grid-template-rows: 32dvh 1fr;
-	height: 100dvh;
+	grid-template-rows: 32dvb 1fr;
+	block-size: 100dvb;
 	overflow: hidden;
 	background: var(--bg);
 	color: var(--on-surface);
@@ -44,11 +45,11 @@ body:has(.auth) {
 }
 
 /*
- * The wizard's strip stops growing at 16rem: on a tall portrait tablet 32dvh is ~330px of copy the
+ * The wizard's strip stops growing at 16rem: on a tall portrait tablet 32dvb is ~330px of copy the
  * strip does not need, and the form column is where an enterprise's longest steps must fit.
  */
 .auth--wide {
-	grid-template-rows: min(32dvh, 16rem) minmax(0, 1fr);
+	grid-template-rows: min(32dvb, 16rem) minmax(0, 1fr);
 }
 
 @media (min-width: 55rem) {
@@ -142,7 +143,7 @@ body:has(.auth) {
 	flex-direction: column;
 	justify-content: center;
 	align-items: center;
-	padding: var(--space-3) clamp(var(--space-4), 5vw, var(--space-7)) var(--space-6);
+	padding: var(--space-3) clamp(var(--space-4), 5vi, var(--space-7)) var(--space-6);
 	overflow: hidden;
 }
 
@@ -177,7 +178,7 @@ body:has(.auth) {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	padding: clamp(var(--space-5), 3vw, var(--space-7));
+	padding: clamp(var(--space-5), 3vi, var(--space-7));
 	color: var(--on-surface);
 	isolation: isolate;
 }
@@ -549,7 +550,7 @@ body:has(.auth) {
 	margin-bottom: var(--space-2);
 	padding: var(--space-1);
 	border-radius: calc(var(--radius-xl) + var(--space-1));
-	background: var(--track-recessed);
+	background: var(--choice-tray);
 }
 
 .auth-choices--2 {
@@ -576,13 +577,14 @@ body:has(.auth) {
 	cursor: pointer;
 	transition:
 		background-color var(--dur-medium) var(--ease-standard),
+		color var(--dur-medium) var(--ease-standard),
 		box-shadow var(--dur-medium) var(--spring-standard),
 		transform var(--dur-medium) var(--spring-standard);
 }
 
 /* Hover is a tonal step, never movement (§3.12); press feedback is the scale below. */
 .auth-choice:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--track-recessed));
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--choice-tray));
 }
 
 .auth-choice:active {
@@ -619,13 +621,24 @@ body:has(.auth) {
 	pointer-events: none;
 }
 
-/* The illustration is the focal point — large, full-width, no boxed background. */
+/*
+ * The illustration is the focal point — large, full-width, no boxed background. It draws in
+ * `currentColor`: the brand ink until something is picked, then only the picked card keeps it and the
+ * others step back to their muted text.
+ */
 .auth-choice__art {
 	display: block;
 	inline-size: 100%;
 	max-inline-size: 9rem;
 	margin-bottom: var(--space-2);
-	transition: transform var(--dur-medium) var(--spring-standard);
+	color: var(--primary-ink);
+	transition:
+		color var(--dur-medium) var(--ease-standard),
+		transform var(--dur-medium) var(--spring-standard);
+}
+
+.auth-choices:has(.auth-choice.is-active) .auth-choice:not(.is-active) .auth-choice__art {
+	color: var(--text-secondary);
 }
 
 .auth-choice__art svg {
@@ -1047,7 +1060,7 @@ body:has(.auth) {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	padding: clamp(var(--space-5), 3.2vw, var(--space-7));
+	padding: clamp(var(--space-5), 3.2vi, var(--space-7));
 	color: var(--on-primary);
 	isolation: isolate;
 	overflow: hidden;
@@ -1434,7 +1447,7 @@ body:has(.auth) {
 	}
 
 	/*
-	 * On the short ~32dvh strip we prioritise the expressive step TITLE (an explicit requirement):
+	 * On the short ~32dvb strip we prioritise the expressive step TITLE (an explicit requirement):
 	 * drop the large illustration + progress foot, push the copy down toward the fold, and keep the
 	 * type comfortably legible. The form column carries its own progress crumbs, so nothing is lost.
 	 */
@@ -1471,6 +1484,59 @@ body:has(.auth) {
 	/* Comfortable side padding for the form on small screens. */
 	.auth__stage {
 		padding-inline: var(--space-5);
+	}
+}
+/* #endregion */
+
+/*
+ * #region Folded (DESIGN_SYSTEM.md §D.16) — the overview in one pane, the form in the other.
+ *
+ * Beside each other they stand as they do on a desktop, divided at the crease. Stacked, the form is the
+ * upper one: the on-screen keyboard comes up over the lower.
+ */
+@media (horizontal-viewport-segments: 2) {
+	.auth,
+	.auth--wide {
+		grid-template-columns: calc(var(--fold-lead) - var(--safe-inline-start)) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+		column-gap: calc(var(--fold-far) - var(--fold-lead));
+	}
+}
+
+@media (vertical-viewport-segments: 2) {
+	.auth,
+	.auth--wide {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: var(--fold-lead) minmax(0, 1fr);
+		row-gap: calc(var(--fold-far) - var(--fold-lead));
+	}
+
+	.auth__main {
+		grid-row: 1;
+	}
+
+	.auth__aside {
+		grid-row: 2;
+	}
+
+	/* A pane is shorter than most of these forms, so here the stage scrolls. */
+	.auth__stage {
+		justify-content: safe center;
+		overflow-y: auto;
+	}
+
+	.auth__panel {
+		flex: none;
+		max-block-size: none;
+	}
+}
+
+@media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+	/* A pane, not a sheet lifted over the strip: lifted, it would lie across the crease. */
+	.auth__main {
+		margin-top: 0;
+		border-radius: 0;
+		box-shadow: none;
 	}
 }
 /* #endregion */

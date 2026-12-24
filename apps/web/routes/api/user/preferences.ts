@@ -76,6 +76,7 @@ export const handler = define.handlers({
 				? {
 					show_tooltip_shortcuts: ctx.state.a11y.tips,
 					disabled_shortcuts: ctx.state.a11y.keysOff,
+					reduce_transparency: ctx.state.a11y.solid,
 				}
 				: null,
 		});
@@ -100,6 +101,7 @@ export const handler = define.handlers({
 					dir: dir ?? device.dir,
 					tips: ui?.show_tooltip_shortcuts ?? device.tips,
 					keysOff: ui?.disabled_shortcuts ?? device.keysOff,
+					solid: ui?.reduce_transparency ?? device.solid,
 				}),
 			);
 		}

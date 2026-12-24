@@ -77,7 +77,9 @@ export function HelpArticlePage(props: HelpArticlePageProps): JSX.Element {
 								<ul class="hc-related">
 									{related.map((r) => (
 										<li key={r.slug}>
-											<a class="hc-link hc-related__title" href={helpArticlePath(r)}>{r.title}</a>
+											<a class="hc-link hc-related__title ui-hit-line" href={helpArticlePath(r)}>
+												{r.title}
+											</a>
 											<p class="hc-related__summary">{r.summary}</p>
 										</li>
 									))}

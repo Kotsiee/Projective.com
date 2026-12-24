@@ -17,6 +17,7 @@ import { MetaLine, MoneyView, StatTile, StatTileRow } from "@projective/ui/displ
 import { formatPercentBp } from "@projective/types/finance/format";
 import { ProgressBar } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import HomeHint from "../islands/HomeHint.island.tsx";
 import HomeMoneyChart from "../islands/HomeMoneyChart.island.tsx";
 import HomeReachChart from "../islands/HomeReachChart.island.tsx";
@@ -361,8 +362,12 @@ export function bracketLabel(tiers: Fees["stageTiers"], at: number): string {
 	return from === null ? `First ${upTo}` : `Up to ${upTo}`;
 }
 
-/** What the seller pays (finance-model.md §1.1–§1.2): the stage brackets and the product rate. */
+/**
+ * What the seller pays (finance-model.md §1.1–§1.2): the stage brackets and the product rate. A bracket's
+ * bound is a formatted amount: masked while screen sharing, and never a `key`, which reaches the DOM.
+ */
 function SellerFees({ fees }: { fees: Fees }) {
+	const mask = useMaskFigures();
 	return (
 		<HomeSection
 			id="home-fees"
@@ -372,9 +377,9 @@ function SellerFees({ fees }: { fees: Fees }) {
 		>
 			<ol class="home-ladder" aria-label="Commission by what one client has paid you">
 				{fees.stageTiers.map((tier, at) => (
-					<li key={tier.upTo ?? "rest"} class="home-ladder__rung" data-state="plain">
+					<li key={at} class="home-ladder__rung" data-state="plain">
 						<span class="home-ladder__rate">{formatPercentBp(tier.rateBp)}</span>
-						<span class="home-ladder__name">{bracketLabel(fees.stageTiers, at)}</span>
+						<span class="home-ladder__name">{mask(bracketLabel(fees.stageTiers, at))}</span>
 					</li>
 				))}
 			</ol>
@@ -495,7 +500,7 @@ function TopOfferings(
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											<a href={offering.href}>{offering.title}</a>
+											<a class="ui-hit-line" href={offering.href}>{offering.title}</a>
 										</p>
 										<MetaLine
 											items={[
@@ -673,7 +678,7 @@ function OnItsWay(
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											{item.href ? <a href={item.href}>{item.label}</a> : item.label}
+											{item.href ? <a class="ui-hit-line" href={item.href}>{item.label}</a> : item.label}
 										</p>
 										<MetaLine
 											items={[

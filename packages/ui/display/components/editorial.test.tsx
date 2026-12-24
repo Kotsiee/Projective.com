@@ -157,11 +157,11 @@ test("headings are real links to themselves; sections are h2, sub-headings h3", 
 	const html = page();
 	assertMatch(
 		html,
-		/<h2 id="fees" class="ui-anchor-heading ui-anchor-heading--2"><a class="ui-anchor-heading__link" href="#fees"><span class="ui-anchor-heading__text">Fees<\/span><\/a><\/h2>/,
+		/<h2 id="fees" class="ui-anchor-heading ui-anchor-heading--2"><a class="ui-anchor-heading__link ui-hit-line" href="#fees"><span class="ui-anchor-heading__text">Fees<\/span><\/a><\/h2>/,
 	);
 	assertMatch(
 		html,
-		/<h3 id="an-example-2" class="ui-anchor-heading ui-anchor-heading--3"><a class="ui-anchor-heading__link" href="#an-example-2">/,
+		/<h3 id="an-example-2" class="ui-anchor-heading ui-anchor-heading--3"><a class="ui-anchor-heading__link ui-hit-line" href="#an-example-2">/,
 	);
 	assertEquals(count(html, "<h2"), SAMPLE_DOC.sections.length);
 });

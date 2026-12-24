@@ -148,7 +148,7 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 					{row.firstOfGroup
 						? (href
 							? (
-								<a class="msg-row__avatar-link" href={href} aria-label={sender?.name}>
+								<a class="msg-row__avatar-link ui-hit" href={href} aria-label={sender?.name}>
 									<UserAvatar image={sender?.avatar} label={sender?.name ?? "Unknown"} size={30} />
 								</a>
 							)

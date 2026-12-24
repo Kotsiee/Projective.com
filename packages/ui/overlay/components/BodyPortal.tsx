@@ -7,6 +7,13 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 export interface BodyPortalProps {
 	/** Content projected into a detached container appended to `document.body`. */
 	children: ComponentChildren;
+	/**
+	 * The id of an element to project into instead of `document.body`: a slot another part of the page
+	 * draws for this one, such as the phone top bar's `PHONE_ACTIONS_ID`. The server must render the slot
+	 * outside any island, or that island's own render would clear what is projected here. With no such
+	 * element on the page nothing is drawn.
+	 */
+	slotId?: string;
 }
 // #endregion
 
@@ -41,7 +48,9 @@ export function BodyPortal(props: BodyPortalProps): null {
 	// Lazily create the host container once, on the client only.
 	if (containerRef.current === null && typeof document !== "undefined") {
 		containerRef.current = document.createElement("div");
-		containerRef.current.setAttribute("data-ui-portal", "");
+		// `data-ui-portal` marks a layer over the page (the focus rings and the focus trap read it), which a
+		// slot is not.
+		containerRef.current.setAttribute(props.slotId ? "data-ui-slot-portal" : "data-ui-portal", "");
 	}
 
 	// Attach on mount. On cleanup detach at once and unmount the subtree once the render is over: a
@@ -49,7 +58,8 @@ export function BodyPortal(props: BodyPortalProps): null {
 	useLayoutEffect(() => {
 		const el = containerRef.current;
 		if (!el) return;
-		document.body.appendChild(el);
+		const target = props.slotId ? document.getElementById(props.slotId) : document.body;
+		target?.appendChild(el);
 		return () => {
 			el.remove();
 			queueMicrotask(() => render(null, el));

@@ -629,7 +629,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 									onPeriodChange={choosePeriod}
 									hrefFor={windowHref}
 									headerAction={
-										<a class="wlt-textlink" href={pageHref("analytics")} f-client-nav>
+										<a class="wlt-textlink ui-hit" href={pageHref("analytics")} f-client-nav>
 											Analytics
 											<Icon name="chevron-right" size="xs" class="wlt-mirror" />
 										</a>

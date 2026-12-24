@@ -77,7 +77,7 @@ function ProofBanner({ slot, authed }: { slot: ProofPromo; authed: boolean }): J
 				<div class="ex-banner__actions">
 					<Commit action={slot.action} authed={authed} />
 					{slot.secondary && (
-						<a class="ex-banner__link" href={destination(slot.secondary, authed)}>
+						<a class="ex-banner__link ui-hit" href={destination(slot.secondary, authed)}>
 							<span>{slot.secondary.label}</span>
 							<Icon name="arrow-right" size="sm" aria-hidden />
 						</a>

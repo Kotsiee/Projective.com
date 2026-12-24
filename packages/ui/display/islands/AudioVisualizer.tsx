@@ -259,7 +259,7 @@ export function AudioVisualizer(props: AudioVisualizerProps): JSX.Element {
 			{showSpeed && (
 				<button
 					type="button"
-					class="ui-audioviz__speed"
+					class="ui-audioviz__speed ui-hit"
 					aria-label={`Playback speed ${rates[rateIndex.value]}×`}
 					onClick={cycleRate}
 				>

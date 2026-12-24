@@ -427,6 +427,9 @@ label.evm-meta__k {
 	white-space: nowrap;
 	cursor: pointer;
 	transition: color var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
+	min-inline-size: var(--fld-hit);
+	justify-content: center;
 }
 
 .evm-tabs__tab::after {

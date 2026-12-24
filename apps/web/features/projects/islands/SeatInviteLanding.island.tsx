@@ -80,7 +80,7 @@ export default function SeatInviteLanding(props: SeatInviteLandingProps): JSX.El
 			)}
 			{error.value && <p class="invite-landing__error" role="alert">{error.value}</p>}
 			{copy.next && (
-				<a class="invite-landing__next" href={copy.next.href}>
+				<a class="invite-landing__next ui-hit" href={copy.next.href}>
 					{copy.next.label}
 					<Icon name="arrow-right" size="sm" />
 				</a>

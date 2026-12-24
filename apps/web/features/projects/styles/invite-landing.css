@@ -12,7 +12,7 @@
 	inline-size: 100%;
 	max-inline-size: 34rem;
 	margin-inline: auto;
-	padding: clamp(var(--space-8), 10vh, calc(var(--space-8) * 2)) var(--space-4) var(--space-8);
+	padding: clamp(var(--space-8), 10svb, calc(var(--space-8) * 2)) var(--space-4) var(--space-8);
 }
 
 .invite-landing__glyph {

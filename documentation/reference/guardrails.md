@@ -124,8 +124,9 @@ never by appending new timestamped migrations that patch earlier ones.
      each moving size, case and tracking together. A heading is never `--fw-bold` (700) or heavier;
      two adjacent levels may not differ by weight alone; a changing figure is `tabular-nums`.
   9. **Functional transparency only** (§B.4.3) — `--glass-blur`/`backdrop-filter` is permitted only
-     on viewport-pinned top bars, floating mobile sheets/scrims, and marks on arbitrary photography,
-     and always on a `::before` underlay.
+     on viewport-pinned bars (the top bars and the phone's bottom bar), floating mobile sheets/scrims,
+     and marks on arbitrary photography, and always on a `::before` underlay. Shell chrome reads the
+     `--glass-*` layer tokens, which go solid together (§D.3).
   10. **The conversion-card contract** (§D.7/§D.8, Decision #424) — on a public entity-view route the
       page's own purchase card (the `.evp-frame` END column, sticky, content-sized, never an inner
       scrollbar) **is** the transaction: price + kebab · stage/seat summary · key terms · ONE tier-1

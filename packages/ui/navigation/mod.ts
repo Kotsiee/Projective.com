@@ -23,13 +23,24 @@
 
 // #region Components
 export { AppShell, type AppShellProps, type ShellChrome } from "./components/AppShell.tsx";
-export { ShellTopBar, type ShellTopBarProps } from "./components/ShellTopBar.tsx";
+export {
+	PHONE_ACTIONS_ID,
+	type ShellPhoneBar,
+	ShellTopBar,
+	type ShellTopBarProps,
+} from "./components/ShellTopBar.tsx";
 export { ShellSidebar, type ShellSidebarProps } from "./components/ShellSidebar.tsx";
 export { ShellFrame, type ShellFrameProps } from "./components/ShellFrame.tsx";
 export { MiddleNav, type MiddleNavProps } from "./components/MiddleNav.tsx";
 export { PAGE_CANVAS_MAIN_ID, PageCanvas, type PageCanvasProps } from "./components/PageCanvas.tsx";
 export { NavItem, type NavItemProps } from "./components/NavItem.tsx";
-export { BottomNav, type BottomNavItem, type BottomNavProps } from "./components/BottomNav.tsx";
+export {
+	BottomNav,
+	type BottomNavItem,
+	type BottomNavLink,
+	type BottomNavProps,
+	type BottomNavTrigger,
+} from "./components/BottomNav.tsx";
 export { Link, type LinkProps } from "./components/Link.tsx";
 export {
 	ChecklistMark,
@@ -208,6 +219,9 @@ export {
 export { useMediaQuery } from "./hooks/useMediaQuery.ts";
 export { useFlushBottom } from "./hooks/useFlushBottom.ts";
 export { useLaneState } from "./hooks/useLaneState.ts";
+export { useTabletShell } from "./hooks/useTabletShell.ts";
+export { useFoldPane } from "./hooks/useFoldPane.ts";
+export { NARROW_PAGE_QUERY } from "./core/shell-tier.ts";
 // `Splitter` (the useSplitter return type) is aliased to avoid colliding with layout's Splitter
 // component in the umbrella `export *`.
 export {

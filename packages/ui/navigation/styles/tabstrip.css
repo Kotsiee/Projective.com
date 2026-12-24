@@ -279,7 +279,7 @@
 	}
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1023px) and (horizontal-viewport-segments: 2) {
 	.ui-tabstrip--header {
 		--ui-tabstrip-gap: var(--space-3);
 	}
@@ -319,5 +319,32 @@
 :root[data-motion="reduced"] .ui-tabstrip__caret,
 :root[data-motion="reduced"] .ui-tabstrip__option {
 	transition: none;
+}
+/* #endregion */
+
+/* #region Phone */
+/*
+ * A tab of one short word, or of a lone icon, still takes a finger's width. A header tab has the
+ * band's height, or this where its host is not a band; a lane tab keeps its underline under its word and
+ * grows an unseen area around itself.
+ */
+@media (max-width: 767px) {
+	.ui-tabstrip__tab {
+		justify-content: center;
+		min-inline-size: var(--fld-hit);
+	}
+
+	.ui-tabstrip--header .ui-tabstrip__tab {
+		min-block-size: var(--fld-hit);
+	}
+
+	.ui-tabstrip--lane .ui-tabstrip__tab::before {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		inset-block-start: 50%;
+		block-size: var(--fld-hit);
+		transform: translateY(-50%);
+	}
 }
 /* #endregion */

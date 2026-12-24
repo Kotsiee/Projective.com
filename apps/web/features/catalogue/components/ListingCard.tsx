@@ -91,7 +91,7 @@ export function ListingCard(props: ListingCardProps): JSX.Element {
 				<button
 					type="button"
 					role="checkbox"
-					class="cat-card__select"
+					class="cat-card__select ui-hit"
 					aria-checked={selected}
 					aria-label={`Select ${listing.title}`}
 					onClick={(e) => onSelect(listing, e.shiftKey)}

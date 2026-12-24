@@ -77,6 +77,7 @@ import { settingsHeaderFor, settingsLaneFor } from "@web/features/settings/core/
 import { notificationsLaneFor } from "@web/features/notifications/core/notifications-lane.tsx";
 import { savedLaneFor } from "@web/features/saved/core/saved-lane.tsx";
 import { routeEntranceFor } from "@web/features/shell/core/surface-entrance.ts";
+import { resolvePhoneHeader } from "@web/features/shell/core/phone-header-ssr.tsx";
 import type { ReadActor } from "@server/services/read-actor.ts";
 
 /**
@@ -353,9 +354,14 @@ export default define.page(async function DashboardLayout(ctx) {
 	// Resolved together rather than in series: the four slots are independent, and awaiting each
 	// behind the last would add all four latencies to every dashboard navigation. A `bare` page
 	// renders none of them, so none is read. The header's shell identity is read beside them (and
-	// time-boxed, so it never holds the page up); `focus` and `bare` chrome draw no header tray.
+	// time-boxed, so it never holds the page up); `focus` and `bare` chrome draw no header tray. The
+	// phone header names the page from the record its lane or band reads, so it adds no read of its own.
 	const focus = chrome === "focus";
-	const [[lane, middleNavHeader, middleNavFooter, middleNavPanel], identity] = await Promise.all([
+	const [
+		[lane, middleNavHeader, middleNavFooter, middleNavPanel],
+		identity,
+		phoneHeader,
+	] = await Promise.all([
 		chrome === "bare" ? [null, null, null, null] : Promise.all([
 			focus ? null : laneFor(ctx.url, context, actor, ctx.state, ctx.req),
 			middleNavHeaderFor(ctx.url, context, actor, ctx.state),
@@ -363,6 +369,7 @@ export default define.page(async function DashboardLayout(ctx) {
 			focus ? null : middleNavPanelFor(ctx.url, context, actor, ctx.state),
 		]),
 		chrome === "full" ? resolveShellIdentity(ctx) : null,
+		chrome === "bare" ? undefined : resolvePhoneHeader(ctx.url, context, actor, ctx.state),
 	]);
 
 	return (
@@ -376,6 +383,7 @@ export default define.page(async function DashboardLayout(ctx) {
 			laneOptions={walletLaneOptionsFor(ctx.url)}
 			laneWidth={ctx.state.laneWidth}
 			identity={identity}
+			phoneHeader={phoneHeader}
 			middleNavHeader={middleNavHeader}
 			middleNavFooter={middleNavFooter}
 			middleNavPanel={middleNavPanel}

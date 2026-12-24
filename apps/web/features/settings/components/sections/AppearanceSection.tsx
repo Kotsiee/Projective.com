@@ -14,16 +14,20 @@ import {
 	useSynced,
 } from "../SettingsParts.tsx";
 import {
+	type AppearanceSaved,
 	commitAppearance,
+	commitReduceTransparency,
 	currentAppearance,
+	currentReduceTransparency,
 	paintAppearance,
+	paintReduceTransparency,
 	persistOverlaysOnDevice,
 } from "../../core/appearance-state.ts";
 import { sectionMeta } from "../../core/settings-registry.ts";
 
 /**
- * Settings → Appearance (Decision #150): the theme choice and the four accessibility overlays
- * (DESIGN_SYSTEM §A.5). Every control applies on THIS device in the same frame — the page repaints as
+ * Settings → Appearance (Decision #150): the theme choice, the four accessibility overlays
+ * (DESIGN_SYSTEM §A.5), and whether glass is drawn solid (Decision #804). Every control applies on THIS device in the same frame — the page repaints as
  * the switch moves — then writes the `pj.a11y` cookie and the localStorage copy, then the account.
  * The status line says where it landed.
  */
@@ -48,6 +52,7 @@ export interface AppearanceSectionProps {
 export function AppearanceSection(props: AppearanceSectionProps): JSX.Element {
 	const meta = sectionMeta("appearance");
 	const look = useSignal<AppearancePreferences>(props.data.appearance);
+	const solid = useSignal(props.data.reduceTransparency);
 	const status = useSignal<SaveState>(IDLE);
 
 	// The account copy of the OVERLAYS is authoritative across devices: when it differs from what this
@@ -62,21 +67,37 @@ export function AppearanceSection(props: AppearanceSectionProps): JSX.Element {
 			persistOverlaysOnDevice(next);
 		}
 		look.value = next;
+		const deviceSolid = currentReduceTransparency();
+		solid.value = props.data.live ? props.data.reduceTransparency : deviceSolid;
+		if (solid.peek() !== deviceSolid) paintReduceTransparency(solid.peek());
 	}, [props.data]);
+
+	/** Say where a change landed. */
+	function report(saved: AppearanceSaved, message?: string): void {
+		status.value = saved === "account"
+			? { tone: "saved", text: "Saved to your account." }
+			: saved === "device"
+			? { tone: "device", text: "Saved on this device. We couldn't reach your account just now." }
+			: {
+				tone: "error",
+				text: `Applied on this device only — ${message ?? "your account couldn't be updated."}`,
+			};
+	}
 
 	async function change(patch: Partial<AppearancePreferences>): Promise<void> {
 		look.value = { ...look.value, ...patch };
 		status.value = { tone: "busy", text: "Saving…" };
 		const res = await commitAppearance(patch);
 		look.value = res.appearance;
-		status.value = res.saved === "account"
-			? { tone: "saved", text: "Saved to your account." }
-			: res.saved === "device"
-			? { tone: "device", text: "Saved on this device. We couldn't reach your account just now." }
-			: {
-				tone: "error",
-				text: `Applied on this device only — ${res.message ?? "your account couldn't be updated."}`,
-			};
+		report(res.saved, res.message);
+	}
+
+	async function changeSolid(on: boolean): Promise<void> {
+		solid.value = on;
+		status.value = { tone: "busy", text: "Saving…" };
+		const res = await commitReduceTransparency(on);
+		solid.value = res.on;
+		report(res.saved, res.message);
 	}
 
 	const v = look.value;
@@ -85,6 +106,7 @@ export function AppearanceSection(props: AppearanceSectionProps): JSX.Element {
 	const font = useSynced(v.font === "dyslexic");
 	const cvd = useSynced<string>(v.cvd);
 	const motion = useSynced(v.motion === "reduced");
+	const transparency = useSynced(solid.value);
 	return (
 		<div class="stg-section">
 			<SectionHead title={meta.label} description={meta.description} />
@@ -178,6 +200,26 @@ export function AppearanceSection(props: AppearanceSectionProps): JSX.Element {
 							aria-label="Reduce motion"
 							aria-describedby="stg-motion-desc"
 							onValueChange={(on) => change({ motion: on ? "reduced" : "standard" })}
+						/>
+					}
+				/>
+			</SettingsBlock>
+
+			<SettingsBlock
+				anchor="transparency"
+				title="Transparency"
+				description="Off follows your device's reduce-transparency setting."
+			>
+				<SettingsRow
+					label="Reduce transparency"
+					descId="stg-transparency-desc"
+					description="Draws the header, bottom bar and menus as solid surfaces. It also takes less work from your device, which helps on low battery."
+					control={
+						<ToggleSwitch
+							value={transparency}
+							aria-label="Reduce transparency"
+							aria-describedby="stg-transparency-desc"
+							onValueChange={(on) => changeSolid(on)}
 						/>
 					}
 				/>

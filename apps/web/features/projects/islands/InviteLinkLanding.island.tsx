@@ -96,7 +96,7 @@ export default function InviteLinkLanding(props: InviteLinkLandingProps): JSX.El
 				</p>
 			)}
 			{copy.next && (
-				<a class="invite-landing__next" href={copy.next.href}>
+				<a class="invite-landing__next ui-hit" href={copy.next.href}>
 					{copy.next.label}
 					<Icon name="arrow-right" size="sm" />
 				</a>

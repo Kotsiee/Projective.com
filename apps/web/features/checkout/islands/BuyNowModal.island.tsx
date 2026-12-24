@@ -676,7 +676,7 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 					{ready && target
 						? (
 							<a
-								class="bnow__full"
+								class="bnow__full ui-hit-line"
 								href={checkoutHref(view.basketId, activeOwner.value, {
 									serviceId: target.ticket ? null : target.itemId,
 									ticketId: target.ticket?.ref ?? null,

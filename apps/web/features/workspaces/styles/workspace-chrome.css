@@ -961,13 +961,49 @@ current destination rather than a second signal beside it. */
 		display: inline-flex;
 	}
 
-	.wsp-footerrig__density,
+	/*
+	 * The zoom takes what the controls beside it leave, down to its two buttons and a stub of track; under
+	 * that the controls take a row of their own, at its end. They stop being a container here: a container's
+	 * width cannot come from what it holds, and every fold it would ask for is already on.
+	 */
+	.wsp-footerrig {
+		flex-wrap: wrap;
+		row-gap: var(--space-1);
+	}
+
+	.wsp-footerrig .wsp-footerrig__density,
 	.wsp-footerrig__chartzoom {
-		min-inline-size: 6rem;
+		flex: 1 1 11rem;
+		min-inline-size: 0;
+	}
+
+	.wsp-footerrig__group:has(.wsp-footerrig__density, .wsp-footerrig__chartzoom) {
+		flex: 1 1 11rem;
 	}
 
 	.wsp-footerrig__chartzoom .ui-zoom {
-		inline-size: 8rem;
+		inline-size: 100%;
+	}
+
+	.wsp-footerrig__actions {
+		container-type: normal;
+		flex: 0 1 auto;
+		margin-inline-start: auto;
+	}
+
+	/* A folded link is a lone glyph, so it takes a finger's width of its own. */
+	.wsp-footerrig__link {
+		justify-content: center;
+		min-inline-size: var(--fld-hit);
+	}
+}
+
+/* Below this the tabs keep their menu and its swipe, and give the two step buttons' room to the title. */
+@media (max-width: 47.9375rem) {
+	@container wsp-headerband (max-width: 30rem) {
+		.wsp-headerband .ui-tabstrip__step {
+			display: none;
+		}
 	}
 }
 /* #endregion */

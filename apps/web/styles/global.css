@@ -12,6 +12,9 @@
 
 body {
 	margin: 0;
+	/* Everything in flow stays between the notch and the far edge on a phone held sideways. A
+	   `position: fixed` surface does not read this and clears the inset itself. */
+	padding-inline: var(--safe-inline-start) var(--safe-inline-end);
 	font-family: var(--font-sans, system-ui, sans-serif);
 	/*
 	* The document's base size and leading. Both were previously unset, so every element that did not
@@ -49,7 +52,7 @@ body {
 
 /* Skeleton page body — replaced by real feature layouts. */
 .page {
-	padding: clamp(1rem, 4vw, 3rem);
+	padding: clamp(1rem, 4vi, 3rem);
 }
 
 .page__title {
@@ -408,6 +411,19 @@ summary:focus-visible,
 .ex-card__link:focus-visible {
 	outline: var(--overlay-focus-ring) !important;
 	outline-offset: calc(var(--overlay-focus-offset) * -2) !important;
+}
+
+/*
+ * The PHONE header and bottom bar keep a focus ring too (Decision #804, the owner's request for the
+ * phone shell). Both are translucent bars over whatever the page scrolled beneath them, so a tint
+ * alone cannot say where focus is. Drawn inside the control: the bottom bar's items meet the screen's
+ * edge, and the header clips its row. The search field keeps its own sign, the lift of its pill.
+ */
+@media (max-width: 767px) {
+	:is(.ui-shell-topbar, .ui-bottom-nav) :is(a[href], button):focus-visible {
+		outline: var(--glass-focus-ring) !important;
+		outline-offset: calc(var(--overlay-focus-offset) * -1) !important;
+	}
 }
 
 /* #endregion */

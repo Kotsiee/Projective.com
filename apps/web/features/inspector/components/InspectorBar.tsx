@@ -42,7 +42,7 @@ export function InspectorBar({ shell, compact, panelId }: InspectorBarProps): JS
 	return (
 		<header class="ins-bar">
 			<div class="ins-bar__start">
-				<a class="ins-bar__home" href="/" aria-label="Projective — home">
+				<a class="ins-bar__home ui-hit" href="/" aria-label="Projective — home">
 					<Logo class="ins-bar__mark" />
 				</a>
 				<div class="ins-bar__title">

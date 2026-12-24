@@ -221,7 +221,7 @@ island mounts `ScopeSelect` (given `name="category"`) paints a native select of 
 "Search in", dressed as its trigger. The same bar (`hero-search--hero`, `hero-search.css`) is the
 search on `/explore?q=` (`ResultsHeader`, which adds a clear control) and in `/features`' final call
 to action (Decision #358). For a guest `ex-hero--gateway` makes it the
-fold: the full width, `68svh` (Decision #667: the first rail's heading and the top of its cards show
+fold: the full width, `68svb` (Decision #667: the first rail's heading and the top of its cards show
 above the fold on a desktop viewport), one `--text-secondary` sentence under the h1, the pill as the
 header search's hand-off anchor (§D.5), and the
 **`HeroPatternGlow`** island (`features/explore/islands/`): an `aria-hidden`, pointer-inert pair of
@@ -291,7 +291,22 @@ _`ExploreFilterLane`, `features/explore`. Decision #789._
 A results page's filters stand in a `MiddleLane` (§C.1) from 180px up. Closed, the lane is one Filters
 icon with the number applied, and pressing it opens the lane: a facet has no icon-only form. The footer
 is Settings (Language & currency, which decide the prices shown) and the close toggle, with no create
-and no saved searches, since nothing stores one. Below 768px the filters stay in their sheet.
+and no saved searches, since nothing stores one.
+
+Where the filters are, by width (`core/filter-surface.ts`, Decision #806), which is also what the results
+bar's round button opens:
+
+| Width | A guest | Signed in |
+| :-- | :-- | :-- |
+| below 768px | the bottom sheet | the bottom sheet |
+| 768–1023px | a drawer from the inline start | the lane, closed to its rail; it opens over the page |
+| 1024px and up | the page's own column, shown or hidden | the lane, shown or hidden |
+
+Hiding them is a desktop's choice: `pj.local.explore.filtersHidden` is read and written from 1024px only. On
+a folded tablet a signed-in reader's lane stands open in its own pane (§D.16), so the button is not drawn.
+
+In the bottom sheet every control is 44px each way, from the one phone rule (§A.7.3): the sheet states only
+its layout.
 
 ## Saved
 

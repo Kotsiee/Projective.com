@@ -166,7 +166,7 @@ export function StageRunBlock(
 							<span class="pjd-track__ring" aria-hidden="true">{stage.ordinal}</span>
 							<span class="pjd-track__body">
 								{linked
-									? <a class="pjd-track__name" href={stage.href}>{stage.name}</a>
+									? <a class="pjd-track__name ui-hit-line" href={stage.href}>{stage.name}</a>
 									: <span class="pjd-track__name">{stage.name}</span>}
 								{(facts.length > 0 || stage.needsPrice) && (
 									<span class="pjd-track__facts">

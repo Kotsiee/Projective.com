@@ -132,7 +132,7 @@ export function QuoteThreadCard({ eventId, text }: QuoteThreadCardProps): JSX.El
 					/>
 				)}
 			</header>
-			<a class="qte-card__listing" href={card.listing.href}>{card.listing.title}</a>
+			<a class="qte-card__listing ui-hit-line" href={card.listing.href}>{card.listing.title}</a>
 
 			{t && (
 				<>

@@ -182,8 +182,8 @@ trap), and it is the tier-2 alpha problem with a filter attached. It is therefor
 treatment** — it is a signal that *content is passing underneath this element right now*, and it is
 allowed only where that is literally true:
 
-1. **Persistent viewport-pinned top bars** — `.ui-shell-topbar`, the guest `SiteHeader` bar, the
-   floating guest sub-header. Content scrolls beneath them.
+1. **Persistent viewport-pinned bars** — `.ui-shell-topbar`, the phone's `BottomNav`, the guest
+   `SiteHeader` bar, the floating guest sub-header. Content scrolls beneath them.
 2. **Floating mobile sheets and the scrim** — a sheet or modal layer that overlays a page still
    visible behind it.
 3. **A chip or badge sitting directly on photography** — where the ground is an arbitrary image and
@@ -193,6 +193,11 @@ Everywhere else — panels, lanes, bands, cards, sections, list rows, tables, em
 banned outright, and a lane or band that "wants" it wants a tonal step (§B.4.2). Where glass is used
 the blur goes on a **`::before` underlay**, never on the element, so the element does not become a
 containing block for the overlays it renders.
+
+The signed-in shell's bars and phone sheets take their glass from tokens (`--glass-chrome-bg`,
+`--glass-sheet-bg`, `--glass-filter`, `--glass-edge`, §D.3; Decision #804), so one block turns them all
+solid wherever glass is unavailable or unwanted. A new piece of shell chrome reads the tokens; it never
+writes its own mix or its own fallback.
 
 > **Merge gate.** `backdrop-filter` outside those three cases is not mergeable. Inside them, it must
 > sit on a pseudo-element underlay.

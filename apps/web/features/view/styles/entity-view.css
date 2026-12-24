@@ -135,7 +135,7 @@
 	* is the ONE filled control — the tier-1 `accent` pill, the monochrome inversion — and Add to basket
 	* the tier-4 neutral outlined pill. Teal + white stays the default tone for every other CtaButton.
 	*/
-	--evp-cta-h: 2.25rem;
+	--evp-cta-h: max(2.25rem, var(--fld-hit));
 	--evp-cta-fs: var(--text-sm);
 	--evp-cta-primary-fill: var(--primary);
 	--evp-cta-primary-ink: var(--on-primary);
@@ -1751,8 +1751,8 @@
 	align-items: center;
 	justify-content: center;
 	flex: none;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	border: none;
 	border-radius: var(--radius-full);
@@ -2510,7 +2510,8 @@ a.evp-cta__btn--accent:hover {
 .evp-track__item,
 #evp-reviews {
 	scroll-margin-block-start: calc(
-		var(--shell-topbar-h) + var(--shell-midnav-header-h) + var(--space-4)
+		var(--shell-topbar-h) + var(--shell-topbar-away-h) + var(--shell-midnav-header-h) +
+		var(--space-4)
 	);
 }
 

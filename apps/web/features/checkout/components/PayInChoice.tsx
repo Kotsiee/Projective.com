@@ -27,7 +27,7 @@ export function PayInChoice(props: PayInChoiceProps): JSX.Element | null {
 	if (!href) return null;
 	return (
 		<p class="cko-rail__payin">
-			<a class="cko-rail__payin-link" href={href}>Pay in {other} instead</a>
+			<a class="cko-rail__payin-link ui-hit-line" href={href}>Pay in {other} instead</a>
 			{other === payIn.order ? ", with no conversion fee" : null}
 		</p>
 	);

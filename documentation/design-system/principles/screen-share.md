@@ -65,6 +65,12 @@ roster). A surface never invents its own hide.
    mode is on: figures take the tier A run, email addresses and phone numbers become words that
    say one is hidden. Every `useToast` caller is covered and none masks its own copy. `ToastBody`
    reads the store, so a live toggle redraws an open toast (Decision #297 flag (f)).
+7. **A figure written as text masks itself where it is written.** The bridge scrubs a page's plain
+   text once, after load and on a live toggle, so a dialog, a tab or a view opened later is never
+   scrubbed. A component that prints a formatted amount (`formatMoney`, `displayPrice`, a server
+   `…Label`) passes it through `useMaskFigures()`, in its text and its `aria-label`, published fee
+   rules included. The gate opens a ticket's tabs and a board's List view for this
+   (`screen-share.spec.ts`).
 
 > **Merge gate.** A PR is not mergeable if a sensitive value in one of the four scopes renders
 > without its tier under `data-screen-share="active"`. It is also not mergeable if a tier is

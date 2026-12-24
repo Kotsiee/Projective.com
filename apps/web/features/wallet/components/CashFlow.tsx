@@ -125,7 +125,7 @@ export function WalletCashFlow(props: WalletCashFlowProps): JSX.Element {
 						{props.error}{" "}
 						<button
 							type="button"
-							class="wlt-textlink wlt-textlink--button"
+							class="wlt-textlink wlt-textlink--button ui-hit"
 							disabled={props.loading}
 							onClick={props.onRetry}
 						>

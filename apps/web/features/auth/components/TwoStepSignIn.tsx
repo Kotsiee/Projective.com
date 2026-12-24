@@ -84,7 +84,7 @@ export function TwoStepSignIn(props: TwoStepSignInProps): JSX.Element {
 							Sign in again, then enter the code from your authenticator app.
 						</p>
 						<div class="two-step__actions">
-							<a class="two-step__link" href={signInAgain}>Sign in again</a>
+							<a class="two-step__link ui-hit-line" href={signInAgain}>Sign in again</a>
 						</div>
 					</div>
 				)
@@ -130,12 +130,12 @@ export function TwoStepSignIn(props: TwoStepSignInProps): JSX.Element {
 						<div class="two-step__actions two-step__actions--split">
 							<button
 								type="button"
-								class="two-step__lost"
+								class="two-step__lost ui-hit"
 								onClick={() => (view.value = "recovery")}
 							>
 								Lost your authenticator?
 							</button>
-							<a class="two-step__link two-step__link--quiet" href={signInAgain}>
+							<a class="two-step__link two-step__link--quiet ui-hit-line" href={signInAgain}>
 								Use another account
 							</a>
 						</div>

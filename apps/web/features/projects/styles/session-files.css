@@ -30,6 +30,13 @@
 	list-style: none;
 }
 
+/* On a phone each link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.sess-files__list {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 .sess-files__item {
 	display: flex;
 	flex-direction: column;

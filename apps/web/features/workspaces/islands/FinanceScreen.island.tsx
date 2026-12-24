@@ -162,7 +162,11 @@ function recentColumns(): DataColumn<FinanceRow>[] {
 			render: (r) =>
 				r.subject
 					? isElsewhere(r.subject.href)
-						? <a class="wsp-finance__subject" href={r.subject.href}>{r.subject.label}</a>
+						? (
+							<a class="wsp-finance__subject ui-hit-line" href={r.subject.href}>
+								{r.subject.label}
+							</a>
+						)
 						: r.subject.label
 					: "",
 			sortKey: null,

@@ -140,7 +140,7 @@ test("AboutView: the walkthrough's band ends with one plain link to the features
 	assertEquals(count(html, 'href="/features"'), 1);
 	const tour = html.indexOf('id="tour-slot"');
 	const link = html.indexOf(
-		'<a class="abt__more" href="/features">See everything Projective does</a>',
+		'<a class="abt__more ui-hit" href="/features">See everything Projective does</a>',
 	);
 	assert(tour > 0 && link > tour, "after the walkthrough");
 	assert(link < html.indexOf('id="abt-creds-heading"'), "inside the walkthrough's band");

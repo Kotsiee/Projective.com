@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { Icon } from "@projective/ui/icons";
 import { MoneyView } from "@projective/ui/display/money";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { toMinorUnits } from "@projective/types/finance";
 import {
 	type ProjectStage,
@@ -93,6 +94,7 @@ export interface StageProgressLedgerProps {
 export function StageProgressLedger(
 	{ stages, hideOrdinals, showSeats, currency, unpricedLabel }: StageProgressLedgerProps,
 ): JSX.Element | null {
+	const mask = useMaskFigures();
 	if (!stages.length) return null;
 
 	/*
@@ -233,7 +235,7 @@ export function StageProgressLedger(
 													<li class="evp-track__role" key={role.name}>
 														<span class="evp-track__rolename">{role.name}</span>
 														<span class="evp-track__rolemeta">
-															{role.openSeats} open · {role.price.label}
+															{role.openSeats} open · {mask(role.price.label)}
 														</span>
 													</li>
 												))}

@@ -324,7 +324,7 @@ export default function ExitInterstitial(props: ExitInterstitialProps): JSX.Elem
 	return (
 		<main class="exit">
 			<div class="exit__column">
-				<a class="exit__brand" href="/" aria-label="Projective — home">
+				<a class="exit__brand ui-hit" href="/" aria-label="Projective — home">
 					<Logo class="exit__mark" />
 				</a>
 				<Card {...props} hydrated={hydrated.value} />

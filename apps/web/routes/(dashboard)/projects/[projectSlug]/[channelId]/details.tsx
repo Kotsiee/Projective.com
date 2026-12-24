@@ -161,7 +161,7 @@ export default define.page<typeof handler>(function StageDetailsPage({ data }) {
 					</p>
 				</div>
 				<p class="psu-note">
-					<a href="/projects">Back to all projects</a>
+					<a class="ui-hit-line" href="/projects">Back to all projects</a>
 				</p>
 			</div>
 		);

@@ -532,6 +532,16 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryEntry[] = [
 		surface: "modal",
 		anchor: "motion",
 	},
+	{
+		key: "appearance.transparency",
+		section: "appearance",
+		label: "Reduce transparency",
+		description: "Draw the header, bottom bar and menus as solid surfaces",
+		icon: "eye",
+		keywords: ["transparency", "glass", "blur", "translucent", "battery", "low power", "solid"],
+		surface: "modal",
+		anchor: "transparency",
+	},
 	// Keyboard shortcuts
 	{
 		key: "shortcuts.tooltips",

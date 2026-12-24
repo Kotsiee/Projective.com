@@ -70,13 +70,15 @@ function RequestBody(props: { request: SpendRequest; facts: ReturnType<typeof pe
 	return (
 		<div class="wsp-approvals__body">
 			<span class="wsp-approvals__who">
-				{request.handle ? <a href={`/@${request.handle}`}>{request.name}</a> : request.name}
+				{request.handle
+					? <a class="ui-hit-line" href={`/@${request.handle}`}>{request.name}</a>
+					: request.name}
 			</span>
 			<span class="wsp-approvals__reason">{request.reason}</span>
 			{ref && (
 				<span class="wsp-approvals__ref">
 					{ref.href
-						? <a class="wsp-approvals__ref-link" href={ref.href}>{ref.label}</a>
+						? <a class="wsp-approvals__ref-link ui-hit-line" href={ref.href}>{ref.label}</a>
 						: ref.label}
 					{ref.detail && <span class="wsp-approvals__ref-detail">{ref.detail}</span>}
 				</span>

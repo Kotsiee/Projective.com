@@ -132,7 +132,7 @@ test("legal document: comparing marks changed clauses, ins/del with spoken label
 	assert(rail.includes('href="#hiring"'));
 	assert(rail.includes('href="#opening-credit"'));
 	assertFalse(rail.includes('href="#roles"'), "an unchanged clause is not in the rail");
-	assert(html.includes('<a class="ui-anchor-heading__link" href="#roles">'));
+	assert(html.includes('<a class="ui-anchor-heading__link ui-hit-line" href="#roles">'));
 	// A removed clause keeps the rail's text column: a dash where its number would be.
 	assertMatch(
 		rail,

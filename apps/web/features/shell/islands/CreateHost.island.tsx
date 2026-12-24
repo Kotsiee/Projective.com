@@ -38,7 +38,7 @@ import { learnAccountFacts, useEffectiveContext } from "../core/effective-contex
  * the reader is on.
  *
  * Three ways in, one modal per entity:
- * - **A link.** The header's "+", the mobile Create tab, an empty state's button: any link to a create
+ * - **A link.** The header's "+" menu, the phone's Create sheet, an empty state's button: any link to a create
  *   address (`create-request.ts`). The host takes a plain press in the capture phase on `window`,
  *   before the client navigation and the progress bar hear it, and opens the modal instead.
  * - **A call.** `openCreateModal()` (`create-bridge.ts`), from a control that is not a link or that
@@ -295,9 +295,10 @@ export default function CreateHost(props: CreateHostProps): JSX.Element | null {
 			});
 			if (!next) return;
 			event.preventDefault();
-			// A menu closes on the press and hands focus back to its trigger. Opened after that, the
-			// modal returns focus to the trigger too, rather than to a row that no longer exists.
-			const menu = link.closest('[role="menu"]');
+			// A menu closes on the press and hands focus back to its trigger, and so does a phone's sheet.
+			// Opened after that, the modal returns focus to the trigger too, rather than to a row that no
+			// longer exists.
+			const menu = link.closest('[role="menu"], .shell-sheet');
 			if (menu) afterOverlay(menu, () => answer(next));
 			else answer(next);
 		}

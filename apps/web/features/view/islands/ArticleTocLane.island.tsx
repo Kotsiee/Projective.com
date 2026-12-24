@@ -94,6 +94,7 @@ export default function ArticleTocLane({ toc, readLabel }: ArticleTocLaneProps):
 						<button
 							type="button"
 							class="pf-railbtn pf-railbtn--toggle"
+							data-lane-toggle
 							data-collapsed="true"
 							aria-label="Expand contents"
 							aria-pressed="true"
@@ -145,6 +146,7 @@ export default function ArticleTocLane({ toc, readLabel }: ArticleTocLaneProps):
 						<button
 							type="button"
 							class="pf-lane__collapse"
+							data-lane-toggle
 							aria-label="Collapse contents"
 							aria-pressed={false}
 							onClick={() => setLaneCollapsed(true)}

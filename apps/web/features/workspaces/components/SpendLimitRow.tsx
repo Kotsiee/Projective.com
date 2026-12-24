@@ -245,7 +245,7 @@ export function SpendLimitRow(props: SpendLimitRowProps): JSX.Element {
 
 			<span class="wsp-spend__limit-ident">
 				<span class="wsp-spend__limit-name">
-					<a class="wsp-spend__limit-link" href={`/@${limit.handle}`}>{limit.name}</a>
+					<a class="wsp-spend__limit-link ui-hit-line" href={`/@${limit.handle}`}>{limit.name}</a>
 					{isSelf && <span class="ui-visually-hidden">(you)</span>}
 				</span>
 				<MetaLine as="span" size="xs" class="wsp-spend__limit-sub" items={facts} />

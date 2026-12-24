@@ -9,7 +9,7 @@
  * `@container` with no matching ancestor container never matches at all, so the name is the whole
  * mechanism by which the step labels collapse.
  *
- * There are exactly TWO deliberate viewport exceptions, and both mirror the shell's own
+ * There are exactly THREE deliberate viewport exceptions. The first two mirror the shell's own
  * `@media (max-width: 767px)` rules rather than guessing at them:
  *
  * 1. `.cko-band__btn--browse` exists precisely because `.ui-middle-nav__lane` is removed at that
@@ -19,6 +19,7 @@
  * 2. `.cko-rig__btn--cta` on the basket step, for the same reason: the lane footer owns the single
  *    filled commitment on desktop (§B.8.2), and the duty transfers to the rig only where the lane is
  *    gone.
+ * 3. The touch sizes at the end of this file: a finger is the device's, whatever width the band has.
  *
  * `container-type: inline-size` also supplies the containment that stops a `nowrap` action row
  * contributing its min-content width to the frame's `minmax(0, 1fr)` content track. `/wallet` shipped
@@ -415,9 +416,10 @@ a.cko-rig__cta[aria-disabled="true"] {
  * honest, so there is no scrollbar to notice it by).
  *
  * The band buys the room back from SPACING rather than from a control: the gaps close and the glyph
- * buttons give up their inline padding, leaving every action drawn and every hit target still over the
- * 24px floor (WCAG 2.2 AA 2.5.8 — the boxes land at ~32px). This is the tier where `/wallet` reached
- * for `display: none` instead, and deleted three money actions on four pages.
+ * buttons give up their inline padding, leaving every action drawn. With a mouse the boxes land at
+ * ~32px, over the 24px floor (WCAG 2.2 AA 2.5.8); on a phone the touch sizes at the end of this file
+ * set them to 44px. This is the tier where `/wallet` reached for `display: none` instead, and deleted
+ * three money actions on four pages.
  *
  * Scoped to the row and the actions, not to `.cko-rig` itself: `.cko-rig` IS the query container, and
  * a container query can never style the element it measures.
@@ -452,23 +454,6 @@ a.cko-rig__cta[aria-disabled="true"] {
     .cko-rig[data-step="basket"] .cko-rig__btn--cta {
         display: inline-flex;
     }
-
-    /*
-	 * The mobile bottom nav is `position: fixed` at the viewport's bottom edge, exactly where a footer
-	 * band pinned to `inset-block-end: 0` lands. `/messages` shipped the two overlapping; the band
-	 * clears it.
-	 */
-    .cko-rig {
-        padding-block-end: calc(var(--space-2) + var(--shell-bottomnav-h));
-    }
-
-    /*
-	 * …except in focus chrome, which withholds `BottomNav` entirely. Reserving the clearance anyway
-	 * would leave a 56px dead gap under the step's commit action on every phone.
-	 */
-    [data-chrome="focus"] .cko-rig {
-        padding-block-end: var(--space-2);
-    }
 }
 
 /* #endregion */
@@ -484,6 +469,74 @@ a.cko-rig__cta[aria-disabled="true"] {
     color: var(--text-secondary);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+}
+
+/* #endregion */
+
+/* #region Touch sizes */
+/*
+ * On a phone every control in both bands is at least 44px each way. The bands keep their heights: 44px
+ * fits the header's 48 and the footer slot's 72.
+ *
+ * At 320px both rows were already full, so the room comes from empty space and never from a control: the
+ * glyph buttons carry their own clearance inside the larger box, so the gaps beside them close.
+ */
+@media (max-width: 767px) {
+    .cko-band,
+    .cko-rig {
+        --fld-hit: 2.75rem;
+    }
+
+    /* From a zero basis the trail takes only what the controls leave, so the controls give way last. */
+    .cko-band__steps {
+        flex-basis: 0;
+    }
+
+    /* A currency whose country does not fit ends in an ellipsis instead of leaving the screen. */
+    .cko-band__controls,
+    .cko-cur {
+        flex: 0 1 auto;
+        min-inline-size: 0;
+    }
+
+    .cko-band__btn {
+        justify-content: center;
+    }
+
+    .cko-band__btn--find {
+        margin-inline: calc(var(--space-3) * -1) calc(var(--space-1) * -1);
+    }
+
+    .cko-band__switch .bsk-switch,
+    .cko-cur .cko-cur__field {
+        --field-height: var(--fld-hit);
+    }
+
+    /* The find panel opens outside the band, so it names the size itself. */
+    .cko-band__findfield {
+        min-block-size: 2.75rem;
+    }
+
+    .cko-rig__actions {
+        gap: 0;
+    }
+
+    .cko-rig__btn {
+        justify-content: center;
+        min-inline-size: var(--fld-hit);
+    }
+
+    .ui-button.cko-rig__btn,
+    .ui-button.cko-rig__cta {
+        --btn-height: var(--fld-hit);
+    }
+
+    /* The smallest phones: the ghost's padding is invisible, and the total needs those pixels more. */
+    @container cko-rig (max-width: 20rem) {
+        .ui-button.cko-rig__cta--ghost {
+            padding-inline: var(--space-1);
+        }
+    }
 }
 
 /* #endregion */

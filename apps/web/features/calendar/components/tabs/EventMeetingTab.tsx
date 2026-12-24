@@ -161,7 +161,7 @@ function RoomFacts({ event }: { event: CalendarEvent }): JSX.Element {
 					<dd>
 						{joinHref
 							? (
-								<a class="evm-link" href={joinHref} target="_blank" rel="noopener noreferrer">
+								<a class="evm-link ui-hit" href={joinHref} target="_blank" rel="noopener noreferrer">
 									{meeting.joinUrl}
 									<Icon name="external-link" size="2xs" />
 								</a>

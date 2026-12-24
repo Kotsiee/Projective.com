@@ -51,12 +51,16 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
   already widens under high contrast. A non-filled action that is `transparent` at rest, or washes
   against `transparent` on hover, is a finding: its colour is whatever lies beneath it, which on a
   dark surface read as mud.
-- **Raised choice — `--choice-raised`, `--choice-lift`, `--choice-ink-secondary`** (Decision #790). The selected option of a card
-  or row choice, over a `--track-recessed` tray. Light raises it to `--surface`; dark mixes
-  `--tint-strong` of `--on-surface` into `--surface-2`, because `--surface` is dark's darkest tone and
-  would sink below the tray. The lift is a hairline contour, Low and Medium elevation; high contrast
-  swaps in a `--space-px` inner contour in `--primary-ink`. The raised option resets `--text-secondary` to
-  `--choice-ink-secondary`, which keeps small text above 4.5:1 on it.
+- **Choice tray and raised choice — `--choice-tray`, `--choice-raised`, `--choice-edge`, `--choice-lift`,
+  `--choice-ink-secondary`** (Decisions #790, #807). A card or row choice: options on one tray, the
+  selected one raised. The tray is `--surface-3`, close to the page in both modes; `--track-recessed` is
+  a meter's ground and is not used here. Light raises the option to `--surface`; dark mixes
+  `--tint-heavy` of `--primary` into `--surface-2`, an opaque deep brand tone, because `--surface` is
+  dark's darkest tone and would sink below the tray. The lift is a `--choice-edge` contour (the raised
+  fill stepped `--tint-heavy` toward `--primary`) and Low elevation; high contrast swaps in a
+  `--space-px` inner contour in `--primary-ink`. The raised option resets `--text-secondary` to
+  `--choice-ink-secondary`. Measured: 8.8:1 or more for a label on the raised fill, 7.4:1 for its
+  second line, 5.8:1 for text on the tray.
 - **Elevation ramp:** Low `0 2px 4px /.05` · Medium `0 4px 12px /.1` · High `0 8px 24px /.15`, each
   scaled by `--shadow-intensity`. Reserved: Low = cards, Medium = hover/sidebar header, High =
   modals/popovers.
@@ -101,7 +105,7 @@ Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change,
 - **Surface structure (promoted from the feature layers).** `--track-recessed` · `--track-meter` ·
   `--hatch-color` · `--track-h 18px` / `--track-h-hi 24px` · `--pip-dot 7px` · `--band-gap` ·
   `--band-pad-block-end`(`-lg`) · `--row-h 3rem` / `--row-h-dense 2.25rem` · `--rig-row-h 1.75rem` ·
-  `--chart-h 11rem` / `--chart-h-sm 9rem` · `--drawer-w min(30rem, 92vw)` · `--field-max 28rem` ·
+  `--chart-h 11rem` / `--chart-h-sm 9rem` · `--drawer-w min(30rem, 92vi)` · `--field-max 28rem` ·
   `--minor-size 0.55em` / `--minor-fade 0.62`. The **promotion rule** is the point: a value moves to
   this layer only when two feature layers written independently arrived at it **without knowing
   about each other**. That agreement is the evidence it is global; a value used once, however
@@ -221,4 +225,26 @@ independently of language, and the component layer is expected to mirror **for f
 Every component works on **Desktop / Tablet / Mobile out of the box** using **fluid** rules —
 `clamp()`/`min()`/`max()` for type & spacing, container queries where a component must adapt to _its
 own_ box rather than the viewport, and CSS Grid/Flex. Breakpoint tokens: `--bp-sm 480`,
-`--bp-md 768` (the modal→bottom-sheet swap point), `--bp-lg 1024`, `--bp-xl 1280`.
+`--bp-md 768` (the modal→bottom-sheet swap point), `--bp-lg 1024`, `--bp-xl 1280`. Each is the first
+width of the larger layout, so a phone media query stops at `767px` and a tablet one at `1023px`; the
+shell's three tiers are the table in §D.3.
+
+**Viewport units (Decision #801).** A logical property takes a logical unit, and the prefix says which
+viewport is meant:
+
+| Use | Unit |
+| :-- | :-- |
+| Widths and side gutters of shells, drawers, sheets and overlays | `vi` |
+| Height of something pinned to the viewport: rail, lane, overlay, sheet | `dvb`, which follows a phone's browser bars |
+| Height of something in the document's flow, minimum or cap, and an offset that must hold still | `svb` |
+| Media held inside both axes, such as the image preview | `dvmin` |
+| A printed page, which has no browser bars | `vb` |
+| The largest extent on purpose, such as a background | `lvb` |
+| Font sizes | `rem` plus a `vw` slope, never `vi` |
+| Hairlines, borders, radii, and the bar and rail sizes that scripts read | `px` |
+
+Never `vh`: on a phone it is the viewport with the browser bars away, so a panel sized by it runs under
+them (`apps/web/utils/viewport-units.gate.test.ts` holds this over every sheet and component). No fallback is written. The palette needs `color-mix()`, which arrived later than these units in
+every browser. If one is ever needed, use `@supports`: a custom property accepts any text, so an unknown
+unit in a token does not fall back to the line above it. Media queries stay `width`, which has no logical
+form; a container query may use `inline-size`. None of these units reacts to the on-screen keyboard.

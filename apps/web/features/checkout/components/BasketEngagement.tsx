@@ -132,6 +132,7 @@ export function BasketEngagement(props: BasketEngagementProps): JSX.Element {
 			<header class="bsk-eng__head">
 				<div class="bsk-eng__select">
 					<Checkbox
+						class="ui-hit"
 						value={props.selection}
 						indeterminate={props.indeterminate}
 						disabled={props.disabled}
@@ -277,6 +278,7 @@ function EngagementLine(props: EngagementLineProps): JSX.Element {
 		>
 			<div class="bsk-sub__select">
 				<Checkbox
+					class="ui-hit"
 					value={signals.selected}
 					disabled={!item.available || busy}
 					aria-label={`Include ${item.title} in this checkout`}
@@ -288,7 +290,7 @@ function EngagementLine(props: EngagementLineProps): JSX.Element {
 			<div class="bsk-sub__body">
 				<button
 					type="button"
-					class="bsk-sub__title"
+					class="bsk-sub__title ui-hit"
 					disabled={busy}
 					onClick={() => props.onOpen(item)}
 				>

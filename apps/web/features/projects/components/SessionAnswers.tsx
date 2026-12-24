@@ -56,7 +56,11 @@ export function SessionAnswers({ workspace }: SessionAnswersProps): JSX.Element 
 																	{a.files.map((f, j) => (
 																		<li key={`${b.membershipId}-${i}-${j}`}>
 																			{f.href
-																				? <a class="sess-answers__file" href={f.href}>{f.name}</a>
+																				? (
+																					<a class="sess-answers__file ui-hit-line" href={f.href}>
+																						{f.name}
+																					</a>
+																				)
 																				: f.name}
 																		</li>
 																	))}

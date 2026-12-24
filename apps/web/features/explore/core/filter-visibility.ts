@@ -13,6 +13,9 @@ import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
  * attribute. This module is the ONE writer: the toggle in the results bar is a `SearchDashboard`
  * control reading the shared signal. The lane's own splitter (drag, rail density) is untouched; this
  * only decides whether the lane is in the frame at all.
+ *
+ * It is a desktop's choice, from 1024px up. A tablet and a phone open their filters over the page
+ * (`filter-surface.ts`), and neither reads nor writes it.
  */
 
 /** The root attribute the stylesheet reads. */

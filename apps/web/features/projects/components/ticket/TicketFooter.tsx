@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { TicketMetric, TicketMoney, TicketTab } from "../../core/ticket-view.ts";
 
 /**
@@ -25,6 +26,8 @@ export interface TicketFooterProps {
 
 export function TicketFooter(props: TicketFooterProps): JSX.Element {
 	const { money } = props;
+	// The figures arrive formatted, so they are masked as text while screen sharing.
+	const mask = useMaskFigures();
 	return (
 		<footer class="tkv__foot">
 			<div class="tkv__lead">
@@ -32,10 +35,14 @@ export function TicketFooter(props: TicketFooterProps): JSX.Element {
 					<span class="tkv-money__fig" data-role="total">
 						<span class="tkv-money__k">Ticket cost</span>
 						<span class="tkv-money__v" data-unpriced={money.totalLabel ? undefined : "true"}>
-							{money.totalLabel ?? "Not priced"}
+							{money.totalLabel ? mask(money.totalLabel) : "Not priced"}
 						</span>
 						{money.serviceFeeLabel
-							? <span class="tkv-money__fee">includes {money.serviceFeeLabel} service fee</span>
+							? (
+								<span class="tkv-money__fee">
+									includes {mask(money.serviceFeeLabel)} service fee
+								</span>
+							)
 							: null}
 					</span>
 					{props.creating
@@ -44,7 +51,7 @@ export function TicketFooter(props: TicketFooterProps): JSX.Element {
 							<Tooltip content="Paid for accepted work, fees included. Escrow held for unaccepted work isn't counted.">
 								<span class="tkv-money__fig" data-role="spent" tabIndex={0}>
 									<span class="tkv-money__k">Spent</span>
-									<span class="tkv-money__v">{money.spentLabel}</span>
+									<span class="tkv-money__v">{mask(money.spentLabel)}</span>
 								</span>
 							</Tooltip>
 						)}

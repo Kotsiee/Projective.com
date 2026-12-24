@@ -38,7 +38,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	min-block-size: 2.25rem;
+	min-block-size: max(2.25rem, var(--fld-hit));
 	padding-inline: var(--space-4);
 	font: inherit;
 	font-weight: 600;
@@ -218,8 +218,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	font-size: 1.25rem;
 	line-height: 1;
 	color: var(--on-surface-variant);

@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { PAGE_CANVAS_MAIN_ID } from "@projective/ui/navigation";
 import SiteHeader from "@features/marketing/islands/SiteHeader.island.tsx";
 import { PublicFooter } from "@features/marketing/components/PublicFooter.tsx";
+import FoldableBridge from "@web/features/shell/islands/FoldableBridge.island.tsx";
 import GuestAside from "@web/features/shell/islands/GuestAside.island.tsx";
 import ShareHost from "@web/features/share/islands/ShareHost.island.tsx";
 
@@ -74,6 +75,8 @@ export function GuestShell(
 			<SiteHeader authenticated={false} returnTo={returnTo} />
 			{/* The one share modal every Share control on the page opens; a guest gets the sign-in route inside it. */}
 			<ShareHost authed={false} />
+			{/* How a foldable is being held, on the shell root (§D.16). */}
+			<FoldableBridge />
 			{header ? <div class="guest-shell__subheader">{header}</div> : null}
 			{hasAside
 				? (

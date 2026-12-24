@@ -2,6 +2,7 @@ import type { JSX, RefObject } from "preact";
 import { useSignal } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import "../styles/message-interactions.css";
+import { keepOffFold } from "@ui/core/viewport-segments.ts";
 import { BodyPortal } from "@projective/ui/overlay";
 import { useDismiss, useOverlayStack } from "@projective/ui/hooks";
 import { QUICK_EMOJI } from "./MessageActions.tsx";
@@ -53,7 +54,12 @@ export function ReactionBubble(
 			const vw = globalThis.innerWidth;
 			const x = Math.max(GAP, Math.min(anchor.left + anchor.width / 2 - w / 2, vw - w - GAP));
 			const above = block.top - GAP - h;
-			pos.value = { x, y: above >= GAP ? above : block.bottom + GAP };
+			pos.value = keepOffFold(
+				{ x, y: above >= GAP ? above : block.bottom + GAP },
+				{ width: w, height: h },
+				GAP,
+				anchor,
+			);
 		}
 		place();
 		globalThis.addEventListener("scroll", place, true);

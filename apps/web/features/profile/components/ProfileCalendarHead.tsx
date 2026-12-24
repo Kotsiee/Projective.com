@@ -16,7 +16,7 @@ import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 export function ProfileCalendarHead({ profile }: { profile: ProfileView }): JSX.Element {
 	return (
 		<header class="pf-calhead">
-			<a class="pf-calhead__back" href={`/${profile.handle}`}>
+			<a class="pf-calhead__back ui-hit" href={`/${profile.handle}`}>
 				<ProfileIcon name="back" class="pf-calhead__back-icon" />
 				<span>Profile</span>
 			</a>

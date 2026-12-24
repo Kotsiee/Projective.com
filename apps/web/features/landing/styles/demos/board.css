@@ -149,7 +149,7 @@
 }
 
 .lp-demo__viewport .lp-board-demo__page {
-	inline-size: 2.25rem;
+	inline-size: max(2.25rem, var(--fld-hit));
 	padding-inline: 0;
 }
 
@@ -167,7 +167,7 @@
 }
 
 .lp-demo__viewport .lp-board-demo .ui-kanban__card-actions .lp-demo-btn {
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-3);
 	font-size: var(--text-xs);
 }
@@ -183,7 +183,7 @@
 }
 
 :is(.lp-board-demo__move-toggle, .lp-board-demo__move-option) {
-	min-block-size: 2rem;
+	min-block-size: max(2rem, var(--fld-hit));
 	padding-inline: var(--space-2);
 	border: 1px solid var(--hairline-color);
 	border-radius: var(--radius-base);

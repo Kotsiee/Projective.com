@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 import { Button, NumberInput, SelectButton } from "@projective/ui/fields";
 import { HintPopover } from "@projective/ui/feedback";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import {
 	type ListingPromotion,
 	type ListingPromotionFlight,
@@ -150,7 +151,8 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 }
 
 function Figure(props: { children: string }): JSX.Element {
-	return <span class="cat-ws-promo__figure">{props.children}</span>;
+	const mask = useMaskFigures();
+	return <span class="cat-ws-promo__figure">{mask(props.children)}</span>;
 }
 
 function RunningFlight(
@@ -187,6 +189,7 @@ function PromotionOffer(
 		busy: boolean;
 	},
 ): JSX.Element {
+	const mask = useMaskFigures();
 	const funding = chosenOf(offered, promotionFunding.value);
 	const surface = chosenOf(view.surfaces, promotionSurface.value);
 	const clicks = view.paid ? clicksToBuy(view.paid, promotionClicks.value) : 0;
@@ -232,7 +235,7 @@ function PromotionOffer(
 					/>
 				</div>
 			)}
-			<p class="cat-ws-promo__text">{promotionOfferNote(view, funding, clicks)}</p>
+			<p class="cat-ws-promo__text">{mask(promotionOfferNote(view, funding, clicks))}</p>
 			<Button
 				label="Promote"
 				size="sm"

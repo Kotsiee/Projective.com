@@ -20,10 +20,11 @@ test("a11y cookie — round-trips every overlay", () => {
 		dir: "rtl",
 		tips: true,
 		keysOff: ["save", "emoji-picker"],
+		solid: true,
 	};
 	assertEquals(
 		serializeA11y(overlays),
-		"contrast-high_font-dyslexic_cvd-deutan_motion-reduced_dir-rtl_tips-on_keysoff-save.emoji-picker",
+		"contrast-high_font-dyslexic_cvd-deutan_motion-reduced_dir-rtl_tips-on_keysoff-save.emoji-picker_glass-off",
 	);
 	assertEquals(parseA11y(serializeA11y(overlays)), overlays);
 });
@@ -35,6 +36,15 @@ test("a11y cookie — the keyboard half drops a protected or unknown shortcut", 
 		a11yRootAttributes({ ...DEFAULT_A11Y, tips: true, keysOff: ["focus-search", "save"] }),
 		{ "data-tooltip-shortcuts": "on", "data-shortcuts-off": "focus-search save" },
 	);
+});
+
+test("a11y cookie — reduce transparency is written only when on, and anything but off leaves the glass", () => {
+	assertEquals(serializeA11y(DEFAULT_A11Y).includes("glass"), false);
+	assertEquals(parseA11y("glass-off").solid, true);
+	assertEquals(parseA11y("glass-on").solid, false);
+	assertEquals(a11yRootAttributes({ ...DEFAULT_A11Y, solid: true }), {
+		"data-transparency": "reduced",
+	});
 });
 
 test("a11y cookie — missing, junk and tampered values degrade field by field to no overlay", () => {
@@ -60,6 +70,7 @@ test("a11y cookie — the cookie value needs no quoting", () => {
 		dir: "ltr",
 		tips: true,
 		keysOff: ["focus-search", "attach-device"],
+		solid: true,
 	});
 	assertEquals(/^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]+$/.test(value), true);
 	assertEquals(

@@ -14,6 +14,7 @@ import {
 import { MoneyView } from "@projective/ui/display/money";
 import { Alert, Dialog } from "@projective/ui/feedback";
 import { Button, SelectButton } from "@projective/ui/fields";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { CommitAcceptanceDialog } from "@features/legal/components/CommitAcceptanceDialog.tsx";
 import { WalletService } from "@features/wallet/core/WalletService.ts";
 import { newAttemptKey } from "@features/wallet/core/wallet-state.ts";
@@ -64,6 +65,7 @@ const METHOD_OPTIONS: { label: string; value: StageFundMethod }[] = [
 ];
 
 export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
+	const mask = useMaskFigures();
 	const step = useSignal<Step>("loading");
 	const quote = useSignal<StageFundingQuote | null>(null);
 	const funding = useSignal<FundingCharge | null>(null);
@@ -212,7 +214,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 							label={step.value === "error"
 								? "Try again"
 								: method.value === "wallet"
-								? `Fund ${plan.amountLabel}`
+								? `Fund ${mask(plan.amountLabel)}`
 								: "Continue to payment"}
 							loading={step.value === "sending"}
 							disabled={!canCommit}
@@ -243,7 +245,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 							<MoneyView value={plan.amount} exact size="figure" />
 						</p>
 						<ServiceFeeLine fee={plan.serviceFee} note={plan.serviceFeeNote} />
-						{notice.value && <Alert severity="warning">{notice.value}</Alert>}
+						{notice.value && <Alert severity="warning">{mask(notice.value)}</Alert>}
 						{funding.value && (
 							<FundingConversion
 								funding={funding.value}
@@ -252,7 +254,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 							/>
 						)}
 						<p class="sfd__meta">{plan.ticketsLine}</p>
-						{plan.blocked ? <Alert severity="warning">{plan.blocked}</Alert> : (
+						{plan.blocked ? <Alert severity="warning">{mask(plan.blocked)}</Alert> : (
 							<>
 								{plan.methods.length > 1 && (
 									<SelectButton
@@ -276,7 +278,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 										}.`}
 								</p>
 								{method.value === "card" && plan.cardLine && (
-									<p class="sfd__meta">{plan.cardLine}</p>
+									<p class="sfd__meta">{mask(plan.cardLine)}</p>
 								)}
 								<p class="sfd__note">
 									Held in escrow and released when you approve the work. {AUTO_APPROVE_NOTE}{" "}
@@ -287,21 +289,22 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 					</>
 				)}
 
-				{step.value === "error" && message.value && <Alert severity="danger">{message.value}
-				</Alert>}
+				{step.value === "error" && message.value && (
+					<Alert severity="danger">{mask(message.value)}</Alert>
+				)}
 
 				{step.value === "card" && handoff.value && plan && (
 					<>
 						<p class="sfd__amount">
 							<MoneyView value={handoff.value.amount} exact size="figure" />
 						</p>
-						{plan.cardLine && <p class="sfd__meta">{plan.cardLine}</p>}
+						{plan.cardLine && <p class="sfd__meta">{mask(plan.cardLine)}</p>}
 						<StripeElementPanel
 							mode="payment"
 							clientSecret={handoff.value.clientSecret}
 							publishableKey={handoff.value.publishableKey}
 							amount={handoff.value.amount}
-							submitLabel={`Pay ${handoff.value.amount.display}`}
+							submitLabel={`Pay ${mask(handoff.value.amount.display)}`}
 							onOutcome={(result) => {
 								if (result.ok && handoff.value) void settle(handoff.value.paymentId);
 							}}

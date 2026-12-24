@@ -156,7 +156,9 @@
  */
 .ui-datepicker__panel,
 .ui-datepicker--inline {
-	--dp-cell: var(--fld-opt-h);
+	/* The option row's desktop height, stated and not read: a phone raises that row to 44px inside this
+	   panel, and seven 44px days are wider than a 320px screen. */
+	--dp-cell: 2.25rem;
 	--dp-gap: var(--space-px);
 	/* One month, exactly: seven cells and the six seams between them. The track is a paged scroller,
 	   so its page width has to be a number rather than "whatever the content came to". */
@@ -429,12 +431,10 @@
  */
 .ui-datepicker__grid {
 	/*
-	 * `--fld-opt-h` is the option row's FLOOR (a `min-block-size` everywhere else in the taxonomy),
-	 * reused here as an exact square. That is deliberately not a claim that a day cell and a dropdown
-	 * row render at the same height — the option row's line box plus its `--space-2` padding pushes it
-	 * past the floor, and by a different amount at every root font size. What the two genuinely share
-	 * is the token, and therefore the ramp they move on together; 36px is also the smallest square in
-	 * that ramp that clears `--fld-hit` with room to spare.
+	 * A day is an exact 2.25rem square, the option row's desktop FLOOR (`--fld-opt-h`). That is
+	 * deliberately not a claim that a day cell and a dropdown row render at the same height — the option
+	 * row's line box plus its `--space-2` padding pushes it past the floor, and a phone raises the row
+	 * alone. 36px is also the smallest square in that ramp that clears `--fld-hit` with room to spare.
 	 *
 	 * `--space-px` is the pixel-grid step — the token for a graphical seam between adjacent marks,
 	 * which is exactly what separates one day from the next.

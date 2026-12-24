@@ -39,7 +39,7 @@
 	align-items: center;
 	justify-content: center;
 	min-block-size: 18rem;
-	max-block-size: 72vh;
+	max-block-size: 72svb;
 	overflow: hidden;
 	border-radius: var(--radius-lg);
 	background: var(--surface-2);

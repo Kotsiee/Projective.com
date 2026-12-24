@@ -133,7 +133,7 @@ export function Chips(props: ChipsProps): JSX.Element {
 					<span class="ui-chips__token-label">{chip}</span>
 					<button
 						type="button"
-						class="ui-chips__token-remove"
+						class="ui-chips__token-remove ui-hit"
 						aria-label={`Remove ${chip}`}
 						disabled={disabled}
 						onClick={(e) => {

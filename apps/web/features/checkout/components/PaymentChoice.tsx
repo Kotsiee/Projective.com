@@ -413,7 +413,7 @@ export function PaymentMethodChooser(props: PaymentMethodChooserProps): JSX.Elem
 					</a>
 					{short && (
 						<a
-							class="cko-route__link"
+							class="cko-route__link ui-hit-line"
 							href="/wallet/funding"
 							target="_blank"
 							rel="noopener noreferrer"

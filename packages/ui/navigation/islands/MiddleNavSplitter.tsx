@@ -3,11 +3,16 @@ import { useEffect, useRef } from "preact/hooks";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import "../styles/splitter.css";
 import { styleVars } from "../../core/style.ts";
+import { Backdrop } from "../../overlay/islands/Backdrop.tsx";
+import { useLaneDrawer } from "../hooks/useLaneDrawer.ts";
 import { useSplitter, type UseSplitterOptions } from "../hooks/useSplitter.ts";
+import { useFoldPane } from "../hooks/useFoldPane.ts";
+import { useTabletShell } from "../hooks/useTabletShell.ts";
 import {
 	LANE_BANDS,
 	LANE_WIDTH_RANGE,
 	laneDensityOf,
+	laneDrawerWidth,
 	type LaneMode,
 	type LaneState,
 	laneStateOf,
@@ -80,6 +85,14 @@ const FIXED_RAIL = {
  * double-click shuts and reopens the lane. `data-mode` (`collapsed` · `compact` · `full`) is the same
  * state under the density names the lanes not yet on `MiddleLane` key their stylesheets on.
  *
+ * **On a tablet the lane is a drawer** (`core/shell-tier.ts`): the page keeps the width beside the 56px
+ * rail, and the same toggle opens the lane over it (`data-lane-drawer="open"`) at the reader's own width.
+ * There is no handle there, and that width is neither changed nor written, so it is back from 1024px up.
+ *
+ * **On a screen a fold divides in two the lane has a pane** (§D.16, `useFoldPane`): it stands `open` and as
+ * wide as `styles/foldable.css` makes it, with no handle, no toggle and no drawer, and the reader's width is
+ * left alone there too.
+ *
  * Interactive — hydrate it in the app via a `features/<group>/islands/` wrapper.
  */
 export function MiddleNavSplitter(props: MiddleNavSplitterProps): JSX.Element {
@@ -92,19 +105,33 @@ export function MiddleNavSplitter(props: MiddleNavSplitterProps): JSX.Element {
 		...opts
 	} = props;
 	const fixed = mode === "fixed-rail";
+	const tablet = useTabletShell();
+	const paned = useFoldPane().value && !fixed;
+	const asDrawer = tablet.value && !fixed && !paned;
 	// Persistence is opt-in: the consuming app passes a `storageKey` (its registered storage-keys
 	// dictionary value) so the package stays portable and never hardcodes an app key literal.
 	const splitter = useSplitter(
 		fixed ? FIXED_RAIL : {
 			...opts,
+			collapseEventName: asDrawer || paned ? undefined : opts.collapseEventName,
 			track: LANE_TRACK,
 			collapseBelow: LANE_BANDS.compact.min,
 			reopenFrom: LANE_BANDS.open.min,
 		},
 	);
 	const { width, dragging, toggle } = splitter;
-	const state = laneStateOf(width.value);
 	const rootRef = useRef<HTMLDivElement>(null);
+	const drawer = useLaneDrawer({
+		enabled: asDrawer,
+		rootRef,
+		eventName: opts.collapseEventName,
+	});
+	const drawn = !asDrawer
+		? width.value
+		: drawer.open.value
+		? laneDrawerWidth(width.value)
+		: LANE_BANDS.rail.min;
+	const state = paned ? "open" : laneStateOf(drawn);
 	const onServer = typeof document === "undefined";
 	// `data-hydrated` gates the width transition (splitter.css): until it is set, a revive that
 	// corrects the width snaps instead of animating from the server's number to the stored one. Set
@@ -118,9 +145,10 @@ export function MiddleNavSplitter(props: MiddleNavSplitterProps): JSX.Element {
 
 	// Opt-in width hoist: republish the live width onto the closest matching ancestor whenever it
 	// changes, so a frame outside this subtree can position against the lane edge (client-only — effects
-	// don't run during SSR, so the first paint falls back to the inherited `--shell-lane-w` default).
+	// don't run during SSR, so the first paint falls back to the inherited `--shell-lane-w` default). A
+	// tablet's frame stands beside the rail whether or not the drawer is open.
 	useSignalEffect(() => {
-		const px = `${width.value}px`;
+		const px = `${tablet.value ? LANE_BANDS.rail.min : width.value}px`;
 		if (!publishWidthVar || typeof document === "undefined") return;
 		const target = rootRef.current?.closest(publishWidthSelector) as HTMLElement | null;
 		target?.style.setProperty(publishWidthVar, px);
@@ -132,16 +160,22 @@ export function MiddleNavSplitter(props: MiddleNavSplitterProps): JSX.Element {
 			class="ui-splitter"
 			data-lane-state={state}
 			data-lane-mode={mode}
+			data-lane-drawer={asDrawer && drawer.open.value ? "open" : undefined}
 			data-mode={laneDensityOf(state)}
 			data-dragging={dragging.value ? "true" : undefined}
 			data-hydrated={hydrated.value ? "true" : undefined}
 			style={styleVars({
 				"--lane-band-min": `${LANE_BANDS[state].min}px`,
-				"--shell-lane-w": onServer && inheritWidthOnServer && !fixed
-					? undefined
-					: `${width.value}px`,
+				"--shell-lane-w": onServer && inheritWidthOnServer && !fixed ? undefined : `${drawn}px`,
 			})}
 		>
+			{asDrawer && (
+				<Backdrop
+					class="ui-splitter__scrim"
+					visible={drawer.open.value}
+					onClick={drawer.close}
+				/>
+			)}
 			<div class="ui-splitter__body">{children}</div>
 			{!fixed && (
 				<div

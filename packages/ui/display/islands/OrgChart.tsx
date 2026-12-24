@@ -154,7 +154,7 @@ export function OrgChart<T = unknown>(props: OrgChartProps<T>): JSX.Element {
 						{collapsible && hasKids && (
 							<button
 								type="button"
-								class="ui-orgchart__toggle"
+								class="ui-orgchart__toggle ui-hit"
 								aria-label={isCollapsed(node.key) ? "Expand" : "Collapse"}
 								aria-expanded={!isCollapsed(node.key)}
 								onClick={(e) => {

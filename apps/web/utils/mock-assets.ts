@@ -6,8 +6,8 @@
  * The backend module is the canonical builder for the 21 server-side fixture call sites. This file
  * cannot import it, and that is an architectural constraint rather than an oversight: root CLAUDE.md
  * §2 says islands are dumb and never reach the backend package, and two of this module's consumers —
- * `features/shell/core/nav-fixtures.ts` (imported by `UserActions.island.tsx` and
- * `BasketDrawer.island.tsx`) and `features/marketing/core/landing-data.ts` — are on island import
+ * `features/shell/core/nav-fixtures.ts` (on the header islands' import path through
+ * `account-facts.ts`) and `features/marketing/core/landing-data.ts` — are on island import
  * paths. Routing them through `@server/services/*` would pull the whole server service layer into a
  * client bundle.
  *

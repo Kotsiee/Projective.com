@@ -125,7 +125,7 @@
 
 /* Every anchor target clears the pinned chrome, however it was scrolled to (hash, find, restore). */
 .ui-doc :is(h2, h3)[id] {
-	scroll-margin-block-start: var(--doc-sticky-top);
+	scroll-margin-block-start: calc(var(--doc-sticky-top) + var(--shell-topbar-away-h, 0px));
 }
 
 /* Smooth in-page jumps only for readers who have not asked for less motion, in either channel. */

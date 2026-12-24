@@ -32,6 +32,12 @@
 	block-size: auto;
 }
 
+@media (max-width: 767px) {
+	.ui-field.ui-tagbox__control {
+		row-gap: var(--space-3);
+	}
+}
+
 .ui-tagbox__tags {
 	display: contents;
 	list-style: none;

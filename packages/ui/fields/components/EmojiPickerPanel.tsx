@@ -10,6 +10,7 @@ import type {
 import { useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { styleVars } from "../../core/style.ts";
+import { useIsMobile } from "../../hooks/useMediaQuery.ts";
 import { Icon } from "../../icons/components/Icon.tsx";
 import { Button } from "./Button.tsx";
 import { EmojiCategoryBar } from "./EmojiCategoryBar.tsx";
@@ -26,6 +27,8 @@ import { loadedEmojiDataset, loadEmojiDataset } from "../core/emoji-loader.ts";
 
 /** Cells per grid row; the stylesheet reads the same number through `--emoji-columns`. */
 export const EMOJI_COLUMNS = 8;
+/** Fewer on a phone, where eight would leave each cell under the 44px a finger needs. */
+export const EMOJI_COLUMNS_PHONE = 6;
 
 /** Props for {@link EmojiPickerPanel}. */
 export interface EmojiPickerPanelProps {
@@ -64,6 +67,7 @@ export function EmojiPickerPanel(
 	{ onSelect, onReturn, searchRef, rootRef }: EmojiPickerPanelProps,
 ): JSX.Element {
 	// #region State
+	const columns = useIsMobile() ? EMOJI_COLUMNS_PHONE : EMOJI_COLUMNS;
 	const dataset = useSignal<EmojiDataset | null>(loadedEmojiDataset());
 	const loadError = useSignal<string | null>(null);
 	const query = useSignal("");
@@ -118,8 +122,8 @@ export function EmojiPickerPanel(
 	}, [data, searching, query.value, filter.value]);
 	const flat = useMemo(() => sections.flatMap((s) => s.entries), [sections]);
 	const rows = useMemo(
-		() => layoutEmojiRows(sections.map((s) => s.entries.length), EMOJI_COLUMNS),
-		[sections],
+		() => layoutEmojiRows(sections.map((s) => s.entries.length), columns),
+		[sections, columns],
 	);
 	// #endregion
 
@@ -275,7 +279,7 @@ export function EmojiPickerPanel(
 			ref={rootRef}
 			class="ui-emoji-picker"
 			tabIndex={-1}
-			style={styleVars({ "--emoji-columns": String(EMOJI_COLUMNS) })}
+			style={styleVars({ "--emoji-columns": String(columns) })}
 			onKeyDown={onRootKeyDown}
 		>
 			<div class="ui-emoji-picker__search">
@@ -334,7 +338,7 @@ export function EmojiPickerPanel(
 				: (
 					<EmojiGrid
 						sections={sections}
-						columns={EMOJI_COLUMNS}
+						columns={columns}
 						focusIndex={focusIndex.value}
 						label={searching ? "Search results" : "Emoji"}
 						scrollerRef={scrollerRef}

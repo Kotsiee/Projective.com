@@ -104,7 +104,7 @@ function TaskRow(props: RowProps): JSX.Element {
 		>
 			<button
 				type="button"
-				class="tkc-task__grip"
+				class="tkc-task__grip ui-hit"
 				aria-label={`Reorder ${props.task.text}`}
 				aria-roledescription={sortable.attributes["aria-roledescription"]}
 				tabIndex={sortable.attributes.tabIndex}

@@ -114,7 +114,7 @@ export function ProjectOverviewScreen(
 					<div class="pjd-miss" role="alert">
 						<h1 class="pjd-miss__title">{PROJECT_READ_FAILED_TITLE}</h1>
 						<p class="pjd-miss__note">{failure.message}</p>
-						<a class="pjd-miss__cta" href={failure.action.href}>{failure.action.label}</a>
+						<a class="pjd-miss__cta ui-hit" href={failure.action.href}>{failure.action.label}</a>
 					</div>
 				</div>
 			</div>
@@ -130,7 +130,7 @@ export function ProjectOverviewScreen(
 						<p class="pjd-miss__note">
 							“{slug}” doesn’t match any engagement you can access.
 						</p>
-						<a class="pjd-miss__cta" href="/projects">Back to all projects</a>
+						<a class="pjd-miss__cta ui-hit" href="/projects">Back to all projects</a>
 					</div>
 				</div>
 			</div>

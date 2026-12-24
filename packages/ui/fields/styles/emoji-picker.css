@@ -6,7 +6,7 @@
 
 .ui-emoji-picker {
 	--emoji-columns: 8;
-	--emoji-width: min(21rem, calc(100vw - var(--space-6)));
+	--emoji-width: min(21rem, calc(100vw - var(--space-6) - 2 * var(--fld-bw)));
 	--emoji-gutter: var(--space-2);
 	--emoji-cell: calc((var(--emoji-width) - 2 * var(--emoji-gutter)) / var(--emoji-columns));
 	--emoji-title-block: calc(var(--text-xs) * var(--leading-tight) + 2 * var(--space-2));
@@ -42,8 +42,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: min(100%, max(2rem, var(--fld-hit)));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	color: var(--text-secondary);
 	background: transparent;

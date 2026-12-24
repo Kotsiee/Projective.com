@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { SIMULATION_BANNER, simulationOutcome } from "../core/simulation.ts";
 
 /**
@@ -28,12 +29,13 @@ export function SimulationBanner(): JSX.Element {
  * status line, and two regions would read it twice.
  */
 export function SimulationOutcome(): JSX.Element | null {
+	const mask = useMaskFigures();
 	const outcome = simulationOutcome.value;
 	if (!outcome) return null;
 	return (
 		<p class="evp-simoutcome" data-simulation-outcome>
 			<Icon name="check" size="sm" class="evp-simoutcome__icon" aria-hidden />
-			<span class="evp-simoutcome__text">{outcome}</span>
+			<span class="evp-simoutcome__text">{mask(outcome)}</span>
 		</p>
 	);
 }

@@ -71,7 +71,7 @@ export function BoardColumnHeader(
 					<Tooltip content={`Create a ticket in ${ctx.column.title}`} density="compact">
 						<button
 							type="button"
-							class="brd-colhead__add"
+							class="brd-colhead__add ui-hit"
 							aria-label={`Create a ticket in ${ctx.column.title}`}
 							onPointerDown={(e) => e.stopPropagation()}
 							onClick={() => onCreate(col)}

@@ -78,7 +78,7 @@ export function InvoicesSection(
 			{summary.serviceFeeCents !== null && (
 				<button
 					type="button"
-					class="psu-inline-action psu-invoices__breakdown"
+					class="psu-inline-action psu-invoices__breakdown ui-hit"
 					aria-haspopup="dialog"
 					onClick={onBreakdown}
 				>

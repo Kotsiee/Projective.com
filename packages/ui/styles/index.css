@@ -8,6 +8,7 @@
  *
  * Populated per DESIGN_SYSTEM.md — structural scaffold only below.
  */
+@import "./fold.css";
 
 :root {
     /* --- Global adjustment knobs (DESIGN_SYSTEM.md §A.2) --- */
@@ -113,6 +114,14 @@
         border-color var(--dur-fast) var(--ease-standard),
         color var(--dur-fast) var(--ease-standard),
         box-shadow var(--dur-fast) var(--ease-standard);
+
+    /* A part pinned under the top bar. A phone's bar scrolls away and back (§D.3), and all that hangs
+	from it moves with it: one property on one clock, beside the theme change's colours (§B.5). */
+    --transition-pinned:
+        inset-block-start var(--dur-fast) var(--ease-standard),
+        color var(--dur-slow) var(--ease-standard),
+        background-color var(--dur-slow) var(--ease-standard),
+        border-color var(--dur-slow) var(--ease-standard);
 
     /* --- Overlay stacking / elevation index (§C.6, Cat 10) — one authoritative z-scale so every
 	layered surface stacks predictably.
@@ -483,6 +492,31 @@
     --glass-saturate: 1.3;
 
     /*
+	* --- The app shell's glass (Part D.3) ---
+	*
+	* The signed-in shell's glass as ready-made layers: the top bar, the bottom bar and the phone's
+	* sheets read these on a `::before` underlay, so one override block (below, "Glass off") turns every
+	* one of them solid at once. Nothing else is glass: feeds, cards and frame bands stay solid.
+	*
+	* Each mode has its own tint. The veil is the least that keeps the bar's own inks readable over the
+	* worst backdrop a page can put behind it (a white tile under the dark bar, a black one under the
+	* light): 4.5:1 for `--on-surface-variant` labels, 3:1 for the `--primary-ink` glyph and indicator. A
+	* sheet's is heavier because its group headings are `--text-secondary`. `glass-contrast.test.ts`
+	* measures all of it in every mode and contrast state.
+	*/
+    --glass-chrome-veil: 82%;
+    --glass-sheet-veil: 88%;
+    --glass-chrome-bg: color-mix(in srgb, var(--surface-2) var(--glass-chrome-veil), transparent);
+    --glass-sheet-bg: color-mix(in srgb, var(--surface) var(--glass-sheet-veil), transparent);
+    --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    /* The edge a sheet of glass catches: one device-independent pixel, brighter on a dark page. */
+    --glass-edge-mix: 10%;
+    --glass-edge: 1px solid color-mix(in srgb, var(--on-surface) var(--glass-edge-mix), transparent);
+    /* The focus ring on a glass bar. Not `--overlay-focus-ring`: its brand mix drops under 3:1 on dark
+       glass over a white page. */
+    --glass-focus-ring: 2px solid var(--on-surface);
+
+    /*
 	* --- Overlay geometry ---
 	* Two named scales, so a panel's corner is a decision about its ROLE, not about who authored it.
 	* `sm` is the anchored/system tier (popover, tooltip surface, confirm popup, toast, message); `lg`
@@ -491,14 +525,16 @@
 	*/
     --overlay-radius-sm: var(--radius-base);
     --overlay-radius-lg: var(--radius-xl);
-    --overlay-w-sm: min(26rem, calc(100vw - var(--space-6)));
-    --overlay-w-md: min(34rem, calc(100vw - var(--space-6)));
-    --overlay-w-lg: min(48rem, calc(100vw - var(--space-6)));
-    --overlay-w-xl: min(68rem, 96vw);
-    --overlay-w-full: min(90rem, 96vw);
-    /* Block sizes always carry a viewport term, so a panel can never exceed the window it sits in. */
-    --overlay-h-md: min(48rem, 92vh);
-    --overlay-h-lg: min(60rem, 94vh);
+    --overlay-w-sm: min(26rem, calc(100vi - var(--space-6)));
+    --overlay-w-md: min(34rem, calc(100vi - var(--space-6)));
+    --overlay-w-lg: min(48rem, calc(100vi - var(--space-6)));
+    --overlay-w-xl: min(68rem, 96vi);
+    --overlay-w-full: min(90rem, 96vi);
+    /* Block sizes always carry a viewport term, so a panel can never exceed the window it sits in. The
+	term is DYNAMIC: `vh` is the viewport with a phone's browser bars away, so a panel sized by it runs
+	under them, footer first, while they show. */
+    --overlay-h-md: min(48rem, 92dvb);
+    --overlay-h-lg: min(60rem, 94dvb);
     /* One hit target for every overlay close/action glyph. The family had shipped four sizes, the
 	smallest of which (24px) fails WCAG 2.5.8; 36px clears it with room for a comfortable icon. */
     --overlay-action-size: 2.25rem;
@@ -605,18 +641,31 @@
     --control-plate-border: var(--border-subtle);
 
     /*
-	* --- Raised choice (Decision #790) ---
+	* --- Choice tray and raised choice (Decisions #790, #807) ---
 	*
-	* The selected option of a card or row choice, lifted out of a `--track-recessed` tray. Light raises
-	* it to `--surface` white. Dark cannot: there `--surface` is the DARKEST tone, so a white-card recipe
-	* would sink the chosen option below its tray; dark mixes up from `--surface-2` instead. The lift is
-	* a hairline contour under a contact shadow and an ambient one. High contrast adds an inner contour,
-	* because neither a surface step nor a shadow widens with the ink. Secondary text inside the raised
-	* option reads `--choice-ink-secondary`: `--text-secondary` is 4.2:1 on dark's raised surface.
+	* A card or row choice: options on one quiet tray, the selected one lifted out of it.
+	*
+	* - `--choice-tray` — the ramp's last step, so the tray stays close to the page it lies on: almost
+	*   white in light, almost black in dark. It is not `--track-recessed`, a meter's ground, which has to
+	*   be seen while empty and drew a heavy grey slab at this size.
+	* - `--choice-raised` — light lifts the option to `--surface` white. Dark cannot: there `--surface` is
+	*   the DARKEST tone, and a grey one sat dull under the brand artwork, so dark raises an opaque deep
+	*   brand tone mixed into `--surface-2`.
+	* - `--choice-edge` — the raised fill stepped toward the brand. A tray this quiet leaves little
+	*   surface step, so the edge is what cuts the option out of it.
+	* - `--choice-lift` — that edge over a contact shadow. No ambient shadow: the option sits `--space-1`
+	*   inside its tray, and a wider one spilled past the tray onto the page.
+	* - `--choice-ink-secondary` — secondary text on the raised fill.
+	*
+	* High contrast adds an inner contour, because neither a surface step nor a shadow widens with the ink.
+	* The tray keeps its tone there: a stronger one is lighter than dark's raised option and takes the
+	* unselected text under 4.5:1.
 	*/
     --choice-ink-secondary: color-mix(in srgb, var(--on-surface) var(--tint-heavy), var(--on-surface-variant));
+    --choice-tray: var(--surface-3);
     --choice-raised: var(--surface);
-    --choice-lift: 0 0 0 1px var(--hairline-color), var(--elevation-low), var(--elevation-medium);
+    --choice-edge: color-mix(in oklab, var(--primary) var(--tint-heavy), var(--choice-raised));
+    --choice-lift: 0 0 0 1px var(--choice-edge), var(--elevation-low);
 
     /*
 	* --- Iconography (§B.7) ---
@@ -671,6 +720,15 @@
 	progress, heading scroll margins) clear it. The host sets it on its shell root; inside the
 	L-shell the shell's own frame inset is read instead. */
     --shell-topbar-h: 48px;
+    /* how much of the top bar is pinned: what a sticky part below it clears. A phone's bar that has
+	scrolled away pins none of it (Part D.3) */
+    --shell-topbar-row-h: var(--shell-topbar-h);
+    /* the bar's own height and its row in the page, which never change */
+    --shell-topbar-away-h: 0px;
+    /* how much of the bar has scrolled away. Going to an anchor can bring the bar back, so every scroll
+	margin that clears the pinned bar adds this and clears it either way. Never `scroll-padding` on the
+	page: a pinned bar's own controls would count as hidden by it, and focusing one would scroll the page
+	to where the bar began */
     --shell-midnav-header-h: 3rem;
     /* configurable middle-nav content-pane header (PageCanvas header slot) */
     --shell-midnav-footer-h: calc(var(--fld-h-md) + 2 * var(--space-4));
@@ -706,8 +764,12 @@
 	*/
     --shell-lane-action: 2.25rem;
     /* a `MiddleLane` footer action and rail icon: one square hit target in every width state */
-    --shell-bottomnav-h: 56px;
-    /* mobile thumb-nav bar height (Part D.3) */
+    --shell-bottomnav-h: 48px;
+    /* mobile thumb-nav bar height (Part D.3): 0 from `--bp-md` up, and on a page drawn without the bar */
+    /* What a notch takes from each inline side of the page (Part D.3, "Safe areas"): 0 on every device
+	that reports none. Logical, so `[dir="rtl"]` below swaps the two physical insets. */
+    --safe-inline-start: env(safe-area-inset-left, 0px);
+    --safe-inline-end: env(safe-area-inset-right, 0px);
 
     /*
 	* --- Viewport-pinned status ribbon (`Ribbon`, @projective/ui/feedback) ---
@@ -723,6 +785,18 @@
 	*/
     --ribbon-h: 2.5rem;
     --ribbon-inset: 0px;
+
+    /*
+	* --- What is pinned to the foot of the viewport (Part D.3, Decision #806) ---
+	*
+	* The bottom bar, the home indicator under it and an open Ribbon, in one length: 0 wherever none of
+	* them is drawn, so it needs no media query of its own. The frame spends it ONCE — the page canvas at
+	* the end of its scroll, the footer band as its pinned offset — so content inside a canvas or a band
+	* adds only its own spacing, never this. A surface sized against the viewport subtracts it.
+	*/
+    --shell-bottom-clearance: calc(
+        var(--shell-bottomnav-h) + env(safe-area-inset-bottom, 0px) + var(--ribbon-inset)
+    );
 
     /*
 	* --- Surface structure (§A.3) ---
@@ -857,7 +931,7 @@
 	(matched to the shared ZoomSlider's compact height so every rig band lines up). */
     --row-h: 3rem;
     --row-h-dense: 2.25rem;
-    --rig-row-h: 1.75rem;
+    --rig-row-h: max(1.75rem, var(--fld-hit));
 
     /*
 	* Chart heights. Settles a drift: 11rem/9rem (wallet) vs a single 10rem (workspaces). The PAIR
@@ -871,10 +945,10 @@
     /* Side-docked drawer: a comfortable reading column that still leaves the page visible behind it
 	on a phone. The Drawer component consumes this directly, so the package default and the
 	feature-layer aliases (--wlt-drawer-w, --wsp-drawer-w) are finally one number. */
-    --drawer-w: min(30rem, 92vw);
+    --drawer-w: min(30rem, 92vi);
     /* Top/bottom-docked drawer along the block axis — the counterpart the contract was missing, which
 	left drawer.css carrying a literal for the sheet case. */
-    --drawer-h: min(18rem, 80vh);
+    --drawer-h: min(18rem, 80dvb);
 
     /*
 	* --- The field contract (§C.1 fields) ---
@@ -1094,9 +1168,31 @@
 	runtime by @projective/ui/system (Material You engine). Static fallbacks live alongside. */
 }
 
+/*
+ * On a phone a control is a finger's size: 44px each way (Apple's and Android's own floor, and WCAG
+ * 2.5.5). This is the ONE place that says so. A small field or button and a medium one share a height
+ * here, and keep their own type and padding. A control with a size of its own reads
+ * `max(<its size>, var(--fld-hit))`; one whose drawing must stay small wears `.ui-hit`.
+ */
+@media (max-width: 767px) {
+    :root {
+        --fld-h-sm: 2.75rem;
+        --fld-h-md: 2.75rem;
+        --fld-hit: 2.75rem;
+        --overlay-action-size: 2.75rem;
+    }
+}
+
 /* The open Ribbon reserves its own height for every bottom-pinned surface (see `--ribbon-inset`). */
 :root[data-ribbon="open"] {
     --ribbon-inset: var(--ribbon-h);
+}
+
+/* The bottom bar is a phone's: from `--bp-md` up the rail draws the same destinations (Part D.3). */
+@media (min-width: 768px) {
+    :root {
+        --shell-bottomnav-h: 0px;
+    }
 }
 
 /*
@@ -1130,6 +1226,57 @@
     --status-tint-mix: var(--tint-strong);
 }
 
+/* See `--glass-chrome-veil`: a dark sheet passes light through harder, so it carries more tint. */
+:root[data-theme="dark"] {
+    --glass-chrome-veil: 84%;
+    --glass-sheet-veil: 86%;
+    --glass-edge-mix: 16%;
+}
+
+/*
+ * Glass off: the shell's glass turned solid, in one place. An engine with no blur, the OS "reduce
+ * transparency" setting, a display too slow to repaint a blur (e-paper, low-power panels), high contrast
+ * from the OS or from Settings, and the in-app "Reduce transparency" switch
+ * (`data-transparency="reduced"`, Settings → Appearance). High contrast also draws the edge in full.
+ * Browsers expose no battery-saver state to a page, so a phone saving power has the switch.
+ */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root {
+        --glass-chrome-bg: var(--surface-2);
+        --glass-sheet-bg: var(--surface);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce), (update: slow) {
+    :root {
+        --glass-chrome-bg: var(--surface-2);
+        --glass-sheet-bg: var(--surface);
+        --glass-filter: none;
+    }
+}
+
+:root[data-transparency="reduced"] {
+    --glass-chrome-bg: var(--surface-2);
+    --glass-sheet-bg: var(--surface);
+    --glass-filter: none;
+}
+
+@media (prefers-contrast: more) {
+    :root:not([data-contrast="normal"]) {
+        --glass-chrome-bg: var(--surface-2);
+        --glass-sheet-bg: var(--surface);
+        --glass-filter: none;
+        --glass-edge: 1px solid var(--outline);
+    }
+}
+
+:root[data-contrast="high"] {
+    --glass-chrome-bg: var(--surface-2);
+    --glass-sheet-bg: var(--surface);
+    --glass-filter: none;
+    --glass-edge: 1px solid var(--outline);
+}
+
 /* See `--primary-ink`: brand-coloured labels and icons read white on a dark page. */
 :root[data-theme="dark"] {
     --primary-ink: var(--on-primary);
@@ -1140,9 +1287,9 @@
     --control-plate: var(--surface-2);
 }
 
-/* See `--choice-raised`: lighter than the tray in dark, and contoured under high contrast. */
+/* See `--choice-raised`: a deep brand tone in dark, and contoured under high contrast. */
 :root[data-theme="dark"] {
-    --choice-raised: color-mix(in srgb, var(--on-surface) var(--tint-strong), var(--surface-2));
+    --choice-raised: color-mix(in oklab, var(--primary) var(--tint-heavy), var(--surface-2));
 }
 
 @media (prefers-contrast: more) {
@@ -1341,6 +1488,21 @@
     background: transparent;
 }
 
+/*
+ * The same floor for a line of text that cuts itself short with an ellipsis. Its `overflow` would
+ * clip a `::before`, so on a phone the area is padding, and an equal negative margin gives the space
+ * back: nothing around the line moves.
+ */
+@media (max-width: 767px) {
+    .ui-hit-line {
+        /* The lesser of the two: an inline link's box is its glyphs' height, not its line's. */
+        --hit-line: max(0px, calc((var(--fld-hit) - min(1lh, 1.25em)) / 2));
+        position: relative;
+        padding-block: var(--hit-line);
+        margin-block: calc(-1 * var(--hit-line));
+    }
+}
+
 /* Visually-hidden utility — removes an element from the visual layout while keeping it in the
    accessibility tree (non-color status channels, dot labels, "Loading…" text). §A.5/§C.6. */
 .ui-visually-hidden {
@@ -1530,6 +1692,18 @@
         transform var(--dur-press) var(--ease-standard);
 }
 
+/*
+ * On a phone a dropdown row is a finger's size: 44px, the height the shell's own sheets give the same
+ * rows. Raised on the panel and on the row, never at `:root`: `LineList` borrows `--fld-opt-h` for lines
+ * that stand in the page, and those keep their size.
+ */
+@media (max-width: 767px) {
+    .ui-menu-surface,
+    .ui-menu-item {
+        --fld-opt-h: 2.75rem;
+    }
+}
+
 .ui-menu-item:hover,
 .ui-menu-item:focus-visible,
 .ui-menu-item[aria-expanded="true"] {
@@ -1704,6 +1878,11 @@
 
 .ui-terminal {
     --scrollbar-track: var(--surface-3);
+}
+
+:root[dir="rtl"] {
+    --safe-inline-start: env(safe-area-inset-right, 0px);
+    --safe-inline-end: env(safe-area-inset-left, 0px);
 }
 
 /*

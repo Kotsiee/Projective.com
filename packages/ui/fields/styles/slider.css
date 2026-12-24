@@ -137,3 +137,12 @@
 		transition: none;
 	}
 }
+
+/* #region Phone */
+/* The box is as tall as the area that takes the press, so that area never lies over a neighbour. */
+@media (max-width: 767px) {
+	.ui-slider:not(.ui-slider--vertical) {
+		padding-block: calc((var(--fld-hit) - var(--slider-track)) / 2);
+	}
+}
+/* #endregion */

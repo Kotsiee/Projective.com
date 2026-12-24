@@ -1,5 +1,5 @@
 .ui-zoom {
-	--zoom-h: 1.75rem;
+	--zoom-h: max(1.75rem, var(--fld-hit));
 	--zoom-track-h: 2px;
 	--zoom-handle: 0.75rem;
 	display: inline-flex;
@@ -10,7 +10,7 @@
 	color: var(--on-surface);
 }
 .ui-zoom--size-md {
-	--zoom-h: 2rem;
+	--zoom-h: max(2rem, var(--fld-hit));
 }
 
 .ui-zoom--size-lg {
@@ -33,6 +33,12 @@
 .ui-button.ui-zoom__btn {
 	flex: none;
 	color: var(--text-secondary);
+}
+/* On a narrow bar the track is shorter than its own touch area, which would otherwise cover these. */
+@media (max-width: 767px) {
+	.ui-button.ui-zoom__btn {
+		z-index: 1;
+	}
 }
 .ui-button.ui-zoom__btn:hover:not(:disabled),
 .ui-button.ui-zoom__btn[data-holding="true"] {

@@ -471,7 +471,7 @@ export function Tree<T>(props: TreeProps<T>): JSX.Element {
 					? (
 						<button
 							type="button"
-							class="ui-tree__toggle"
+							class="ui-tree__toggle ui-hit"
 							tabIndex={-1}
 							aria-label={fn.expanded ? "Collapse" : "Expand"}
 							onClick={(e) => {

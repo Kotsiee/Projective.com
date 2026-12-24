@@ -4,6 +4,7 @@ import { useRef } from "preact/hooks";
 import "../styles/fair-exit.css";
 import { Dialog, Message } from "@projective/ui/feedback";
 import { Button, SelectButton } from "@projective/ui/fields";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { FairExitPreview, StageExited } from "../types/projects-types.ts";
 import { readDevSeam } from "@web/utils/dev-seam.ts";
 import { SettlementService } from "../core/SettlementService.ts";
@@ -60,6 +61,7 @@ interface FairExitTarget {
 
 export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 	const { open, stageName, onExited } = props;
+	const mask = useMaskFigures();
 	const preview = useSignal<FairExitPreview | null>(null);
 	const loading = useSignal(false);
 	const loadError = useSignal<string | null>(null);
@@ -213,23 +215,23 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 						<dl class="fexit__figures" aria-live="polite">
 							<div class="fexit__row">
 								<dt class="fexit__term">Paid to the freelancer</dt>
-								<dd class="fexit__value">{quote.freelancerPaidLabel}</dd>
+								<dd class="fexit__value">{mask(quote.freelancerPaidLabel)}</dd>
 							</div>
 							<div class="fexit__row">
 								<dt class="fexit__term">Commission on that share</dt>
-								<dd class="fexit__value">{quote.feeLabel}</dd>
+								<dd class="fexit__value">{mask(quote.feeLabel)}</dd>
 							</div>
 							{quote.serviceFeeCents > 0
 								? (
 									<div class="fexit__row">
 										<dt class="fexit__term">Service fee on the work delivered</dt>
-										<dd class="fexit__value">{quote.serviceFeeLabel}</dd>
+										<dd class="fexit__value">{mask(quote.serviceFeeLabel)}</dd>
 									</div>
 								)
 								: null}
 							<div class="fexit__row fexit__row--total">
 								<dt class="fexit__term">Refunded to the client</dt>
-								<dd class="fexit__value">{quote.clientRefundedLabel}</dd>
+								<dd class="fexit__value">{mask(quote.clientRefundedLabel)}</dd>
 							</div>
 						</dl>
 					)
@@ -242,8 +244,10 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 						<>
 							<p class="fexit__meta">{contestWindowSentence(current.contestHours)}</p>
 							<p class="fexit__meta">
-								{[`${current.heldLabel} held`, ...consequences, "this cannot be undone"].join(
-									" · ",
+								{mask(
+									[`${current.heldLabel} held`, ...consequences, "this cannot be undone"].join(
+										" · ",
+									),
 								)}
 							</p>
 						</>

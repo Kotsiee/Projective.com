@@ -15,7 +15,8 @@ import { readFile } from "node:fs/promises";
  * It drives a RUNNING dev server on the LIVE local database (`npm run dev`), signs in as the
  * seeded personas (Seed.md) and walks their surfaces twice: once as the browser paints them, and once
  * with JavaScript off, so the server's own first byte is held to the same rule (a page that flashes a
- * real balance before hiding it is a defect). A third test turns the mode on and off the four ways a
+ * real balance before hiding it is a defect). A third opens what a page load never draws, a board's
+ * List view and a ticket's window with each of its tabs. A fourth turns the mode on and off the four ways a
  * person can (the chord, the top-bar mark, the account menu, Settings) and checks another tab
  * follows. Every non-GET API call is aborted, so nothing is written. Message text is exempt (it stays readable by rule); island props serialized into
  * `<script>` are outside the threat model (Decision #297 flag (g)) and are not read.
@@ -146,6 +147,25 @@ async function projectsOf(who: string): Promise<Array<{ slug: string; legal: str
 	});
 }
 
+/** The first priced ticket of a project `who` takes part in, by the two slugs its link is made of. */
+async function pricedTicketOf(who: string): Promise<{ project: string; ticket: string }> {
+	const rows = await sql(`
+		with me as (select id from auth.users where email = '${who}@projective.dev')
+		select p.slug || '|' || t.slug
+		from projects.tickets t
+		join projects.projects p on p.id = t.project_id
+		left join projects.project_stages ps on ps.id = t.current_stage_id
+		where p.slug is not null and t.slug is not null and t.archived_at is null
+			and coalesce(t.unit_price_cents, ps.unit_price_cents) > 0
+			and (p.owner_user_id = (select id from me) or p.client_user_id = (select id from me)
+				or exists (select 1 from projects.project_participants pp
+					where pp.project_id = p.id and pp.profile_id = (select id from me)))
+		order by t.created_at, t.slug limit 1;`);
+	if (rows.length === 0) throw new Error(`${who} has no priced ticket: the seed changed`);
+	const [project, ticket] = rows[0].split("|");
+	return { project, ticket };
+}
+
 /** How a walk's browser starts: with the mode's cookie or without, and with JavaScript or without. */
 interface WalkOptions {
 	sharing: boolean;
@@ -220,15 +240,32 @@ function harvest(): { text: string; attributes: string[]; active: string | null 
 	};
 }
 
+/**
+ * Everything the page heads itself with: the project's own band, and the phone's lead in the top bar
+ * (`.ui-shell-topbar__phone`), which carries the project's name below 768px. Both are in the document at
+ * every width, so one desktop walk reads the two.
+ */
 function headerText(): string {
-	const header = document.querySelector(
-		".ui-middle-nav__header, [data-band='header'], .prj-header, header[role='banner']",
+	const headers = document.querySelectorAll(
+		".ui-middle-nav__header, [data-band='header'], .prj-header, header[role='banner'], .ui-shell-topbar__phone",
 	);
-	return header?.textContent ?? "";
+	return Array.from(headers, (header) => header.textContent ?? "").join("\n");
 }
 // #endregion
 
 // #region The gate
+/** What a harvest shows raw, each finding led by `where`. */
+function leaksIn(seen: ReturnType<typeof harvest>, where: string): string[] {
+	const found: string[] = [];
+	for (const [kind, re] of DETECTORS) {
+		const inText = seen.text.match(re);
+		if (inText) found.push(`${where}: ${kind} in text "${inText[0]}"`);
+		const inAttr = seen.attributes.find((a) => re.test(a));
+		if (inAttr) found.push(`${where}: ${kind} in ${inAttr.slice(0, 120)}`);
+	}
+	return found;
+}
+
 /** Walk every area with the mode on and return what leaked. */
 async function sweep(javaScript: boolean): Promise<string[]> {
 	const browser = await launch();
@@ -261,12 +298,7 @@ async function sweep(javaScript: boolean): Promise<string[]> {
 				if (seen.active !== "active") {
 					findings.push(`${area} ${path}${pass}: the mode is not on (${status})`);
 				}
-				for (const [kind, re] of DETECTORS) {
-					const inText = seen.text.match(re);
-					if (inText) findings.push(`${area} ${path}${pass}: ${kind} in text "${inText[0]}"`);
-					const inAttr = seen.attributes.find((a) => re.test(a));
-					if (inAttr) findings.push(`${area} ${path}${pass}: ${kind} in ${inAttr.slice(0, 120)}`);
-				}
+				findings.push(...leaksIn(seen, `${area} ${path}${pass}`));
 				if (legal) {
 					const header = await page.evaluate(headerText);
 					if (header.includes(legal)) {
@@ -295,6 +327,73 @@ test({
 	async fn() {
 		const findings = await sweep(false);
 		assert(findings.length === 0, `screen sharing leaks before hydration:\n${findings.join("\n")}`);
+	},
+});
+
+/** Press "List view" until the board answers: a press before the page hydrates reaches no listener. */
+async function openListView(page: Page): Promise<void> {
+	const until = Date.now() + PAGE_TIMEOUT;
+	while (Date.now() < until) {
+		await page.getByRole("button", { name: "List view" }).first().click();
+		await page.waitForTimeout(1_000);
+		if (await page.locator(".brd-list").count() > 0) return;
+	}
+	throw new Error("the board never switched to its List view");
+}
+
+test({
+	name:
+		"screen sharing mode — what opens after the page loads is masked: List view, a ticket's tabs",
+	async fn() {
+		if (ONLY && !ONLY.includes("opened")) return;
+		const browser = await launch();
+		const findings: string[] = [];
+		const masked = "••••••";
+		const look = async (page: Page, where: string) => {
+			await page.waitForTimeout(800);
+			findings.push(...leaksIn(await page.evaluate(harvest), where));
+			if (SHOTS) {
+				await page.screenshot({ path: `${SHOTS}/opened-${where.replace(/\W+/g, "_")}.png` });
+			}
+		};
+		try {
+			// The client of a one-stage project, and a team member on a staged board.
+			for (const who of ["noor", "hannahcole"]) {
+				const page = await signIn(browser, who);
+				const { project, ticket } = await pricedTicketOf(who);
+				const board = `/projects/${project}/board`;
+
+				await page.goto(`${board}?tkv=${ticket}`, { waitUntil: "load", timeout: PAGE_TIMEOUT });
+				await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+				const dialog = page.locator('[role="dialog"]:visible').first();
+				const tabs = dialog.getByRole("tab");
+				await tabs.first().waitFor({ state: "visible", timeout: PAGE_TIMEOUT });
+				let prices = 0;
+				// By position: some tabs are icon-only, so only their label names them.
+				for (let i = 0; i < await tabs.count(); i++) {
+					await tabs.nth(i).click();
+					await look(page, `${who} ticket ${await tabs.nth(i).getAttribute("aria-label")}`);
+					prices += (await dialog.innerText()).split(masked).length - 1;
+				}
+				assert(prices > 0, `${who}'s ticket ${ticket} shows no price, so the walk proves nothing`);
+
+				if (who === "hannahcole") {
+					await page.goto(board, { waitUntil: "load", timeout: PAGE_TIMEOUT });
+					await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+					await openListView(page);
+					await look(page, `${who} board List view`);
+					const cells = page.locator(".brd-list__cell--num", { hasText: masked });
+					assert(
+						await cells.count() > 0,
+						"the List view shows no price, so the walk proves nothing",
+					);
+				}
+				await page.context().close();
+			}
+		} finally {
+			await browser.close();
+		}
+		assert(findings.length === 0, `screen sharing leaks once opened:\n${findings.join("\n")}`);
 	},
 });
 // #endregion

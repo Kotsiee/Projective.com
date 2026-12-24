@@ -106,7 +106,7 @@ export default define.page<typeof handler>(function ProjectQuestionsPage({ data 
 					<p class="psu__lede">{data.failure.message}</p>
 				</div>
 				<p class="psu-note">
-					<a href={data.failure.action.href}>{data.failure.action.label}</a>
+					<a class="ui-hit-line" href={data.failure.action.href}>{data.failure.action.label}</a>
 				</p>
 			</div>
 		);

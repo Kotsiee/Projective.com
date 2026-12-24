@@ -591,7 +591,7 @@ function PickerAssetCell(props: AssetCellProps): JSX.Element {
 				? (
 					<Tooltip content={moveLabel}>
 						<span
-							class="fh-cell__grip apk-cell__grip"
+							class="fh-cell__grip apk-cell__grip ui-hit"
 							aria-label={moveLabel}
 							{...drag.attributes}
 							{...drag.listeners}
@@ -1718,7 +1718,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 				<div class="apk-state" role="status">
 					<p class="apk-state__title">No drives connected</p>
 					<p class="apk-state__note">Link one from your Files page to browse it here.</p>
-					<a class="apk-state__link" href="/files">Open Files</a>
+					<a class="apk-state__link ui-hit-line" href="/files">Open Files</a>
 				</div>
 			);
 		}
@@ -1869,7 +1869,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 														<Tooltip content={`Remove ${item.candidate.name}`}>
 															<button
 																type="button"
-																class="apk-tray__drop"
+																class="apk-tray__drop ui-hit"
 																aria-label={`Remove ${item.candidate.name}`}
 																onClick={() => mediaPick.remove(item.candidate.id)}
 															>
@@ -2278,7 +2278,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 													<Tooltip content={`Remove ${asset.name}`}>
 														<button
 															type="button"
-															class="apk-tray__drop"
+															class="apk-tray__drop ui-hit"
 															aria-label={`Remove ${asset.name}`}
 															onClick={() =>
 																removeFromTray(asset.id)}

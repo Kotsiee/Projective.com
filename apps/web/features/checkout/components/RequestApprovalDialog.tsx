@@ -4,6 +4,7 @@ import { Dialog, InlineNotice } from "@projective/ui/feedback";
 import { Button, FormControl, Textarea } from "@projective/ui/fields";
 import { MetaLine } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { approverList } from "@features/workspaces/core/refusal-copy.ts";
 import type { MoneyView } from "../types/checkout-types.ts";
 
@@ -53,6 +54,7 @@ const MAX_REASON = 400;
 /** Ask for approval, with a reason. */
 export function RequestApprovalDialog(props: RequestApprovalDialogProps): JSX.Element {
 	const { open, amount, lineCount, business, busy, fieldError, formError } = props;
+	const mask = useMaskFigures();
 	const reason = useSignal("");
 	const who = approverList(props.approvers);
 	const ready = reason.value.trim().length > 0 && reason.value.trim().length <= MAX_REASON;
@@ -99,7 +101,7 @@ export function RequestApprovalDialog(props: RequestApprovalDialogProps): JSX.El
 			<div class="cko-approve__body">
 				<MetaLine
 					items={[
-						{ text: amount.display, tabular: true },
+						{ text: mask(amount.display), tabular: true },
 						{ text: `${lineCount} ${lineCount === 1 ? "item" : "items"}`, tabular: true },
 						`Paid by ${business}`,
 					]}

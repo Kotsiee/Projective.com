@@ -187,7 +187,7 @@ export function ComposerReplyStrip({ replyTo }: ComposerReplyStripProps): JSX.El
 			</span>
 			<button
 				type="button"
-				class="chat-composer__paste-remove"
+				class="chat-composer__paste-remove ui-hit"
 				aria-label="Cancel reply"
 				onClick={() => (replyTo.value = null)}
 			>
@@ -304,7 +304,7 @@ export function ComposerAttachments(
 					</span>
 					<button
 						type="button"
-						class="chat-composer__paste-remove"
+						class="chat-composer__paste-remove ui-hit"
 						aria-label="Remove pasted text"
 						onClick={() => onRemovePasted(block.id)}
 					>

@@ -900,7 +900,10 @@ test("Needs you: unread notifications are a row of the queue; All caught up only
 
 	const unread = render(home);
 	const queue = unread.slice(unread.indexOf('id="home-attn"'), unread.indexOf('id="home-work"'));
-	assert(/<a href="\/notifications">3 unread notifications<\/a>/.test(queue), "a row to open");
+	assert(
+		/<a class="ui-hit-line" href="\/notifications">3 unread notifications<\/a>/.test(queue),
+		"a row to open",
+	);
 	assertFalse(textOf(unread).includes("All caught up"), "three unread notices are not caught up");
 
 	home.overview.attention.notifications.data.unread = 0;
@@ -1005,6 +1008,9 @@ test("analytics: Standing's pillars are segmented gauges beside the commission l
 	assert(text.includes("It can't be bought"), "Standing is earned, never bought");
 	assert(/12%\s*First £1,000/.test(text) && /8%\s*Above £4,000/.test(text), "the stage brackets");
 	assert(text.includes("Product sales pay 8%"));
+	const shared = textOf(render(home, true));
+	assert(/12%\s*First £••••••/.test(shared) && /8%\s*Above £••••••/.test(shared), "bounds masked");
+	assert(!/£\d/.test(shared), "no figure in the first byte while sharing");
 	assertEquals(count(regions(html).body, /ui-button--filled/g), 0);
 });
 

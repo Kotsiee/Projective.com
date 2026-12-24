@@ -14,6 +14,7 @@ import "../styles/event-modal.css";
 import { Backdrop, useAppModal, useFrameScroll, useFrameState } from "@projective/ui/overlay";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { MoneyView } from "@projective/ui/display/money";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { MetaLine } from "@projective/ui/display";
 import { Button, InputText, SelectButton } from "@projective/ui/fields";
 import { ConfirmPopup, Message, Tooltip } from "@projective/ui/feedback";
@@ -344,6 +345,7 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	const party = isEventPartyView(event);
 	const live = eventLiveStatus(nowMs, event.start, event.end);
 	const money = eventMoney(event, access);
+	const mask = useMaskFigures();
 	const view = rescheduleView(event, nowMs);
 	/** A new entry may start in the past; the footer says so rather than holding Create back. */
 	const pastWarning = creating ? pastNotice(event, tz, nowMs) : null;
@@ -1081,7 +1083,9 @@ export function EventModal(props: EventModalProps): JSX.Element {
 												<span class="evm-money__v">
 													<MoneyView value={money.value} size="key" />
 												</span>
-												{money.note ? <span class="evm-money__note">{money.note}</span> : null}
+												{money.note
+													? <span class="evm-money__note">{mask(money.note)}</span>
+													: null}
 											</span>
 										)
 										: null}

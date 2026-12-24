@@ -23,7 +23,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: clamp(0px, 3vw, var(--space-6));
+	padding: clamp(0px, 3vi, var(--space-6));
 }
 
 .pjc__panel {
@@ -204,6 +204,12 @@
 	cursor: pointer;
 	transform: scale(1);
 	transition: transform var(--dur-press) var(--ease-standard);
+	min-block-size: var(--fld-hit);
+}
+@media (max-width: 767px) {
+	.pjc__link-toggle {
+		align-items: center;
+	}
 }
 .pjc__link-toggle:hover {
 	color: var(--primary);
@@ -394,12 +400,13 @@
 	}
 	.pjc__panel {
 		inline-size: 100%;
-		max-block-size: 92dvh;
+		max-block-size: 92dvb;
 		border-end-start-radius: 0;
 		border-end-end-radius: 0;
 	}
 	.pjc__foot {
 		flex-wrap: wrap;
+		padding-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
 	}
 	.pjc__actions {
 		inline-size: 100%;

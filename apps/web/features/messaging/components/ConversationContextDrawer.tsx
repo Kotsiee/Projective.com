@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { Avatar, Tag } from "@projective/ui/display";
 import { Button, type Severity } from "@projective/ui/fields";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { DEFAULT_AVATAR_URL } from "@projective/types/user";
 import { profileHref } from "@web/features/projects/core/routing.ts";
 import { PayoutGateLink } from "@features/settings/components/PayoutGateLink.tsx";
@@ -76,7 +77,7 @@ function Counterpart({ person }: { person: ConversationCounterpart }): JSX.Eleme
 			<div class="msg-ctx__identity">
 				<p class="msg-ctx__name">{person.name}</p>
 				<p class="msg-ctx__meta">
-					{handle && <a class="msg-ctx__link" href={profileHref(handle)}>@{handle}</a>}
+					{handle && <a class="msg-ctx__link ui-hit-line" href={profileHref(handle)}>@{handle}</a>}
 					{handle && person.standing && <span aria-hidden="true">·</span>}
 					{person.standing && <span>Standing · {person.standing.label}</span>}
 				</p>
@@ -86,6 +87,7 @@ function Counterpart({ person }: { person: ConversationCounterpart }): JSX.Eleme
 }
 
 function Request({ engagement: e }: { engagement: ConversationEngagement }): JSX.Element {
+	const mask = useMaskFigures();
 	const terms = middot([
 		e.stageName,
 		e.roleTitle,
@@ -105,10 +107,10 @@ function Request({ engagement: e }: { engagement: ConversationEngagement }): JSX
 				</div>
 				<p class="msg-ctx__project">
 					{e.projectHref
-						? <a class="msg-ctx__link" href={e.projectHref}>{e.projectTitle}</a>
+						? <a class="msg-ctx__link ui-hit-line" href={e.projectHref}>{e.projectTitle}</a>
 						: e.projectTitle}
 				</p>
-				{terms && <p class="msg-ctx__meta">{terms}</p>}
+				{terms && <p class="msg-ctx__meta">{mask(terms)}</p>}
 				<p class="msg-ctx__meta">{middot([e.sentLabel, e.expiresLabel])}</p>
 				{e.message && <p class="msg-ctx__note">{e.message}</p>}
 			</section>
@@ -135,7 +137,7 @@ function Request({ engagement: e }: { engagement: ConversationEngagement }): JSX
 												{file.href
 													? (
 														<a
-															class="msg-ctx__link"
+															class="msg-ctx__link ui-hit-line"
 															href={file.href}
 															target="_blank"
 															rel="noopener"
@@ -166,7 +168,7 @@ function Request({ engagement: e }: { engagement: ConversationEngagement }): JSX
 							>
 								<span class="msg-ctx__row-head">
 									<span class="msg-ctx__row-title">{m.name}</span>
-									{m.priceLabel && <span class="msg-ctx__figure">{m.priceLabel}</span>}
+									{m.priceLabel && <span class="msg-ctx__figure">{mask(m.priceLabel)}</span>}
 								</span>
 								{m.current && <span class="msg-ctx__meta">This request</span>}
 								{m.detail && <span class="msg-ctx__value">{m.detail}</span>}

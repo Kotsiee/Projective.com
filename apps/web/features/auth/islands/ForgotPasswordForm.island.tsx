@@ -213,7 +213,7 @@ export default function ForgotPasswordForm(
 				<p class="auth-alt">
 					<button
 						type="button"
-						class="auth-skip"
+						class="auth-skip ui-hit"
 						onClick={() => {
 							step.value = "request";
 							formError.value = null;
@@ -258,7 +258,9 @@ export default function ForgotPasswordForm(
 
 			<p class="auth-alt">
 				Remembered it?{" "}
-				<a class="auth-link" href={withRedirect("/login", redirectTo)}>Back to sign in</a>
+				<a class="auth-link ui-hit-line" href={withRedirect("/login", redirectTo)}>
+					Back to sign in
+				</a>
 			</p>
 		</>
 	);

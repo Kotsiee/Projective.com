@@ -202,10 +202,19 @@ async function readSection(
 			return { data: { section: "language", preferences: res.data.preferences }, error: null };
 		}
 		case "appearance": {
-			const res = await SettingsBackendService.appearance({ actor, device: input.a11y });
+			const device = deviceUi(input);
+			const [res, ui] = await Promise.all([
+				SettingsBackendService.appearance({ actor, device: input.a11y }),
+				SettingsBackendService.uiSettings({ actor, device }),
+			]);
 			const look = res.data ?? { appearance: emptyAppearance(input), live: false };
 			return {
-				data: { section: "appearance", appearance: look.appearance, live: look.live },
+				data: {
+					section: "appearance",
+					appearance: look.appearance,
+					reduceTransparency: (ui.data?.uiSettings ?? device).reduce_transparency,
+					live: look.live,
+				},
 				error: null,
 			};
 		}
@@ -311,7 +320,12 @@ function emptySection(key: SettingsSectionKey, input: SettingsReadInput): Settin
 				},
 			};
 		case "appearance":
-			return { section: "appearance", appearance: emptyAppearance(input), live: false };
+			return {
+				section: "appearance",
+				appearance: emptyAppearance(input),
+				reduceTransparency: deviceUi(input).reduce_transparency,
+				live: false,
+			};
 		case "shortcuts":
 			return { section: "shortcuts", uiSettings: deviceUi(input), live: false };
 		case "privacy":
@@ -347,11 +361,12 @@ function emptyAppearance(input: SettingsReadInput) {
 	};
 }
 
-/** This device's copy of the keyboard half of `ui_settings` — the `pj.a11y` cookie. */
+/** This device's copy of the cookie-mirrored half of `ui_settings` — the `pj.a11y` cookie. */
 function deviceUi(input: SettingsReadInput): ResolvedUiSettings {
 	return {
 		show_tooltip_shortcuts: input.a11y?.tips ?? false,
 		disabled_shortcuts: input.a11y?.keysOff ?? [],
+		reduce_transparency: input.a11y?.solid ?? false,
 	};
 }
 

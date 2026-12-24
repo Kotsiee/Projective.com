@@ -12,8 +12,8 @@ import type { ChurnView, TileView } from "../../core/analytics-view.ts";
 
 function Why({ subject, note }: { subject: string; note: string }): JSX.Element {
 	return (
-		<Tooltip content={note} placement="bottom">
-			<button type="button" class="cat-an__why" aria-label={`Why: ${subject}`}>
+		<Tooltip content={note} placement="bottom" toggleOnPress>
+			<button type="button" class="cat-an__why ui-hit" aria-label={`Why: ${subject}`}>
 				<Icon name="info" />
 				<span>Why?</span>
 			</button>

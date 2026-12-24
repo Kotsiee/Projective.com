@@ -97,3 +97,52 @@
 .ui-splitter[data-mode="collapsed"] {
     inline-size: var(--shell-lane-rail-w, var(--shell-lane-w, 56px));
 }
+
+/*
+ * On a tablet the lane is a drawer (Part D.2, `core/shell-tier.ts`). At rest it is its icon rail, and
+ * open it lies over the page, which stays exactly as wide as it was. The frame's half — the column the
+ * lane stands in, and the layer it opens on — is in `middle-nav.css`.
+ */
+@media (min-width: 768px) and (max-width: 1023px) {
+    /* The rail's width whatever the server drew, so the page never moves when the island revives. The
+       ground is the lane's own, because the drawer leaves the track that paints it elsewhere. */
+    .ui-middle-nav__lane .ui-splitter {
+        inline-size: var(--shell-lane-rail-w, 56px);
+        background: var(--surface-1);
+        transition:
+            inline-size var(--dur-medium) var(--spring-standard),
+            box-shadow var(--dur-medium) var(--ease-standard);
+    }
+
+    .ui-middle-nav__lane .ui-splitter:not([data-hydrated="true"]) {
+        transition: none;
+    }
+
+    .ui-middle-nav__lane .ui-splitter[data-lane-drawer="open"] {
+        inline-size: var(--shell-lane-w);
+        box-shadow: var(--elevation-high);
+    }
+
+    /* A shadow says nothing at high contrast, so the drawer's edge is drawn. */
+    [data-contrast="high"] .ui-middle-nav__lane .ui-splitter[data-lane-drawer="open"] {
+        outline: var(--hairline-strong);
+    }
+
+    .ui-middle-nav__lane .ui-splitter__body {
+        overscroll-behavior: contain;
+    }
+
+    .ui-middle-nav__lane .ui-splitter__handle {
+        display: none;
+    }
+
+    /* The shared `Backdrop`, over the page and its bands but beside the global rail and under the top
+       bar, which stay in reach. Beneath the lane's own ground, whose layer it is in. */
+    .ui-middle-nav__lane .ui-splitter__scrim {
+        position: fixed;
+        z-index: -1;
+        inset-block: var(--shell-topbar-h) 0;
+        inset-inline: calc(var(--safe-inline-start, 0px) + var(--shell-sidebar-cur-w)) 0;
+        touch-action: none;
+    }
+}

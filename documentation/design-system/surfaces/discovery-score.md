@@ -43,7 +43,7 @@ _`features/workspaces` · `features/discovery`. Decision #719, amending #715 and
 > **Discovery Score modal**, and the surfaces only open it:
 >
 > - **One host, one modal.** `DiscoveryScoreHost` (`features/discovery/components/`, rendered once
->   by the shell's `UserActions` island on every signed-in page of a seller context) carries
+>   by the shell's `HeaderTray` island on every signed-in page of a seller context) carries
 >   `styles/discovery-score.css` and owns the modal, the toast and the sparks. `DiscoveryScoreModal`
 >   is the house `Dialog` (`visible` a Signal; BodyPortal, scrim, Escape and backdrop close, focus
 >   trap) at `--discovery-modal-w` — `min(42.5rem, 100vw − --space-6)`, 680px on a desktop
@@ -195,7 +195,8 @@ _`features/workspaces` · `features/discovery`. Decision #719, amending #715 and
 > No confetti, no badge and no tinted wash on the card itself. Its only motion is the bar's fill and
 > the group's disclosure, and both jump under both reduced-motion channels. **The one celebration
 > (Decision #687)** happens after the fact, not on the card: when a saved edit raises the score,
-> the host shows one success `Toast` at the bottom centre with the `sparkle` glyph. It reads
+> the host shows one success `Toast` at the bottom centre (the top of the screen on a phone, Decision
+> #809, where the sparks leave from under it) with the `sparkle` glyph. It reads
 > "+2 pts · Skills added", or "+N pts · 2 steps complete" for several gains at once, with "Discovery
 > Score 46 / 100" under it. Two milestones take their own words and a longer life: "Setup complete"
 > at 40, and "You're on Explore" once the rails open. The toast's companion is a burst of twelve
@@ -236,7 +237,7 @@ _`features/workspaces` · `features/discovery`. Decision #719, amending #715 and
 >   `--on-surface`. The scale press is removed under both reduced-motion channels.
 > - **The tip.** A `surface` `Tooltip` with `toggleOnPress` (hover, keyboard focus, or a press that
 >   pins it for touch; Escape, blur or a second press closes it) and `interactive` (WCAG 1.4.13),
->   capped at 18rem.
+>   capped at 18rem. On a phone it is the small sheet every hint opens there (Decision #809).
 > - **Name.** The button's accessible name says what it explains ("About profile visibility", "About
 >   the showcase").
 > - **Text only.** An explanation that must carry a link stays a `HintPopover`.

@@ -302,7 +302,7 @@ function TreePanel(props: TreePanelProps): JSX.Element {
 					? (
 						<button
 							type="button"
-							class="ui-treeselect__toggle"
+							class="ui-treeselect__toggle ui-hit"
 							tabIndex={-1}
 							aria-label={`${expanded ? "Close" : "Open"} ${node.label}`}
 							onClick={(e) => {
@@ -621,7 +621,7 @@ export function TreeSelect(props: TreeSelectProps): JSX.Element {
 			{showClear && summary && !disabled && !readOnly && (
 				<button
 					type="button"
-					class="ui-treeselect__clear"
+					class="ui-treeselect__clear ui-hit"
 					aria-label={ariaLabel ? `Clear ${ariaLabel}` : "Clear selection"}
 					onClick={() => {
 						ctrl.set(mode === "single" ? "" : []);

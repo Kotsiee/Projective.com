@@ -50,7 +50,7 @@ export default define.page<typeof handler>(function NoticeScreen({ data }) {
 				intro={<p>There's nothing at this address. The legal hub lists every document.</p>}
 			>
 				<p class="lgl-ws__more">
-					<a href="/legal">Go to the legal hub</a>
+					<a class="ui-hit-line" href="/legal">Go to the legal hub</a>
 				</p>
 			</WorkspaceFrame>
 		);

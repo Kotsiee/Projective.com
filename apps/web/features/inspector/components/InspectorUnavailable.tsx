@@ -13,7 +13,7 @@ export interface InspectorUnavailableProps {
 export function InspectorUnavailable({ signedIn }: InspectorUnavailableProps): JSX.Element {
 	return (
 		<main class="ins-missing">
-			<a class="ins-missing__home" href="/" aria-label="Projective — home">
+			<a class="ins-missing__home ui-hit" href="/" aria-label="Projective — home">
 				<Logo class="ins-missing__mark" />
 			</a>
 			<h1 class="ins-missing__title">This file isn't available</h1>

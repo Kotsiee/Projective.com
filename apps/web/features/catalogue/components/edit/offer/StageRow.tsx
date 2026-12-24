@@ -10,6 +10,7 @@ import {
 } from "@projective/ui/fields";
 import { displayLocale } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import { toMajorUnits, toMinorUnits } from "@projective/types/finance";
 import { StartTrigger } from "@projective/types/catalogue";
@@ -49,6 +50,7 @@ const TRIGGERS = TRIGGER_OPTIONS.map((o) => ({ label: o.label, value: o.value })
  */
 export function StageRow(props: StageRowProps): JSX.Element {
 	const { index, stage, currency } = props;
+	const mask = useMaskFigures();
 	const sortable = useSortable({
 		id: stageDragId(index),
 		data: { type: "stage", accepts: ["stage"] },
@@ -140,7 +142,7 @@ export function StageRow(props: StageRowProps): JSX.Element {
 						aria-describedby={`${base}-price-hint`}
 					/>
 					<p class="cat-sec__hint" id={`${base}-price-hint`}>
-						{stagePriceLine(stage, props.baselineMinor, currency)}
+						{mask(stagePriceLine(stage, props.baselineMinor, currency))}
 					</p>
 				</div>
 				<div class="cat-sec__field">

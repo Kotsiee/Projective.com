@@ -27,7 +27,7 @@
 	padding: var(--menu-inset);
 	list-style: none;
 	outline: none;
-	max-block-size: min(24rem, 70vh);
+	max-block-size: min(24rem, 70dvb);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }

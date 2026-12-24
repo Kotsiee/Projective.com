@@ -31,6 +31,7 @@
 .ui-dt__head {
 	position: sticky;
 	inset-block-start: var(--dt-sticky-top, 0px);
+	transition: var(--transition-pinned);
 	z-index: calc(var(--z-sticky) - 1);
 	overflow: hidden;
 	background: var(--dt-row-bg);
@@ -221,6 +222,7 @@
 	transition:
 		color var(--dur-fast) var(--ease-standard),
 		transform var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
 }
 
 .ui-dt__sort--static {
@@ -314,8 +316,8 @@
 .ui-dt__check {
 	position: relative;
 	z-index: 1;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 }
 
 .ui-dt__filter:hover,
@@ -605,6 +607,13 @@
 	cursor: pointer;
 	transition: background-color var(--dur-fast) var(--ease-standard), transform var(--dur-press)
 		var(--ease-standard);
+}
+
+/* 44px on a phone: a row as every other dropdown's is. */
+@media (max-width: 767px) {
+	.ui-dt-filter__option {
+		min-block-size: 2.75rem;
+	}
 }
 
 .ui-dt-filter__option:hover,

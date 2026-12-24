@@ -71,8 +71,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2.25rem;
-	block-size: 2.25rem;
+	inline-size: max(2.25rem, var(--fld-hit));
+	block-size: max(2.25rem, var(--fld-hit));
 	align-self: center;
 	color: var(--on-surface);
 	background: var(--surface-2);
@@ -146,8 +146,24 @@
 
 @media (max-width: 767.98px) {
 	.ui-carousel__nav {
-		inline-size: 2rem;
-		block-size: 2rem;
+		inline-size: max(2rem, var(--fld-hit));
+		block-size: max(2rem, var(--fld-hit));
+	}
+
+	/* A dot keeps its size: its touch area is a finger tall and meets the next dot's halfway. */
+	.ui-carousel__indicators {
+		gap: var(--space-4);
+	}
+
+	.ui-carousel__indicator {
+		position: relative;
+	}
+
+	.ui-carousel__indicator::before {
+		content: "";
+		position: absolute;
+		inset-block: calc((0.5rem - var(--fld-hit)) / 2);
+		inset-inline: calc(var(--space-4) / -2);
 	}
 }
 

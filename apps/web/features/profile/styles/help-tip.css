@@ -55,6 +55,15 @@
 	text-align: start;
 }
 
+/* On a phone the explanation is a sheet, which has the width and sets the reading size. */
+@media (max-width: 767px) {
+	.help-tip__body {
+		max-inline-size: none;
+		font-size: inherit;
+		line-height: inherit;
+	}
+}
+
 .help-tip__defs {
 	display: grid;
 	gap: var(--space-2);

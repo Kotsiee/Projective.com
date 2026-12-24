@@ -1112,14 +1112,3 @@
  * one thing it must add, beside each press rule.
  */
 /* #endregion */
-
-/*
- * The mobile bottom nav is `position: fixed` at the viewport's bottom edge and the footer band pins
- * above it, so the body's own trailing space is measured against the VIEWPORT's furniture rather than
- * against its own width — the one rule in this sheet that is correctly a media query.
- */
-@media (max-width: 767px) {
-	.cko {
-		padding-block-end: calc(var(--space-6) + var(--shell-bottomnav-h));
-	}
-}

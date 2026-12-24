@@ -139,7 +139,7 @@ export function ChangelogFeedView(
 					: (
 						<p class="chl-empty" role="status">
 							{filtered ? "No release matches these categories yet. " : "No releases yet. "}
-							{filtered ? <a href={feedHref([])}>Show every release</a> : null}
+							{filtered ? <a class="ui-hit-line" href={feedHref([])}>Show every release</a> : null}
 						</p>
 					)}
 			</DocumentLayout>

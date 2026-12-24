@@ -69,7 +69,10 @@ landing's off-system chrome, for guests and signed-in visitors alike (Part E, "O
   Collapse/expand is the lane's own footer toggle, driving the same `MIDDLE_LANE_TOGGLE_EVENT`; the
   state is cached (`LocalKeys.GUEST_NAV_COLLAPSED`) and expressed on the **pre-painted**
   `:root[data-guest-nav]` (mirroring the authed rail's `:root[data-sidebar]`), so the width paints
-  correctly on the first byte (no flash-of-wrong-width).
+  correctly on the first byte (no flash-of-wrong-width). On a tablet (768–1023px, Decision #806) it is a
+  drawer, by the signed-in lane's own hook (`useLaneDrawer`, §D.2): it starts at its rail on every page and
+  the same toggle opens it over the body, which never moves. The state is neither read nor written there. Open,
+  the panel is solid, and the whole page is dimmed, header included, because the header floats over the body.
 - **A lane whose placement is a function of the page's own layout is the page's to render.** The
   shell can place a lane beside the whole body and nowhere else, so a panel that must align with
   something INSIDE the body is not a shell lane. The Explore Search Results are the worked case
@@ -86,11 +89,14 @@ landing's off-system chrome, for guests and signed-in visitors alike (Part E, "O
   Decision #359), and the results bar's round toggle then takes the lane out of the frame and back,
   off the guest column's pre-painted `:root[data-explore-filters]` preference. The guest column keeps
   the same rule since Decision #696: on "All" there is no column and no toggle, because no facet
-  applies across every scope.
+  applies across every scope. The column is a desktop's, from 1024px (Decision #806): on a tablet the
+  results take the whole width, and the toggle opens the filters in a `Drawer` from the inline start. The
+  hidden/shown preference is neither read nor written there.
 - **The Explore results bar and facet panel (Decision #696).** The bar (`ResultsBar`) reads from the
   inline start: the filter toggle, a 40px circular icon-only outlined neutral `Button` (its contour
   `--hairline-strong`, the glyph `filter` / `filter-off`, named "Hide filters" / "Show filters" with
-  the applied count, a portal `Tooltip`; below `--bp-md` it opens the filter sheet instead), carrying
+  the applied count, a portal `Tooltip`; below 1024px it opens the filters over the page instead, always
+  named "Show filters"), carrying
   `OverlayBadge`'s `--primary` dot, never a figure, while any facet is set; the count beside it in
   the Meta register (`--text-sm`, `--fw-normal`, `--text-secondary`, tabular, no bold figure); and
   at the inline end the sort pair, the criterion `Select` and a 40px icon-only direction `Button`
@@ -149,7 +155,8 @@ authenticated profiles (2 and 4) and is expressed as one prop — `AppShell`/`Us
 on `.ui-app-shell` as the single CSS hook. In `focus` the shell renders **no global sidebar, no lane,
 no header search, no utility bar and no `BottomNav`**; the top bar keeps the brand mark and, in its
 centre slot, the route's **focus trail** (`UserShell` `focusTrail`, Decision #431) — on the checkout
-that is the step trail, so the flow's progress costs no band of its own.
+that is the step trail, so the flow's progress costs no band of its own. On a phone a back arrow to the
+step before stands in the brand's place (§D.3, Decision #804).
 
 **`bare` is for a page another surface frames.** Today that is only the catalogue's buyer
 simulation, `/catalogue/[id]/simulate`, which the item workspace's Preview tab renders in an
@@ -231,13 +238,14 @@ bands were never coupled.
 
 **Mobile: `BottomNav` is withheld, and two paired rules must move with it.** On a phone the bottom
 bar _is_ the side navigation, so leaving it would reinstate on mobile every exit the mode removes on
-desktop. But withholding it does **not** by itself free the bottom edge: at `≤767px`
-`middle-nav.css` lifts the footer band by `--shell-bottomnav-h` unconditionally (it otherwise shares
-the bar's exact rect — measured `390 × 56` for both), and `page-canvas.css` reserves the same offset
-on `.ui-page-canvas__body`. With nothing occupying those 56px the clearance becomes a **dead gap
-under the step's commit action**, and the buyer's thumb lands on empty canvas. The focus overrides
-drop both to `env(safe-area-inset-bottom, 0px)`. **They are a pair** — move one without the other
-and the pinned band and the scrolling body disagree about where the viewport bottom is.
+desktop. But withholding it does **not** by itself free the bottom edge: at `≤767px` `middle-nav.css`
+lifts the footer band by `--shell-bottom-clearance` (it would otherwise share the bar's exact rect), and
+`page-canvas.css` reserves the same length on `.ui-page-canvas__body`. With nothing occupying that space
+the clearance becomes a **dead gap under the step's commit action**, and the buyer's thumb lands on empty
+canvas. A page without the bar therefore zeroes `--shell-bottomnav-h` **at `:root`**
+(`data-bottom-bar="none"`), which leaves the home indicator and an open Ribbon. One length moves both, so
+the pinned band and the scrolling body cannot disagree about where the viewport bottom is
+(Decision #806).
 
 The focus rules are **not** scoped inside a `@media (min-width: 768px)`: they must hold at every
 width so the seam accumulator is right on a tablet mid-range, and they are idempotent with the
@@ -252,8 +260,8 @@ must never be an island: a client-resolved chrome cannot paint on the first SSR 
 the full shell on every step change.
 
 > ⚠ **The CSS-carrier trap this mode creates.** `apps/web/features/shell/styles/user-shell.css`
-> historically reached the page **only** through the client bundles of `ShellSidebar` and
-> `UserActions` — a sheet imported by a server component alone never ships (§C.1). Focus mode
+> would reach the page **only** through the client bundles of `ShellSidebar` and
+> `ShellHost` — a sheet imported by a server component alone never ships (§C.1). Focus mode
 > suppresses both islands, so the brand-only top bar rendered unstyled on every focus route. The
 > import lives in `apps/web/client.ts` alongside the other global sheets; the island-level imports
 > stay (the bundler dedupes, and removing them risks the reverse regression). Verify by reading the

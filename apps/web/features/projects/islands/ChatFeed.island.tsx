@@ -26,6 +26,7 @@ import {
 	mergeArrivals,
 	pollOutcomeOf,
 	reviseMessages,
+	reactionsReachViewer,
 	reviseReactions,
 	startLivePoll,
 } from "@features/messaging/core/live-poll.ts";
@@ -145,6 +146,11 @@ export interface ChatFeedProps {
 	 * wrapper marks the thread read with it, since the reader is looking at them.
 	 */
 	onArrived?: (messages: ChatMessage[]) => void;
+	/**
+	 * Called when the live poll lands a reaction the viewer may have been told about — the wrapper marks
+	 * the chat read with it too, so what is on screen does not light the Messages dot.
+	 */
+	onReacted?: () => void;
 }
 
 /** How close to the bottom (px) the reader must be for an arriving message to re-pin the feed. */
@@ -176,7 +182,7 @@ function stripMessageAnchor(): void {
 }
 
 export default function ChatFeed(
-	{ projectId, channelId, conversation, initial, loadOlder: customLoadOlder, onArrived }:
+	{ projectId, channelId, conversation, initial, loadOlder: customLoadOlder, onArrived, onReacted }:
 		ChatFeedProps,
 ): JSX.Element {
 	// #region State
@@ -404,6 +410,8 @@ export default function ChatFeed(
 	// #region Live updates (the long-poll)
 	const onArrivedRef = useRef(onArrived);
 	onArrivedRef.current = onArrived;
+	const onReactedRef = useRef(onReacted);
+	onReactedRef.current = onReacted;
 	/** The viewer's reaction writes still in flight: message id → emoji → asked to be in it. */
 	const pendingReactions = useRef(new Map<string, Map<string, boolean>>());
 
@@ -458,11 +466,13 @@ export default function ChatFeed(
 
 	/**
 	 * Redraw the chips of messages someone reacted to or took a reaction back from (PRD-E20), in the
-	 * order already drawn, keeping the viewer's own tap that has not answered yet. Never announced.
+	 * order already drawn, keeping the viewer's own tap that has not answered yet. Never announced; one
+	 * the viewer may have been told about reaches `onReacted`.
 	 */
 	function reviseChips(changes: ReactionChange[]): void {
 		const revised = reviseReactions(messages.peek(), changes, pendingReactions.current);
 		if (revised) messages.value = revised;
+		if (reactionsReachViewer(messages.peek(), changes)) onReactedRef.current?.();
 	}
 
 	/*
@@ -827,6 +837,7 @@ export default function ChatFeed(
 	return (
 		<div
 			class="chat-feed"
+			data-reads-from="end"
 			ref={rootRef}
 			data-msg-highlight={sel.active.value ? "true" : undefined}
 			data-msg-shift={sel.shift.value ? "true" : undefined}

@@ -1,0 +1,31 @@
+/*
+ * HintSheet (ui-hint-sheet) — a tooltip or a "?" hint on a phone (§B.10.3). The sheet is the Drawer's own
+ * `sheet` look; this is the type in it. The words are body text at the reading size, not the 12px of the
+ * floating label they stand in for: here they are what the reader opened.
+ */
+
+.ui-hint-sheet__words,
+.ui-hint-sheet__line {
+	font-size: var(--text-base);
+	line-height: var(--leading-relaxed);
+	overflow-wrap: break-word;
+}
+
+.ui-hint-sheet__words {
+	max-inline-size: var(--measure);
+	color: var(--text-secondary);
+	outline: none;
+}
+
+/* Alone, the words are the sheet's title, but they are a sentence and read as one. */
+.ui-hint-sheet__line {
+	display: block;
+	font-weight: var(--fw-normal);
+}
+
+.ui-hint-sheet__words > :first-child {
+	margin-block-start: 0;
+}
+.ui-hint-sheet__words > :last-child {
+	margin-block-end: 0;
+}

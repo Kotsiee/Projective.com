@@ -157,7 +157,7 @@ photo or `DEFAULT_AVATAR_URL`), `verificationStamp`, `profileCompleteness` (0–
   (`features/shell/core/shell-identity-ssr.ts`) and pass it to `UserShell`. A read that misses the
   budget keeps running and fills the cache for the next page.
 - The client copy `SessionKeys.SHELL_USER` (`shell-identity-snapshot.ts`) is read synchronously when
-  `UserActions` initialises. It is ignored unless both the user and the acting context match. The
+  `HeaderTray` initialises. It is ignored unless both the user and the acting context match. The
   header re-reads only when it has no seed or the seed is older than 15s.
 - The avatar is `loading="eager"` `decoding="sync"` at its painted size.
 

@@ -73,6 +73,7 @@ The base every feature-owned glyph module renders through.
   QuillJS wrapper (toolbar restricted to Bold/Italic/Strikeout/Underline/Bullet+Numbered
   lists/Headings H1–H3, each icon button named by a compact portal `Tooltip`; Quill's
   `snow`/`bubble` CSS not imported; client-only `import()` so it never evaluates during SSR).
+- On a phone its toolbar is one row that scrolls sideways, since 44px buttons would wrap to three or four.
 - **Tab and Shift+Tab move focus** (Decision #144): Quill's Tab bindings — `tab` · `indent` ·
   `outdent` · `remove tab` · the code-block pair — are switched off by name, because `indent` and
   `code-block` are not allowed formats (they only swallowed the key) and `tab` wrote a literal tab

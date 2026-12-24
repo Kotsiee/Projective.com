@@ -22,6 +22,10 @@ import {
 	screenShareRootAttributes,
 } from "@web/utils/screen-share-context.ts";
 import { LANE_WIDTH_PREPAINT_SCRIPT, laneWidthRootStyle } from "@web/utils/lane-width-context.ts";
+import {
+	GUEST_NAV_PREPAINT_SCRIPT,
+	SIDEBAR_PREPAINT_SCRIPT,
+} from "@web/utils/shell-tier-prepaint.ts";
 import { cacheScopeOf } from "@web/utils/query-cache.ts";
 
 // Precompute the default light + dark token rules once (SSR). Injected as a <style> so the very
@@ -117,7 +121,16 @@ export default define.page(function App({ Component, state }) {
 		>
 			<head>
 				<meta charset="utf-8" />
-				<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+				{
+					/* `viewport-fit=cover` is what makes `env(safe-area-inset-*)` report a real figure on a
+					   notched phone; without it every one of them is 0. It also hands the page the notch and
+					   home-indicator strips, so anything flush with a viewport edge must clear them itself
+					   (DESIGN_SYSTEM.md §D.3, "Safe areas"). */
+				}
+				<meta
+					name="viewport"
+					content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+				/>
 				<title>{state.title ?? "Projective"}</title>
 				{
 					/* Brand mark. The SVG is self-contained (it carries the brand background and a literal
@@ -160,7 +173,7 @@ export default define.page(function App({ Component, state }) {
 					// ("pj.local.a11y"); the cookie format MUST match utils/a11y-context.ts serializeA11y.
 					dangerouslySetInnerHTML={{
 						__html:
-							`(()=>{try{if(document.cookie.indexOf("pj.a11y=")>=0)return;const p=JSON.parse(localStorage.getItem("pj.local.a11y")||"null");if(!p)return;const d=document.documentElement.dataset,ok=(v,a)=>a.indexOf(v)>=0;const c=ok(p.contrast,["standard","high"])?p.contrast:"standard",f=ok(p.font,["sans","dyslexic"])?p.font:"sans",v=ok(p.cvd,["none","protan","deutan","tritan"])?p.cvd:"none",m=ok(p.motion,["standard","reduced"])?p.motion:"standard";if(c==="high")d.contrast="high";if(f==="dyslexic")d.font="dyslexic";if(v!=="none")d.cvd=v;const r=ok(p.dir,["ltr","rtl","auto"])?p.dir:"auto";if(m==="reduced")d.motion="reduced";if(r!=="auto")document.documentElement.dir=r;document.cookie="pj.a11y=contrast-"+c+"_font-"+f+"_cvd-"+v+"_motion-"+m+"_dir-"+r+"; path=/; max-age=31536000; samesite=lax";}catch(_){/* noop */}})();`,
+							`(()=>{try{if(document.cookie.indexOf("pj.a11y=")>=0)return;const p=JSON.parse(localStorage.getItem("pj.local.a11y")||"null");if(!p)return;const d=document.documentElement.dataset,ok=(v,a)=>a.indexOf(v)>=0;const c=ok(p.contrast,["standard","high"])?p.contrast:"standard",f=ok(p.font,["sans","dyslexic"])?p.font:"sans",v=ok(p.cvd,["none","protan","deutan","tritan"])?p.cvd:"none",m=ok(p.motion,["standard","reduced"])?p.motion:"standard";if(c==="high")d.contrast="high";if(f==="dyslexic")d.font="dyslexic";if(v!=="none")d.cvd=v;const r=ok(p.dir,["ltr","rtl","auto"])?p.dir:"auto";if(m==="reduced")d.motion="reduced";if(r!=="auto")document.documentElement.dir=r;const g=p.solid===true;if(g)d.transparency="reduced";document.cookie="pj.a11y=contrast-"+c+"_font-"+f+"_cvd-"+v+"_motion-"+m+"_dir-"+r+(g?"_glass-off":"")+"; path=/; max-age=31536000; samesite=lax";}catch(_){/* noop */}})();`,
 					}}
 				/>
 				<script dangerouslySetInnerHTML={{ __html: SCREEN_SHARE_PREPAINT_SCRIPT }} />
@@ -170,16 +183,12 @@ export default define.page(function App({ Component, state }) {
 					   step it reached, before first paint and before anything hydrates. */
 				}
 				<script dangerouslySetInnerHTML={{ __html: NAV_PROGRESS_PREPAINT_SCRIPT }} />
-				<script
-					// Set data-sidebar before first paint so the global rail renders at the cached width with
-					// no flash-of-wrong-state (the ShellSidebar island re-syncs after hydration). The default
-					// is the slim collapsed rail. Literal key MUST match LocalKeys.SIDEBAR_COLLAPSED in
-					// apps/web/utils/storage-keys.ts ("pj.local.shell.sidebarCollapsed").
-					dangerouslySetInnerHTML={{
-						__html:
-							`(()=>{try{const c=localStorage.getItem("pj.local.shell.sidebarCollapsed");document.documentElement.dataset.sidebar=c==="0"?"expanded":"collapsed";}catch(_){/* noop */}})();`,
-					}}
-				/>
+				{
+					/* Set data-sidebar before first paint so the global rail renders at the cached width with
+					   no flash-of-wrong-state (the ShellSidebar island re-syncs after hydration). The default
+					   is the slim collapsed rail, which is a tablet's only one. `utils/shell-tier-prepaint.ts`. */
+				}
+				<script dangerouslySetInnerHTML={{ __html: SIDEBAR_PREPAINT_SCRIPT }} />
 				{
 					/* Draw the rail's sub-menus as this device left them, holding the lines each last drew
 					   (LocalKeys.SIDEBAR_SECTIONS), so nothing below one moves when its rows arrive. */
@@ -192,16 +201,11 @@ export default define.page(function App({ Component, state }) {
 					   A no-op over a server paint of the same value. `utils/lane-width-context.ts`. */
 				}
 				<script dangerouslySetInnerHTML={{ __html: LANE_WIDTH_PREPAINT_SCRIPT }} />
-				<script
-					dangerouslySetInnerHTML={{
-						// Set data-guest-nav before first paint so the GUEST floating side-nav renders at the
-						// cached width with no flash-of-wrong-width (GuestAside re-syncs after hydration). The
-						// default is expanded. Literal key MUST match LocalKeys.GUEST_NAV_COLLAPSED in
-						// apps/web/utils/storage-keys.ts ("pj.local.shell.guestNavCollapsed").
-						__html:
-							`(()=>{try{const c=localStorage.getItem("pj.local.shell.guestNavCollapsed");document.documentElement.dataset.guestNav=c==="1"?"collapsed":"expanded";}catch(_){/* noop */}})();`,
-					}}
-				/>
+				{
+					/* Set data-guest-nav before first paint so a guest's floating side panel renders at its
+					   own width with no flash of the wrong one (GuestAside re-syncs after hydration). */
+				}
+				<script dangerouslySetInnerHTML={{ __html: GUEST_NAV_PREPAINT_SCRIPT }} />
 				<script
 					dangerouslySetInnerHTML={{
 						// Set data-explore-filters before first paint so a reader who hid the Explore filter

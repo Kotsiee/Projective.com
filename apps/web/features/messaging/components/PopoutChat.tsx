@@ -27,6 +27,7 @@ import ChatComposer, {
 	type ComposerHandle,
 } from "@web/features/projects/islands/ChatComposer.island.tsx";
 import { MessagesService as ProjectMessagesService } from "@web/features/projects/core/MessagesService.ts";
+import { markChatSeen } from "@web/features/projects/core/chat-read-marks.ts";
 import { MESSAGE_SENT_EVENT, type MessageSentDetail } from "@web/utils/lane-events.ts";
 import { ChatMessageSchema } from "@projective/types/projects";
 import { MessagingService } from "../core/MessagingService.ts";
@@ -40,6 +41,8 @@ import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import { toggleMessagePin } from "../core/message-pins.ts";
 import { hasMyReaction, toggleMessageReaction, withMyReaction } from "../core/message-reactions.ts";
 import type { MessageChat } from "../core/message-edits.ts";
+import { markConversationSeen } from "../core/read-marks.ts";
+import { useReadWhenShown } from "../hooks/useReadWhenShown.ts";
 import { isReactionEmoji } from "@projective/types/messaging";
 import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
 import type { ReportSubject } from "@features/reports/core/report-form.ts";
@@ -58,6 +61,8 @@ import type { ReportSubject } from "@features/reports/core/report-form.ts";
  *     message posted from the window appears in the window — the composer and the list are one
  *     component tree here, but the announcement is what the in-frame feed listens to as well, and
  *     one channel for "a row now exists" beats a second, private one;
+ *   - marks the chat read once its newest message is on screen in a visible tab ({@link
+ *     useReadWhenShown}), as the chat's own page does;
  *   - runs the same highlight mode, selection, shortcuts and touch gestures as the page feed, as the
  *     `popout` surface ({@link useMessageSelection}): the keyboard is the window's while focus is
  *     inside it, and its replies go to ITS composer even when the page behind shows the same channel.
@@ -80,6 +85,8 @@ const JUMP_PAGE_BUDGET = 8;
 export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 	const messages = useSignal<ChatMessage[]>([]);
 	const loading = useSignal(true);
+	/** The chat's latest page landed, so there is something to have read. */
+	const loaded = useSignal(false);
 	const loadingOlder = useSignal(false);
 	const error = useSignal<string | null>(null);
 	const hasMore = useSignal(false);
@@ -136,10 +143,12 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 
 	async function loadLatest(): Promise<void> {
 		loading.value = true;
+		loaded.value = false;
 		error.value = null;
 		const page = await fetchPage(null);
 		if (page) {
 			messages.value = page.messages;
+			loaded.value = page.messages.length > 0;
 			hasMore.value = page.hasMore;
 			cursor.value = page.nextCursor;
 			canPin.value = page.permissions.canPin;
@@ -200,6 +209,16 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 		globalThis.addEventListener(MESSAGE_SENT_EVENT, onSent);
 		return () => globalThis.removeEventListener(MESSAGE_SENT_EVENT, onSent);
 	}, [state.channelId]);
+
+	useReadWhenShown(
+		composerRef,
+		`${state.scope}:${state.projectId}:${state.channelId}:${conversation}`,
+		loaded.value,
+		() =>
+			void (state.scope === "conversation"
+				? markConversationSeen(conversation)
+				: markChatSeen(state.projectId, state.channelId)),
+	);
 	// #endregion
 
 	// #region Selection (the `popout` surface)

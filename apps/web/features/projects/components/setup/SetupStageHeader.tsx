@@ -11,6 +11,7 @@ import {
 } from "@projective/ui/fields";
 import { MoneyView } from "@projective/ui/display/money";
 import { Tooltip } from "@projective/ui/feedback";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { Icon } from "@projective/ui/icons";
 import { currencyExponent, formatMoney, toMinorUnits } from "@projective/types/finance";
 import { STAGE_PRICE_LOCK_REASON } from "../../types/projects-types.ts";
@@ -189,6 +190,7 @@ export function StageHold(
 		currency: string;
 	},
 ): JSX.Element {
+	const mask = useMaskFigures();
 	const stage = split.stages[index];
 	const hint = stage.locked
 		? STAGE_PRICE_LOCK_REASON
@@ -203,7 +205,7 @@ export function StageHold(
 				rounded
 				size="sm"
 				icon={<Icon name={stage.held ? "lock" : "unlock"} size="xs" />}
-				aria-label={`Hold ${name} at ${formatMoney(stage.amount, currency)}`}
+				aria-label={`Hold ${name} at ${mask(formatMoney(stage.amount, currency))}`}
 				aria-pressed={stage.held ? "true" : "false"}
 				aria-disabled={stage.locked ? "true" : undefined}
 				onClick={() => {

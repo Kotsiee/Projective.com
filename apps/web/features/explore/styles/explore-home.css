@@ -55,6 +55,7 @@
 	transition:
 		background-color var(--dur-fast) var(--ease-standard),
 		border-color var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
 }
 
 .ex-chip:hover {
@@ -75,8 +76,8 @@
 	flex: 0 0 auto;
 	display: inline-grid;
 	place-items: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: max(2rem, var(--fld-hit));
+	block-size: max(2rem, var(--fld-hit));
 	padding: 0;
 	border: 1px solid var(--ex-hair);
 	border-radius: var(--radius-full);
@@ -175,6 +176,21 @@
 .ex-rail__titlelink {
 	color: inherit;
 	text-decoration: none;
+}
+
+/* On a phone the link, not its heading, cuts the name short, so the link's touch area is not cut too. */
+@media (max-width: 767px) {
+	.ex-rail__title:has(> .ex-rail__titlelink) {
+		overflow: visible;
+	}
+
+	.ex-rail__titlelink {
+		display: block;
+		inline-size: fit-content;
+		max-inline-size: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 }
 
 .ex-rail__titlelink:hover .ex-rail__lead {
@@ -445,6 +461,7 @@
 	font: inherit;
 	font-size: var(--text-sm);
 	line-height: var(--leading-relaxed);
+	min-block-size: var(--fld-hit);
 }
 
 .ex-rail__search-input:focus {
@@ -683,9 +700,11 @@
 		flex: 1 1 0;
 	}
 
+	/* Its input is `--fld-hit` tall here, so the box adds nothing above or below it. */
 	.ex-rail__search {
 		order: 1;
 		flex: 1 1 100%;
+		padding-block: 0;
 	}
 
 	.ex-card {

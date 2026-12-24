@@ -142,7 +142,7 @@
 	   the side the panel actually resolved to. Declared as a second, paired declaration rather than a
 	   single `min()` so an engine that cannot parse `min()` falls back to the contract height instead
 	   of losing the cap entirely. */
-	max-block-size: min(var(--fld-panel-maxh), var(--float-available-h, 100vh));
+	max-block-size: min(var(--fld-panel-maxh), var(--float-available-h, 100dvb));
 	/* A panel may exceed its trigger. Matching width alone made a 71px Select produce a 71px menu
 	   with every label ellipsised away. */
 	min-inline-size: var(--fld-panel-minw);
@@ -305,5 +305,14 @@
 	font-size: 0.875rem;
 	color: var(--text-secondary);
 	text-align: center;
+}
+/* #endregion */
+
+/* #region Phone */
+/* The rows take their 44px from `--fld-opt-h`, which a phone raises; what stands above them matches. */
+@media (max-width: 767px) {
+	.ui-select__filter-input {
+		block-size: var(--fld-opt-h);
+	}
 }
 /* #endregion */

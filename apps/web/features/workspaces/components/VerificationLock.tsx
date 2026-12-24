@@ -117,7 +117,7 @@ export function VerificationLock(props: VerificationLockProps): JSX.Element | nu
 			{canManage && (
 				<>
 					{" "}
-					<a class="wsp-lock__link" href={href}>{lockLinkLabel(kind, verification)}</a>
+					<a class="wsp-lock__link ui-hit-line" href={href}>{lockLinkLabel(kind, verification)}</a>
 				</>
 			)}
 		</InlineNotice>

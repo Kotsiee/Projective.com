@@ -602,7 +602,7 @@ function SecurityFields({ model }: { model: IntakeModel }): JSX.Element {
 			<Attachments model={model} intent="security" anonymous={anonymous} />
 			<RouteNote icon="shield">
 				<p>{DISCLOSURE_NOTE}</p>
-				<a href="/legal/acceptable-use">Read our acceptable use policy</a>
+				<a class="ui-hit-line" href="/legal/acceptable-use">Read our acceptable use policy</a>
 			</RouteNote>
 			<Actions model={model} intent="security" />
 		</>

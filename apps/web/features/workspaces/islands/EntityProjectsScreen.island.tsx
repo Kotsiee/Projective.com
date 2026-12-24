@@ -592,7 +592,7 @@ function ProposalsView(props: ProposalsViewProps): JSX.Element {
 						{rows.map((row) => (
 							<li key={row.id} class="wsp-proposals__row" data-proposal={row.id}>
 								<div class="wsp-proposals__text">
-									<a class="wsp-proposals__title" href={row.href}>{row.title}</a>
+									<a class="wsp-proposals__title ui-hit-line" href={row.href}>{row.title}</a>
 									<MetaLine
 										as="p"
 										size="xs"

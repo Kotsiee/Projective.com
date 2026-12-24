@@ -360,7 +360,7 @@ function ReleaseTimeline(
 						<span class="wlt-rel__mark" aria-hidden="true" />
 						<span class="wlt-rel__body">
 							{isElsewhere(item.href)
-								? <a class="wlt-rel__name" href={item.href}>{item.label}</a>
+								? <a class="wlt-rel__name ui-hit-line" href={item.href}>{item.label}</a>
 								: <span class="wlt-rel__name">{item.label}</span>}
 							<span class="wlt-rel__meta">{BASIS_NOTE[item.basis]}</span>
 						</span>
@@ -396,7 +396,11 @@ function TopProjects(
 				{projects.map((p) => (
 					<li key={p.id} class="wlt-bars__row">
 						{isElsewhere(p.href)
-							? <a class="wlt-bars__label wlt-bars__label--link" href={p.href}>{p.name}</a>
+							? (
+								<a class="wlt-bars__label wlt-bars__label--link ui-hit-line" href={p.href}>
+									{p.name}
+								</a>
+							)
 							: <span class="wlt-bars__label">{p.name}</span>}
 						<MoneyView
 							value={p.allocated.minor > 0 ? p.allocated : p.moved}

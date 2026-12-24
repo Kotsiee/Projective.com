@@ -39,7 +39,7 @@ export function AttentionList(props: AttentionListProps): JSX.Element {
 									<span class="stg-attention__title">{item.title}</span>
 									<span class="stg-attention__detail">{item.detail}</span>
 								</div>
-								<a class="stg-attention__action" href={item.href}>
+								<a class="stg-attention__action ui-hit-line" href={item.href}>
 									{item.action}
 									<span class="ui-visually-hidden">: {item.title}</span>
 								</a>

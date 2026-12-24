@@ -8,6 +8,7 @@ import {
 	POLL_MIN_CYCLE_MS,
 	type PollOutcome,
 	pollOutcomeOf,
+	reactionsReachViewer,
 	reviseMessages,
 	reviseReactions,
 	startLivePoll,
@@ -297,6 +298,21 @@ test("reviseReactions: the server's chips in the drawn order; a removal clears; 
 		reviseReactions([a], [{ id: "a", reactions: a.reactions }]),
 		null,
 		"the same chips change nothing",
+	);
+});
+
+test("reactionsReachViewer: only a reaction the viewer may have been told about (#803)", () => {
+	const mine = { ...message("mine", "2026-12-23T10:00:00Z"), isOwn: true };
+	const theirs = { ...message("theirs", "2026-12-23T10:01:00Z"), isOwn: false };
+	const on = (id: string) => ({ id, reactions: [{ emoji: "👍", count: 1, mine: false }] });
+	assertEquals(reactionsReachViewer([mine, theirs], []), false);
+	assertEquals(reactionsReachViewer([mine, theirs], [on("theirs")]), false, "its author is told");
+	assertEquals(reactionsReachViewer([mine, theirs], [on("theirs"), on("mine")]), true);
+	assertEquals(reactionsReachViewer([theirs], [on("older")]), true, "a message not loaded here");
+	assertEquals(
+		reactionsReachViewer([mine], [{ id: "mine", reactions: [] }]),
+		true,
+		"one added and taken back between two polls has still left its notice",
 	);
 });
 

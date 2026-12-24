@@ -95,8 +95,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 2.25rem;
-	block-size: 2.25rem;
+	inline-size: max(2.25rem, var(--fld-hit));
+	block-size: max(2.25rem, var(--fld-hit));
 	color: var(--on-surface);
 	background: color-mix(in srgb, var(--surface-2) 92%, transparent);
 	border: 1px solid var(--border-subtle);
@@ -165,6 +165,24 @@
 .ui-galleria__indicator:focus-visible {
 	outline: none;
 	box-shadow: none;
+}
+
+@media (max-width: 767.98px) {
+	/* A dot keeps its size: its touch area is a finger tall and meets the next dot's halfway. */
+	.ui-galleria__indicators {
+		gap: var(--space-4);
+	}
+
+	.ui-galleria__indicator {
+		position: relative;
+	}
+
+	.ui-galleria__indicator::before {
+		content: "";
+		position: absolute;
+		inset-block: calc((0.5rem - var(--fld-hit)) / 2);
+		inset-inline: calc(var(--space-4) / -2);
+	}
 }
 /* #endregion */
 
@@ -249,8 +267,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: max(1.75rem, var(--fld-hit));
+	block-size: max(1.75rem, var(--fld-hit));
 	color: var(--on-surface-variant);
 	background: transparent;
 	border: none;

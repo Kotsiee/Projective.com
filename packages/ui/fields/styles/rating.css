@@ -83,3 +83,10 @@
 		transition: none;
 	}
 }
+
+/* A phone's stars stand a finger apart; a read-only row keeps its tight spacing. */
+@media (max-width: 767px) {
+	.ui-rating:not(.ui-rating--readonly) {
+		--rating-gap: calc(var(--fld-hit) - var(--rating-size));
+	}
+}

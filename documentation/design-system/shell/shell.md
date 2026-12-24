@@ -26,12 +26,14 @@ of the four: they render in `LandingShell` whatever the auth state (Part E, "Off
 2. **Desktop User** (site-wide incl. Explore) — the unified **L-shell** below: the header layers
    join the left sidebar; header (main + middle) carry a `--glass-blur` backdrop blur while the
    sidebar is **explicitly opaque** (no blur); regions are separated by single-edge `--hairline`
-   seams.
+   seams. On a tablet (768–1023px) it is the same shell with its rail and lane held at their icon
+   widths, and the lane opens over the page (§D.2, Decision #806).
 3. **Mobile Guest** (`< --bp-md`) — compact glass header (icon mark · centered search ·
    veggie-burger → blurred side drawer of megamenu accordions); the `GuestShell`'s floating side nav
    and sub-header **drop** (header + full-bleed body only). _[Phase 2/3]_
-4. **Mobile User** (`< --bp-md`) — glass header (centered search · Messages · Notifications · avatar
-   → account sheet) + a persistent bottom utility nav. _[Phase 2]_
+4. **Mobile User** (`< --bp-md`) — a glass header in one of two modes, resolved per URL (§D.3: a
+   top-level page's title or the brand, then Search · Create · Notifications · avatar; or the way back,
+   the page's name and its own actions) + a persistent glass bottom nav.
 
 The authenticated shells (2, 4) are one composition — `UserShell` (`apps/web/features/shell/`) —
 shared verbatim by the `(dashboard)` layout and the authed branch of the `(public)` layout, so there
@@ -164,17 +166,18 @@ and a signed-out visitor is sent to sign in. The dev Context Switcher's **Files 
 **Scroll model — native window scroll (every profile).** The shell flows in the document's **own**
 scroll on every form-factor × auth profile. The root grows past the viewport
 (`min-block-size:
-100dvh`, **no** `overflow` cap) and the **browser window** owns the single main
+100svb`, **no** `overflow` cap) and the **browser window** owns the single main
 scrollbar. The chrome stays put by **pinning to the viewport, not by locking the document**: the top
 bar is `position:
 sticky; top: 0`; the global sidebar and the middle-nav lane are `position: sticky`
-just below the top bar (`inset-block-start: var(--shell-topbar-h)`), each capped to the remaining
+just below the top bar (`inset-block-start: var(--shell-topbar-h)`, which is `0px` while a phone's bar
+has scrolled away, §D.3), each capped to the remaining
 viewport height with its **own** internal overflow (`.ui-shell-sidebar__items`,
 `.ui-splitter__body`) so a tall rail scrolls inside itself rather than lengthening — or scrolling
 away with — the page.
 
 > **The two rails express that cap differently, and the difference is load-bearing.** The global
-> sidebar sits in a single grid row, so a definite `block-size: calc(100dvh - topbar)` with
+> sidebar sits in a single grid row, so a definite `block-size: calc(100dvb - topbar)` with
 > `align-self: start` is safe. The **middle-nav lane spans all three frame rows**
 > (`grid-row: 1 / -1`, so its own header/footer align into the header and footer bands), which makes
 > a definite height on it an **input to sizing the tracks it crosses** — and a spanning item's
@@ -300,6 +303,10 @@ engine hides the bar and the other does not.
   flash-of-wrong-state**; the `ShellSidebar` island re-syncs after hydration. The width is switched
   through one inherited custom property (`--shell-sidebar-cur-w`) rather than a rule-swap, so the
   transition animates reliably.
+- **On a tablet (768–1023px) the rail is always the slim one**, 64px (Decision #806). Its toggle, the
+  empty rail's Expand / Collapse menu row and `Ctrl+B` are withdrawn there, because a control that
+  renders must do something; the chord is left to the browser. The remembered width is neither used nor
+  changed, so it is back from 1024px up.
 - **Keyboard toggle.** `Ctrl+B` / `Cmd+B` (no other modifier, not a held repeat, not a key a
   handler already took) toggles the rail from anywhere — EXCEPT while the viewer is typing: an
   input, textarea, select, any content-editable region and anywhere inside the rich-text editor
@@ -353,6 +360,33 @@ engine hides the bar and the other does not.
   visual color state), **never** a text/count badge (a `NavItem` `dot`; the visually-hidden state is
   folded into the `aria-label`). A sub-menu row's dot is still, 6px, in `--primary`. Elsewhere use
   `Badge dot` / `OverlayBadge`.
+  **One source (Decision #800):** `apps/web/features/shell/core/nav-badges.ts` answers every dot on the
+  chrome and the avatar's presence pip. A destination names its badge (`badge: "messages"` in
+  `nav-model.ts`) and never says whether it is lit; the header tray, the rail, the phone's bottom bar
+  and its Menu sheet read the same `navBadges` signal, so they cannot disagree. Each value is the phrase
+  the control speaks, or `null` while the dot is off. Notifications: `/summary.unseen > 0`. Messages: an
+  unread notification in the `messages` category; reading a chat reads the notices about it, so opening
+  every chat with news puts the dot out (Decision #803). Basket: it holds a line. A control that opens a set of
+  destinations wears a dot when any of them does and names which (`foldedBadge`: "Menu — Basket: 2
+  items"), counting only what this reader is shown. The module only derives: `ShellHost` runs the page's
+  one `/summary` poller and the basket read.
+- **One list of destinations (Decision #802).** `NAV_DESTINATIONS` in
+  `apps/web/features/shell/core/nav-model.ts` holds every place the signed-in chrome can take a reader:
+  name, address, glyph, badge, access rule, active rule and the **slots** that draw it, each with its
+  position there. The surfaces are projections and list nothing of their own:
+
+  | Slot | Drawn by | Destinations, in order |
+  | :-- | :-- | :-- |
+  | `rail` | the global rail (`globalNav`) | Home · Explore · Messages · Projects · Calendar · Files · Catalogue · Teams · Businesses · Wallet |
+  | `footer` | the phone's bottom bar (§D.3) | Home · Explore · Workspace (Projects) · Messages |
+  | `menu:work` | the phone's Menu sheet (`menuNav`) | Calendar · Files · Catalogue |
+  | `menu:entities` | the same | Teams · Businesses |
+  | `menu:commerce` | the same | Wallet · Basket · Saved |
+
+  To add a destination, add one entry. A rail destination also needs one phone slot, or a phone cannot
+  reach it; `nav-model.test.ts` holds that, and that each reader is shown the same places on both.
+  Basket and Saved have no rail entry: on a desktop they are the header's Basket control and the account
+  panel's row.
 - **Alignment discipline:** sidebar button icons share one vertical centerline at both widths;
   padding tokens are fixed so nothing jitters between collapsed and expanded states.
 - **Header element layout (Desktop User):** a strict left→right flow over a three-track grid
@@ -373,10 +407,17 @@ engine hides the bar and the other does not.
   solid `--surface` with `--hairline-strong` and `--elevation-low`. Under it sits the shared
   `SearchSuggest` typeahead over the picked scope (Enter goes to `/explore?q=`, plus `&category=`
   off "All"). Desktop-first: the mobile shell supplies its own search overlay. _Right
-  block_ — the `UserActions` island, left→right: **Create · Notifications · Basket · User Profile**, led by screen sharing mode's
+  block_ — the `HeaderTray` island, left→right: **Create · Notifications · Basket · User Profile**, led by screen sharing mode's
   eye-off mark while the mode is on (§B.14 item 4),
   every control vertically centered with **soft circular** hover highlights (`border-radius: 999px`,
   not rounded squares).
+  - **The tray owns controls and nothing that must outlive them** (Decision #802). The inbox poller, the
+    Notifications and Basket drawers, link-intent prefetch for menu rows and the shell's chrome
+    stylesheet belong to the `ShellHost` island, which `UserShell` mounts once beside the frame at every
+    width; the drawers open on two shared signals, `notificationDrawerOpen` and `basketDrawerOpen`. The
+    avatar opens `AccountPanel`, one body for the desktop popover and the phone's side sheet. The bar's
+    right-click menu (`HeaderContextMenu`, Decision #370) hangs off the `<header>` itself, never off a
+    control in it.
   - **Create** opens a context-aware quick-create menu (Popover): Project · Team · Business ·
     Service · Product, gated on the hydrated `UserContext` exactly as the sidebar is
     (`createMenuOptions`) — the seller surfaces (Service/Product) appear only for `isFreelancer` (so
@@ -390,8 +431,8 @@ engine hides the bar and the other does not.
     global create host takes (§D.15, Decision #788). There is no
     Create Article until member posts have a create flow — `/articles/new` is the editorial reader's
     404; a test resolves every entry against the route tree. Project's href is ONE constant,
-    `PROJECT_CREATE_HREF` (`actions-model.ts`), which the BottomNav's Create re-exports, and the
-    menu's and the BottomNav's tests ask one shared check (`core/route-tree.ts`
+    `PROJECT_CREATE_HREF` (`actions-model.ts`), and the
+    menu's, the nav model's and the bottom bar's tests ask one shared check (`core/route-tree.ts`
     `staticRouteServes`, every route group at any depth, never a `[param]` that 404s the address).
     The restricted filter reads each target through `isRestrictedHref` (`restricted-surfaces.ts`:
     `isRestrictedPath` over the link's `hrefPath`), the same predicate the sidebar filters by, so a
@@ -537,6 +578,23 @@ Splitter island** (`MiddleNavSplitter`), not a static rule. The lane has **four 
 - **`collapseEventName`**: a window `CustomEvent` that shuts the lane, or reopens it at the last width of
   260px or more. The lane's own toggle dispatches it.
 
+**On a tablet the lane is a drawer** (768–1023px, Decision #806). The page keeps the width beside the 56px
+rail, and the lane opens over it when asked:
+
+- **Opened** by whatever opens a closed lane on a desktop: its toggle, its search icon, the canvas's
+  context menu. A control on the page may open it too, as Explore's filter button does; focus then goes
+  into the drawer, and back to that control when it is closed from inside. It opens at the reader's own
+  width, or at 280px when that is the rail or a compact width. The page does not move or change width
+  under it.
+- **Closed** by Escape (after any menu open inside it), a press outside it, following a link, tabbing out
+  of it, its toggle, and leaving the tier. Focus returns to the toggle when the control in use went with
+  the drawer.
+- **Not a modal.** The page can still be scrolled to and tabbed to, so there is no focus trap and no scroll
+  lock. The shared `Backdrop` dims the page alone: the top bar and the rail stay lit and stay in use.
+- **Nothing is remembered.** There is no resize handle, and the stored width is neither used up nor written.
+- **First paint.** The column is 56px from the stylesheet, and an inline script after the lane sets the
+  rail's attributes (`apps/web/utils/shell-tier-prepaint.ts`), so nothing shifts when the island revives.
+
 A lane's content is a **`MiddleLane`** (§C.1): header with the tabs first, one scrolling body, and a
 footer that reads close toggle, ghost settings, then at the far end a monochrome secondary and the teal
 primary. Projects, Files, Catalogue and
@@ -574,11 +632,29 @@ reduced-motion channels); `:dir(rtl)` swaps the gradient sides. A surface that r
 
 ### D.3 Mobile adaptive navigation
 
+**Three tiers, by width** (Decision #806; a screen that folds is §D.16). Script reads the same bounds the stylesheets use from
+`packages/ui/navigation/core/shell-tier.ts`:
+
+| Tier | Width | Global rail | Side lane | Foot |
+| :-- | :-- | :-- | :-- | :-- |
+| **Phone** | below 768px | none | none | the `BottomNav` |
+| **Tablet**, unfolded phone | 768–1023px | 64px, fixed | 56px rail that opens as a drawer over the page (§D.2) | none |
+| **Desktop** | 1024px and up | 64px or 224px, remembered | one of its four width states, remembered | none |
+
+A guest has neither the global rail nor the lane, but two pages give them a side panel, and it follows the same
+tiers. Explore's filters are a column from 1024px and open over the page below that. An article's contents
+start open from 1024px and at their rail on a tablet, where they open as a drawer.
+
+A tablet rule is written `@media (min-width: 768px) and (max-width: 1023px)`. What a hinge or a fold adds
+lives only inside a `viewport-segments` query, so a flat screen is laid out as if it were not there;
+`apps/web/utils/shell-tier.gate.test.ts` holds it.
+
 Below `--bp-md` (768px) the frame adapts:
 
 - **Strict viewport isolation.** The desktop shell mechanics are **completely stripped** on mobile —
   no global sidebar, no middle-nav lane, no nested `ShellFrame` chrome. Every `ShellFrame`
-  **flattens** (`--frame-radius: 0`, all `--hairline` seams removed) and the AppShell/MiddleNav
+  **flattens** (`--frame-radius: 0`, all `--hairline` seams removed), the `PageCanvas` with it (its own
+  sheet zeroes `--frame-radius` and `--canvas-seam` and drops the resize cue), and the AppShell/MiddleNav
   content **gutters collapse to 0**, so the body is a single **full-width, un-nested,
   native-scrolling** column. The shell zeroes the rail's width variable (`--shell-sidebar-cur-w`)
   here, because every fixed frame fill and seam offsets itself by it — left at the desktop value they
@@ -586,35 +662,145 @@ Below `--bp-md` (768px) the frame adapts:
   top bar's outer frame "L" is hidden like the nested frames' own seams. Only three things render: the glass mobile header, the flat main body,
   and the fixed `BottomNav`. This is pure CSS `@media` (no JS breakpoint / conditional render), so
   switching viewports never shifts layout or overlaps containers.
-- **Backdrop-filter blur** surfaces (header/drawer/sheet use `backdrop-filter: blur()` over
-  content).
-- **Mobile-User header (`UserActions`).** Below `--bp-md` the trailing tray swaps its set via
-  `.shell-util__slot--desktop`/`--mobile` (pure CSS — no JS breakpoint branching, so no hydration
-  mismatch): the desktop **Create · Basket · Profile-Popover** give way to **Messages ·
-  Notifications · Profile-avatar** (the same ringed avatar). The avatar toggles a right-side
-  **account side-sheet** (`Drawer`) — identity · acting-as · setup nudge · destinations · screen sharing mode · theme ·
-  log out — instead of the desktop Popover; the same `accountBody` feeds both so they never drift. (The integrated search is hidden
-  here pending the mobile search overlay.)
-- **Pull-out drawer side-menu** (the global sidebar becomes a `NavigationDrawer`, slides from the
-  edge, focus-trapped).
-- **Ergonomic bottom utility nav bar** — the `BottomNav` component (`@projective/ui/navigation`): a
+- **768px is not a phone.** `--bp-md` is the first width that gets the desktop frame, so a phone rule
+  is written `@media (max-width: 767px)` (`767.98px` where fractional widths matter), never `768px`:
+  at exactly 768px, an iPad held upright, that would put phone content inside the desktop frame. A
+  tablet rule stops at `1023px` for the same reason.
+  `apps/web/utils/breakpoints.gate.test.ts` holds both. Container queries are not covered: they measure
+  a box, not a device.
+- **Safe areas.** The viewport is `viewport-fit=cover`, so the page is drawn under the notch and the
+  home indicator, and `env(safe-area-inset-*)` reports them. Whatever ends flush with a viewport edge
+  clears that edge itself:
+  - *Sides* (a phone held sideways, which is wide enough for the desktop frame): `body` pads by
+    `--safe-inline-start` / `--safe-inline-end`, which covers everything in flow. A `position: fixed`
+    surface does not see that padding and adds the token itself, as the frame fills, the top bar's
+    seam, the `BottomNav`, the guest header and subheader, and `/login` do. The `AppShell` reaches back
+    out over the padding, so its ground runs under the notch while its chrome stays clear.
+  - *Foot:* the `BottomNav` owns it on a phone; from `--bp-md` up the rail, the lane, the panel and the
+    footer band do. A full-height modal pads its own footer:
+    `padding-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px))`.
+- **One length clears the foot of the screen** (Decision #806): `--shell-bottom-clearance`, the bottom
+  bar, the home indicator and an open Ribbon added up. It is right at every width, because the bar's
+  height is 0 from 768px up and on a page drawn without it. The frame spends it **once**: the canvas at
+  the end of its scroll, the footer band as its offset, the Ribbon to stand on the bar. So a page never
+  adds it to its own padding, where it would be counted twice, and a surface sized against the viewport
+  subtracts it. Only the bar and its shell read `--shell-bottomnav-h` (`shell-tier.gate.test.ts`).
+- **Glass is the chrome's alone** (Decision #804): the top bar, the bottom bar and the phone's sheets.
+  Feeds, cards and frame bands stay solid. The layers are tokens in `packages/ui/styles/index.css`,
+  each surface drawing them on a `::before` underlay (§B.4.3):
+
+  | Token | Light | Dark | What it is |
+  | :-- | :-- | :-- | :-- |
+  | `--glass-chrome-bg` | `--surface-2` at 82% | at 84% | A bar's tint |
+  | `--glass-sheet-bg` | `--surface` at 88% | at 86% | A sheet's tint |
+  | `--glass-filter` | `--glass-blur`, `--glass-saturate` | the same | The blur |
+  | `--glass-edge` | `--on-surface` at 10% | at 16% | The 1px edge |
+  | `--glass-focus-ring` | 2px `--on-surface` | the same | The focus ring on a bar |
+
+  The veils are the least that hold **4.5:1 for words and 3:1 for glyphs, the current item's bar and the
+  focus ring with pure white or pure black behind the glass**, in both themes;
+  `packages/ui/styles/glass-contrast.test.ts` measures it. A lighter veil fails that test. One block
+  ("Glass off") turns every layer solid at once: no `backdrop-filter` support, the OS "reduce
+  transparency" setting, a slow-updating display, high contrast from the OS or `data-contrast="high"`,
+  and the in-app switch, Settings → Appearance → **Reduce transparency**
+  (`data-transparency="reduced"`, §A.5). A browser tells a page nothing about battery saver, so a phone
+  saving power has that switch.
+- **The phone header has two modes** (Decision #804). `resolvePhoneHeader` (`phone-header-ssr.tsx`)
+  decides one from the URL on the server, so the right bar is in the first byte; the models are pure
+  (`phone-header.ts`, `project-phone-header.ts`, `checkout-phone-header.ts`). CSS draws the phone's parts
+  below `--bp-md` only, with no JS breakpoint. Every control is at least 44×44px.
+  - **`top`** — a place the bottom bar or its Menu sheet leads to. The brand mark on Home, else the
+    section's title in the words of the control that leads there ("Workspace"), then **Search · Create ·
+    Notifications · avatar**.
+  - **`drill`** — a page inside one: `/projects/[id]/**`, `/messages/[id]/**`, a team's or business's
+    console, and the checkout. A **back arrow** to the page one level up (never the browser's history),
+    the page's name over what it belongs to, and the page's own actions in place of the global ones. The
+    page projects them into the bar's slot (`PHONE_ACTIONS_ID`, `BodyPortal`'s `slotId`): they move from
+    the channel band, never appear twice, and a room's star moves into its `···` menu.
+  - In a project the title is a button, the **project switcher** (`ProjectSwitcher`): a sheet of the
+    lane's own views and rooms (`projectViewLinks`, `conditionalChannelGroups`), with the current one
+    marked and a dot on what waits.
+- **The phone's search** is the desktop's form, not a second one: the header's Search button uncovers it
+  over the whole bar and focuses it inside the press, so the keyboard rises. The arrow at its start, or
+  Escape once the list and the text are gone, puts the bar back and focus on the button.
+- **Create on a phone** opens a sheet of the same options as the desktop's menu (`createMenuOptions`:
+  project, team, business, service, product, each only for a reader who may create it). A press is
+  answered by `CreateHost` over the page in view, once the sheet has closed.
+- **The account sheet.** The avatar (the same ringed one) opens a right-side sheet (`Drawer`) instead of
+  the desktop Popover, and the one `AccountPanel` fills both, in three views: **main** — identity (which
+  opens the switcher) · Wallet & payouts with the acting account's spendable balance · proposal allowance ·
+  status · View profile, Become a Freelancer, Availability & hours, Saved, Settings, Feedback · Discovery
+  Score or setup nudge · screen sharing mode · theme and Log out; **context** — the switcher; **status** —
+  the availability picker. Status and balance are the two facts `/home`'s band carries, so they are one
+  press away on every other page. The balance is a `MoneyView`, so screen sharing mode masks it. Basket
+  moves to the Menu sheet.
+- **The header scrolls away on a phone** (Decision #805). Reading down 24px takes it off the screen; the
+  first 4px back up returns it, wherever the reader is. The rule is pure (`core/scroll-away.ts`,
+  `nextScrollAway`), `ShellHost` binds it once, and it writes one attribute per turn
+  (`data-topbar-away` on `.ui-app-shell`), never a position per frame.
+  - *Only where the bottom bar stays* (`ShellPhoneBar.scrollAway` = `bottomBar`). A chat, the checkout's
+    basket, Details and Payment, and focus chrome keep the header pinned, so a way out is always on the
+    screen. The bottom bar never scrolls away.
+  - *Nothing stacks and nothing gaps.* Every pinned part is placed by `--shell-topbar-h`, how much of
+    the bar is pinned, which goes to `0px` while it is away. The bar's own row keeps
+    `--shell-topbar-row-h`, so the page never changes height. The parts move together on
+    `--transition-pinned`; a page's own pinned bar takes that token too.
+  - *It does not flicker.* The bounce past either end, a resting thumb, and content that lands above the
+    reader are not turns. A jump longer than the screen, and the top of the page, show the bar.
+  - *It waits* while a control in it has the keyboard or something it opened is still open, and does
+    nothing while the page is pinched larger.
+  - *The keyboard.* A Tab that could land in the bar puts it in place first, in one step, because a
+    browser scrolls to a control before it reports the focus. `core/focus-clear.ts` then moves the page
+    when a focused control is under a pinned bar (WCAG 2.4.11). A desktop zoomed to 400% draws this shell.
+  - *Anchors.* A `scroll-margin` that clears the pinned bar adds `--shell-topbar-away-h`, so a jump lands
+    in the same place whether or not the bar is there; `pinned-offsets.gate.test.ts` holds it. The page
+    never takes `scroll-padding`: a pinned bar's own controls would count as hidden by it.
+- **Tabs change by tap, never by swipe** (Decision #805). A sideways drag belongs to the browser's back
+  gesture, to a carousel or to a sheet, so the two bars and `UserShell` listen for none
+  (`phone-header-wiring.test.tsx`). A control inside a page that already steps by swipe (`TabStrip`, a
+  gallery, a wallet card) keeps it to itself.
+- **Motion can be turned round.** A press is `scale(var(--btn-press-scale-icon))` on the header's buttons
+  and the bar's icons, down on `--dur-press` and back on `--dur-fast`. A sheet told to close gives focus,
+  scrolling and presses back to the page at once, so the control that opened it can be pressed again and
+  the panel returns from where it is. Under either reduced-motion channel the header, the sheets and the
+  presses change state with no travel.
+- **Focus rings.** The phone's header and bottom bar draw `--glass-focus-ring` on keyboard focus, a scoped
+  exception to the app-wide removal of focus rings (`global.css`, beside the overlays' own, §B.10.6).
+- **Ergonomic bottom utility nav bar** — the `BottomNav` component (`@projective/ui/navigation`), drawn
+  by the `MobileNav` island: a
   `position: fixed`, glass (blurred), single-top-hairline bar of **exactly five** thumb-reachable
-  primaries — **Home · Explore · Create · Workspace** (Projects/Services) **· Calendar** — each an
-  icon + short label with an active tint and a pulsing update-dot (never a count). Every primary
-  leads to a route that exists (gate 11, Decision #296 (B)): **Create** opens the project
-  Quick-Init modal over the current page (`/projects?create=1`, the Create menu's first entry, §D.15 — there is no `/create`
-  page) and never lights itself (Workspace does); the fifth slot is **Calendar** because the former
-  **Dashboard** pointed at the retired `/dashboard` (a 404 the `[handle]` route titled "Profile")
-  and the dashboard IS `/home` (PRODUCT_SPEC sitemap), so it duplicated Home — the choice of fifth
-  primary is FLAGGED for the owner. The destinations are the pure `bottom-nav-destinations.ts`;
-  Create's `BOTTOM_NAV_CREATE_HREF` re-exports the Create menu's `PROJECT_CREATE_HREF`, so the two
-  cannot drift. It is
-  **mobile-only** (`display: none` ≥ `--bp-md`), so the shell renders it unconditionally; the page
-  reserves `--shell-bottomnav-h` (+ `env(safe-area-inset-bottom)`) of trailing space so content
-  never hides behind it. Icons are supplied by the app (`bottom-nav-model.tsx`) — the package stays
+  items — **Home · Explore · Workspace** (Projects) **· Messages · Menu** — the same five for every
+  reader, each an **icon alone** (owner, Decision #805) with a pulsing update-dot (never a count). Its
+  name is still in the item as visually hidden text, so a screen reader and voice control use it. The bar
+  is 48px tall and each item at least 44px wide. **The current item is said three ways besides colour**: a
+  filled glyph (`activeIcon`), a 3px bar on the item's top edge (redrawn in `Highlight` under forced
+  colours) and `aria-current`. It holds
+  places and no action, so there is no Create in it: that is the header's. The first four are links
+  to routes that exist (gate 11), from the nav model's `footer` slot; **Menu** is a button that opens the
+  Menu sheet (`aria-haspopup="dialog"`, `aria-expanded`). Menu lights (`aria-current="true"`) on any
+  page its sheet lists and wears a dot when anything inside does, so the bar always says where the reader
+  is. The destinations are the pure `bottom-nav-destinations.ts`. It is
+  **mobile-only** (`display: none` ≥ `--bp-md`), and it is **absent where the page's own controls need the
+  foot of the screen** (`bottomBar: false`): a chat with a composer (a project room's, a thread's and a
+  console channel's Chat tab) and the checkout's basket, Details and Payment. The bar then takes
+  `data-bottom-bar="none"` on `.ui-app-shell`, which zeroes `--shell-bottomnav-h`, so
+  `--shell-bottom-clearance` follows. It returns on those rooms' other tabs, the order confirmation and
+  the order history. The page canvas reserves `--shell-bottom-clearance` of trailing space so content
+  never hides behind it. Its plate (veil, blur, hairline, shadow) rides a `::before` underlay, so the
+  bar is never the containing block of a `position: fixed` sheet opened from it (§B.4.3). The dot's pulse
+  stops under both reduced-motion channels. Icons are supplied by the app (`bottom-nav-model.tsx`) — the package stays
   icon-agnostic. Modals/side-panels auto-replace with the **bottom sheet** at this breakpoint. The
   file preview modal is the one workspace modal that instead goes fullscreen and moves its side panel
   into an in-panel bottom sheet (the mobile preview sheet, Part D intro; Decision #162(F)).
+- **The Menu sheet** (`MenuSheet`, Decision #802) — a `ShellSheet`, the one bottom sheet the Create list
+  and the project switcher are drawn by too (a `Drawer` with `sheet`, its rows in `shell-sheet.css`), titled "Menu" and holding what the bar
+  has no room for, under **Work**, **Entities** and **Commerce** section headers (§A.4) with space
+  between the groups and nothing boxed. A group this reader is shown nothing of is left out, heading and
+  all: a restricted account sees Calendar, Files and Saved. Each row is a real link at least 2.75rem
+  tall, and following one closes the sheet. The current one takes the neutral `--tint` and
+  `--fw-semibold`, with `aria-current="page"`, or `"true"` on a page beneath it; its update dot is
+  still, 6px, `--primary`. The sheet is as tall as its rows up to `85dvb`, then its body scrolls, and it
+  clears the home indicator and the notch itself.
 
 Nested `<DesignSystemProvider>` (§C.6) lets the mobile shell (e.g. a blurred overlay) carry its own
 scoped tokens without affecting the page beneath.
@@ -714,3 +900,106 @@ text. A page publishes only what the viewer may do there.
 page, with the one step that would change the answer when there is one: Become a freelancer, or See
 plans. It covers what the shell knows (age, account type, acting context, the business allowance);
 everything else is the server's to refuse, inside the modal.
+
+## D.16 A screen that folds (Decision #808)
+
+A fold or a hinge divides the window in two, and the shell gives each half a job: **one pane is the page,
+the other is what leads to it.** Nothing a reader presses, reads as one line or looks at as one picture
+lies across the crease.
+
+| Held | `data-posture` | The page | The other pane |
+| :-- | :-- | :-- | :-- |
+| Not folded, or the window is on one side of the fold | `flat` | the tier for its width (§D.3) | none |
+| Like a book, crease down the screen | `book-split` | trailing pane | leading pane: rail and lane |
+| Like a laptop, crease across the screen | `laptop-stack` | upper pane | lower pane: rail and lane |
+| The same, stood on its edges | `tent-stack` | as `laptop-stack` | as `laptop-stack` |
+
+The other pane is the open lane where the page has a `resizable` one, beside the slim rail. Everywhere else,
+and on every phone, it is the rail with its words. The page keeps its own bands, scroll and container
+queries inside its pane, so a page needs no rule for a fold.
+
+### It only ever adds
+
+**Chromium alone reports a fold.** Everything here is written so that a browser which says nothing is laid
+out by §D.1 to §D.3 as if this section did not exist.
+
+| | Chrome, Edge | Safari | Firefox |
+| :-- | :-- | :-- | :-- |
+| Viewport Segments (`horizontal-` and `vertical-viewport-segments`, `env(viewport-segment-*)`, `window.viewport.segments`) | 138 | no | no |
+| Device Posture (`device-posture`, `navigator.devicePosture`) | 132 | no | no |
+
+Sources: [Viewport Segments](https://developer.chrome.com/blog/viewport-segments-api-shipped),
+[its support](https://caniuse.com/mdn-api_viewport_segments),
+[Device Posture](https://developer.mozilla.org/docs/Web/API/DevicePosture),
+[its support](https://caniuse.com/mdn-api_deviceposture).
+
+- **CSS divides the shell; script never does.** The panes are right in the first paint, and stay right if
+  no script runs.
+- **Every rule sits inside a query for two segments.** Never write `not (horizontal-viewport-segments: 2)`:
+  a browser that does not know a feature reads its negation as no match too. A comma list is safe, because
+  each part is judged alone.
+- **The segments decide, not the posture.** They are the only signal that says where the crease is. A
+  device reported as folded with one segment is `flat`. Three segments or more are `flat` too.
+- **`navigator.devicePosture` needs a secure origin.** The media feature does not, so script falls back to it.
+- `apps/web/utils/viewport-segments.gate.test.ts` holds these rules over every stylesheet.
+
+### The geometry
+
+`packages/ui/styles/fold.css` is the one place that reads `env(viewport-segment-*)`. It offers four lengths,
+along the axis the fold divides. They exist only inside a query for two segments.
+
+| Token | What it is |
+| :-- | :-- |
+| `--fold-lead` | the leading pane, from the edge of the screen to the crease |
+| `--fold-trail` | the other pane |
+| `--fold-far` | where the other pane starts, past whatever a hinge hides |
+| `--fold-clearance` | the air a control keeps from the crease, wider when the screen is bent |
+
+The segments are counted from the left whichever way the page reads; the tokens are counted from where
+reading starts. So use logical properties, and right to left needs nothing more.
+
+- **The shell's panes** are `packages/ui/navigation/styles/foldable.css`.
+- **A modal, the command palette and a drawer** open inside the page's pane, with the scrim over both. A
+  bottom sheet is the exception when stacked: it takes the lower pane.
+- **A toast** is wholly in one pane. On a phone, where every anchor is the top of the screen (Decision #809),
+  that is the page's.
+- **An anchored panel** stays in the pane of what it belongs to: `useFloating` does so itself, and
+  `keepOffFold` (`packages/ui/core/viewport-segments.ts`) does it for a panel placed by hand.
+- **A page in half a tablet is as narrow as a phone's.** Where a band folds itself away on a phone by the
+  width of the window, use `NARROW_PAGE_QUERY` (`navigation/core/shell-tier.ts`) in place of `PHONE_QUERY`.
+- **Sign-in and sign-up** put the overview in one pane and the form in the other. The form is the upper one
+  when stacked, because the on-screen keyboard comes up over the lower.
+
+### What script adds
+
+`FoldableBridge` (`features/shell/islands/`) is mounted by both shells and draws nothing. It follows
+`core/foldable-state.ts`, which reads the posture, the segments and the turn of the screen, each optional,
+and writes `data-posture`, `data-segments` and `data-fold-axis` on the shell root. Read `foldState` from
+script. **Do not lay anything out by the attributes**: they are there a frame late, and only with script.
+
+**No browser reports a tent.** It is inferred: folded, crease across the screen, screen upside down. That is
+why it is laid out exactly as a laptop, so a wrong guess costs nothing.
+
+**A fold rebuilds nothing.** The route, a draft, the caret and `ShellHost`'s inbox poller are not touched,
+because no island is mounted or unmounted and nothing navigates. What a fold does move is the page under the
+reader, so `core/fold-scroll-anchor.ts` puts the line they were reading back where it was. A page at its end
+stays at its end; a feed whose newest entry is last says so with `data-reads-from="end"`.
+
+**Nothing animates and nothing is glass.** The panes take their places at once and are the solid tones of
+the frame, so reduced motion and reduced transparency have nothing to take away.
+
+There is no Dev Context Switcher control: posture is the device's, not the app's. Emulate it in Chrome
+DevTools (Device toolbar, a foldable device, then its posture), or with `displayFeature` and
+`devicePosture` on `Emulation.setDeviceMetricsOverride`. Playwright's own screenshot drops the emulation;
+`Page.captureScreenshot` keeps it.
+
+### Where it stops
+
+- **A signed-out page is not divided.** `GuestShell` has no navigation to put in a second pane, and its pages
+  are laid out by the width of the window. The attributes, the overlays and the reader's place work there,
+  but a card or a button can lie across the crease.
+- **Stacked, the page has only the upper pane.** On a phone-sized foldable that is about 350px.
+- **A step of a checkout** has no navigation, so its other pane is left empty.
+- **A modal with two columns** has one pane for both.
+- **A page panel sized by the height of the window** (`100dvb` less its chrome) can run on under the lower
+  pane when stacked.

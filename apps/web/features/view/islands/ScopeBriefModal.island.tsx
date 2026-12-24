@@ -315,7 +315,7 @@ export default function ScopeBriefModal(
 								<span class="sbk__filesize">{prettyBytes(f.size)}</span>
 								<button
 									type="button"
-									class="sbk__fileremove"
+									class="sbk__fileremove ui-hit"
 									aria-label={`Remove ${f.name}`}
 									onClick={() => (files.value = files.value.filter((_, at) => at !== i))}
 								>

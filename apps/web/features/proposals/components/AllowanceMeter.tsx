@@ -85,7 +85,7 @@ export function AllowanceMeter(
 			{showsUpgrade(status)
 				? (
 					<a
-						class="prop-meter__upgrade"
+						class="prop-meter__upgrade ui-hit"
 						href={pricingHref(status.upgrade?.planCode ?? undefined)}
 						onClick={onNavigate}
 					>

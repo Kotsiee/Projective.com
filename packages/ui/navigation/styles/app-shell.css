@@ -5,7 +5,7 @@
  *
  * SCROLL MODEL (DESIGN_SYSTEM.md Part D — native window scroll; supersedes the locked-viewport model
  * of Decision #20, which is reversed): the shell flows in the document's OWN scroll on every profile
- * (desktop + mobile, guest + user). The root grows past the viewport (`min-block-size: 100dvh`, no
+ * (desktop + mobile, guest + user). The root grows past the viewport (`min-block-size: 100svb`, no
  * `overflow` cap) and the browser window owns the single main scrollbar. The chrome stays put by
  * pinning to the viewport, NOT by locking the document:
  *   - the top bar is `position: sticky; top: 0` (top-bar.css);
@@ -25,14 +25,21 @@
 	--shell-frame-inset-inline: var(--shell-sidebar-cur-w);
 	--shell-frame-inset-block: var(--shell-topbar-h);
 	display: grid;
-	grid-template-rows: var(--shell-topbar-h) 1fr;
+	/* The row, not the pinned height: a phone's bar that has scrolled away keeps its place in the page. */
+	grid-template-rows: var(--shell-topbar-row-h) 1fr;
 	grid-template-columns: auto 1fr;
 	grid-template-areas:
 		"topbar topbar"
 		"sidebar content";
 	/* Grow past the viewport and let the document scroll natively, while short pages still fill the
-	viewport. Every profile shares this — the chrome is pinned via sticky, not by a viewport lock. */
-	min-block-size: 100dvh;
+	viewport. Every profile shares this — the chrome is pinned via sticky, not by a viewport lock.
+	The SMALL viewport: this floor is in flow, so a dynamic one would lengthen the document as a phone's
+	browser bars collapse. What is pinned (the rail, the lane) tracks the dynamic viewport instead. */
+	min-block-size: 100svb;
+	/* The ground runs under a notch while the chrome on it stays clear: the page pads its sides by the
+	inset (Part D.3, "Safe areas"), so the shell reaches back out by it and pads by the same. */
+	margin-inline: calc(-1 * var(--safe-inline-start, 0px)) calc(-1 * var(--safe-inline-end, 0px));
+	padding-inline: var(--safe-inline-start, 0px) var(--safe-inline-end, 0px);
 	background: var(--surface-2);
 	color: var(--on-surface);
 }
@@ -65,7 +72,9 @@
 	position: sticky;
 	inset-block-start: var(--shell-topbar-h);
 	align-self: start;
-	block-size: calc(100dvh - var(--shell-topbar-h));
+	block-size: calc(100dvb - var(--shell-topbar-h));
+	/* The rail runs to the viewport's foot, so its toggle clears a tablet's home indicator. */
+	padding-block-end: env(safe-area-inset-bottom, 0px);
 	min-block-size: 0;
 	z-index: var(--z-sticky);
 }
@@ -115,8 +124,7 @@
  * The glass (tint + `backdrop-filter`) rides a `::before` underlay, NOT the header element itself:
  * `backdrop-filter` on an element establishes a containing block for its `position: fixed`
  * descendants, which would re-base the overlay `Portal` (`fixed; inset: 0`) inside the header's
- * `UserActions` island to the header box — collapsing the Notifications/Basket/account Drawers to the
- * header's height. Moving the blur to a sibling pseudo-element keeps the identical visual while
+ * `HeaderTray` island to the header box — collapsing the account Drawer to the header's height. Moving the blur to a sibling pseudo-element keeps the identical visual while
  * leaving the header transparent to fixed positioning (same class of fix as the transform gotcha in
  * CLAUDE.md Decisions #8/#9). The header's `position: sticky` + `--z-nav` z-index already form the
  * stacking context that keeps the `z-index: -1` underlay above the page yet behind the header content.
@@ -137,9 +145,9 @@
 	position: absolute;
 	inset: 0;
 	z-index: -1;
-	background: color-mix(in srgb, var(--surface-2) var(--glass-veil-chrome), transparent);
-	backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+	background: var(--glass-chrome-bg);
+	backdrop-filter: var(--glass-filter);
+	-webkit-backdrop-filter: var(--glass-filter);
 	pointer-events: none;
 }
 
@@ -220,6 +228,14 @@
 	--shell-frame-inset-block: 0px;
 }
 
+/* On a tablet the lane opens as a drawer over the page's bands (`middle-nav.css`). The rail stays above
+   it, so the drawer's shadow never falls on the rail and the rail's corner piece still rounds the region. */
+@media (min-width: 768px) and (max-width: 1023px) {
+	.ui-app-shell__sidebar {
+		z-index: calc(var(--z-sticky) + 2);
+	}
+}
+
 /* Mobile viewport isolation (≤ --bp-md): drop the desktop sidebar entirely and strip the gutter that
    reveals the Red track, so the content is a single full-width, un-nested column (Part D.3). The
    window-scroll model is shared with desktop — the body scrolls with the native window scrollbar
@@ -249,5 +265,35 @@
 	.ui-app-shell__content {
 		padding-block-start: 0;
 		padding-inline-start: 0;
+	}
+
+	/*
+	 * The top bar has scrolled away (`core/scroll-away.ts`), so none of it is pinned and every sticky part
+	 * below it closes up to the top of the screen by the one number they all read. The page's own height
+	 * never changes, so nothing the reader is on moves.
+	 */
+	.ui-app-shell[data-topbar-away] {
+		--shell-topbar-h: 0px;
+		--shell-topbar-away-h: var(--shell-topbar-row-h);
+	}
+
+	/* The bar and what is pinned under it move as one: the same property, clock and curve, in the same
+	   frame. A turn half-way reverses from where they are. Both reduced-motion channels zero the clock,
+	   so there the bar is simply gone or there. A page's own pinned bar takes the token too. */
+	.ui-app-shell :is(.ui-shell-topbar, .ui-middle-nav__header) {
+		transition: var(--transition-pinned);
+	}
+
+	.ui-app-shell :is(.ui-app-shell__content, .ui-page-canvas)::before {
+		transition:
+			inset-block-start var(--dur-fast) var(--ease-standard),
+			block-size var(--dur-fast) var(--ease-standard),
+			background-color var(--dur-slow) var(--ease-standard);
+	}
+
+	/* A page the caller draws no `BottomNav` on: the composer or the commit bar owns the foot of the
+	   screen. Read at the root, where every pinned band and page end that clears the bar reads it. */
+	:root:has(.ui-app-shell[data-bottom-bar="none"]) {
+		--shell-bottomnav-h: 0px;
 	}
 }

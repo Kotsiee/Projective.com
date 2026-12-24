@@ -61,7 +61,7 @@ export function ResultsGroupRow(
 	// on a results page "show me only this category" is a primary act, and one carried solely by a
 	// heading is one most readers never find. It folds away below the phone cusp.
 	const showAll = (
-		<a class="ex-viewall ex-rail__action" href={showAllHref}>
+		<a class="ex-viewall ex-rail__action ui-hit" href={showAllHref}>
 			<span>Show all</span>
 			<Icon name="arrow-right" aria-hidden />
 		</a>

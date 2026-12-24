@@ -145,6 +145,20 @@
 	white-space: nowrap;
 }
 
+/* On a phone the words are a finger tall to the touch; the strip's own padding holds the difference. */
+@media (max-width: 767px) {
+	.ui-progress-strip__next > .ui-progress-strip__next-text {
+		position: relative;
+	}
+
+	.ui-progress-strip__next > .ui-progress-strip__next-text::before {
+		content: "";
+		position: absolute;
+		inset-block: calc((1lh - var(--fld-hit)) / 2);
+		inset-inline: 0;
+	}
+}
+
 .ui-progress-strip__next-text > .ui-meta-line__item:first-child {
 	min-inline-size: 0;
 	overflow: hidden;
@@ -290,6 +304,7 @@
 	transition:
 		background-color var(--dur-fast) var(--ease-standard),
 		transform var(--dur-fast) var(--ease-standard);
+	min-block-size: var(--fld-hit);
 }
 
 .ui-progress-strip--compact .ui-progress-strip__segment {

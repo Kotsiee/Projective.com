@@ -36,6 +36,7 @@
 	border: 1px solid transparent;
 	border-radius: var(--radius-lg);
 	text-overflow: ellipsis;
+	min-block-size: var(--fld-hit);
 }
 .share-link__field::placeholder {
 	color: var(--text-secondary);

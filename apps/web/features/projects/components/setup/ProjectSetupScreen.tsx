@@ -67,7 +67,7 @@ export function ProjectSetupScreen(
 					<p class="psu__lede">{failure.message}</p>
 				</div>
 				<p class="psu-note">
-					<a href={failure.action.href}>{failure.action.label}</a>
+					<a class="ui-hit-line" href={failure.action.href}>{failure.action.label}</a>
 				</p>
 			</div>
 		);
@@ -83,7 +83,7 @@ export function ProjectSetupScreen(
 					</p>
 				</div>
 				<p class="psu-note">
-					<a href="/projects">Back to all projects</a>
+					<a class="ui-hit-line" href="/projects">Back to all projects</a>
 				</p>
 			</div>
 		);

@@ -51,7 +51,7 @@ export function EventColourTrigger(props: EventColourTriggerProps): JSX.Element 
 					<button
 						type="button"
 						ref={api.ref as RefObject<HTMLButtonElement | null>}
-						class="evm-colour"
+						class="evm-colour ui-hit"
 						data-set={own ? "true" : undefined}
 						style={own ? styleVars({ "--evm-colour": accentPaint(own) }) : undefined}
 						aria-label={`${name}. Change colour`}

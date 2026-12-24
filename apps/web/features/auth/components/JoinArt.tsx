@@ -12,7 +12,7 @@ import type { StepId } from "../core/wizardStore.ts";
  *    Freelancer) that replace the old small badge-icons as the primary focal point of each choice.
  *
  * Everything is token-only: the hero draws in `var(--on-primary)` (it sits on the primary field) and
- * the card art draws in `var(--primary)` (it sits on a light surface), so both recolour with theme.
+ * the card art draws in `currentColor` (its card sets the ink), so both recolour with theme.
  */
 
 // #region Hero scene (sidebar)
@@ -187,8 +187,8 @@ function heroGlyph(step: StepId): JSX.Element {
 export type ChoiceArtKind = "individual" | "enterprise" | "client" | "freelancer";
 
 /**
- * Full-bleed card illustration used as the focal point of a choice card. Drawn in `var(--primary)`
- * over a light surface; the card's `.is-active` state lifts the accent via CSS.
+ * Full-bleed card illustration used as the focal point of a choice card. Drawn in `currentColor`, so
+ * `.auth-choice__art` decides its ink: the brand's on the picked card, muted on the others.
  */
 export function ChoiceArt({ kind }: { kind: ChoiceArtKind }): JSX.Element {
 	return (
@@ -200,14 +200,14 @@ export function ChoiceArt({ kind }: { kind: ChoiceArtKind }): JSX.Element {
 
 const ART_STROKE = {
 	fill: "none",
-	stroke: "var(--primary)",
+	stroke: "currentColor",
 	"stroke-width": 4,
 	"stroke-linecap": "round",
 	"stroke-linejoin": "round",
 } as const;
 
-const TINT = "color-mix(in srgb, var(--primary) 16%, transparent)";
-const TINT_SOFT = "color-mix(in srgb, var(--primary) 9%, transparent)";
+const TINT = "color-mix(in srgb, currentColor 16%, transparent)";
+const TINT_SOFT = "color-mix(in srgb, currentColor 9%, transparent)";
 
 function choiceArt(kind: ChoiceArtKind): JSX.Element {
 	switch (kind) {
@@ -220,7 +220,7 @@ function choiceArt(kind: ChoiceArtKind): JSX.Element {
 					<g {...ART_STROKE}>
 						<circle cx="80" cy="46" r="15" />
 						<path d="M56 84c0-14 11-23 24-23s24 9 24 23" />
-						<circle cx="116" cy="30" r="4" fill="var(--primary)" stroke="none" />
+						<circle cx="116" cy="30" r="4" fill="currentColor" stroke="none" />
 						<path d="M110 20c2 4 2 8 0 12" opacity="0.5" stroke-width="3" />
 					</g>
 				</g>
@@ -266,7 +266,7 @@ function choiceArt(kind: ChoiceArtKind): JSX.Element {
 					<g {...ART_STROKE}>
 						<circle cx="72" cy="50" r="14" />
 						<path d="M50 88c0-13 10-22 22-22s22 9 22 22" />
-						<path d="M112 30l6 6-6 6-6-6z" fill="var(--primary)" stroke="none" />
+						<path d="M112 30l6 6-6 6-6-6z" fill="currentColor" stroke="none" />
 						<path d="M112 48v10M104 26l-4-4M124 26l4-4" opacity="0.55" stroke-width="3" />
 					</g>
 				</g>

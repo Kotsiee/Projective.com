@@ -545,6 +545,13 @@
 	line-height: var(--leading-snug);
 }
 
+/* On a phone each link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.hc-roles__list {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 /* Topics: one link row per category on the page's own ground, a hairline between rows. */
 .hc-topics {
 	margin: 0;
@@ -935,6 +942,13 @@
 	line-height: var(--leading-snug);
 }
 
+/* On a phone each link is a finger's height from the next one. */
+@media (max-width: 767px) {
+	.hc-score__toc-list {
+		row-gap: calc(var(--fld-hit) - 1lh);
+	}
+}
+
 .hc-score__toc-list li + li::before {
 	content: "·";
 	margin-inline-end: var(--space-2);
@@ -951,7 +965,7 @@
 	background: var(--surface-1);
 	/* An anchor (`#teams`) lands the heading below the pinned top bar. */
 	scroll-margin-block-start: calc(var(--shell-frame-inset-block, var(--shell-topbar-h, 0rem)) +
-		var(--space-5));
+		var(--shell-topbar-away-h) + var(--space-5));
 }
 
 .hc-score__section:first-of-type {

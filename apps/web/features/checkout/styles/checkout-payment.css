@@ -154,7 +154,7 @@
 }
 
 /*
- * The ChoiceCard treatment (packages/ui choice-card.css) for routes that open: a recessed tray, muted
+ * The ChoiceCard treatment (packages/ui choice-card.css) for routes that open: a quiet tray, muted
  * routes on it, and the chosen one raised with its details inside the same surface.
  */
 .cko-routes {
@@ -167,7 +167,7 @@
 	min-inline-size: 0;
 	padding: var(--space-1);
 	border-radius: calc(var(--radius-lg) + var(--space-1));
-	background: var(--track-recessed);
+	background: var(--choice-tray);
 }
 
 .cko-route {
@@ -180,7 +180,7 @@
 }
 
 .cko-route[data-checked="false"]:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--track-recessed));
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--choice-tray));
 }
 
 .cko-route[data-checked="true"] {

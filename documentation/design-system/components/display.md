@@ -358,7 +358,8 @@ already ranked and capped — §B.11.2 / §B.11.4.
   per slot and slot 1 is the primary one; every cell is labelled under its card by a `MetaLine`
   bound to its index (`1 · {coverTitle}` · `2 · Video`), so the cover label stays on slot 1 while
   cards move under it;
-- `layout="grid"` is three up (two below `--bp-md`), `layout="centered"` rows of three with the
+- `layout="grid"` is three up (two below `--bp-md`, and one on a phone too narrow to seat the grip and
+  three actions on a card), `layout="centered"` rows of three with the
   short last row centred, every card a third of the row; `ratio` 16:10 or 4:3.
 - An empty slot is a `--surface-1` button with a 1px dashed `--hairline-strong-color` outline and a
   plus, calling `onAdd(index)`. Reorder is the Kanban drag on `@projective/ui/dnd`: the board's

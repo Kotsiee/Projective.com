@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { MoneyNote } from "@projective/ui/display/money";
 import { Skeleton } from "@projective/ui/feedback";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import {
 	listedReference,
 	serviceFeeLine,
@@ -65,6 +66,7 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 			class="cko-rail__listed"
 		/>
 	);
+	const mask = useMaskFigures();
 	const fee = serviceFeeLine(totals);
 	const hasTax = totals.taxes.minor > 0 || totals.taxNote !== null;
 	/*
@@ -136,7 +138,7 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 					<div class="cko-rail__row" data-kind="fee">
 						<dt class="cko-rail__label">
 							{fee.label}
-							<span class="cko-rail__note">{fee.note}</span>
+							<span class="cko-rail__note">{mask(fee.note)}</span>
 						</dt>
 						<dd class="cko-rail__value">
 							{pending

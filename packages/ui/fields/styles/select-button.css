@@ -69,6 +69,7 @@
 
 /* #region Segments */
 .ui-select-button__option {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -90,6 +91,20 @@
 		background-color var(--dur-fast) var(--ease-standard),
 		color var(--dur-fast) var(--ease-standard),
 		box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+/* The segment's target takes in the track's own padding, so a press on the rim still chooses. */
+.ui-select-button__option::before {
+	content: "";
+	position: absolute;
+	inset-block: calc(-1 * var(--space-1));
+	inset-inline: 0;
+}
+
+@media (max-width: 767px) {
+	.ui-select-button__option {
+		min-inline-size: var(--fld-hit);
+	}
 }
 
 .ui-select-button__option:hover:not(:disabled):not([aria-pressed="true"]):not([aria-checked="true"]):not([aria-current="true"]) {
@@ -193,10 +208,12 @@ a.ui-select-button__option {
 /*
  * Two-line segments — the label, then a meta-register description — on a wrapping grid. A two-line
  * pill reads as a capsule rather than a choice, so this layout steps off `--radius-full` onto the
- * container ramp and takes the ChoiceCard tray: a `--track-recessed` ground, segments at
- * `--radius-lg` concentric with it, and the selected one raised by `--choice-raised`. The column count is the
- * host's: it sets `--sb-described-columns` (typically from its own container query, since only the
- * host knows the width it lays the group out in); unset, segments of at least 9.5rem auto-fit.
+ * container ramp and takes the ChoiceCard tray: a `--choice-tray` ground, segments at
+ * `--radius-lg` concentric with it, and the selected one raised by `--choice-raised`. Its label reads
+ * `--on-surface`, not the pill's brand ink, because dark's raised surface is itself a brand tone. The
+ * column count is the host's: it sets `--sb-described-columns` (typically from its own container query,
+ * since only the host knows the width it lays the group out in); unset, segments of at least 9.5rem
+ * auto-fit.
  */
 .ui-select-button--described {
 	display: grid;
@@ -204,7 +221,7 @@ a.ui-select-button__option {
 		--sb-described-columns,
 		repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr))
 	);
-	--sb-status-bg: var(--track-recessed);
+	--sb-status-bg: var(--choice-tray);
 	block-size: auto;
 	border-radius: calc(var(--radius-lg) + var(--space-1));
 }
@@ -223,6 +240,7 @@ a.ui-select-button__option {
 
 	background: var(--choice-raised);
 	box-shadow: var(--choice-lift);
+	color: var(--on-surface);
 }
 .ui-select-button--described .ui-select-button__option:focus-visible {
 	box-shadow: var(--fld-focus-glow);

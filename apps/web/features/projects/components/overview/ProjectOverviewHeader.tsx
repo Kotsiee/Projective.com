@@ -69,12 +69,14 @@ export function ProjectOverviewHeader(props: ProjectOverviewHeaderProps): JSX.El
 		reopenLabel = null,
 		provenance = null,
 	} = props;
+	// On a phone the top bar names the project, so a band with nothing but the name is not drawn.
+	const nameOnly = !provenance && !completeLabel && !reopenLabel && !cancelLabel && !owner;
 	return (
-		<header class="pjd-head">
+		<header class="pjd-head" data-band-empty={nameOnly ? "on-phone" : undefined}>
 			<div class="pjd-head__id">
 				<span class="pjd-head__title">{title || "Untitled project"}</span>
 				{provenance && (
-					<a class="pjd-head__origin" href={provenanceHref(provenance)}>
+					<a class="pjd-head__origin ui-hit-line" href={provenanceHref(provenance)}>
 						<Icon name="link" size="2xs" />
 						<MetaLine as="span" size="xs" items={provenanceItems(provenance)} />
 					</a>
@@ -84,7 +86,7 @@ export function ProjectOverviewHeader(props: ProjectOverviewHeaderProps): JSX.El
 				{completeLabel && (
 					<button
 						type="button"
-						class="pjd-head__link pjd-head__moved"
+						class="pjd-head__link pjd-head__moved ui-hit"
 						data-project-complete=""
 						aria-haspopup="dialog"
 					>
@@ -97,7 +99,7 @@ export function ProjectOverviewHeader(props: ProjectOverviewHeaderProps): JSX.El
 				{reopenLabel && (
 					<button
 						type="button"
-						class="pjd-head__link pjd-head__moved"
+						class="pjd-head__link pjd-head__moved ui-hit"
 						data-project-reopen=""
 						aria-haspopup="dialog"
 					>
@@ -110,7 +112,7 @@ export function ProjectOverviewHeader(props: ProjectOverviewHeaderProps): JSX.El
 				{cancelLabel && (
 					<button
 						type="button"
-						class="pjd-head__link pjd-head__cancel"
+						class="pjd-head__link pjd-head__cancel ui-hit"
 						data-project-cancel=""
 						aria-haspopup="dialog"
 					>
@@ -122,14 +124,14 @@ export function ProjectOverviewHeader(props: ProjectOverviewHeaderProps): JSX.El
 				)}
 				{owner && (
 					<nav class="pjd-head__links" aria-label="Project configuration">
-						<a class="pjd-head__link" href={projectDetailsHref(slug)}>
+						<a class="pjd-head__link ui-hit" href={projectDetailsHref(slug)}>
 							<span class="pjd-head__icon" aria-hidden="true">
 								<Icon name="square-pen" size="sm" />
 							</span>
 							<span>Details</span>
 						</a>
 						{canPreview && (
-							<a class="pjd-head__link" href={projectHref(slug, "preview")}>
+							<a class="pjd-head__link ui-hit" href={projectHref(slug, "preview")}>
 								<span class="pjd-head__icon" aria-hidden="true">
 									<Icon name="eye" size="sm" />
 								</span>

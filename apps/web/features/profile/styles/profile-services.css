@@ -21,7 +21,7 @@
     flex-direction: column;
     min-inline-size: 0;
     /* The hero's Hire control lands here — clear the sticky header, not just the viewport top. */
-    scroll-margin-block-start: calc(var(--shell-topbar-h, 3rem) + var(--space-4));
+    scroll-margin-block-start: calc(var(--shell-topbar-h, 3rem) + var(--shell-topbar-away-h) + var(--space-4));
 }
 
 .guest-shell .pf-services,
@@ -102,6 +102,7 @@
     transition: background-color var(--dur-fast) var(--ease-standard),
         color var(--dur-fast) var(--ease-standard),
         transform var(--dur-fast) var(--ease-standard);
+    min-block-size: var(--fld-hit);
 }
 
 .pf-rowclamp__toggle:hover {

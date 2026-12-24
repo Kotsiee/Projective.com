@@ -11,6 +11,7 @@ import {
 	Textarea,
 } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import "@features/profile/styles/profile-hire.css";
 import "../styles/service-booking.css";
 import "../styles/project-apply.css";
@@ -130,6 +131,7 @@ export default function ProjectApplyModal(
 	const open = applyOpen;
 	const accepting = stages.filter((s) => s.acceptingApplications);
 
+	const mask = useMaskFigures();
 	const applicant = useSignal<string>(SELF);
 	/** Whether the reader chose an applicant on this page — the default never overrides a choice. */
 	const picked = useSignal(false);
@@ -408,7 +410,7 @@ export default function ProjectApplyModal(
 										options={accepting.map((s) => ({
 											label: s.name,
 											value: s.id,
-											description: stageFacts(s),
+											description: mask(stageFacts(s)),
 										}))}
 										onValueChange={(v) => {
 											stage.value = typeof v === "string" ? v : stage.peek();

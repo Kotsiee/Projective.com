@@ -86,7 +86,11 @@ function UpcomingRow(
 			</span>
 			<span class="wlt-row__body">
 				{item.href
-					? <a class="wlt-row__title wlt-row__title--link" href={item.href}>{item.title}</a>
+					? (
+						<a class="wlt-row__title--link ui-hit-line" href={item.href}>
+							<span class="wlt-row__title">{item.title}</span>
+						</a>
+					)
 					: <span class="wlt-row__title">{item.title}</span>}
 				{item.meta && <span class="wlt-row__meta">{item.meta}</span>}
 			</span>

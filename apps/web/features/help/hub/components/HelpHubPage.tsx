@@ -65,7 +65,9 @@ export function HelpHubPage(props: HelpHubPageProps): JSX.Element {
 								<ul class="hc-roles__list" aria-labelledby={`hc-role-${role}`}>
 									{articles.map((article) => (
 										<li key={article.slug}>
-											<a class="hc-link" href={helpArticlePath(article)}>{article.title}</a>
+											<a class="hc-link ui-hit-line" href={helpArticlePath(article)}>
+												{article.title}
+											</a>
 										</li>
 									))}
 								</ul>
@@ -110,7 +112,7 @@ export function HelpHubPage(props: HelpHubPageProps): JSX.Element {
 									</summary>
 									<div class="hc-faq__answer">
 										<p>{article.summary}</p>
-										<a class="hc-link hc-faq__more" href={helpArticlePath(article)}>
+										<a class="hc-link hc-faq__more ui-hit" href={helpArticlePath(article)}>
 											Read the full article: {article.title}
 										</a>
 									</div>
